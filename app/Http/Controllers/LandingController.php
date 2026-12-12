@@ -24,6 +24,7 @@ class LandingController extends Controller
             'adminContactEmail' => $institution?->admin_contact_email,
             'version' => ReleaseVersion::get(),
             'taPhases' => MahasiswaTa::FASES,
+            'kpPhases' => MahasiswaTa::FASES_KP,
             'dashboardImages' => collect(['mahasiswa', 'dosen'])->mapWithKeys(function (string $role) {
                 $path = 'images/dashboard-'.$role.'.jpg';
 
