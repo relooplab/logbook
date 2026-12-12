@@ -17,26 +17,28 @@ class LandingPageTest extends TestCase
             ->assertSee('href="'.route('register').'"', false);
     }
 
-    public function test_hero_uses_new_headline_and_moves_old_headline_to_eyebrow(): void
+    public function test_hero_headline_states_value_proposition(): void
     {
         $this->get(route('landing'))
             ->assertOk()
-            ->assertSee('<div class="landing-eyebrow landing-eyebrow-gold mb-6"><span class="landing-eyebrow-dot"></span><span>Bimbingan yang tertata, kemajuan yang terlihat.</span></div>', false)
-            ->assertSee('<h1 id="hero-title" class="landing-display"><span class="text-accent-blue">Log</span><span class="text-status-pending">book</span></h1>', false)
+            ->assertSee('<h1 id="hero-title" class="landing-display">Bimbingan yang tertata, <span class="landing-accent-gold">kemajuan yang terlihat.</span></h1>', false)
+            ->assertSee('<span class="landing-pill"><b>TA &amp; KP</b>', false)
             ->assertDontSee('Ruang kerja Tugas Akhir &amp; Kerja Praktik', false);
     }
 
-    public function test_section_headings_use_rotating_token_accents(): void
+    public function test_section_headings_use_consistent_brand_accent(): void
     {
         $html = $this->get(route('landing'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('tidak harus <span class="landing-accent-gold">tercecer</span>', $html);
-        $this->assertStringContainsString('<span class="text-accent-blue">tanpa memutus alur.</span>', $html);
-        $this->assertStringContainsString('<span class="text-accent-teal">Sudut pandang yang tepat.</span>', $html);
-        $this->assertStringContainsString('Dibuat untuk <span class="landing-accent-gold">pekerjaan nyata.</span>', $html);
-        $this->assertStringContainsString('<span class="text-accent-purple">Kelola bersama.</span>', $html);
-        $this->assertStringContainsString('<span class="text-accent-blue">Sebelum mulai.</span>', $html);
+        $this->assertStringContainsString('tidak harus <span class="landing-accent-blue">tercecer.</span>', $html);
+        $this->assertStringContainsString('<span class="landing-accent-blue">langkah yang jelas.</span>', $html);
+        $this->assertStringContainsString('<span class="landing-accent-blue">tanpa memutus alur.</span>', $html);
+        $this->assertStringContainsString('<span class="landing-accent-blue">sudut pandang yang tepat.</span>', $html);
         $this->assertStringContainsString('<span class="landing-accent-gold">tempat yang semestinya.</span>', $html);
+
+        // Teal/ungu tidak lagi dipakai sebagai aksen judul.
+        $this->assertStringNotContainsString('<span class="text-accent-teal">', $html);
+        $this->assertStringNotContainsString('<span class="text-accent-purple">', $html);
     }
 
     public function test_primary_buttons_use_gold_token_with_glow(): void
@@ -45,30 +47,29 @@ class LandingPageTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\.landing-button-primary\s*\{[^}]*status-pending/s', $css);
         $this->assertMatchesRegularExpression('/\.landing-button-primary[^{]*\{[^}]*box-shadow/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-eyebrow-gold\s*\{[^}]*status-pending/s', $css);
         $this->assertMatchesRegularExpression('/\.landing-accent-gold\s*\{[^}]*status-pending/s', $css);
         // Emas terang gagal AA di light mode (2.7:1) — pastikan override gelap #7d5f16 (5.5:1) ada.
         $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-accent-gold\s*\{\s*color:\s*#7d5f16/s', $css);
+        // Biru token gagal AA di light mode (4.45:1) — pastikan override gelap #3b5aa0 (5.6:1) ada.
+        $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-accent-blue\s*\{\s*color:\s*#3b5aa0/s', $css);
     }
 
-    public function test_login_buttons_use_blue_token_with_glow(): void
+    public function test_single_primary_action_with_quiet_secondary_actions(): void
     {
         $html = $this->get(route('landing'))->assertOk()->getContent();
         $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
 
-        // Tombol Masuk header + hero + CTA final memakai biru solid sejajar Daftar emas.
-        $this->assertStringContainsString('landing-button landing-button-secondary">Masuk</a>', $html);
-        $this->assertStringContainsString('landing-button landing-button-secondary landing-button-large">Sudah punya akun? Masuk</a>', $html);
-        $this->assertStringContainsString('landing-button landing-button-secondary landing-button-large">Masuk</a>', $html);
+        // Header: Masuk sebagai tautan teks, Daftar sebagai satu-satunya tombol emas.
+        $this->assertStringContainsString('class="landing-nav-link hidden sm:inline-flex">Masuk</a>', $html);
+        $this->assertStringContainsString('landing-button landing-button-primary hidden sm:inline-flex">Daftar gratis', $html);
+        // Aksi kedua di hero & CTA akhir memakai ghost netral.
+        $this->assertStringContainsString('landing-button landing-button-ghost landing-button-large"><span class="material-symbols-outlined icon-md" aria-hidden="true">play_circle</span> Lihat cara kerjanya</a>', $html);
+        $this->assertStringContainsString('landing-button landing-button-ghost landing-button-large">Masuk</a>', $html);
 
-        // Tidak ada lagi tombol outline/quiet yang tertinggal di beranda.
-        $this->assertStringNotContainsString('landing-button-outline', $html);
-        $this->assertStringNotContainsString('landing-button-quiet', $html);
+        // Tombol biru solid lama tidak dipakai lagi.
+        $this->assertStringNotContainsString('landing-button-secondary', $html);
 
-        $this->assertMatchesRegularExpression('/\.landing-button-secondary\s*\{[^}]*accent-blue/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-button-secondary[^{]*\{[^}]*box-shadow/s', $css);
-        // Teks gelap gagal AA di light mode (3.81:1) — pastikan override putih #fff (4.85:1) ada.
-        $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-button-secondary\s*\{\s*color:\s*#fff/s', $css);
+        $this->assertMatchesRegularExpression('/\.landing-button-ghost\s*\{[^}]*border/s', $css);
     }
 
     public function test_header_application_name_is_hidden_on_mobile(): void
@@ -92,51 +93,14 @@ class LandingPageTest extends TestCase
             $this->assertFileExists(public_path($image));
         }
 
-        // Dimensi gambar presentasi (1705x922) + varian full-bleed.
-        $response->assertSee('width="1705" height="922"', false)
-            ->assertSee('landing-screenshot-present', false);
-
-        $response->assertSee('data-dashboard-slider', false)
-            ->assertSee('aria-roledescription="carousel"', false)
-            ->assertSee('aria-controls="dashboard-slide-mahasiswa"', false)
-            ->assertSee('aria-controls="dashboard-slide-dosen"', false)
-            // Markup tombol panah dihapus (JS masih mereferensikan selektornya secara defensif).
-            ->assertDontSee('data-slide-prev aria-label', false)
-            ->assertDontSee('data-slide-next aria-label', false)
-            ->assertSee('data-slide-play', false);
+        // Hero menampilkan screenshot asli dalam bingkai browser; dimensi eksplisit mencegah layout shift.
+        $response->assertSee('width="1705" height="922" fetchpriority="high"', false)
+            ->assertSee('width="1705" height="922" loading="lazy"', false)
+            ->assertSee('landing-hero-shot', false)
+            ->assertSee('landing-browser', false)
+            ->assertSeeInOrder(['id="hero-title"', 'landing-hero-shot', 'id="masalah-title"'], false);
     }
 
-    public function test_dashboard_slider_uses_minimal_overlay_controls(): void
-    {
-        $html = $this->get(route('landing'))->assertOk()->getContent();
-
-        // Lapisan overlay baru ada di kedua slide.
-        $this->assertStringContainsString('landing-slider-top', $html);
-        $this->assertStringContainsString('landing-slider-bottom', $html);
-        $this->assertStringContainsString('landing-slider-caption', $html);
-
-        // Copy lama yang bertele-tele tidak muncul lagi.
-        $this->assertStringNotContainsString('PREVIEW APLIKASI', $html);
-        $this->assertStringNotContainsString('Putar slider', $html);
-        $this->assertStringNotContainsString('Jeda slider', $html);
-        $this->assertStringNotContainsString('01 / 02 — Dashboard', $html);
-        $this->assertStringNotContainsString('Tampilan dashboard mahasiswa dan dosen dalam aplikasi.', $html);
-
-        // Navigasi panah + status dihapus dari markup; tombol play ikon tetap ada.
-        // (JS masih mereferensikan selektornya secara defensif bila markup ada.)
-        $this->assertStringNotContainsString('data-slide-prev aria-label', $html);
-        $this->assertStringNotContainsString('data-slide-next aria-label', $html);
-        $this->assertStringNotContainsString('<span data-slide-status', $html);
-        $this->assertStringNotContainsString('landing-slider-navigation', $html);
-        $this->assertStringContainsString('aria-label="Jeda otomatis"', $html);
-
-        // CSS overlay: absolute + scrim gradient + pill blur.
-        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
-        $this->assertMatchesRegularExpression('/\.landing-slider-top\s*\{[^}]*position:\s*absolute/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-slider-bottom\s*\{[^}]*position:\s*absolute/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-slider-caption\s*\{[^}]*position:\s*absolute/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-slider \.landing-screenshot::?after\s*\{[^}]*linear-gradient/s', $css);
-    }
 
     public function test_readme_shows_dashboard_previews(): void
     {
@@ -150,36 +114,43 @@ class LandingPageTest extends TestCase
         }
     }
 
-    public function test_ta_journey_uses_application_phases_and_accessible_controls(): void
+    public function test_journey_uses_application_phases_and_accessible_controls(): void
     {
         $response = $this->get(route('landing'))->assertOk();
 
-        foreach (MahasiswaTa::FASES as $key => $label) {
-            $response->assertSee($label)
-                ->assertSee('id="ta-phase-detail-'.$key.'"', false)
-                ->assertSee('aria-controls="ta-phase-detail-'.$key.'"', false);
+        foreach (['ta' => MahasiswaTa::FASES, 'kp' => MahasiswaTa::FASES_KP] as $track => $phases) {
+            $response->assertSee('data-journey-track="'.$track.'" aria-controls="journey-'.$track.'"', false);
+            foreach ($phases as $key => $label) {
+                $response->assertSee($label)
+                    ->assertSee('id="'.$track.'-phase-detail-'.$key.'"', false)
+                    ->assertSee('aria-controls="'.$track.'-phase-detail-'.$key.'"', false);
+            }
         }
 
-        $response->assertSee('data-ta-play', false)
+        $response->assertSee('Tugas Akhir · '.count(MahasiswaTa::FASES).' fase')
+            ->assertSee('Kerja Praktik · '.count(MahasiswaTa::FASES_KP).' fase')
+            ->assertSee('id="journey-kp" class="landing-journey" data-journey-panel="kp"  hidden', false)
+            ->assertSee('data-journey-play', false)
             ->assertSee('prefers-reduced-motion: reduce', false)
-            ->assertSee('ini ilustrasi alur, bukan progres akun Anda.')
-            ->assertDontSee('Fase mahasiswa ditetapkan oleh dosen pembimbing.')
-            ->assertSeeInOrder(['id="hero-title"', 'id="alur"', 'id="fitur"'], false);
+            ->assertSee('Ini ilustrasi alur, bukan progres akun Anda.')
+            ->assertSeeInOrder(['id="hero-title"', 'id="alur"', 'id="fitur"', 'id="peran"', 'id="faq"'], false);
     }
 
-    public function test_landing_motion_has_phase_colors_and_progressive_enhancement(): void
+    public function test_landing_motion_is_progressive_enhancement(): void
     {
         $response = $this->get(route('landing'))->assertOk();
 
         foreach (array_keys(MahasiswaTa::FASES) as $index => $key) {
-            $response->assertSee('data-ta-step="'.$index.'" data-phase-color="'.$index.'"', false);
+            $response->assertSee('data-journey-step="'.$index.'"', false);
         }
 
-        $response->assertSee('IntersectionObserver', false)
-            ->assertSee('is-reveal-pending', false)
-            ->assertSee('pointercancel', false)
-            ->assertSee('visibilitychange', false)
-            ->assertSee('data-slider-controls hidden', false);
+        // Tombol putar tersembunyi tanpa JS; auto-play hanya saat terlihat dan tab aktif.
+        $response->assertSee('data-journey-play aria-pressed="false" hidden', false)
+            ->assertSee('IntersectionObserver', false)
+            ->assertSee('visibilitychange', false);
+
+        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
+        $this->assertMatchesRegularExpression('/prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.landing-chip\s*\{\s*animation:\s*none/s', $css);
     }
 
     public function test_authenticated_user_stays_on_landing_page_and_sees_dashboard_cta(): void
@@ -194,30 +165,20 @@ class LandingPageTest extends TestCase
             ->assertDontSee('Buat akun gratis');
     }
 
-    public function test_capabilities_marquee_runs_without_pause_controls_and_has_hidden_duplicate(): void
+    public function test_feature_bento_and_roles_replace_marquee_and_slider(): void
     {
         $this->get(route('landing'))->assertOk()
-            ->assertSee('data-capabilities-marquee', false)
-            ->assertDontSee('data-marquee-toggle', false)
-            ->assertDontSee('Jeda running text')
-            ->assertSee('class="landing-marquee-group"  aria-hidden="true"', false)
-            ->assertDontSee('Putar running text')
-            ->assertSee("motion.addEventListener('change', sync)", false);
+            ->assertSee('landing-bento', false)
+            ->assertSee('landing-feature landing-feature-big', false)
+            ->assertSee('Review dokumen PDF inline')
+            ->assertSee('landing-roles-grid', false)
+            ->assertSee('<b>Personal</b>', false)
+            ->assertSee('<b>Institusi</b>', false)
+            ->assertDontSee('data-capabilities-marquee', false)
+            ->assertDontSee('data-dashboard-slider', false)
+            ->assertDontSee('>Pengelola</h3>', false);
     }
 
-    public function test_capabilities_marquee_alternates_blue_and_gold(): void
-    {
-        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
-
-        // Ganjil biru, genap emas — mulai dari biru selaras brand default.
-        // Catatan: minifier build mengubah `even` menjadi `2n`, jadi terima keduanya.
-        $this->assertMatchesRegularExpression('/\.landing-marquee-group span:nth-child\(odd\)\s*\{[^}]*accent-blue/s', $css);
-        $this->assertMatchesRegularExpression('/\.landing-marquee-group span:nth-child\((even|2n)\)\s*\{[^}]*status-pending/s', $css);
-        // Biru token gagal AA di light mode (4.45:1) — pastikan override gelap #3b5aa0 (5.6:1) ada.
-        $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-marquee-group span:nth-child\(odd\)\s*\{\s*color:\s*#3b5aa0/s', $css);
-        // Emas terang gagal AA di light mode — pastikan override gelap #7d5f16 ada.
-        $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-marquee-group span:nth-child\((even|2n)\)\s*\{\s*color:\s*#7d5f16/s', $css);
-    }
 
     public function test_footer_has_current_year_copyright_and_social_links(): void
     {

@@ -84,11 +84,11 @@ class BrandingTest extends TestCase
         $this->assertStringNotContainsString('<span class="text-accent-blue">Log</span>', $custom);
     }
 
-    public function test_landing_hero_uses_two_tone_logbook(): void
+    public function test_landing_hero_uses_tagline_with_gold_accent(): void
     {
         $this->get(route('landing'))
             ->assertOk()
-            ->assertSee('<h1 id="hero-title" class="landing-display"><span class="text-accent-blue">Log</span><span class="text-status-pending">book</span></h1>', false)
+            ->assertSee('<h1 id="hero-title" class="landing-display">Bimbingan yang tertata, <span class="landing-accent-gold">kemajuan yang terlihat.</span></h1>', false)
             ->assertDontSee('Campus Logbook Management');
     }
 
