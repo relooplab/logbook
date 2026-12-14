@@ -145,6 +145,10 @@
                 <span class="material-symbols-outlined icon-md">campaign</span>
                 <span class="sidebar-label">Pengumuman</span>
             </a>
+            <a href="{{ route('petunjuk.index') }}" class="{{ $navLink }} {{ $active('petunjuk.*') }}">
+                <span class="material-symbols-outlined icon-md">menu_book</span>
+                <span class="sidebar-label">Petunjuk</span>
+            </a>
 
             @if ($user->isMahasiswa())
             <a href="{{ route('scheduling.index') }}" class="{{ $navLink }} {{ $active('scheduling.*') }}">

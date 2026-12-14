@@ -24,7 +24,7 @@ class EnsureDosenAffiliation
         $user = $request->user();
 
         if ($user && $user->isDosen() && ! $this->hasAffiliation($user)) {
-            $allowed = ['profile.affiliation', 'profile.affiliation.update', 'profile.affiliation.revoke', 'logout'];
+            $allowed = ['profile.affiliation', 'profile.affiliation.update', 'profile.affiliation.revoke', 'logout', 'petunjuk.index', 'petunjuk.show'];
 
             if (! in_array($request->route()?->getName(), $allowed, true)) {
                 return redirect()->route('profile.affiliation')

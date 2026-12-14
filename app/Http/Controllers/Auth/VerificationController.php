@@ -45,6 +45,8 @@ class VerificationController extends Controller
 
         if ($user->markEmailAsVerified()) {
             event(new Verified($user));
+            // Email selamat datang + tautan Petunjuk, sekali saat akun aktif.
+            $user->sendWelcomeNotification();
         }
 
         Auth::login($user);

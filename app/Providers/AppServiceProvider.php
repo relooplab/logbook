@@ -8,6 +8,8 @@ use App\Models\MahasiswaTa;
 use App\Observers\LogbookEntryObserver;
 use App\Policies\LogbookEntryPolicy;
 use App\Policies\MahasiswaTaPolicy;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +41,22 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.force_https')) {
             URL::forceScheme('https');
         }
+
+        // Email reset kata sandi dalam Bahasa Indonesia (bawaan Laravel berbahasa Inggris).
+        ResetPassword::toMailUsing(function (object $notifiable, string $token): MailMessage {
+            Institution::forUser($notifiable)->applyToConfig();
+            $url = route('password.reset', ['token' => $token, 'email' => $notifiable->getEmailForPasswordReset()]);
+            $expire = config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
+
+            return (new MailMessage)
+                ->theme('clean-minimal')
+                ->subject('Atur Ulang Kata Sandi')
+                ->greeting('Halo '.$notifiable->name)
+                ->line('Anda menerima email ini karena ada permintaan atur ulang kata sandi untuk akun Anda.')
+                ->action('Atur Ulang Kata Sandi', $url)
+                ->line("Tautan ini berlaku selama {$expire} menit.")
+                ->line('Jika Anda tidak meminta atur ulang kata sandi, abaikan email ini. Kata sandi Anda tidak berubah.');
+        });
 
         // Terapkan profil institusi (brand dinamis) saat boot.
         try {

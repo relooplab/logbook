@@ -71,6 +71,10 @@ class RegisterController extends Controller
         // berubah di tengah jalan — method ini no-op jika sudah verified.
         if ($verificationRequired && ! $user->hasVerifiedEmail()) {
             $user->sendEmailVerificationNotification();
+        } else {
+            // Tanpa verifikasi, akun langsung aktif: kirim email selamat datang sekarang.
+            // (Bila verifikasi wajib, email ini dikirim setelah verifikasi berhasil.)
+            $user->sendWelcomeNotification();
         }
 
         // Mahasiswa: langsung ke dashboard (isi profil & pilih dosen).

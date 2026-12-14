@@ -14,3 +14,4 @@ nginx
 docker-compose.yml
 *.md
 !CHANGELOG.md
+!THIRD_PARTY_NOTICES.md

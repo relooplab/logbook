@@ -30,6 +30,7 @@ class EnsureDosenPendingApproval
         'profile.affiliation', 'profile.affiliation.update', 'profile.affiliation.revoke',
         'approval.index', 'approval.invite', 'approval.approve', 'approval.reject',
         'approval.penguji.approve', 'approval.penguji.reject',
+        'petunjuk.index', 'petunjuk.show',
     ];
 
     public function handle(Request $request, Closure $next): Response
