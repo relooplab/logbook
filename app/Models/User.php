@@ -378,6 +378,19 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Email selamat datang (berisi tautan Petunjuk). Best-effort: kegagalan
+     * mail/queue tidak boleh menggagalkan registrasi atau verifikasi.
+     */
+    public function sendWelcomeNotification(): void
+    {
+        try {
+            $this->notify(new \App\Notifications\WelcomeNotification);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
      * Convenience role helpers.
      */
     public function isAdmin(): bool
