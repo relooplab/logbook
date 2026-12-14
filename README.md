@@ -28,6 +28,7 @@
 - [Deployment dengan Docker Compose](#deployment-dengan-docker-compose)
 - [Pengujian](#pengujian)
 - [Dokumentasi](#dokumentasi)
+- [Ucapan terima kasih & pihak ketiga](#ucapan-terima-kasih--pihak-ketiga)
 - [Lisensi](#lisensi)
 
 ## 🖥️ Pratinjau
@@ -180,6 +181,23 @@ php artisan test
 | [🧩 Mode personal/institusi](docs/MODE-SPEC.md) | Spesifikasi mode aplikasi |
 | [📝 Glosarium](docs/GLOSSARY.md) | Istilah domain TA/KP |
 | [🧾 Changelog](CHANGELOG.md) | Riwayat rilis |
+
+## 🙏 Ucapan terima kasih & pihak ketiga
+
+Logbook dibangun di atas karya open source berikut. Terima kasih kepada para pembuat dan kontributornya.
+
+| Lapisan | Komponen |
+| --- | --- |
+| Backend | [Laravel](https://laravel.com) (Reverb, Sanctum, Tinker) · [Spatie Laravel Permission](https://github.com/spatie/laravel-permission) · [Laravel Excel](https://laravel-excel.com) / PhpSpreadsheet · [Laravel DomPDF](https://github.com/barryvdh/laravel-dompdf) / [dompdf](https://github.com/dompdf/dompdf) (LGPL-2.1) · [FPDI](https://github.com/Setasign/FPDI) & FPDF · [League CommonMark](https://commonmark.thephpleague.com) · Doctrine DBAL · Predis |
+| Antarmuka | [React](https://react.dev) · [PDF.js](https://mozilla.github.io/pdf.js/) (Mozilla, Apache-2.0) · [react-pdf-highlighter-plus](https://github.com/QuocVietHa08/react-pdf-highlighter-plus) · [pdf-lib](https://pdf-lib.js.org) · [Lucide Icons](https://lucide.dev) · [Tailwind CSS](https://tailwindcss.com) · [Vite](https://vite.dev) · Axios · [Pusher JS](https://github.com/pusher/pusher-js) |
+| Font & ikon | [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans) & [IBM Plex Mono](https://github.com/IBM/plex) (SIL OFL 1.1) · [Material Symbols](https://fonts.google.com/icons) (Google, Apache-2.0) |
+| Infrastruktur | MySQL · Redis · Nginx · Docker · [Mailpit](https://mailpit.axllent.org) |
+
+Daftar lengkap seluruh komponen beserta versi dan lisensinya ada di [**THIRD_PARTY_NOTICES.md**](THIRD_PARTY_NOTICES.md); teks lisensi yang wajib disertakan ada di [`licenses/`](licenses/). Perbarui daftar itu setiap kali dependensi berubah:
+
+```bash
+php artisan notices:generate
+```
 
 ## 📄 Lisensi
 
