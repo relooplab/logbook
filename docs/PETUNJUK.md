@@ -1,0 +1,732 @@
+# Petunjuk Penggunaan Logbook
+
+Panduan langkah demi langkah untuk **mahasiswa** dan **dosen** yang baru mendaftar. Mulailah dari bagian bertanda ★ (langkah pertama), lalu baca bagian lain sesuai kebutuhan.
+
+> Semua gambar diambil dari aplikasi versi saat ini memakai **data contoh**. Nama, judul, dan berkas di gambar hanyalah ilustrasi.
+
+**Daftar isi**
+
+- [A. Umum (dosen & mahasiswa)](#a-umum-dosen--mahasiswa)
+- [B. Mahasiswa](#b-mahasiswa)
+- [C. Dosen](#c-dosen)
+
+---
+
+## A. Umum (dosen & mahasiswa)
+
+### A1. ★ Daftar, verifikasi email, dan masuk
+
+**Mendaftar**
+
+1. Buka halaman **Daftar**.
+2. Pilih peran: kartu **Mahasiswa** ("Catat logbook bimbingan TA/KP") atau **Dosen** ("Bimbing & nilai mahasiswa").
+3. Isi **Nama**, **Email**, **Kata Sandi**, dan **Konfirmasi Kata Sandi**, lalu klik **Daftar**.
+
+![Form daftar dengan peran Mahasiswa terpilih](../public/images/petunjuk/u01b-daftar-mahasiswa.webp)
+
+![Form daftar dengan peran Dosen terpilih](../public/images/petunjuk/u01c-daftar-dosen.webp)
+
+**Verifikasi email**
+
+4. Setelah mendaftar, Anda diarahkan ke halaman **Verifikasi Email**. Buka kotak masuk email Anda dan klik tautan verifikasi.
+   - Tidak ada di kotak masuk? Periksa folder **Spam/Promosi**.
+   - Belum menerima email? Klik **Kirim Ulang Email Verifikasi**.
+   - Salah ketik alamat? Klik **Alamat email salah? Ganti email**.
+
+![Halaman verifikasi email](../public/images/petunjuk/u02-verifikasi-email.webp)
+
+> ⚠️ Akun yang **tidak diverifikasi dalam 7 hari** dihapus otomatis oleh sistem. Silakan daftar ulang bila itu terjadi.
+
+**Masuk**
+
+5. Di halaman **Masuk**, isi email dan kata sandi lalu klik **Masuk**.
+
+![Halaman masuk](../public/images/petunjuk/u01-login.webp)
+
+Setelah masuk pertama kali, lanjutkan ke langkah pertama sesuai peran Anda: [Mahasiswa B1](#b1--lengkapi-profil-dan-afiliasi) atau [Dosen C1](#c1--lengkapi-afiliasi-institusi-wajib).
+
+---
+
+### A2. Lupa kata sandi dan keluar
+
+1. Di halaman **Masuk**, klik **Lupa kata sandi?**.
+2. Masukkan email akun Anda, lalu klik **Kirim Tautan Reset**.
+3. Buka email dan ikuti tautan untuk membuat kata sandi baru.
+
+![Halaman lupa kata sandi](../public/images/petunjuk/u03-lupa-password.webp)
+
+- Pesan yang muncul selalu sama, terdaftar atau tidak emailnya (demi keamanan). Jika email tidak kunjung datang, pastikan alamatnya benar dan periksa folder spam.
+- **Ganti kata sandi** saat sudah masuk: menu avatar (kanan atas) → **Profil** → bagian **Keamanan Akun**.
+- **Keluar**: klik avatar di kanan atas → **Keluar**.
+
+---
+
+### A3. Mengenal dashboard dan sidebar
+
+Tampilan terbagi menjadi tiga area:
+
+| Area | Isi |
+|---|---|
+| **Header (atas)** | Kolom **Cari (Ctrl+K)**, lonceng **Notifikasi**, tombol mode gelap/terang, dan **avatar** (Profil, Kirim Masukan, Keluar). |
+| **Sidebar (kiri)** | Menu sesuai peran. Tombol **‹** di atas sidebar untuk menciutkan/membuka sidebar. |
+| **Konten (tengah)** | Halaman yang sedang dibuka. |
+
+**Menu sidebar mahasiswa**
+
+- **RINGKASAN**: Dashboard, Chat, Pengumuman, Jadwalkan Bimbingan, Seminar/sidang
+- **PROFIL**: Profil Akademik
+- **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program aktif): Logbook, Tambah Logbook, Kirim Perbaikan, Pesan Dosen, Workspace. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
+
+**Menu sidebar dosen**
+
+- **RINGKASAN**: Dashboard, Chat, Pengumuman
+- **BIMBINGAN**: Mahasiswa Saya, Riwayat Bimbingan, Antrean Review, Agenda Seminar/Sidang, Quick Review, Persetujuan
+- **WORKSPACE & DATA**: Workspace, Workspace Mahasiswa, Workspace Institusi
+- **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang
+
+![Dashboard mahasiswa](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
+
+![Dashboard dosen](../public/images/petunjuk/d00-dashboard.webp)
+
+> 💡 Kartu **Perlu Tindakan** (mahasiswa) dan banner kuning di dashboard dosen selalu menunjukkan hal yang paling mendesak. Cek kartu itu setiap kali masuk.
+
+---
+
+### A4. Notifikasi
+
+- Angka merah pada **lonceng** menunjukkan jumlah notifikasi yang belum dibaca. Klik lonceng untuk melihat daftar singkat, atau **Lihat semua** untuk halaman lengkap.
+- Di halaman **Notifikasi**, klik **Tandai semua sudah dibaca** untuk membersihkan penanda.
+- Contoh notifikasi: entri disetujui/diminta revisi, komentar baru pada PDF, pengumuman, bahan seminar terkirim, dan achievement baru.
+
+![Dropdown notifikasi](../public/images/petunjuk/u04-notifikasi.webp)
+
+![Halaman semua notifikasi](../public/images/petunjuk/u04b-notifikasi-halaman.webp)
+
+**Notifikasi email berkala** (bila diaktifkan admin):
+
+- **Digest mingguan** setiap Senin pukul 07.00 WIB berisi ringkasan bimbingan.
+- **Pengingat harian** pukul 08.00 WIB: mahasiswa yang lama tidak bimbingan dan antrean review dosen.
+
+---
+
+### A5. Chat dan pengumuman
+
+**Chat**
+
+1. Buka menu **Chat**. Daftar di kiri berisi semua dosen/mahasiswa yang terhubung dengan program Anda.
+2. Pilih nama lalu ketik pesan. Tekan **Enter** untuk mengirim.
+3. Dari halaman detail entri logbook, tombol **Diskusikan entri ini** langsung membuka chat dengan konteks entri tersebut.
+
+![Chat mahasiswa dengan dosen](../public/images/petunjuk/u05-chat.webp)
+
+**Pengumuman**
+
+- Mahasiswa melihat pengumuman dari dosen di menu **Pengumuman** dan di kartu **Pengumuman Belum Dibaca** pada dashboard. Klik **Tandai Dibaca** setelah membacanya. Dosen dapat melihat siapa yang belum membaca.
+- Cara dosen membuat pengumuman ada di [C10](#c10-membuat-pengumuman).
+
+![Daftar pengumuman di sisi mahasiswa](../public/images/petunjuk/u06-pengumuman-mahasiswa.webp)
+
+---
+
+### A6. Pencarian cepat (Ctrl+K)
+
+Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** di header. Ketik kata kunci; hasil dikelompokkan, misalnya **Entri** logbook dan **File Workspace**. Klik hasil untuk langsung membukanya.
+
+![Hasil pencarian cepat](../public/images/petunjuk/u07-pencarian.webp)
+
+---
+
+### A7. Format dan batas berkas
+
+| Tempat unggah | Format | Batas |
+|---|---|---|
+| Lampiran logbook / revisi | **PDF** (agar bisa dianotasi) | 1 berkas per entri, maks. **10 MB** (mengikuti pengaturan institusi) |
+| Workspace | PDF, DOC/DOCX, XLS/XLSX | maks. **50 MB per berkas**; beberapa berkas bisa diunggah sekaligus |
+| Finalisasi (cover, pengesahan, file lengkap) | PDF | 1 berkas per item |
+
+- Unggah dengan **klik** zona unggah atau **tarik & lepas** berkas ke zona tersebut.
+- Kuota penyimpanan mengikuti paket dosen pembimbing. Pemakaian terlihat di bagian bawah halaman Workspace.
+
+![Zona unggah di Workspace](../public/images/petunjuk/m07b-workspace-upload.webp)
+
+---
+
+### A8. Tanya jawab singkat
+
+**Muncul "419 Page Expired".**
+Sesi halaman kedaluwarsa karena terlalu lama dibiarkan. Muat ulang halaman (F5), lalu ulangi aksi. Isian logbook tersimpan otomatis sebagai draf, jadi tidak hilang.
+
+**Mahasiswa: tidak bisa memilih dosen.**
+Lengkapi dulu **NIM**, **WhatsApp**, dan **afiliasi sampai program studi** di Profil (lihat [B1](#b1--lengkapi-profil-dan-afiliasi)). Dosen yang muncul hanya dosen dari perguruan tinggi yang sama.
+
+**Mahasiswa: dosen yang dicari tidak muncul di daftar Pilih Dosen.**
+Dosen tersebut belum mendaftar atau belum mengisi afiliasi di perguruan tinggi Anda. Minta dosen menyelesaikan [C1](#c1--lengkapi-afiliasi-institusi-wajib).
+
+**Dosen: semua menu mengarah ke halaman Afiliasi.**
+Afiliasi institusi wajib diisi sampai program studi (lihat [C1](#c1--lengkapi-afiliasi-institusi-wajib)).
+
+**Dosen: diarahkan terus ke halaman Persetujuan.**
+Ada permintaan mahasiswa yang belum diputuskan lebih dari 4 hari. Setujui atau tolak dulu (lihat [C3](#c3--menerima-mahasiswa-persetujuan)).
+
+**Entri logbook berstatus "Terkunci".**
+Entri itu sudah dijawab lewat revisi. Perbaikan berikutnya dilakukan dengan revisi baru, bukan dengan mengedit entri lama.
+
+---
+
+## B. Mahasiswa
+
+Urutan yang disarankan untuk mahasiswa baru: **B1 → B2 → B3**. Bagian lain dipakai sesuai tahap bimbingan.
+
+### B1. ★ Lengkapi profil dan afiliasi
+
+Profil dan afiliasi **wajib** diisi sebelum Anda bisa memilih dosen.
+
+1. Klik avatar (kanan atas) → **Profil**, atau klik kartu **Lengkapi Profil Anda** di dashboard.
+2. Di **Informasi Profil**, isi **NIM** dan **WhatsApp** (wajib), serta Telegram/LinkedIn bila ada. Klik **Simpan Profil**.
+
+![Mengisi NIM dan WhatsApp di profil](../public/images/petunjuk/m01-profil-isi.webp)
+
+3. Di bagian **Afiliasi Akademik**, klik **Kelola Afiliasi**.
+4. Pilih berurutan: **Perguruan Tinggi → Fakultas → Departemen → Program Studi**, lalu klik **Simpan Afiliasi**.
+
+![Memilih afiliasi sampai program studi](../public/images/petunjuk/m01b-afiliasi-mahasiswa.webp)
+
+> 💡 Program studi Anda tidak ada di daftar? Hubungi dosen pembimbing atau admin prodi. Struktur afiliasi dibuat oleh dosen/admin saat mereka mendaftar.
+
+---
+
+### B2. ★ Pilih dosen pembimbing
+
+1. Setelah profil lengkap, buka **Pilih Dosen** dari dashboard (atau **Profil → Pilih Dosen**).
+2. Isi formulir:
+   - **Jenis Program**: TA atau KP.
+   - **Fase/Milestone Saat Ini**: fase yang sedang Anda jalani (misalnya *Penyusunan Proposal*).
+   - **Pembimbing 1**, **Pembimbing 2**, **Penguji 1**, **Penguji 2**: minimal satu dosen harus dipilih. Biasanya cukup pembimbing; penguji bisa ditetapkan kemudian.
+   - Khusus KP: Anda bisa langsung menambahkan teman satu kelompok.
+3. Klik **Kirim Permintaan**.
+
+![Formulir Pilih Dosen](../public/images/petunjuk/m02-pilih-dosen.webp)
+
+4. Dashboard akan menampilkan **Menunggu Persetujuan Dosen**. Program aktif setelah dosen menyetujui; Anda akan mendapat notifikasi.
+
+![Status menunggu persetujuan dosen](../public/images/petunjuk/m02b-menunggu-persetujuan.webp)
+
+5. Setelah disetujui, menu **TUGAS AKHIR** (atau **KERJA PRAKTIK**) muncul di sidebar dan Anda siap menulis logbook.
+
+![Dashboard setelah disetujui dosen](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
+
+> ⚠️ Jika permintaan **ditolak**, alasan penolakan ditampilkan dan Anda dapat memilih dosen lain.
+> ⚠️ Akun mahasiswa yang **tidak memilih dosen dalam 1 bulan** dihapus otomatis.
+
+**Mengusulkan penguji belakangan.** Buka **Profil Akademik** → **Usulkan Dosen Penguji**. Usulan perlu disetujui semua dosen terkait sebelum ditetapkan.
+
+![Profil Akademik dan usulan penguji](../public/images/petunjuk/m15-profil-akademik.webp)
+
+---
+
+### B3. ★ Menulis logbook pertama
+
+Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langkah**, dengan ringkasan entri di panel kanan.
+
+1. Klik **Tambah Logbook** di sidebar, atau **Buat Sesi** di dashboard.
+2. **Langkah 1 · Info Bimbingan**
+   - **Penerima**: dosen yang akan mereview entri (pembimbing atau penguji). Pembimbing tetap mendapat pemberitahuan.
+   - **Tanggal Bimbingan** dan **Topik Bimbingan**.
+   - Nomor **Sesi** terisi otomatis. Klik **Lanjut**.
+
+![Langkah 1: info bimbingan](../public/images/petunjuk/m03-logbook-langkah1.webp)
+
+3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib). Lalu pilih:
+   - **Lanjut ke anotasi PDF** untuk menandai langsung di PDF, atau
+   - **Lewati & isi manual**.
+
+![Langkah 2: unggah berkas](../public/images/petunjuk/m03-logbook-langkah2.webp)
+
+4. **Langkah 3 · Jawaban** (opsional untuk sesi biasa): catat poin masukan dosen dan apa yang sudah Anda kerjakan.
+   - Cara cepat: **Buka PDF & Tandai** → tandai bagian PDF di tab baru → kembali dan klik **Salin ke Jawaban**. Poin yang ditandai masuk otomatis.
+   - Cara manual: klik **Tambah manual**, isi **Komentar dosen**, **Halaman**, **Perbaikan Anda**, dan **Status** (Sudah/Sebagian/Belum).
+   - **Pesan untuk Dosen** (opsional): progres dan kendala singkat.
+
+![Langkah 3: jawaban dan pesan untuk dosen](../public/images/petunjuk/m03-logbook-langkah3.webp)
+
+5. **Langkah 4 · Review & Kirim**: periksa ringkasan, lalu klik **Kirim ke Dosen**.
+
+![Langkah 4: periksa lalu kirim](../public/images/petunjuk/m03-logbook-langkah4.webp)
+
+- Belum siap mengirim? Klik **Simpan Draf**. Draf tersimpan di akun Anda dan bisa dilanjutkan dari perangkat lain.
+- Ketikan juga tersimpan otomatis selama mengisi, jadi tidak hilang bila tab tertutup.
+
+> ⚠️ **Masih ada revisi yang belum dijawab?** Formulir akan menampilkan peringatan. Jawaban revisi harus dikirim lewat **Kirim Perbaikan** ([B5](#b5-mengirim-perbaikan-revisi)), bukan sesi baru. Centang **"Ini topik baru, bukan jawaban revisi."** hanya jika memang membahas topik lain.
+
+![Peringatan revisi pada formulir logbook](../public/images/petunjuk/m03b-peringatan-revisi.webp)
+
+---
+
+### B4. Membaca feedback dan anotasi PDF dosen
+
+**Status entri**
+
+| Status | Arti |
+|---|---|
+| Draf | Belum dikirim |
+| Menunggu Review | Sudah dikirim, belum diputuskan dosen |
+| Disetujui | Sesi diterima dan dihitung dalam progres |
+| Revisi Diminta | Dosen meminta perbaikan |
+| Revisi Sedang Dikerjakan / Terkunci | Entri sedang/sudah dijawab lewat revisi |
+| Diarsipkan | Disimpan dosen tanpa dinilai |
+
+1. Buka **Logbook** untuk melihat semua entri beserta statusnya. Kolom **Dilihat Dosen** menunjukkan apakah dosen sudah membuka entri.
+
+![Daftar logbook mahasiswa](../public/images/petunjuk/m06-logbook-daftar.webp)
+
+2. Klik **Detail** pada entri untuk membaca **Pesan Dosen** dan tabel **Jawaban**.
+
+![Detail entri dengan pesan dosen](../public/images/petunjuk/m04-detail-entri-revisi.webp)
+
+3. Klik **Buka PDF** untuk melihat **anotasi** dosen. Kotak berwarna di halaman menandai bagian yang dikomentari; daftar komentar ada di panel kiri dan bisa difilter per status (**Baru**, **Dibalas**, **Selesai**). Pada setiap komentar Anda bisa:
+   - **Balas**, atau
+   - menandai **Sudah dibetulkan**.
+
+![Anotasi PDF dari sisi mahasiswa](../public/images/petunjuk/m04b-pdf-anotasi-mahasiswa.webp)
+
+4. Menu **Pesan Dosen** merangkum seluruh umpan balik dan alur revisi per topik dalam satu halaman.
+
+![Riwayat umpan balik](../public/images/petunjuk/m04c-pesan-dosen.webp)
+
+---
+
+### B5. Mengirim perbaikan (revisi)
+
+Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perbaikan tersambung dengan komentar dosen. Revisi selalu menjawab **satu** entri.
+
+1. Klik **Kirim Perbaikan** di sidebar atau dashboard. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
+2. **Langkah 1 · Pilih Sesi**:
+   - Pilih **entri yang dijawab** dan **Penerima** (default: Pembimbing 1).
+   - Tandai setiap anotasi PDF dosen: **Sudah**, **Sebagian**, atau **Belum**.
+
+![Perbaikan langkah 1: pilih sesi](../public/images/petunjuk/m05-perbaikan-langkah1.webp)
+
+3. **Langkah 2 · Upload File**: unggah berkas versi perbaikan.
+
+![Perbaikan langkah 2: unggah berkas revisi](../public/images/petunjuk/m05-perbaikan-langkah2.webp)
+
+4. **Langkah 3 · Salin**: komentar dosen sudah tersalin sebagai baris jawaban. Lengkapi **Perbaikan Anda** dan **Status** setiap baris.
+
+![Perbaikan langkah 3: lengkapi jawaban](../public/images/petunjuk/m05-perbaikan-langkah3.webp)
+
+5. **Langkah 4 · Kirim**: periksa, lalu klik **Kirim ke Pembimbing 1** (label mengikuti penerima yang dipilih).
+
+![Perbaikan langkah 4: kirim](../public/images/petunjuk/m05-perbaikan-langkah4.webp)
+
+- Revisi bisa ditujukan ke **pembimbing** atau **penguji**. Pembimbing tetap mendapat notifikasi.
+- Maksimal **3 putaran revisi** per entri.
+- Draf revisi bisa disimpan dulu dengan **Simpan Draf**, tetapi baru bisa dikirim setelah ditautkan ke satu entri.
+
+---
+
+### B6. Menandai di PDF lalu menyalin ke jawaban
+
+Fitur ini menghemat waktu menulis tabel jawaban, baik untuk logbook baru maupun revisi:
+
+1. Di langkah **Jawaban/Salin**, klik **Buka PDF & Tandai**. PDF terbuka di tab baru.
+2. Pilih mode **Teks** (blok teks) atau **Area** (tarik kotak), lalu beri catatan pada bagian yang Anda perbaiki.
+3. Kembali ke tab formulir dan klik **Salin ke Jawaban**. Setiap tanda menjadi satu baris jawaban berisi halaman dan catatan.
+4. Lengkapi kolom yang masih kosong.
+
+> 💡 Muncul pesan "Belum ada yang baru"? Berarti belum ada tanda baru di PDF. Tandai dulu, lalu klik **Salin ke Jawaban** lagi.
+
+---
+
+### B7. Workspace (penyimpanan dokumen TA/KP)
+
+Workspace adalah folder dokumen TA/KP Anda. **Dosen pembimbing dapat melihat dan mengunduh** berkas di sini. Yang dapat mengunggah adalah mahasiswa pemilik program (termasuk anggota kelompok KP).
+
+1. Buka menu **Workspace**.
+2. Isi **Label Bab** (opsional, misalnya *Bab 1*, *Data*, *Proposal*), pilih berkas (klik atau tarik & lepas), lalu klik **Upload**.
+3. Berkas dikelompokkan per label. Gunakan filter **Tipe** dan kolom **Cari** untuk menemukan berkas.
+4. Ikon pada setiap berkas: 👁 pratinjau (PDF), unduh, ✏ ubah label/catatan, 🗑 hapus.
+
+![Workspace mahasiswa](../public/images/petunjuk/m07-workspace.webp)
+
+> 💡 Berkas di Workspace bisa langsung dipilih sebagai **materi seminar** ([B10](#b10-mengirim-bahan-seminarsidang)), jadi tidak perlu diunggah ulang.
+
+---
+
+### B8. Jadwalkan bimbingan
+
+1. Buka **Jadwalkan Bimbingan**.
+2. Klik **Buka Jadwalkan Bimbingan** pada kartu dosen untuk membuka tautan jadwal (Google Calendar/Calendly, dll.), atau **Hubungi WhatsApp** bila dosen mengaktifkannya.
+
+![Daftar dosen dan tautan jadwal bimbingan](../public/images/petunjuk/m08-jadwal-bimbingan.webp)
+
+Kartu dosen hanya muncul bila dosen sudah mengisi tautan jadwal di profilnya ([C2](#c2--lengkapi-profil-dan-tautan-jadwal-bimbingan)).
+
+---
+
+### B9. Memantau progres
+
+Dashboard menampilkan beberapa kartu pemantauan:
+
+- **Progres Bimbingan**: jumlah sesi disetujui dibanding target, dosen pembimbing/penguji, dan **status kesehatan bimbingan**:
+
+  | Status | Arti |
+  |---|---|
+  | 🟢 Sehat | Bimbingan terakhir kurang dari 15 hari lalu |
+  | 🟡 Perhatian | 15–40 hari |
+  | 🔴 Kritis/Risiko | Lebih dari 40 hari, atau belum pernah bimbingan |
+
+  ![Kartu progres bimbingan](../public/images/petunjuk/m09b-progres.webp)
+
+- **Perjalanan TA/KP**: fase saat ini dan langkah berikutnya. Fase ditetapkan oleh dosen pembimbing.
+
+  ![Kartu perjalanan TA](../public/images/petunjuk/m09c-perjalanan.webp)
+
+- **Pencapaian**: badge yang terbuka otomatis. Ada 8 badge:
+  - Langkah Pertama
+  - Konsisten
+  - Zero Revisi
+  - Comeback
+  - Setengah Jalan
+  - Garis Akhir
+  - Responsif
+  - Tepat Waktu
+
+  ![Kartu pencapaian](../public/images/petunjuk/m09d-achievement.webp)
+
+- **Statistik Ringkas**: streak konsistensi, rasio revisi, dan rata-rata waktu tunggu review.
+
+  ![Kartu statistik ringkas](../public/images/petunjuk/m09h-statistik.webp)
+
+- **Aktivitas 12 Bulan**: peta intensitas bimbingan (semakin gelap, semakin aktif).
+
+  ![Heatmap aktivitas 12 bulan](../public/images/petunjuk/m09e-heatmap.webp)
+
+> 💡 Mahasiswa yang lama tidak bimbingan dapat menerima email pengingat, dan dosen pembimbing ikut diberi tahu.
+
+---
+
+### B10. Mengirim bahan seminar/sidang
+
+1. Klik **Kirim Bahan Seminar/Sidang** di kartu **Perjalanan TA** pada dashboard, atau buka menu **Seminar/sidang**.
+2. **Jenis Bahan** terisi otomatis sesuai fase (misalnya *Seminar Proposal*). Jika sudah siap lebih awal, Anda boleh memilih jenis berikutnya.
+3. Isi formulir:
+   1. **Jadwal**: tanggal, waktu, lokasi, dan tautan rapat daring bila ada.
+   2. **Surat Undangan** (wajib): unggah berkas dan centang dosen yang diundang.
+   3. **Dokumen Materi** (wajib): **unggah baru** atau **ambil dari Workspace**.
+   4. **Dokumen Tambahan / tautan** (opsional), serta **Catatan Keterangan**.
+4. Klik **Kirim**. Dosen terkait langsung mendapat notifikasi.
+
+![Formulir pengajuan seminar proposal](../public/images/petunjuk/m10-seminar-form.webp)
+
+5. Pantau bahan yang sudah dikirim di **Seminar/sidang**. Anda dapat **Edit** selama seminar belum ditandai selesai oleh dosen. Setelah itu, perubahan perlu persetujuan dosen.
+
+![Riwayat seminar/sidang](../public/images/petunjuk/m10c-seminar-daftar.webp)
+
+![Detail bahan seminar terkirim](../public/images/petunjuk/m10b-seminar-terkirim.webp)
+
+> ⚠️ Perhatikan **Catatan Hardcopy** dari dosen, misalnya kewajiban menyerahkan cetakan laporan paling lambat 48 jam sebelum seminar.
+
+---
+
+### B11. Finalisasi TA/KP
+
+Setelah sidang, kirim kelengkapan akhir untuk disetujui pembimbing.
+
+1. Buka halaman **Finalisasi TA**.
+2. Isi **Abstrak** dan **Keyword**, lalu unggah **File Cover**, **Lembar Pengesahan**, dan **File Lengkap** (semua PDF). Untuk **KP**, cukup File Lengkap.
+3. Klik **Kirim Finalisasi**.
+
+![Formulir finalisasi TA](../public/images/petunjuk/m11-finalisasi-form.webp)
+
+4. Pantau **Status Item**:
+
+   | Status | Arti |
+   |---|---|
+   | Submitted | Menunggu dosen |
+   | Approved | Disetujui **semua** pembimbing |
+   | Rejected | Ditolak; baca alasannya, perbaiki, lalu kirim ulang |
+
+![Status item finalisasi](../public/images/petunjuk/m11b-finalisasi-status.webp)
+
+Jika semua item disetujui saat fase **Sidang**, fase otomatis maju ke **Achievement Unlocked** 🎉.
+
+---
+
+### B12. Mengekspor rekap bimbingan
+
+Di kartu **Perjalanan TA** pada dashboard, klik **Rekap PDF** atau **Excel** untuk mengunduh rekap seluruh sesi bimbingan, misalnya untuk syarat seminar/sidang.
+
+![Tautan Rekap PDF dan Excel](../public/images/petunjuk/m09c-perjalanan.webp)
+
+---
+
+### B13. Khusus Kerja Praktik (KP)
+
+Program KP punya dua menu tambahan di sidebar.
+
+**Logbook Harian** mencatat kegiatan harian di tempat KP, terpisah dari logbook bimbingan.
+
+1. Buka **Logbook Harian** → **+ Tambah Catatan**.
+2. Isi **Tanggal**, **Kegiatan**, dan **Kendala**, serta lampirkan hingga **2 foto** kegiatan. Klik **Simpan**.
+
+![Formulir catatan harian KP](../public/images/petunjuk/m13-logbook-harian-form.webp)
+
+![Daftar logbook harian KP](../public/images/petunjuk/m13b-logbook-harian.webp)
+
+**Profil Perusahaan** berisi nama instansi, alamat, **jenis instansi**, **pembimbing lapangan**, dan profil singkat. Klik **Simpan** setelah mengisi.
+
+![Profil perusahaan KP](../public/images/petunjuk/m14-profil-perusahaan.webp)
+
+**Kelompok KP.** Anggota kelompok ditampilkan di dashboard. Tambah teman lewat **Profil Akademik → Tambah teman ke kelompok**.
+
+![Dashboard mahasiswa KP](../public/images/petunjuk/m14b-dashboard-kp.webp)
+
+---
+
+## C. Dosen
+
+Urutan yang disarankan untuk dosen baru: **C1 → C2 → C3**.
+
+### C1. ★ Lengkapi afiliasi institusi (wajib)
+
+Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahkan ke halaman ini.
+
+1. Buka **Afiliasi Institusi** (otomatis terbuka setelah verifikasi email).
+2. Isi **Perguruan Tinggi**, **Fakultas**, **Departemen**, dan **Program Studi**. Semua tingkat wajib diisi. Gunakan nama resmi supaya mahasiswa dapat menemukan Anda.
+3. Klik **Simpan Afiliasi**.
+
+![Halaman afiliasi saat belum terisi](../public/images/petunjuk/d01-afiliasi-gate.webp)
+
+![Mengisi afiliasi institusi](../public/images/petunjuk/d01b-afiliasi-isi.webp)
+
+- Mahasiswa hanya dapat memilih dosen dari **perguruan tinggi yang sama**.
+- Satu dosen boleh punya lebih dari satu afiliasi; satu ditandai **Utama**.
+- Bila prodi Anda sudah **berlangganan**, afiliasi perlu disetujui admin terlebih dahulu sebelum **Workspace Institusi** dapat diakses.
+
+---
+
+### C2. ★ Lengkapi profil dan tautan jadwal bimbingan
+
+1. Klik avatar → **Profil**.
+2. Lengkapi bagian-bagian berikut:
+   - **Kontak & Komunikasi**: WhatsApp/Telegram. Centang **bimbingan via WhatsApp/Telegram** bila bersedia dihubungi lewat kanal itu.
+   - **Tautan Akademik**: Google Scholar, ORCID, SINTA, ResearchGate.
+   - **Tautan jadwal bimbingan**: misalnya Google Calendar appointment atau Calendly. Tautan ini muncul di halaman **Jadwalkan Bimbingan** mahasiswa.
+3. Klik **Simpan Perubahan**.
+
+![Profil dosen](../public/images/petunjuk/d02-profil-dosen.webp)
+
+---
+
+### C3. ★ Menerima mahasiswa (Persetujuan)
+
+1. Buka **Persetujuan**. Di **Permintaan Menunggu** tampil mahasiswa yang memilih Anda beserta program dan dosen yang dipilihnya.
+2. Untuk menyetujui, isi:
+   - **Judul TA** (opsional; boleh diisi mahasiswa kemudian) atau **Tempat KP**.
+   - **Peran Anda untuk mahasiswa ini**: Pembimbing I/II atau Penguji I/II.
+   - **Target Sesi** (default 7) dan **Fase/Milestone** (bisa disesuaikan).
+3. Klik **Setujui & Assign**. Atau isi **Alasan Penolakan** lalu klik **Tolak**; alasan akan ditampilkan ke mahasiswa.
+
+![Halaman persetujuan dosen](../public/images/petunjuk/d03-persetujuan.webp)
+
+![Formulir menyetujui mahasiswa](../public/images/petunjuk/d03b-persetujuan-isi.webp)
+
+- **Tambah Mahasiswa Manual**: masukkan email mahasiswa. Mahasiswa tetap perlu verifikasi email dan memilih dosen.
+- **Permintaan Penguji**: usulan penguji dari mahasiswa juga diputuskan di halaman ini.
+
+> ⚠️ Putuskan permintaan **dalam 4 hari**. Lewat dari itu, akses menu lain dibatasi sampai permintaan diputuskan.
+
+---
+
+### C4. Antrean Review dan memutuskan entri
+
+1. Pantau kartu **Antrean Review** di dashboard, atau buka menu **Antrean Review**. Logbook dan revisi yang menunggu ditampilkan dengan label **Baru** bila belum dibuka.
+
+![Antrean review di dashboard](../public/images/petunjuk/d04b-antrean-dashboard.webp)
+
+![Halaman antrean review](../public/images/petunjuk/d04-antrean-review.webp)
+
+2. Klik **Tinjau →**. Halaman detail menampilkan:
+   - topik, **Pesan untuk Dosen**, dan berkas (**Buka PDF**);
+   - **Jawaban Mahasiswa**: transkrip masukan Anda dan perbaikan mahasiswa. Anda bisa membalas per baris.
+
+![Detail entri yang direview](../public/images/petunjuk/d05b-review-detail.webp)
+
+3. Di **Keputusan Review**, pilih salah satu:
+   - **Setujui**: sudah benar, lanjut. Pesan boleh kosong.
+   - **Minta Revisi**: pesan **wajib minimal 20 karakter**.
+   - **Arsipkan**: simpan tanpa dinilai.
+4. Klik **Simpan Keputusan**.
+
+![Panel keputusan review](../public/images/petunjuk/d05-keputusan-review.webp)
+
+- **Buat dari Anotasi** menyusun pesan otomatis dari komentar PDF yang belum selesai.
+- **+ Simpan sebagai Template** menyimpan pesan yang sering dipakai; pilih lagi lewat **Template Feedback**.
+- **Simpan Draf** menyimpan keputusan yang belum final.
+- Jika PDF belum Anda buka, aplikasi meminta konfirmasi sebelum keputusan disimpan.
+- Di halaman Antrean Review, beberapa entri bisa dicentang lalu **Setujui**/**Arsipkan** sekaligus.
+
+---
+
+### C5. Memberi anotasi pada PDF
+
+1. Dari detail entri, klik **Buka PDF**.
+2. Pilih mode **Teks** (blok teks) atau **Area** (tarik kotak pada gambar/tabel), lalu tulis komentar.
+3. Komentar tampil di panel **Tandaan** dan bisa difilter per jenis, halaman, atau status (**Baru**, **Dibalas**, **Selesai**). Aksi pada setiap komentar:
+   - **Balas**
+   - **Buka kembali**
+   - **Ubah**
+   - **Hapus**
+4. Tab **Draf** menampilkan berkas utama; tab **Catatan** menampilkan berkas catatan perbaikan. **Unduh PDF** mengunduh PDF beserta tanda/anotasinya.
+
+![Viewer anotasi PDF sisi dosen](../public/images/petunjuk/d06-pdf-anotasi-dosen.webp)
+
+> 💡 Setelah menganotasi, kembali ke halaman detail dan klik **Buat dari Anotasi** agar pesan revisi tersusun otomatis.
+
+---
+
+### C6. Quick Review
+
+Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (misalnya "1 dari 2"), lengkap dengan transkrip jawaban, pesan terakhir, dan panel keputusan. Pilih keputusan lalu klik **Simpan & Berikutnya** untuk langsung lanjut ke entri berikutnya.
+
+![Quick Review](../public/images/petunjuk/d07-quick-review.webp)
+
+---
+
+### C7. Mereview revisi (termasuk sebagai penguji)
+
+- Revisi tampil di antrean dengan label **Revisi** dan keterangan **Menjawab Sesi N**.
+- Halaman review revisi menampilkan:
+  - setiap komentar Anda sebelumnya berdampingan dengan **Perbaikan mahasiswa** dan statusnya;
+  - tabel **Anotasi PDF sesi #N**.
+- Klik **Tandai selesai di PDF** pada baris yang sudah beres, lalu putuskan seperti biasa.
+- Bila mahasiswa memilih Anda (sebagai **penguji**) sebagai penerima revisi, entri itu masuk ke antrean Anda dengan alur yang sama. Pembimbing tetap mendapat notifikasi.
+
+![Review revisi mahasiswa](../public/images/petunjuk/d08-review-revisi.webp)
+
+---
+
+### C8. Memantau mahasiswa (Mahasiswa Saya, kesehatan, fase)
+
+1. **Mahasiswa Saya** menampilkan semua mahasiswa yang Anda bimbing atau uji.
+   - Filter: program, fase, status, dan peran.
+   - Tampilan bisa **Daftar** atau **Kelompokkan per Fase**.
+   - **Fase** bisa diubah langsung dari baris mahasiswa (pilih fase → **Simpan**).
+
+![Daftar Mahasiswa Saya](../public/images/petunjuk/d09-mahasiswa-saya.webp)
+
+2. Klik **Lihat** untuk membuka **Detail Mahasiswa**. Halaman ini memuat kontak, progres, fase, achievement, statistik, timeline, dan tombol **Chat**, **Workspace**, serta **Rekap PDF**. Pembimbing juga dapat **mengganti dosen penguji** dari sini.
+
+![Detail mahasiswa](../public/images/petunjuk/d09b-detail-mahasiswa.webp)
+
+3. Di dashboard, beberapa kartu membantu menentukan prioritas:
+   - **Mahasiswa Prioritas** mendahulukan status kritis/perhatian.
+   - **Health Bimbingan** merangkum status Sehat/Perhatian/Kritis (ambang 15 dan 40 hari, sama seperti [B9](#b9-memantau-progres)).
+   - **Distribusi Fase** menampilkan sebaran mahasiswa per fase.
+
+![Mahasiswa prioritas](../public/images/petunjuk/d09e-prioritas.webp)
+
+![Health bimbingan](../public/images/petunjuk/d09c-health.webp)
+
+![Distribusi fase](../public/images/petunjuk/d09d-fase.webp)
+
+---
+
+### C9. Riwayat bimbingan dan ekspor
+
+**Riwayat Bimbingan** memuat seluruh logbook dan revisi mahasiswa Anda. Halaman ini dilengkapi ringkasan jumlah, pencarian, serta filter jenis, status, mahasiswa, dan rentang tanggal. Rekap bimbingan per mahasiswa dapat diunduh lewat tombol **Rekap PDF** di **Detail Mahasiswa**.
+
+![Riwayat bimbingan](../public/images/petunjuk/d10-riwayat-bimbingan.webp)
+
+---
+
+### C10. Membuat pengumuman
+
+1. Buka **Pengumuman** → **+ Buat Pengumuman**.
+2. Isi **Judul** dan **Isi Pengumuman**, lalu pilih target: **Semua mahasiswa bimbingan** atau **Pilih manual per mahasiswa**.
+3. Klik **Kirim Pengumuman**.
+
+![Membuat pengumuman](../public/images/petunjuk/d11-pengumuman-buat.webp)
+
+4. Di daftar pengumuman terlihat jumlah **Terkirim** dan **Sudah baca**. Klik **Lihat Detail** untuk laporan per mahasiswa, atau **Ingatkan yang belum baca**.
+
+![Daftar pengumuman dosen](../public/images/petunjuk/d11b-pengumuman-daftar.webp)
+
+![Laporan baca pengumuman](../public/images/petunjuk/d11c-pengumuman-laporan.webp)
+
+---
+
+### C11. Agenda seminar/sidang dan bahan mahasiswa
+
+1. **Agenda Seminar/Sidang** menampilkan jadwal seminar mahasiswa yang Anda bimbing/uji, diurutkan dari yang terdekat. Ada tab **Akan Datang** dan **Riwayat**, serta filter peran dan jenis.
+
+![Agenda seminar/sidang](../public/images/petunjuk/d12-agenda-seminar.webp)
+
+2. Klik **Lihat Bahan** untuk membuka detail. Di halaman ini Anda dapat:
+   - **Buka PDF** atau **Download** surat undangan dan materi;
+   - **Balas via Chat**;
+   - mengisi **Catatan Hardcopy** (misalnya batas penyerahan cetakan);
+   - mengoreksi **Jenis Bahan** bila mahasiswa salah memilih (fase ikut disesuaikan).
+3. Setelah seminar berlangsung, klik **Catat Hasil Sidang / Seminar** ([C12](#c12-riwayat-sidang-dan-penilaian)).
+
+![Detail bahan seminar](../public/images/petunjuk/d12b-detail-bahan.webp)
+
+---
+
+### C12. Riwayat sidang dan penilaian
+
+1. Buka **Riwayat Sidang** (atau **Catat Sidang** di dashboard).
+2. Di **Catat Riwayat Sidang / Seminar**, isi:
+   - **Mahasiswa bimbingan**, atau ketik nama mahasiswa **di luar sistem**;
+   - **Jenis**, **Tanggal**, dan **Hasil** (Lulus / Lulus + Revisi / Mengulang);
+   - **Penguji**, serta nama **pembimbing** mahasiswa yang diuji (maks. 3).
+3. Klik **Simpan Riwayat**.
+
+![Formulir catat riwayat sidang](../public/images/petunjuk/d13-catat-sidang.webp)
+
+4. Bagian **Nilai yang perlu Anda isi** menampilkan sidang yang menunggu nilai Anda (0–100).
+5. Gunakan **Export PDF** untuk mengunduh riwayat menguji (misalnya untuk BKD).
+
+![Riwayat sidang dan nilai](../public/images/petunjuk/d13b-riwayat-sidang.webp)
+
+---
+
+### C13. Menyetujui finalisasi
+
+1. Buka halaman **Review Finalisasi**. Halaman ini menampilkan semua mahasiswa bimbingan beserta item finalisasinya.
+2. Untuk setiap item (Abstrak, Keyword, File Cover, Lembar Pengesahan, File Lengkap):
+   - klik **Setujui**, atau
+   - tulis alasan (minimal 5 karakter) lalu klik **Tolak**.
+   - **Unlock** membuka kembali item yang sudah disetujui.
+3. Item baru final (**Approved**) bila **semua pembimbing** menyetujui.
+4. Isi **Nilai Akhir** (0–100) → **Simpan Nilai**.
+
+![Review finalisasi](../public/images/petunjuk/d14-finalisasi-review.webp)
+
+---
+
+### C14. Grup dosen
+
+1. Buka **Grup Dosen** → **Buat Grup Baru**: isi nama dan pilih level (Universitas/Fakultas/Departemen/Program Studi).
+2. Undang rekan dari universitas yang sama lewat **Pilih dosen untuk diundang… → Undang**. Rekan yang diundang perlu menerima undangan terlebih dahulu.
+3. Anggota grup dapat melihat data bimbingan rekan sesuai hubungan langsung (grup atau TA bersama).
+
+![Grup dosen](../public/images/petunjuk/d15-grup-dosen.webp)
+
+---
+
+### C15. Workspace dosen
+
+- **Workspace**:
+  - **Workspace Pribadi**: berkas milik Anda sendiri, misalnya bahan ajar. Hanya Anda yang bisa melihatnya.
+  - **Workspace Bimbingan**: daftar workspace setiap mahasiswa. Klik **Buka** untuk melihat dan mengunduh berkas mahasiswa.
+- **Workspace Mahasiswa**: pemakaian kuota penyimpanan Anda, termasuk berkas mahasiswa bimbingan yang dibebankan ke kuota Anda. Berkas lama bisa dihapus dari sini.
+- **Workspace Institusi**: folder bersama tingkat universitas/fakultas/departemen/prodi. Hanya tersedia bila institusi berlangganan dan afiliasi Anda sudah disetujui admin.
+
+![Workspace dosen](../public/images/petunjuk/d16-workspace-saya.webp)
+
+![Kuota dan berkas workspace mahasiswa](../public/images/petunjuk/d16b-workspace-mahasiswa.webp)
+
+---
+
+*Butuh bantuan lebih lanjut? Gunakan **Kirim Masukan** di menu avatar (kanan atas).*
