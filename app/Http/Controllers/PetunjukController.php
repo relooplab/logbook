@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Institution;
 use App\Support\Petunjuk;
+use App\Support\ReleaseVersion;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -22,6 +24,43 @@ class PetunjukController extends Controller
             'firstSteps' => Petunjuk::firstSteps($user),
             'current' => null,
         ]);
+    }
+
+    /**
+     * Topik publik (A1) untuk tamu. User yang sudah login & lolos verifikasi
+     * email melihat versi dalam aplikasi (dengan sidebar topik perannya).
+     */
+    public function publicTopic(Request $request): View
+    {
+        $topic = Petunjuk::PUBLIC_TOPICS[0];
+        $user = $request->user();
+
+        if ($user && $this->passesEmailVerification($user)) {
+            return $this->show($request, $topic);
+        }
+
+        try {
+            $institution = Institution::active();
+        } catch (\Throwable $e) {
+            $institution = null;
+        }
+        $data = Petunjuk::topic($topic);
+
+        return view('petunjuk.public', [
+            'topic' => $data,
+            'html' => Petunjuk::render($data['body'], null),
+            'appName' => $institution?->app_name ?: config('app.name'),
+            'adminContactEmail' => $institution?->admin_contact_email,
+            'version' => ReleaseVersion::get(),
+        ]);
+    }
+
+    /** Sama dengan gate EnsureEmailVerified: belum verifikasi -> tampilan publik. */
+    private function passesEmailVerification($user): bool
+    {
+        return ! config('app.enforce_email_verification')
+            || ! Institution::emailVerificationRequiredNow()
+            || $user->hasVerifiedEmail();
     }
 
     public function show(Request $request, string $topic): View

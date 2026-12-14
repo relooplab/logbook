@@ -45,6 +45,7 @@
             <a href="#fitur" class="hover:text-text-primary transition-colors">Fitur</a>
             <a href="#peran" class="hover:text-text-primary transition-colors">Peran</a>
             <a href="#faq" class="hover:text-text-primary transition-colors">FAQ</a>
+            <a href="{{ auth()->check() ? route('petunjuk.index') : route('petunjuk.public') }}" class="hover:text-text-primary transition-colors">Panduan</a>
         </nav>
         <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-theme-toggle class="landing-icon-button" aria-label="Ganti mode gelap atau terang" title="Mode gelap/terang">
@@ -64,7 +65,7 @@
     </div>
     <nav id="landing-mobile-nav" aria-label="Navigasi seluler" class="landing-mobile-nav hidden lg:hidden" hidden>
         <div class="landing-container flex flex-col gap-1 pb-4 text-sm font-medium">
-            <a href="#alur">Alur</a><a href="#fitur">Fitur</a><a href="#peran">Peran</a><a href="#faq">FAQ</a>
+            <a href="#alur">Alur</a><a href="#fitur">Fitur</a><a href="#peran">Peran</a><a href="#faq">FAQ</a><a href="{{ auth()->check() ? route('petunjuk.index') : route('petunjuk.public') }}">Panduan</a>
             @auth
                 <a href="{{ route('dashboard') }}" class="sm:hidden landing-accent-blue">Ke Dashboard</a>
             @else

@@ -42,8 +42,10 @@
 
         <button type="submit" id="submit-btn"
             class="w-full rounded-xl bg-accent-blue hover:bg-accent-blue/85 text-[#0b1420] py-2 text-sm font-semibold transition-colors">Daftar</button>
-        <a href="{{ route("login") }}" class="block text-center text-sm text-brand hover:underline">Sudah punya akun?
-            Masuk</a>
+        <p class="block text-center text-sm text-text-secondary">Sudah punya akun? <a href="{{ route("login") }}"
+                class="text-brand hover:underline">Masuk</a>
+            <span aria-hidden="true" class="mx-1 text-border">|</span>
+            <a href="{{ route("petunjuk.public") }}" class="text-brand hover:underline">Panduan</a></p>
         @if (!empty($adminContactEmail ?? null))
         <p class="block text-center text-sm text-text-secondary">Ada kendala? Hubungi <a href="mailto:{{ $adminContactEmail }}" class="text-brand hover:underline">kami</a></p>
         @endif

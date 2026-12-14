@@ -23,6 +23,8 @@
         <p class="block text-center text-sm text-text-secondary">Ada kendala? Hubungi <a href="mailto:{{ $adminContactEmail }}" class="text-brand hover:underline">kami</a></p>
         @endif
         <p class="block text-center text-sm text-text-secondary">Belum punya akun? <a href="{{ route("register") }}"
-                class="text-brand hover:underline">Daftar</a></p>
+                class="text-brand hover:underline">Daftar</a>
+            <span aria-hidden="true" class="mx-1 text-border">|</span>
+            <a href="{{ route("petunjuk.public") }}" class="text-brand hover:underline">Panduan</a></p>
     </form>
 @endsection
