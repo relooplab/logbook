@@ -23,9 +23,9 @@
 <x-mail::footer>
 @php $footerBrand = trim((string) config('app.name', 'Logbook')); @endphp
 @if ($footerBrand === 'Logbook')
-© {{ date('Y') }} <span style="font-weight: 700;"><span style="color: #4a6fc0;">Log</span><span style="color: #b8903f;">book</span></span>. {{ __('All rights reserved.') }}
+© {{ date('Y') }} <span style="font-weight: 700;"><span style="color: #4a6fc0;">Log</span><span style="color: #b8903f;">book</span></span>. Hak cipta dilindungi.
 @else
-© {{ date('Y') }} {{ $footerBrand }}. {{ __('All rights reserved.') }}
+© {{ date('Y') }} {{ $footerBrand }}. Hak cipta dilindungi.
 @endif
 </x-mail::footer>
 </x-slot:footer>

@@ -57,7 +57,7 @@ class WelcomeNotification extends Notification implements ShouldQueue
         }
 
         $mail->action('Buka Petunjuk Penggunaan', route('petunjuk.index'))
-            ->line('Petunjuk juga bisa dibuka kapan saja lewat menu **Petunjuk** di sidebar aplikasi.');
+            ->line('Petunjuk juga bisa dibuka kapan saja lewat menu **Petunjuk** di panel kiri aplikasi.');
 
         if (! $isDosen) {
             $mail->line('Catatan: akun mahasiswa yang belum memilih dosen pembimbing dalam 1 bulan akan dihapus otomatis.');
