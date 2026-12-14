@@ -30,6 +30,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuickReviewController;
 use App\Http\Controllers\ReviewDraftController;
 use App\Http\Controllers\SchedulingController;
+use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\SeminarSubmissionController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\WorkspaceController;
@@ -92,6 +93,13 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 'ensure.email.verified'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+    // Petunjuk penggunaan (isi dibatasi per peran). Dikecualikan dari gate
+    // afiliasi & persetujuan dosen agar tetap bisa dibaca selama onboarding.
+    Route::get('/petunjuk', [PetunjukController::class, 'index'])->name('petunjuk.index');
+    Route::get('/petunjuk/{topic}', [PetunjukController::class, 'show'])
+        ->where('topic', '[a-zA-Z][0-9]{1,2}')
+        ->name('petunjuk.show');
 
     // Persetujuan attachment dosen (mahasiswa pilih dosen → dosen setujui/tolak).
     Route::middleware('role_or_permission:dosen|admin')->group(function () {

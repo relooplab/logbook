@@ -43,7 +43,13 @@ Panduan langkah demi langkah untuk **mahasiswa** dan **dosen** yang baru mendaft
 
 ![Halaman masuk](../public/images/petunjuk/u01-login.webp)
 
-Setelah masuk pertama kali, lanjutkan ke langkah pertama sesuai peran Anda: [Mahasiswa B1](#b1--lengkapi-profil-dan-afiliasi) atau [Dosen C1](#c1--lengkapi-afiliasi-institusi-wajib).
+<!-- peran: mahasiswa -->
+Setelah masuk pertama kali, lanjutkan ke langkah pertama mahasiswa: [B1. Lengkapi profil dan afiliasi](#b1--lengkapi-profil-dan-afiliasi).
+<!-- /peran -->
+
+<!-- peran: dosen -->
+Setelah masuk pertama kali, lanjutkan ke langkah pertama dosen: [C1. Lengkapi afiliasi institusi](#c1--lengkapi-afiliasi-institusi-wajib).
+<!-- /peran -->
 
 ---
 
@@ -71,24 +77,30 @@ Tampilan terbagi menjadi tiga area:
 | **Sidebar (kiri)** | Menu sesuai peran. Tombol **‹** di atas sidebar untuk menciutkan/membuka sidebar. |
 | **Konten (tengah)** | Halaman yang sedang dibuka. |
 
+<!-- peran: mahasiswa -->
 **Menu sidebar mahasiswa**
 
-- **RINGKASAN**: Dashboard, Chat, Pengumuman, Jadwalkan Bimbingan, Seminar/sidang
+- **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk, Jadwalkan Bimbingan, Seminar/sidang
 - **PROFIL**: Profil Akademik
 - **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program aktif): Logbook, Tambah Logbook, Kirim Perbaikan, Pesan Dosen, Workspace. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
 
+![Dashboard mahasiswa](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
+
+> 💡 Kartu **Perlu Tindakan** di dashboard selalu menunjukkan hal yang paling mendesak. Cek kartu itu setiap kali masuk.
+<!-- /peran -->
+
+<!-- peran: dosen -->
 **Menu sidebar dosen**
 
-- **RINGKASAN**: Dashboard, Chat, Pengumuman
+- **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk
 - **BIMBINGAN**: Mahasiswa Saya, Riwayat Bimbingan, Antrean Review, Agenda Seminar/Sidang, Quick Review, Persetujuan
 - **WORKSPACE & DATA**: Workspace, Workspace Mahasiswa, Workspace Institusi
 - **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang
 
-![Dashboard mahasiswa](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
-
 ![Dashboard dosen](../public/images/petunjuk/d00-dashboard.webp)
 
-> 💡 Kartu **Perlu Tindakan** (mahasiswa) dan banner kuning di dashboard dosen selalu menunjukkan hal yang paling mendesak. Cek kartu itu setiap kali masuk.
+> 💡 Banner kuning dan kartu **Antrean Review** di dashboard selalu menunjukkan hal yang paling mendesak. Cek setiap kali masuk.
+<!-- /peran -->
 
 ---
 
@@ -122,7 +134,11 @@ Tampilan terbagi menjadi tiga area:
 **Pengumuman**
 
 - Mahasiswa melihat pengumuman dari dosen di menu **Pengumuman** dan di kartu **Pengumuman Belum Dibaca** pada dashboard. Klik **Tandai Dibaca** setelah membacanya. Dosen dapat melihat siapa yang belum membaca.
-- Cara dosen membuat pengumuman ada di [C10](#c10-membuat-pengumuman).
+<!-- peran: dosen -->
+
+- Cara membuat pengumuman ada di [C10. Membuat pengumuman](#c10-membuat-pengumuman).
+
+<!-- /peran -->
 
 ![Daftar pengumuman di sisi mahasiswa](../public/images/petunjuk/u06-pengumuman-mahasiswa.webp)
 
@@ -156,17 +172,21 @@ Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** 
 **Muncul "419 Page Expired".**
 Sesi halaman kedaluwarsa karena terlalu lama dibiarkan. Muat ulang halaman (F5), lalu ulangi aksi. Isian logbook tersimpan otomatis sebagai draf, jadi tidak hilang.
 
+<!-- peran: mahasiswa -->
 **Mahasiswa: tidak bisa memilih dosen.**
 Lengkapi dulu **NIM**, **WhatsApp**, dan **afiliasi sampai program studi** di Profil (lihat [B1](#b1--lengkapi-profil-dan-afiliasi)). Dosen yang muncul hanya dosen dari perguruan tinggi yang sama.
 
 **Mahasiswa: dosen yang dicari tidak muncul di daftar Pilih Dosen.**
-Dosen tersebut belum mendaftar atau belum mengisi afiliasi di perguruan tinggi Anda. Minta dosen menyelesaikan [C1](#c1--lengkapi-afiliasi-institusi-wajib).
+Dosen tersebut belum mendaftar atau belum mengisi afiliasi di perguruan tinggi Anda. Minta dosen melengkapi afiliasi institusinya di aplikasi.
+<!-- /peran -->
 
+<!-- peran: dosen -->
 **Dosen: semua menu mengarah ke halaman Afiliasi.**
 Afiliasi institusi wajib diisi sampai program studi (lihat [C1](#c1--lengkapi-afiliasi-institusi-wajib)).
 
 **Dosen: diarahkan terus ke halaman Persetujuan.**
 Ada permintaan mahasiswa yang belum diputuskan lebih dari 4 hari. Setujui atau tolak dulu (lihat [C3](#c3--menerima-mahasiswa-persetujuan)).
+<!-- /peran -->
 
 **Entri logbook berstatus "Terkunci".**
 Entri itu sudah dijawab lewat revisi. Perbaikan berikutnya dilakukan dengan revisi baru, bukan dengan mengedit entri lama.
@@ -359,7 +379,7 @@ Workspace adalah folder dokumen TA/KP Anda. **Dosen pembimbing dapat melihat dan
 
 ![Daftar dosen dan tautan jadwal bimbingan](../public/images/petunjuk/m08-jadwal-bimbingan.webp)
 
-Kartu dosen hanya muncul bila dosen sudah mengisi tautan jadwal di profilnya ([C2](#c2--lengkapi-profil-dan-tautan-jadwal-bimbingan)).
+Kartu dosen hanya muncul bila dosen sudah mengisi tautan jadwal di profilnya.
 
 ---
 
@@ -694,7 +714,7 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 3. Di dashboard, beberapa kartu membantu menentukan prioritas:
    - **Mahasiswa Prioritas** mendahulukan status kritis/perhatian.
-   - **Health Bimbingan** merangkum status Sehat/Perhatian/Kritis (ambang 15 dan 40 hari, sama seperti [B9](#b9-memantau-progres)).
+   - **Health Bimbingan** merangkum status Sehat/Perhatian/Kritis (Sehat: bimbingan terakhir < 15 hari; Perhatian: 15–40 hari; Kritis: > 40 hari atau belum pernah bimbingan).
    - **Distribusi Fase** menampilkan sebaran mahasiswa per fase.
 
 ![Mahasiswa prioritas](../public/images/petunjuk/d09e-prioritas.webp)
