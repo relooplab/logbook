@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#14161c">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <title>@yield('title', $appName . ' — Bimbingan Tugas Akhir & Kerja Praktik')</title>
-    <meta name="description" content="Catat bimbingan, kelola revisi, dan pantau perjalanan Tugas Akhir atau Kerja Praktik dalam satu tempat bersama mahasiswa dan dosen.">
-    <link rel="canonical" href="{{ url('/') }}">
+    <meta name="description" content="@yield('description', 'Catat bimbingan, kelola revisi, dan pantau perjalanan Tugas Akhir atau Kerja Praktik dalam satu tempat bersama mahasiswa dan dosen.')">
+    <link rel="canonical" href="@yield('canonical', url('/'))">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="id_ID">
     <meta property="og:site_name" content="{{ $appName }}">
     <meta property="og:title" content="{{ $appName }} — Logbook Bimbingan TA & KP">
     <meta property="og:description" content="Logbook, revisi, review dokumen, hingga seminar dan sidang dalam satu alur bimbingan Tugas Akhir dan Kerja Praktik.">
-    <meta property="og:url" content="{{ url('/') }}">
+    <meta property="og:url" content="@yield('canonical', url('/'))">
     <meta property="og:image" content="{{ url('/images/og-image.png') }}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">

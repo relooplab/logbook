@@ -47,6 +47,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('landing');
 
+// Petunjuk A1 (daftar, verifikasi, masuk) terbuka untuk publik agar calon
+// pengguna bisa membacanya sebelum punya akun. Didaftarkan sebelum grup auth
+// supaya /petunjuk/a1 tidak tertangkap route /petunjuk/{topic} yang butuh login.
+Route::get('/petunjuk/a1', [PetunjukController::class, 'publicTopic'])->name('petunjuk.public');
+
 // SEO: robots.txt & sitemap.xml (juga dilayani web server; route ini menjamin
 // ketersediaan saat static file tidak di-serve oleh server).
 Route::get('/robots.txt', fn () => response(file_get_contents(public_path('robots.txt')), 200, ['Content-Type' => 'text/plain; charset=utf-8']));

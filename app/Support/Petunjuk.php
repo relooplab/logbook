@@ -36,6 +36,9 @@ class Petunjuk
 
     private static ?array $parsed = null;
 
+    /** Topik yang boleh dibaca tanpa login. */
+    public const PUBLIC_TOPICS = ['a1'];
+
     /**
      * Hasil parse: ['intro' => string, 'groups' => [key => [...]], 'topics' => [code => [...]]].
      */
@@ -181,7 +184,7 @@ class Petunjuk
     }
 
     /** Render markdown topik/intro menjadi HTML aman untuk ditampilkan. */
-    public static function render(string $markdown, User $user): string
+    public static function render(string $markdown, ?User $user): string
     {
         $markdown = self::filterByRole($markdown, $user);
 
@@ -202,7 +205,8 @@ class Petunjuk
         );
 
         // Tautan silang "#b7-..." -> URL topik; topik di luar peran user jadi teks biasa.
-        $allowed = self::topicCodesFor($user);
+        // Tamu (tanpa login) hanya punya akses ke topik publik.
+        $allowed = $user ? self::topicCodesFor($user) : self::PUBLIC_TOPICS;
         $html = preg_replace_callback(
             '#<a href="\#([a-z])(\d+)-[^"]*">(.*?)</a>#u',
             function ($m) use ($allowed) {
@@ -248,8 +252,13 @@ class Petunjuk
      *   <!-- peran: dosen --> ... <!-- /peran -->
      * Komentar HTML tidak terlihat di GitHub, jadi dokumen tetap terbaca utuh di sana.
      */
-    public static function filterByRole(string $markdown, User $user): string
+    public static function filterByRole(string $markdown, ?User $user): string
     {
+        // Tamu melihat semua blok peran (belum tahu akan mendaftar sebagai apa).
+        if ($user === null) {
+            return preg_replace('/<!--\s*\/?peran(:[^>]*)?-->/u', '', $markdown) ?? $markdown;
+        }
+
         $roles = array_filter([
             $user->isMahasiswa() ? 'mahasiswa' : null,
             $user->isDosen() ? 'dosen' : null,
