@@ -407,24 +407,97 @@ Dashboard menampilkan beberapa kartu pemantauan:
 
 ### B10. Mengirim bahan seminar/sidang
 
-1. Klik **Kirim Bahan Seminar/Sidang** di kartu **Perjalanan TA** pada dashboard, atau buka menu **Seminar/sidang**.
-2. **Jenis Bahan** terisi otomatis sesuai fase (misalnya *Seminar Proposal*). Jika sudah siap lebih awal, Anda boleh memilih jenis berikutnya.
-3. Isi formulir:
-   1. **Jadwal**: tanggal, waktu, lokasi, dan tautan rapat daring bila ada.
-   2. **Surat Undangan** (wajib): unggah berkas dan centang dosen yang diundang.
-   3. **Dokumen Materi** (wajib): **unggah baru** atau **ambil dari Workspace**.
-   4. **Dokumen Tambahan / tautan** (opsional), serta **Catatan Keterangan**.
-4. Klik **Kirim**. Dosen terkait langsung mendapat notifikasi.
+Bahan seminar/sidang (surat undangan + dokumen materi) dikirim lewat formulir **Pengajuan**. Ada tiga jenis bahan untuk TA:
 
-![Formulir pengajuan seminar proposal](../public/images/petunjuk/m10-seminar-form.webp)
+- **Seminar Proposal**
+- **Seminar Hasil**
+- **Sidang**
 
-5. Pantau bahan yang sudah dikirim di **Seminar/sidang**. Anda dapat **Edit** selama seminar belum ditandai selesai oleh dosen. Setelah itu, perubahan perlu persetujuan dosen.
+KP hanya punya **Seminar KP**. Dosen yang diundang langsung mendapat notifikasi.
 
-![Riwayat seminar/sidang](../public/images/petunjuk/m10c-seminar-daftar.webp)
+Contoh di bawah: mahasiswa sedang di fase **Seminar Proposal** dan bahan proposalnya sudah terkirim. Sekarang ia ingin mengirim bahan **Seminar Hasil**.
 
-![Detail bahan seminar terkirim](../public/images/petunjuk/m10b-seminar-terkirim.webp)
+#### Langkah 1 · Temukan tombolnya
 
-> ⚠️ Perhatikan **Catatan Hardcopy** dari dosen, misalnya kewajiban menyerahkan cetakan laporan paling lambat 48 jam sebelum seminar.
+Ada dua jalan ke formulir.
+
+**① Dari Dashboard (kartu *Perjalanan TA*)**
+
+Lihat kotak **Milestone Berikutnya** di dalam kartu **Perjalanan TA**. Isi kotak ini mengikuti kondisi Anda:
+
+| Kondisi | Yang tampil di kotak | Tombol yang diklik |
+|---|---|---|
+| Belum pernah mengirim bahan untuk fase ini | "Kirim Bahan Seminar Proposal" | **Kirim Bahan** |
+| Bahan fase ini **sudah terkirim** (contoh ini) | "Bahan Seminar Proposal: Dikirim" + jadwal | **Kirim Bahan Seminar/Sidang**. Tombol **Lihat Detail** hanya membuka bahan yang sudah ada. |
+
+**② Dari menu sidebar Seminar/sidang**
+
+Buka menu **Seminar/sidang** di sidebar, lalu klik **Kirim Bahan Seminar/Sidang** di kanan atas halaman **Riwayat Seminar/Sidang**. Jalur ini **selalu tersedia** di fase apa pun.
+
+![Dashboard: tombol Kirim Bahan Seminar/Sidang (1) dan menu Seminar/sidang (2)](../public/images/petunjuk/m10a-dashboard-tombol-seminar.webp)
+
+![Perbesaran kartu Perjalanan TA: fase Seminar Proposal, bahan proposal sudah dikirim](../public/images/petunjuk/m10a2-perjalanan-tombol.webp)
+
+![Halaman Riwayat Seminar/Sidang dengan tombol Kirim Bahan Seminar/Sidang](../public/images/petunjuk/m10a3-riwayat-tombol.webp)
+
+> 💡 **Kotak Milestone tidak berisi tombol?** Kotak hanya memuat tombol kirim bahan saat fase Anda **Seminar Proposal**, **Seminar Hasil**, atau **Sidang** (KP: **Seminar KP**). Di fase lain, misalnya *Penyusunan Proposal* atau *Penyusunan Laporan*, kotak hanya berisi "Konteks Program". Gunakan jalur ② lewat menu **Seminar/sidang**.
+>
+> ![Kartu Perjalanan TA pada fase non-seminar: tanpa tombol kirim bahan](../public/images/petunjuk/m10g-perjalanan-fase-non-seminar.webp)
+
+#### Langkah 2 · Pilih Jenis Bahan
+
+Formulir terbuka dengan **Jenis Bahan** terisi otomatis sesuai fase. Di contoh ini terisi *Seminar Proposal*. Buka pilihan **Jenis Bahan**. Setiap opsi diberi keterangan efeknya terhadap fase:
+
+| Opsi (fase saat ini: Seminar Proposal) | Artinya |
+|---|---|
+| Seminar Proposal — *sesuai fase saat ini* | Bahan untuk fase sekarang |
+| **Seminar Hasil — *memajukan fase ke Seminar Hasil*** | Pilih ini untuk contoh kita |
+| Sidang — *memajukan fase ke Sidang Akhir* | Bila sudah siap sidang |
+| (jenis yang sudah lewat) — *perbaikan berkas, fase tidak berubah* | Muncul bila Anda memilih jenis di belakang fase sekarang |
+
+![Jenis Bahan default mengikuti fase (Seminar Proposal)](../public/images/petunjuk/m10d0-jenis-default.webp)
+
+Pilih **Seminar Hasil**. Kalimat di bawahnya berubah menjadi "Anda akan mengajukan: **Seminar Hasil — memajukan fase ke Seminar Hasil**".
+
+![Jenis Bahan diubah ke Seminar Hasil](../public/images/petunjuk/m10d-jenis-seminar-hasil.webp)
+
+> ⚠️ Judul halaman ("Pengajuan Seminar Proposal") dan judul bagian 3 tidak ikut berubah saat Anda mengganti pilihan. Itu hanya tampilan. Yang menentukan jenis bahan adalah pilihan di kolom **Jenis Bahan** dan kalimat "Anda akan mengajukan: …".
+
+#### Langkah 3 · Isi formulir
+
+| Bagian | Isi |
+|---|---|
+| **1. Jadwal Seminar** | **Tanggal\*** dan **Waktu\*** wajib. **Lokasi** dan **Tautan video conference** (Zoom/Meet) opsional. |
+| **2. Surat Undangan\*** | Unggah **File Surat Undangan**, lalu centang dosen di **Diundang (penerima surat)\***, yaitu dosen yang namanya tercantum di surat. |
+| **3. Dokumen Materi\*** | Pilih **Upload file baru** (dari perangkat) **atau** **Ambil dari Workspace** (berkas yang sudah ada di [Workspace](#b7-workspace-penyimpanan-dokumen-takp)). |
+| **4. Dokumen Tambahan** (opsional) | Maksimal 3 berkas (PDF/DOC/Excel, total 10 MB) dan/atau beberapa **Tautan**. |
+| **5. Catatan Keterangan** (opsional) | Pesan untuk dosen, misalnya "Draf laporan BAB I–V terlampir". |
+
+Panel kanan menampilkan **Status Pengajuan** (masih "Belum Dikirim") dan daftar dosen tujuan (**Diteruskan kepada**). Baca juga **Catatan Penting** dari dosen, misalnya kewajiban menyerahkan hardcopy paling lambat 48 jam sebelum jadwal.
+
+![Formulir pengajuan Seminar Hasil yang sudah diisi](../public/images/petunjuk/m10e-form-seminar-hasil.webp)
+
+#### Langkah 4 · Kirim dan periksa hasilnya
+
+1. Klik **Kirim Pengajuan**. Muncul pesan "Bahan seminar/sidang berhasil dikirim." dan halaman **Detail Seminar Hasil**. Halaman ini memuat jadwal, ringkasan, dokumen (**Buka PDF**/**Download**), catatan hardcopy, dan tombol **Edit**.
+
+![Detail Seminar Hasil setelah dikirim](../public/images/petunjuk/m10b-seminar-terkirim.webp)
+
+2. Kembali ke Dashboard. Fase otomatis maju menjadi **Seminar Hasil**, dan kotak Milestone kini menampilkan "Bahan Seminar Hasil: Dikirim".
+
+![Kartu Perjalanan TA setelah kirim: fase maju ke Seminar Hasil](../public/images/petunjuk/m10f-perjalanan-setelah-kirim.webp)
+
+3. Semua bahan yang pernah dikirim (Proposal maupun Hasil) tercatat di **Seminar/sidang → Riwayat Seminar/Sidang**.
+
+![Riwayat Seminar/Sidang berisi bahan Proposal dan Hasil](../public/images/petunjuk/m10c-seminar-daftar.webp)
+
+#### Aturan yang perlu diketahui
+
+- **Fase hanya maju, tidak pernah mundur.** Mengirim jenis yang lebih maju (misalnya Seminar Hasil saat masih di Seminar Proposal) langsung memajukan fase. Mengirim jenis yang sudah lewat hanya dianggap **perbaikan berkas**.
+- **Bahan fase sebelumnya terkunci.** Setelah fase maju ke Seminar Hasil, bahan **Seminar Proposal** tidak bisa lagi Anda edit. Halaman detailnya hanya menampilkan "sudah melewati fase program saat ini — hanya dapat dilihat". Pastikan bahan proposal sudah final sebelum mengirim bahan Seminar Hasil.
+- **Satu pengajuan aktif per jenis.** Bila sudah ada pengajuan Seminar Hasil yang masih aktif, Anda tidak bisa mengirim yang kedua. Gunakan **Edit** pada pengajuan tersebut.
+- **Edit setelah hari H.** Seminar dianggap **selesai** sehari setelah jadwalnya, kecuali dosen menahannya. Setelah selesai, tombol **Edit** akan mengirim permintaan izin ke dosen. Perubahan baru bisa dilakukan setelah dosen menyetujuinya.
+- **Salah memilih jenis?** Hubungi dosen pembimbing. Dosen dapat **mengoreksi Jenis Bahan** dari halaman detail, dan fase akan disesuaikan.
 
 ---
 
