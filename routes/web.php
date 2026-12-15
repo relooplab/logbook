@@ -168,6 +168,12 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::post('/mahasiswa-ta/{mahasiswaTa}/penguji', [MahasiswaTaController::class, 'updatePenguji'])
         ->name('mahasiswa-ta.penguji');
 
+    // Tetapkan / batalkan status Selesai (pembimbing atau penguji; TA & KP).
+    Route::post('/mahasiswa-ta/{mahasiswaTa}/selesai', [\App\Http\Controllers\TaCompletionController::class, 'store'])
+        ->name('mahasiswa-ta.selesai');
+    Route::delete('/mahasiswa-ta/{mahasiswaTa}/selesai', [\App\Http\Controllers\TaCompletionController::class, 'destroy'])
+        ->name('mahasiswa-ta.selesai.batal');
+
     // ------------------------------------------------------ detail & fase KP
     Route::get('/mahasiswa-kp/{mahasiswaTa}', [MahasiswaTaController::class, 'show'])->name('mahasiswa-kp.show');
     Route::post('/mahasiswa-kp/{mahasiswaTa}/fase', [MahasiswaTaController::class, 'updateFase'])

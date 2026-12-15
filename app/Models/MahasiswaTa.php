@@ -83,7 +83,16 @@ class MahasiswaTa extends Model
         'fase',
         'status_ta',
         'alasan_ditolak',
+        'selesai_at',
+        'selesai_oleh_id',
+        'selesai_cara',
+        'selesai_catatan',
     ];
+
+    /** Cara program mencapai fase akhir (kolom `selesai_cara`). */
+    public const SELESAI_FINALISASI = 'finalisasi';
+
+    public const SELESAI_DITETAPKAN = 'ditetapkan';
 
     protected function casts(): array
     {
@@ -91,7 +100,35 @@ class MahasiswaTa extends Model
             'target_sesi' => 'integer',
             'periode_mulai' => 'date',
             'periode_selesai' => 'date',
+            'selesai_at' => 'datetime',
         ];
+    }
+
+    /** Dosen yang menyetujui berkas terakhir atau menetapkan program selesai. */
+    public function selesaiOleh(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'selesai_oleh_id');
+    }
+
+    /** Kunci fase terakhir sesuai jenis program (TA: achievement, KP: selesai). */
+    public function finalFaseKey(): string
+    {
+        $keys = array_keys($this->isKp() ? self::FASES_KP : self::FASES);
+
+        return end($keys);
+    }
+
+    /** Fase tepat sebelum fase terakhir (TA: sidang, KP: seminar_kp). */
+    public function preFinalFaseKey(): string
+    {
+        $keys = array_keys($this->isKp() ? self::FASES_KP : self::FASES);
+
+        return $keys[count($keys) - 2];
+    }
+
+    public function isFinalFase(): bool
+    {
+        return $this->fase === $this->finalFaseKey();
     }
 
     public function isTa(): bool

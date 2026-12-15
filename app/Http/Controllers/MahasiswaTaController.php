@@ -126,13 +126,28 @@ class MahasiswaTaController extends Controller
             'fase' => ['required', 'in:'.implode(',', array_keys($fases))],
         ]);
 
-        if ($mahasiswaTa->isTa() && $validated['fase'] === 'achievement') {
-            $finalization = $mahasiswaTa->finalization;
-            abort_unless($finalization && $finalization->allItemsApproved(), 403, 'Finalisasi TA belum disetujui semua item.');
+        $completion = app(\App\Services\TaCompletionService::class);
+
+        // Fase akhir = menetapkan selesai. Pembimbing/penguji boleh menetapkannya walau
+        // finalisasi TA belum lengkap, asal menuliskan alasan (jejak keputusan).
+        if ($validated['fase'] === $mahasiswaTa->finalFaseKey()) {
+            $needsReason = $mahasiswaTa->isTa() && ! $completion->finalizationComplete($mahasiswaTa);
+            $extra = $request->validate([
+                'catatan' => [$needsReason ? 'required' : 'nullable', 'string', 'min:5', 'max:1000'],
+            ], [
+                'catatan.required' => 'Tuliskan alasan karena berkas finalisasi belum semuanya disetujui.',
+            ]);
+            $old = $mahasiswaTa->faseLabel();
+            $completion->markSelesai($mahasiswaTa, $user, MahasiswaTa::SELESAI_DITETAPKAN, $extra['catatan'] ?? null);
+
+            return back()->with('success', "Fase diperbarui: {$old} → {$mahasiswaTa->faseLabel()}.");
         }
 
         $old = $mahasiswaTa->faseLabel();
-        $mahasiswaTa->update(['fase' => $validated['fase']]);
+        $mahasiswaTa->update(['fase' => $validated['fase']] + ($mahasiswaTa->isFinalFase()
+            // Keluar dari fase akhir: jejak penyelesaian tidak berlaku lagi.
+            ? ['selesai_at' => null, 'selesai_oleh_id' => null, 'selesai_cara' => null, 'selesai_catatan' => null]
+            : []));
         $new = $mahasiswaTa->faseLabel();
 
         // Audit log.

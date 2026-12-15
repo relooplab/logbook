@@ -109,7 +109,7 @@ class FinalizationController extends Controller
 
             if ($approvedCount >= $required) {
                 $locked->update([$item.'_status' => 'approved']);
-                $this->maybeUnlockMilestone($locked);
+                $this->maybeUnlockMilestone($locked, $request->user());
             }
         });
 
@@ -197,12 +197,14 @@ class FinalizationController extends Controller
         return $file->storeAs('finalization/'.$taId.'/'.$dir, \Illuminate\Support\Str::uuid().'.pdf', 'local');
     }
 
-    private function maybeUnlockMilestone(ThesisFinalization $finalization): void
+    private function maybeUnlockMilestone(ThesisFinalization $finalization, ?\App\Models\User $approver = null): void
     {
         if ($finalization->allItemsApproved()) {
             $ta = $finalization->mahasiswaTa;
-            if ($ta && $ta->isTa() && $ta->fase === 'sidang') {
-                $ta->update(['fase' => 'achievement']);
+            // Fase akhir terbuka otomatis dari fase sebelum akhir (TA: sidang, KP: seminar_kp).
+            if ($ta && $ta->fase === $ta->preFinalFaseKey()) {
+                app(\App\Services\TaCompletionService::class)
+                    ->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
             }
         }
     }
