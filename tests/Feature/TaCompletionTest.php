@@ -154,6 +154,45 @@ class TaCompletionTest extends TestCase
         Notification::assertSentTo($ta->mahasiswa, ActivityNotification::class, fn ($n) => str_contains($n->message, 'Semua berkas finalisasi disetujui'));
     }
 
+    private function submission(MahasiswaTa $ta, string $jenis, string $status): void
+    {
+        \App\Models\SeminarSubmission::create([
+            'mahasiswa_ta_id' => $ta->id,
+            'jenis' => $jenis,
+            'status' => $status,
+            'tanggal' => now()->addDays(5),
+            'waktu' => '10:00',
+            'lokasi' => 'Ruang A',
+            'undangan_path' => 'seminar-materials/undangan.pdf',
+            'undangan_original_name' => 'undangan.pdf',
+            'undangan_kepada' => ['pembimbing_1'],
+        ]);
+    }
+
+    public function test_tahap_penyelesaian_dimulai_setelah_bahan_sidang_dikirim(): void
+    {
+        $ta = $this->program([], 'sidang');
+        $this->assertFalse($ta->inCompletionStage(), 'fase sidang tanpa bahan belum tahap penyelesaian');
+
+        $this->submission($ta, \App\Models\SeminarSubmission::JENIS_SIDANG, \App\Models\SeminarSubmission::STATUS_DRAFT);
+        $this->assertFalse($ta->inCompletionStage(), 'draf bahan belum dihitung');
+
+        $this->submission($ta, \App\Models\SeminarSubmission::JENIS_SIDANG, \App\Models\SeminarSubmission::STATUS_SUBMITTED);
+        $this->assertTrue($ta->inCompletionStage());
+
+        // Bahan seminar hasil tidak memicu tahap penyelesaian.
+        $lain = $this->program([], 'seminar_hasil');
+        $this->submission($lain, \App\Models\SeminarSubmission::JENIS_SEMINAR_HASIL, \App\Models\SeminarSubmission::STATUS_SUBMITTED);
+        $this->assertFalse($lain->inCompletionStage());
+
+        $this->assertTrue($this->program([], 'achievement')->inCompletionStage());
+        $this->assertFalse($this->program([], 'achievement', 'ta', MahasiswaTa::STATUS_NONAKTIF)->inCompletionStage());
+
+        $kp = $this->program([], 'seminar_kp', 'kp');
+        $this->submission($kp, \App\Models\SeminarSubmission::JENIS_SEMINAR_KP, \App\Models\SeminarSubmission::STATUS_SUBMITTED);
+        $this->assertTrue($kp->inCompletionStage());
+    }
+
     public function test_item_menunggu_dosen_mengikuti_kontrak_status_dan_approval(): void
     {
         $p1 = $this->user('dosen');

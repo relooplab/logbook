@@ -131,6 +131,29 @@ class MahasiswaTa extends Model
         return $this->fase === $this->finalFaseKey();
     }
 
+    /**
+     * Tahap penyelesaian: program aktif yang sudah mengirim bahan sidang (TA) /
+     * seminar KP, atau yang sidangnya sudah tercatat, atau yang sudah di fase akhir.
+     * Dashboard mahasiswa dan menu Finalisasi memakai aturan yang sama.
+     */
+    public function inCompletionStage(): bool
+    {
+        if ($this->status_ta !== self::STATUS_AKTIF) {
+            return false;
+        }
+        if ($this->isFinalFase()) {
+            return true;
+        }
+
+        $jenis = $this->isKp() ? SeminarSubmission::JENIS_SEMINAR_KP : SeminarSubmission::JENIS_SIDANG;
+
+        return $this->seminarSubmissions()
+            ->where('jenis', $jenis)
+            ->where('status', SeminarSubmission::STATUS_SUBMITTED)
+            ->exists()
+            || ($this->isTa() && $this->sidangs()->where('jenis', Sidang::JENIS_SIDANG)->exists());
+    }
+
     public function isTa(): bool
     {
         return $this->jenis === self::JENIS_TA;
