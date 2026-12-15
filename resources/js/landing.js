@@ -22,8 +22,8 @@ const themeButton = $('[data-theme-toggle]');
 const themeMeta = $('meta[name="theme-color"]');
 function syncTheme() {
     const dark = root.classList.contains('dark');
-    $('[data-icon-dark]').classList.toggle('hidden', !dark);
-    $('[data-icon-light]').classList.toggle('hidden', dark);
+    $('[data-icon-dark]')?.classList.toggle('hidden', !dark);
+    $('[data-icon-light]')?.classList.toggle('hidden', dark);
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1626' : '#f2f5fa');
 }
 syncTheme();
@@ -43,10 +43,12 @@ function setMenu(open) {
     menuButton.setAttribute('aria-label', open ? 'Tutup navigasi' : 'Buka navigasi');
     menuButton.firstElementChild.textContent = open ? 'close' : 'menu';
 }
-menuButton?.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
-$$('a', menu).forEach((link) => link.addEventListener('click', () => setMenu(false)));
+if (menuButton && menu) {
+    menuButton.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
+    $$('a', menu).forEach((link) => link.addEventListener('click', () => setMenu(false)));
+}
 document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true') {
+    if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') {
         setMenu(false);
         menuButton.focus();
     }
@@ -78,7 +80,14 @@ function segmented(group, onPick) {
     window.addEventListener('resize', init);
     new ResizeObserver(init).observe(group);
     init();
-    return { pick: (index) => buttons[index].click() };
+    return {
+        pick: (index) => buttons[index].click(),
+        // Ubah pilihan tanpa memicu onPick (dipakai saat state diatur dari luar).
+        set: (index) => {
+            buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+            place(buttons[index], true);
+        },
+    };
 }
 
 /* ---------- Muncul saat terlihat (sekali) ---------- */
@@ -103,12 +112,19 @@ if (sheet) {
     const rows = $$('[data-sheet-row]', sheet);
     const bar = $('[data-sheet-bar]', sheet);
     let run = 0;
+    let sweep = null;
     const control = segmented($('[data-seg="sheet"]'), (button) => (button.dataset.face === 'digital' ? digitize() : toPaper()));
+    function stopScan() {
+        sweep?.cancel();
+        sweep = null;
+        scan.style.opacity = '0';
+    }
     function toPaper() {
         run += 1;
+        stopScan();
         sheet.classList.remove('is-digital');
         rows.forEach((row) => row.classList.remove('is-digi-row'));
-        bar.style.setProperty('--w', '0%');
+        bar.style.setProperty('--w', '0');
     }
     async function digitize() {
         const id = ++run;
@@ -116,20 +132,21 @@ if (sheet) {
         if (!reduced()) {
             scan.style.opacity = '1';
             const travel = scan.parentElement.offsetHeight - 20;
-            await scan.animate(
+            sweep = scan.animate(
                 [{ transform: 'translateY(-40px)' }, { transform: `translateY(${travel}px)` }],
                 { duration: 300 + rows.length * 220, easing: 'cubic-bezier(.65,0,.35,1)' },
-            ).finished.catch(() => {});
+            );
+            await sweep.finished.catch(() => {});
         }
         if (id !== run) return;
-        scan.style.opacity = '0';
+        stopScan();
         sheet.classList.add('is-digital');
         for (const [index, row] of rows.entries()) {
             await wait(index ? 110 : 0);
             if (id !== run) return;
             row.classList.add('is-digi-row');
         }
-        bar.style.setProperty('--w', '29%');
+        bar.style.setProperty('--w', '.29');
     }
     async function intro() {
         toPaper();
@@ -141,9 +158,8 @@ if (sheet) {
         await wait(1900);
         if (id === run) control.pick(1);
     }
-    $('[data-sheet-replay]').addEventListener('click', () => {
-        $$('[data-face]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.face === 'paper')));
-        control.pick(0);
+    $('[data-sheet-replay]')?.addEventListener('click', () => {
+        control.set(0);
         intro();
     });
     if (reduced()) {
@@ -158,7 +174,7 @@ if (sheet) {
 const mess = $('[data-mess]');
 if (mess) {
     onceVisible(mess, () => setTimeout(() => mess.classList.add('is-tidy'), reduced() ? 0 : 500), 0.55);
-    $('[data-mess-replay]').addEventListener('click', async () => {
+    $('[data-mess-replay]')?.addEventListener('click', async () => {
         mess.classList.remove('is-tidy');
         await wait(900);
         mess.classList.add('is-tidy');
@@ -202,7 +218,7 @@ if (review) {
             review.classList.remove('is-s1', 'is-s2', 'is-s3', 'is-s4');
             insert.textContent = '';
             setChip(0); setStep(0);
-            bar.style.setProperty('--w', '43%');
+            bar.style.setProperty('--w', '.43');
             count.textContent = '3 dari 7 sesi';
             await hold(900);
             review.classList.add('is-s1'); setStep(1); await hold(1300);
@@ -211,7 +227,7 @@ if (review) {
             await type(); await hold(600);
             review.classList.add('is-s3'); setChip(2); await hold(1600);
             review.classList.add('is-s4'); setStep(3); setChip(3);
-            bar.style.setProperty('--w', '57%');
+            bar.style.setProperty('--w', '.57');
             count.textContent = '4 dari 7 sesi';
             await hold(3600);
         } while (!reduced()); // gerak dikurangi: satu putaran, berhenti di keadaan akhir
@@ -220,7 +236,7 @@ if (review) {
         visible = entry.isIntersecting;
         if (visible && !started) { started = true; cycle(); }
     }, { threshold: 0.25 }).observe(review);
-    pauseButton.addEventListener('click', () => {
+    pauseButton?.addEventListener('click', () => {
         paused = !paused;
         pauseButton.setAttribute('aria-pressed', String(paused));
         pauseButton.setAttribute('aria-label', paused ? 'Lanjutkan animasi review' : 'Jeda animasi review');
@@ -232,7 +248,13 @@ if (review) {
 const journey = $('[data-journey]');
 if (journey) {
     const panels = $$('[data-journey-panel]', journey);
-    const showToc = (panel) => onceVisible($('.landing-toc', panel), () => $('.landing-toc', panel).classList.add('is-in'), 0.15);
+    const shown = new WeakSet();
+    const showToc = (panel) => {
+        const toc = $('.landing-toc', panel);
+        if (!toc || shown.has(toc)) return;
+        shown.add(toc);
+        onceVisible(toc, () => toc.classList.add('is-in'), 0.15);
+    };
     segmented($('[data-seg="journey"]', journey), (button) => {
         panels.forEach((panel) => { panel.hidden = panel.dataset.journeyPanel !== button.dataset.journeyTrack; });
         showToc(panels.find((panel) => !panel.hidden));

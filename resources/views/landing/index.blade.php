@@ -22,7 +22,7 @@
 @endphp
 
 @section('head-extra')
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&family=Caveat:wght@600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Caveat:wght@600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
 @vite('resources/css/landing.css')
 <script>
     // Progressive enhancement: konten tersembunyi untuk animasi hanya bila JS beranda benar-benar berjalan.
@@ -45,7 +45,7 @@
             <span class="flex h-9 w-9 shrink-0 items-center justify-center">@include('partials.logo-mark')</span>
             <span data-header-app-name class="hidden sm:inline truncate text-sm sm:text-base">{{ $appName }}</span>
         </a>
-        <nav aria-label="Navigasi utama" class="hidden lg:flex items-center gap-7 text-sm font-medium text-text-secondary">
+        <nav aria-label="Navigasi utama" class="hidden lg:flex items-center gap-5 text-sm font-medium text-text-secondary [&>a]:px-1 [&>a]:py-2">
             <a href="#alur" class="hover:text-text-primary transition-colors">Alur</a>
             <a href="#fitur" class="hover:text-text-primary transition-colors">Fitur</a>
             <a href="#peran" class="hover:text-text-primary transition-colors">Peran</a>
@@ -103,7 +103,7 @@
                 </ul>
             </div>
 
-            <figure class="landing-hero-shot" data-sheet-stage>
+            <figure data-sheet-stage>
                 <div class="landing-sheet" data-sheet role="img" aria-label="Ilustrasi: kartu bimbingan kertas berisi empat sesi berubah menjadi entri {{ $appName }} dengan status Disetujui, Revisi Diminta, dan Menunggu Review">
                     <div class="landing-sheet-head landing-stack" aria-hidden="true">
                         <div class="is-paper"><p class="landing-sheet-title">KARTU BIMBINGAN TUGAS AKHIR</p><p class="landing-sheet-sub">Program Studi Teknik Lingkungan</p></div>
@@ -204,14 +204,14 @@
                     <p class="landing-review-chips">
                         <span class="landing-chip landing-chip-info is-on" data-state="0"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
                         <span class="landing-chip landing-chip-warn" data-state="1"><span class="material-symbols-outlined" aria-hidden="true">edit_note</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['revisi'] }}</span>
-                        <span class="landing-chip landing-chip-info" data-state="2"><span class="material-symbols-outlined" aria-hidden="true">send</span>Perbaikan dikirim</span>
+                        <span class="landing-chip landing-chip-info" data-state="2"><span class="material-symbols-outlined" aria-hidden="true">send</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
                         <span class="landing-chip landing-chip-ok" data-state="3"><span class="material-symbols-outlined" aria-hidden="true">check</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['approved'] }}</span>
                     </p>
-                    <div class="landing-progress"><span data-review-count>3 dari 7 sesi</span><span class="landing-progress-bar"><i data-review-bar style="--w:43%"></i></span></div>
+                    <div class="landing-progress"><span data-review-count>3 dari 7 sesi</span><span class="landing-progress-bar"><i data-review-bar style="--w:.43"></i></span></div>
                 </div>
                 <div class="landing-page">
                     <div class="landing-page-head" aria-hidden="true"><span>BAB III · METODOLOGI PENELITIAN</span><span>hal. 14</span></div>
-                    <h4>3.2 Teknik Pengambilan Sampel</h4>
+                    <p class="landing-page-title">3.2 Teknik Pengambilan Sampel</p>
                     <p>Pengambilan sampel air limbah dilakukan pada instalasi pengolahan di Kota Medan selama empat minggu. <span class="landing-hl">Sampel diambil secara purposive pada 12 titik di sepanjang saluran inlet dan outlet.</span><span class="landing-ins" data-review-ins></span></p>
                     <p>Setiap sampel dianalisis untuk parameter BOD, COD, TSS, dan pH mengikuti SNI 6989. Hasil pengukuran dibandingkan dengan baku mutu air limbah domestik sebelum dan sesudah pengolahan.</p>
                     <p>Data dianalisis secara deskriptif dan diuji perbedaannya untuk melihat efisiensi penyisihan pada setiap unit pengolahan.</p>
@@ -292,8 +292,8 @@
                 <h2 id="peran-title" class="landing-h2 mt-4">Satu ruang kerja, <span class="landing-accent-blue">sudut pandang yang tepat.</span></h2>
                 <div class="landing-seg mt-6" role="group" aria-label="Pilih peran" data-seg="role">
                     <span class="landing-seg-ind" aria-hidden="true"></span>
-                    <button type="button" aria-pressed="true" data-role="mahasiswa" aria-controls="peran-mahasiswa-list peran-mahasiswa-dash">Mahasiswa</button>
-                    <button type="button" aria-pressed="false" data-role="dosen" aria-controls="peran-dosen-list peran-dosen-dash">Dosen</button>
+                    <button type="button" aria-pressed="true" data-role="mahasiswa" aria-controls="peran-mahasiswa-list">Mahasiswa</button>
+                    <button type="button" aria-pressed="false" data-role="dosen" aria-controls="peran-dosen-list">Dosen</button>
                 </div>
                 <div class="landing-role-panels">
                     <ul id="peran-mahasiswa-list" class="landing-role-list" data-role-panel="mahasiswa" aria-label="Untuk mahasiswa">

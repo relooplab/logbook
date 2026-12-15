@@ -46,7 +46,7 @@ class LandingPageTest extends TestCase
 
     public function test_primary_buttons_use_gold_token_with_glow(): void
     {
-        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
+        $css = $this->builtCss('resources/css/app.css');
 
         $this->assertMatchesRegularExpression('/\.landing-button-primary\s*\{[^}]*status-pending/s', $css);
         $this->assertMatchesRegularExpression('/\.landing-button-primary[^{]*\{[^}]*box-shadow/s', $css);
@@ -60,7 +60,7 @@ class LandingPageTest extends TestCase
     public function test_single_primary_action_with_quiet_secondary_actions(): void
     {
         $html = $this->get(route('landing'))->assertOk()->getContent();
-        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
+        $css = $this->builtCss('resources/css/app.css');
 
         // Header: Masuk sebagai tautan teks, Daftar sebagai satu-satunya tombol emas.
         $this->assertStringContainsString('class="landing-nav-link hidden sm:inline-flex">Masuk</a>', $html);
@@ -167,7 +167,8 @@ class LandingPageTest extends TestCase
         $css = file_get_contents(resource_path('css/landing.css'));
         $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $css);
         $this->assertStringContainsString('html:not(.landing-js) .landing-scrap .is-after', $css);
-        $this->assertStringContainsString('html.landing-rm .landing-sheet', $css);
+        // Gerak dikurangi: semua transisi beranda langsung ke keadaan akhir.
+        $this->assertStringContainsString('html.landing-rm .landing-home *, html.landing-rm .landing-home *::before', $css);
     }
 
     public function test_landing_assets_are_not_loaded_on_other_public_pages(): void
@@ -199,7 +200,7 @@ class LandingPageTest extends TestCase
             ->assertSee('Kotak masuk, untuk dosen')
             ->assertSee('landing-roles-grid', false)
             ->assertSee('role="group" aria-label="Pilih peran"', false)
-            ->assertSee('aria-controls="peran-dosen-list peran-dosen-dash"', false)
+            ->assertSee('aria-controls="peran-dosen-list"', false)
             ->assertSee('<b>Personal</b>', false)
             ->assertSee('<b>Institusi</b>', false)
             ->assertDontSee('data-capabilities-marquee', false)
@@ -312,10 +313,35 @@ class LandingPageTest extends TestCase
 
     public function test_light_mode_overrides_keep_footer_text_readable(): void
     {
-        $css = file_get_contents(public_path('build/assets/'.basename(glob(public_path('build/assets/app-*.css'))[0])));
+        $css = $this->builtCss('resources/css/app.css');
 
         $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-footer \.text-accent-teal\s*\{\s*color:\s*#2e6b5e/', $css);
         $this->assertMatchesRegularExpression('/html:not\(\.dark\) \.landing-footer \.text-status-pending\s*\{\s*color:\s*#7d5f16/', $css);
+    }
+
+    public function test_shared_public_classes_survive_landing_css_split(): void
+    {
+        // Kelas landing-* bersama tetap di bundle aplikasi karena dipakai Petunjuk publik & halaman tamu.
+        $app = $this->builtCss('resources/css/app.css');
+        foreach (['landing-header', 'landing-container', 'landing-skip', 'landing-icon-button', 'landing-nav-link', 'landing-button-primary', 'landing-button-ghost', 'landing-social-link', 'landing-footer'] as $class) {
+            $this->assertMatchesRegularExpression('/\.'.$class.'\s*[{:,]/', $app, "Kelas bersama .$class hilang dari app.css");
+        }
+        // Gaya khusus beranda hanya di bundle beranda.
+        $landing = $this->builtCss('resources/css/landing.css');
+        $this->assertStringContainsString('.landing-sheet', $landing);
+        $this->assertStringNotContainsString('.landing-sheet', $app);
+
+        $this->get(route('login'))->assertOk()->assertSee('landing-social-link', false)->assertDontSee('build/assets/landing-', false);
+        $this->get(route('register'))->assertOk()->assertSee('landing-social-link', false);
+    }
+
+    /** CSS hasil build untuk entri Vite tertentu (lewat manifest, bukan glob). */
+    private function builtCss(string $entry): string
+    {
+        $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
+        $this->assertArrayHasKey($entry, $manifest, "Jalankan npm run build: $entry tidak ada di manifest");
+
+        return file_get_contents(public_path('build/'.$manifest[$entry]['file']));
     }
 
     private function assertSeeInOrderHtml(string $html, array $needles): void

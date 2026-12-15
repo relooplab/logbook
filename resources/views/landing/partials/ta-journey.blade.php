@@ -62,7 +62,11 @@
                                 <div class="landing-toc-row">
                                     <h3 class="landing-toc-title" id="{{ $trackKey }}-phase-{{ $key }}">@if ($state === 'is-complete')<span class="landing-toc-check" aria-hidden="true">✓</span>@endif{{ $label }}</h3>
                                     <span class="landing-toc-dots" aria-hidden="true"></span>
-                                    <span class="landing-toc-tag"><span class="sr-only">Fase {{ $loop->iteration }} dari {{ count($track['phases']) }}: </span>{{ $tag }}</span>
+                                    @if ($state !== '')
+                                        <span class="landing-toc-tag"><span class="sr-only">Fase {{ $loop->iteration }} dari {{ count($track['phases']) }}: </span>{{ $tag }}</span>
+                                    @else
+                                        <span class="landing-toc-tag"><span class="sr-only">Fase {{ $loop->iteration }} dari {{ count($track['phases']) }}</span><span aria-hidden="true">{{ $tag }}</span></span>
+                                    @endif
                                 </div>
                                 <p class="landing-toc-desc" id="{{ $trackKey }}-phase-detail-{{ $key }}">{{ $track['details'][$key] ?? '' }}</p>
                             </div>

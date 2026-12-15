@@ -21,7 +21,9 @@ body.landing {
   --lp-gold-btn: 217 179 95;
   --lp-gold-text: 125 95 22;
   --lp-blue-text: 59 90 160;
-  --lp-ok: 63 124 67;
+  --lp-ok: 47 106 51; /* #2f6a33: ≥ 5.3:1 di atas chip hijau & panel */
+  --lp-brand-solid: 59 90 160; /* #3b5aa0 + putih = 5.6:1 */
+  --lp-on-brand: 255 255 255;
   --lp-warn: 133 99 26;
   --lp-info: 59 90 160;
   --lp-danger: 169 71 58;
@@ -44,6 +46,8 @@ html.dark body.landing {
   --lp-gold-text: 224 191 114;
   --lp-blue-text: 143 170 230;
   --lp-ok: 130 192 130;
+  --lp-brand-solid: 109 143 217; /* #6d8fd9 + #0b1420 = 6.0:1 */
+  --lp-on-brand: 11 20 32;
   --lp-warn: 226 194 122;
   --lp-info: 154 180 236;
   --lp-danger: 224 137 126;
@@ -67,7 +71,7 @@ html { scroll-padding-top: 5rem; }
 /* ---------- Tipografi ---------- */
 .landing-eyebrow { display: inline-flex; align-items: center; gap: .6rem; font: 500 .78rem/1.2 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--text-secondary)); }
 .landing-eyebrow::before { content: ''; width: 1.6rem; height: 2px; border-radius: 2px; background: var(--lp-ink-red); }
-.landing-display, .landing-h2 { font-family: var(--lp-display); font-weight: 700; font-variation-settings: 'opsz' 72, 'wdth' 98; text-wrap: balance; }
+.landing-display, .landing-h2 { font-family: var(--lp-display); font-weight: 700; font-variation-settings: 'opsz' 72; text-wrap: balance; }
 .landing-display { margin-top: 1.25rem; font-size: clamp(2.5rem, 1.2rem + 3.9vw, 4.5rem); line-height: 1.04; letter-spacing: -.028em; }
 .landing-h2 { font-size: clamp(2rem, 1.2rem + 2.4vw, 3.15rem); line-height: 1.08; letter-spacing: -.024em; }
 .landing-lead { font-size: clamp(1.05rem, .96rem + .35vw, 1.22rem); line-height: 1.6; color: rgb(var(--text-secondary)); max-width: 54ch; text-wrap: pretty; }
@@ -144,7 +148,7 @@ html.landing-js .landing-enter > * { opacity: 0; transform: translateY(12px); fi
 .landing-hand-red { color: var(--lp-ink-red); }
 .landing-progress { display: flex; align-items: center; gap: .6rem; font-size: .8rem; color: rgb(var(--text-secondary)); }
 .landing-progress-bar { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: rgb(var(--bg-hover)); }
-.landing-progress-bar i { display: block; height: 100%; width: var(--w, 0%); border-radius: inherit; background: rgb(var(--brand)); transition: width .9s var(--lp-ease) .3s; }
+.landing-progress-bar i { display: block; height: 100%; border-radius: inherit; background: rgb(var(--brand)); transform: scaleX(var(--w, 0)); transform-origin: left center; transition: transform .9s var(--lp-ease) .3s; }
 .landing-sheet-table { position: relative; margin-top: 14px; }
 .landing-sheet-row { display: grid; grid-template-columns: 30px 70px minmax(0, 1fr) 140px; align-items: center; gap: 10px; min-height: 52px; padding-inline: 4px; border-bottom: 1px solid var(--lp-rule); transition: border-color .6s var(--lp-ease); }
 .landing-sheet.is-digital .landing-sheet-row { border-bottom-color: rgb(var(--border)); }
@@ -220,8 +224,8 @@ html:not(.landing-js) .landing-scrap .is-after, html:not(.landing-js) .landing-m
 .landing-review-entry .landing-progress { margin-top: .9rem; }
 .landing-page { position: relative; padding: clamp(1.5rem, 3.4vw, 2.9rem) clamp(1.25rem, 3.6vw, 3.1rem) 1.75rem; border-radius: 6px; background: var(--lp-page); color: var(--lp-page-ink); box-shadow: var(--lp-shadow); font: 400 15px/1.78 var(--lp-serif); text-align: justify; hyphens: auto; }
 .landing-page-head { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid #e3e5ea; font: 600 .66rem/1 'IBM Plex Mono', monospace; letter-spacing: .12em; color: #6b7280; text-align: left; }
-.landing-page h4 { margin-bottom: 8px; font: 700 16px/1.4 var(--lp-serif); text-align: left; }
-.landing-page p + p { margin-top: 10px; text-indent: 2em; }
+.landing-page .landing-page-title { margin-bottom: 8px; font: 700 16px/1.4 var(--lp-serif); text-align: left; text-indent: 0; }
+.landing-page p:not(.landing-page-title) + p { margin-top: 10px; text-indent: 2em; }
 .landing-page-no { margin-top: 18px; text-align: center; font: 500 .75rem 'IBM Plex Mono', monospace; color: #6b7280; }
 .landing-hl { border-radius: 2px; background-image: linear-gradient(var(--hlc, var(--lp-highlight)), var(--hlc, var(--lp-highlight))); background-repeat: no-repeat; background-size: 0% 100%; transition: background-size .9s var(--lp-ease); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .is-s1 .landing-hl { background-size: 100% 100%; }
@@ -247,18 +251,22 @@ html:not(.landing-js) .landing-scrap .is-after, html:not(.landing-js) .landing-m
 .landing-review-step { display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; color: rgb(var(--text-secondary)); transition: color .2s ease-out; }
 .landing-review-step span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 1.5px solid rgb(var(--text-secondary) / .5); font: 700 .72rem 'IBM Plex Mono', monospace; transition: background-color .2s ease-out, border-color .2s ease-out, color .2s ease-out; }
 .landing-review-step.is-on { color: rgb(var(--text-primary)); }
-.landing-review-step.is-on span { background: rgb(var(--brand)); border-color: rgb(var(--brand)); color: #fff; }
+.landing-review-step.is-on span { background: rgb(var(--lp-brand-solid)); border-color: rgb(var(--lp-brand-solid)); color: rgb(var(--lp-on-brand)); }
 .landing-review-step.is-past span { border-color: rgb(var(--lp-ok)); color: rgb(var(--lp-ok)); }
 /* Tanpa JS: tampilkan akhir siklus (semua langkah terlihat) */
 html:not(.landing-js) .landing-review-stage .landing-hl { background-size: 100% 100%; }
 html:not(.landing-js) .landing-review-stage .landing-pin, html:not(.landing-js) .landing-comment { opacity: 1; scale: 1; transform: none; }
-html:not(.landing-js) .landing-review-chips .landing-chip[data-state='0'] { opacity: 1; transform: none; }
+html:not(.landing-js) .landing-review-chips .landing-chip { opacity: 0; }
+html:not(.landing-js) .landing-review-chips .landing-chip[data-state='3'] { opacity: 1; transform: none; }
+html:not(.landing-js) .landing-review-stage .landing-hl { --hlc: rgb(111 174 111 / .2); }
+html:not(.landing-js) .landing-comment-done { opacity: 1; }
+html:not(.landing-js) .landing-review-step span { border-color: rgb(var(--lp-ok)); color: rgb(var(--lp-ok)); }
 html:not(.landing-js) [data-review-pause] { display: none; }
 
 /* ================= 4. ALUR · daftar isi bab ================= */
 .landing-toc { display: grid; }
 .landing-toc li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 1rem; align-items: start; padding: 1.1rem 0; border-top: 1px solid rgb(var(--border)); }
-.landing-toc-num { font: 600 italic 1.4rem/1.2 var(--lp-serif); color: rgb(var(--text-secondary)); }
+.landing-toc-num { font: 600 1.35rem/1.2 var(--lp-serif); letter-spacing: .02em; color: rgb(var(--text-secondary)); }
 .landing-toc .is-current .landing-toc-num { color: rgb(var(--lp-gold-text)); }
 .landing-toc .is-complete .landing-toc-num { color: rgb(var(--lp-ok)); }
 .landing-toc-row { display: flex; align-items: baseline; gap: .75rem; }
@@ -311,7 +319,7 @@ html.dark .landing-toc-check { color: rgb(var(--lp-blue-text)); }
 .landing-cal small { font-size: .62rem; font-weight: 600; color: inherit; }
 .landing-chat { display: grid; gap: .5rem; }
 .landing-bubble { max-width: 85%; padding: .55rem .75rem; border-radius: 14px; font-size: .8rem; line-height: 1.4; }
-.landing-bubble-me { margin-left: auto; border-bottom-right-radius: 4px; background: rgb(var(--brand)); color: #fff; }
+.landing-bubble-me { margin-left: auto; border-bottom-right-radius: 4px; background: rgb(var(--lp-brand-solid)); color: rgb(var(--lp-on-brand)); }
 .landing-bubble-you { border-bottom-left-radius: 4px; background: rgb(var(--bg-surface)); border: 1px solid rgb(var(--border)); }
 html.landing-js .landing-feature [data-pop] { opacity: 0; transform: translateY(8px); transition: opacity .35s ease-out, transform .35s var(--lp-ease); transition-delay: calc(.35s + var(--j, 0) * 160ms); }
 html.landing-js .landing-feature.is-in [data-pop] { opacity: 1; transform: none; }
@@ -368,7 +376,7 @@ html.dark .landing-stamp { color: #e07a6b; }
   .landing-page-head { font-size: .56rem; letter-spacing: .08em; }
   .landing-scrap { grid-template-columns: 34px minmax(0, 1fr); }
   .landing-scrap-end { grid-column: 2; justify-items: start; }
-  .landing-page p:nth-of-type(3), .landing-page-no { display: none; }
+  .landing-page p:nth-of-type(4), .landing-page-no { display: none; }
   .landing-review-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .75rem; align-items: center; padding: 12px 14px; }
   .landing-review-entry .landing-kicker, .landing-review-entry .landing-progress { grid-column: 1 / -1; }
   .landing-review-entry .landing-review-topic { margin: 0; font-size: .9rem; }
@@ -382,4 +390,4 @@ html.dark .landing-stamp { color: #e07a6b; }
   .landing-caret { animation: none; }
 }
 @keyframes landing-fade { to { opacity: 1; } }
-html.landing-rm .landing-sheet, html.landing-rm .landing-sheet *, html.landing-rm .landing-scrap, html.landing-rm .landing-scrap *, html.landing-rm .landing-toc *, html.landing-rm .landing-toc *::before, html.landing-rm .landing-stamp, html.landing-rm .landing-hl { transition-duration: .001ms !important; transition-delay: 0s !important; }
+html.landing-rm .landing-home *, html.landing-rm .landing-home *::before, html.landing-rm .landing-home *::after { transition-duration: .001ms !important; transition-delay: 0s !important; }
