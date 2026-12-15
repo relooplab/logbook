@@ -154,6 +154,43 @@ class TaCompletionTest extends TestCase
         Notification::assertSentTo($ta->mahasiswa, ActivityNotification::class, fn ($n) => str_contains($n->message, 'Semua berkas finalisasi disetujui'));
     }
 
+    public function test_item_belum_dikirim_tidak_bisa_disetujui_atau_ditolak(): void
+    {
+        $p1 = $this->user('dosen');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $ta->finalization()->create(['abstrak' => 'Draf', 'abstrak_status' => 'draft', 'keyword_status' => 'approved']);
+
+        $this->actingAs($p1)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHasErrors('item');
+        $this->actingAs($p1)->post(route('finalization.approve', [$f, 'cover']))->assertSessionHasErrors('item');
+        $this->actingAs($p1)->post(route('finalization.reject', [$f, 'keyword']), ['alasan' => 'Kata kunci kurang.'])->assertSessionHasErrors('item');
+
+        $f->refresh();
+        $this->assertSame('draft', $f->abstrak_status);
+        $this->assertSame('draft', $f->cover_status);
+        $this->assertSame('approved', $f->keyword_status);
+    }
+
+    public function test_selesai_otomatis_juga_saat_bahan_sidang_dikirim_lebih_awal(): void
+    {
+        $p1 = $this->user('dosen');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id], 'draft_sidang');
+        $this->submission($ta, \App\Models\SeminarSubmission::JENIS_SIDANG, \App\Models\SeminarSubmission::STATUS_SUBMITTED);
+        $statuses = array_fill_keys(array_map(fn ($i) => $i.'_status', ThesisFinalization::ITEMS_TA), 'approved');
+        $statuses['abstrak_status'] = 'submitted';
+        $f = $ta->finalization()->create($statuses + ['abstrak' => 'Isi']);
+        FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'pending']);
+
+        $this->actingAs($p1)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHas('success');
+        $this->assertSame('achievement', $ta->fresh()->fase);
+
+        // Tanpa bahan sidang (bukan tahap penyelesaian) fase tidak dilompati.
+        $early = $this->program(['pembimbing_1_id' => $p1->id], 'proposal');
+        $g = $early->finalization()->create($statuses + ['abstrak' => 'Isi']);
+        FinalizationApproval::create(['finalization_id' => $g->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'pending']);
+        $this->actingAs($p1)->post(route('finalization.approve', [$g, 'abstrak']))->assertSessionHas('success');
+        $this->assertSame('proposal', $early->fresh()->fase);
+    }
+
     private function submission(MahasiswaTa $ta, string $jenis, string $status): void
     {
         \App\Models\SeminarSubmission::create([

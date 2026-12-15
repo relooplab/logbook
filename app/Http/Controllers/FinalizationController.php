@@ -269,6 +269,7 @@ class FinalizationController extends Controller
     {
         $this->authorizePembimbing($request->user(), $finalization);
         $this->validateItem($finalization, $item);
+        $this->ensureSubmitted($finalization, $item);
 
         $becameApproved = false;
         $allApproved = false;
@@ -370,6 +371,7 @@ class FinalizationController extends Controller
     {
         $this->authorizePembimbing($request->user(), $finalization);
         $this->validateItem($finalization, $item);
+        $this->ensureSubmitted($finalization, $item);
 
         // Alasan penolakan wajib diisi (mirip feedback logbook min. 20 karakter).
         $validated = $request->validate([
@@ -486,11 +488,22 @@ class FinalizationController extends Controller
     {
         if ($finalization->allItemsApproved()) {
             $ta = $finalization->mahasiswaTa;
-            // Fase akhir terbuka otomatis dari fase sebelum akhir (TA: sidang, KP: seminar_kp).
-            if ($ta && $ta->fase === $ta->preFinalFaseKey()) {
+            // Fase akhir terbuka otomatis dari fase sebelum akhir (TA: sidang, KP: seminar_kp),
+            // atau dari tahap penyelesaian mana pun (bahan sidang dikirim lebih awal).
+            if ($ta && ! $ta->isFinalFase() && ($ta->fase === $ta->preFinalFaseKey() || $ta->inCompletionStage())) {
                 app(TaCompletionService::class)
                     ->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
             }
+        }
+    }
+
+    /** Persetujuan/penolakan hanya untuk item yang sudah dikirim mahasiswa. */
+    private function ensureSubmitted(ThesisFinalization $finalization, string $item): void
+    {
+        if ($finalization->{$item.'_status'} !== ThesisFinalization::STATUS_SUBMITTED) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'item' => (ThesisFinalization::ITEM_LABELS[$item] ?? $item).' belum dikirim mahasiswa atau sudah diputuskan.',
+            ]);
         }
     }
 }
