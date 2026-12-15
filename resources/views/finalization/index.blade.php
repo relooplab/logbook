@@ -64,7 +64,7 @@
                     </p>
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
                         <p class="mt-1 text-sm text-text-secondary">
-                            Ditetapkan oleh {{ $mahasiswaTa->selesaiOleh?->name ?? 'dosen' }}.
+                            Ditetapkan oleh {{ $mahasiswaTa->selesaiOleh?->name ?? 'dosen' }}{{ str_ends_with($mahasiswaTa->selesaiOleh?->name ?? 'dosen', '.') ? '' : '.' }}
                             @if (filled($mahasiswaTa->selesai_catatan))
                                 Catatan: {{ $mahasiswaTa->selesai_catatan }}
                             @endif

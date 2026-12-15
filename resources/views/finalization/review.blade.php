@@ -186,7 +186,7 @@
                             </p>
                             <p class="mt-1 text-xs text-text-secondary">
                                 @if ($ta->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
-                                    Ditetapkan oleh {{ $ta->selesaiOleh?->name ?? 'dosen' }}.
+                                    Ditetapkan oleh {{ $ta->selesaiOleh?->name ?? 'dosen' }}{{ str_ends_with($ta->selesaiOleh?->name ?? 'dosen', '.') ? '' : '.' }}
                                 @elseif ($ta->selesai_cara === \App\Models\MahasiswaTa::SELESAI_FINALISASI)
                                     Otomatis setelah semua berkas finalisasi disetujui.
                                 @else

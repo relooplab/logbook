@@ -229,7 +229,7 @@
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_FINALISASI)
                         <p class="text-text-secondary">Selesai otomatis setelah semua berkas finalisasi disetujui.</p>
                     @elseif ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
-                        <p class="text-text-secondary">Selesai ditetapkan oleh {{ $mahasiswaTa->selesaiOleh?->name ?? 'dosen' }}.</p>
+                        <p class="text-text-secondary">Selesai ditetapkan oleh {{ $mahasiswaTa->selesaiOleh?->name ?? 'dosen' }}{{ str_ends_with($mahasiswaTa->selesaiOleh?->name ?? 'dosen', '.') ? '' : '.' }}</p>
                     @endif
                     @if ($mahasiswaTa->selesai_catatan)
                         <p class="rounded-control bg-bg-panel px-3 py-2 text-text-secondary">Catatan: {{ $mahasiswaTa->selesai_catatan }}</p>
@@ -276,7 +276,11 @@
                 <span class="text-sm text-text-secondary">{{ $mahasiswaTa->faseLabel() }} · {{ $percent }}%</span>
             </div>
             @include('partials.milestone', ['faseKeys' => $faseKeys, 'faseIndex' => $faseIndex, 'faseLabels' => $faseLabels ?? []])
-            <p class="mt-3 text-xs text-text-secondary">Fase ditetapkan oleh dosen pembimbing.</p>
+            @if ($mahasiswaTa->inCompletionStage() && ! $mahasiswaTa->isFinalFase())
+                <p class="mt-3 text-xs text-text-secondary">Fase terakhir terbuka otomatis setelah pembimbing menyetujui semua berkas finalisasi, atau ditetapkan dosen pembimbing/penguji.</p>
+            @else
+                <p class="mt-3 text-xs text-text-secondary">Fase ditetapkan oleh dosen pembimbing.</p>
+            @endif
         </div>
 
         {{-- Progres Bimbingan --}}
