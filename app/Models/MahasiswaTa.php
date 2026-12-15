@@ -133,8 +133,12 @@ class MahasiswaTa extends Model
 
     /**
      * Tahap penyelesaian: program aktif yang sudah mengirim bahan sidang (TA) /
-     * seminar KP, atau yang sidangnya sudah tercatat, atau yang sudah di fase akhir.
-     * Dashboard mahasiswa dan menu Finalisasi memakai aturan yang sama.
+     * seminar KP, atau yang sudah di fase akhir. Dashboard mahasiswa dan menu
+     * Finalisasi memakai aturan yang sama.
+     *
+     * Sengaja hanya "bahan sidang dikirim" (bukan "ada baris Sidang"): baris sidang
+     * bisa dibuat dosen untuk mahasiswa yang masih di fase lain (mis. jadwal sidang
+     * lama), dan itu tidak boleh mengubah dashboard mahasiswa.
      */
     public function inCompletionStage(): bool
     {
@@ -150,8 +154,7 @@ class MahasiswaTa extends Model
         return $this->seminarSubmissions()
             ->where('jenis', $jenis)
             ->where('status', SeminarSubmission::STATUS_SUBMITTED)
-            ->exists()
-            || ($this->isTa() && $this->sidangs()->where('jenis', Sidang::JENIS_SIDANG)->exists());
+            ->exists();
     }
 
     public function isTa(): bool

@@ -222,6 +222,13 @@ class TaCompletionTest extends TestCase
         $this->submission($lain, \App\Models\SeminarSubmission::JENIS_SEMINAR_HASIL, \App\Models\SeminarSubmission::STATUS_SUBMITTED);
         $this->assertFalse($lain->inCompletionStage());
 
+        // Baris Sidang (mis. dibuat dosen untuk jadwal lain) tidak memicu tahap penyelesaian
+        // selama bahan sidang belum dikirim.
+        $penguji = $this->user('dosen');
+        $punyaSidang = $this->program([], 'proposal');
+        \App\Models\Sidang::create(['mahasiswa_ta_id' => $punyaSidang->id, 'mahasiswa_name' => 'Mhs', 'penguji_id' => $penguji->id, 'tanggal' => now()->addDays(7)->toDateString(), 'jenis' => \App\Models\Sidang::JENIS_SIDANG]);
+        $this->assertFalse($punyaSidang->inCompletionStage());
+
         $this->assertTrue($this->program([], 'achievement')->inCompletionStage());
         $this->assertFalse($this->program([], 'achievement', 'ta', MahasiswaTa::STATUS_NONAKTIF)->inCompletionStage());
 
