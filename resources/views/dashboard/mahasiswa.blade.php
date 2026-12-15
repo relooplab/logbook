@@ -22,8 +22,9 @@
     };
 
     // ---- Milestone seminar/sidang (kartu utama atau butir "Perlu Tindakan") ----
+    // Di tahap penyelesaian, jalur penyelesaian menggantikan milestone kirim bahan.
     $milestone = null;
-    if ($seminarPhase) {
+    if ($seminarPhase && ! $completion) {
         $shown = $seminarSubmission ?? $seminarLatest;
         $hasOther = $seminarLatest && (! $seminarSubmission || $seminarLatest->id !== $seminarSubmission->id);
         $days = $shown?->tanggal ? (int) now()->startOfDay()->diffInDays($shown->tanggal->copy()->startOfDay(), false) : null;
@@ -51,7 +52,11 @@
     }
 
     // ---- Kartu "Perlu Tindakan": hanya hal yang benar-benar tertunda; langkah di kartu utama tidak diulang ----
-    $tasks = [];
+    // Pengecualian: berkas finalisasi selalu tercantum sampai terkirim, agar kartu ini tidak
+    // pernah terbaca "sudah beres" sebelum program Selesai.
+    $tasks = $completion ? $completion->tasks : [];
+    // Hal yang sedang menunggu dosen: ditampilkan, tetapi bukan tugas mahasiswa (tidak dihitung).
+    $waitingRows = $completion ? $completion->waiting : [];
     if ($profileIncomplete && $nextStep !== $Step::PROFILE) {
         $tasks[] = ['tone' => 'pending', 'icon' => 'badge', 'title' => 'Lengkapi Profil Anda', 'desc' => 'Isi NIM, WhatsApp dan afiliasi akademik.', 'cta' => ['Isi Profil', route('profile.index')]];
     }
@@ -78,7 +83,7 @@
     <x-page-header :title="'Halo, '.$greetingName" :description="'Ringkasan bimbingan '.($ta?->jenisLabel() ?? 'TA/KP').' Anda.'" />
     @include('partials.program-selector', ['ta' => $ta, 'route' => 'dashboard'])
 
-    @include('dashboard.partials.mahasiswa-next-step')
+    @include($completion && in_array($nextStep, [$Step::COMPLETION, $Step::FINISHED], true) ? 'dashboard.partials.mahasiswa-completion' : 'dashboard.partials.mahasiswa-next-step')
 
     @if ($onboarding)
         @php
@@ -114,10 +119,14 @@
                     <h2 id="actions-heading" class="font-semibold text-text-primary">Perlu Tindakan <span class="font-normal text-text-secondary">({{ $taskCount }})</span></h2>
                     <a href="{{ route('logbook.index', ['program' => $ta->jenis]) }}" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Semua Entri →</a>
                 </div>
-                @if ($taskCount === 0)
+                @if ($taskCount === 0 && $waitingRows === [])
                     <div class="mt-3 flex items-center gap-3 rounded-control bg-bg-panel p-3">
                         <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('success') }}" aria-hidden="true"><span class="material-symbols-outlined icon-sm">task_alt</span></span>
-                        <p class="text-sm text-text-secondary"><strong class="block text-text-primary">Tidak ada tindakan lain yang tertunda</strong>Draf, action item, dan pengumuman sudah beres.</p>
+                        @if ($completion?->finished)
+                            <p class="text-sm text-text-secondary"><strong class="block text-text-primary">Semua tahap selesai</strong>Tidak ada lagi yang perlu dikerjakan di Logbook.</p>
+                        @else
+                            <p class="text-sm text-text-secondary"><strong class="block text-text-primary">Tidak ada tindakan lain yang tertunda</strong>Draf, action item, dan pengumuman sudah beres.</p>
+                        @endif
                     </div>
                 @else
                     <ul class="mt-1 divide-y divide-border">
@@ -141,7 +150,7 @@
                             </li>
                         @endif
                         @foreach ($tasks as $task)
-                            <li class="flex flex-wrap items-start gap-3 py-3 sm:flex-nowrap">
+                            <li class="flex flex-wrap items-start gap-3 py-3 sm:flex-nowrap" @isset($task['kind']) data-task="{{ $task['kind'] }}" @endisset>
                                 <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone($task['tone']) }}" aria-hidden="true"><span class="material-symbols-outlined icon-sm">{{ $task['icon'] }}</span></span>
                                 <div class="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                                     <p class="break-words text-sm font-semibold text-text-primary">{{ $task['title'] }}</p>
@@ -171,6 +180,16 @@
                                 <form method="POST" action="{{ route('dashboard.lanjut-ta.dismiss') }}">@csrf<button type="submit" aria-label="Tutup pengingat lanjut ke TA" class="rounded-control p-2 text-text-secondary hover:bg-bg-hover {{ $focusRing }}"><span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span></button></form>
                             </li>
                         @endif
+                        @foreach ($waitingRows as $row)
+                            <li class="flex flex-wrap items-start gap-3 py-3 sm:flex-nowrap" data-waiting="{{ $row['kind'] }}">
+                                <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('pending') }}" aria-hidden="true"><span class="material-symbols-outlined icon-sm">{{ $row['icon'] }}</span></span>
+                                <div class="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
+                                    <p class="break-words text-sm font-semibold text-text-primary">{{ $row['title'] }}</p>
+                                    <p class="break-words text-xs text-text-secondary">{{ $row['desc'] }}</p>
+                                </div>
+                                <a href="{{ $row['cta'][1] }}" class="ml-12 shrink-0 text-sm font-semibold text-brand hover:underline sm:ml-0 {{ $focusRing }}">{{ $row['cta'][0] }} →</a>
+                            </li>
+                        @endforeach
                     </ul>
                 @endif
             </section>
@@ -188,12 +207,32 @@
                         <li>{{ $faseLabels[$key] ?? $key }}: {{ $i < $faseIndex ? 'selesai' : ($i === $faseIndex ? 'saat ini' : 'akan datang') }}</li>
                     @endforeach
                 </ol>
-                <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }}</p>
-                <p class="text-xs text-text-secondary">@if (isset($faseKeys[$faseIndex + 1]))Berikutnya: {{ $faseLabels[$faseKeys[$faseIndex + 1]] ?? $faseKeys[$faseIndex + 1] }} · @endif Fase ditetapkan oleh dosen pembimbing.</p>
+                @php
+                    $finalFaseLabel = $faseLabels[end($faseKeys)] ?? 'Selesai';
+                @endphp
+                @if ($completion && $completion->finished)
+                    <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }}</p>
+                    <p class="text-xs text-text-secondary">Riwayat bimbingan tetap tersimpan dan bisa direkap kapan saja.</p>
+                @elseif ($completion)
+                    <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }} · tahap penyelesaian</p>
+                    <p class="text-xs text-text-secondary">Fase {{ $finalFaseLabel }} terbuka otomatis setelah pembimbing menyetujui semua berkas finalisasi, atau ditetapkan dosen pembimbing/penguji.</p>
+                @else
+                    <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }}</p>
+                    <p class="text-xs text-text-secondary">@if (isset($faseKeys[$faseIndex + 1]))Berikutnya: {{ $faseLabels[$faseKeys[$faseIndex + 1]] ?? $faseKeys[$faseIndex + 1] }} · @endif Fase ditetapkan oleh dosen pembimbing.</p>
+                @endif
 
-                <div class="mt-4 flex justify-between text-sm"><span class="text-text-secondary">{{ $approved }} / {{ $target }} sesi disetujui</span><strong class="tabular-nums text-text-primary">{{ $progressPercent }}%</strong></div>
-                <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-label="Sesi bimbingan disetujui" aria-valuemin="0" aria-valuemax="{{ max(1, $target) }}" aria-valuenow="{{ min($approved, max(1, $target)) }}" aria-valuetext="{{ $approved }} dari {{ $target }} sesi disetujui"><div class="h-full rounded-full bg-brand" style="width: {{ min(100, max(0, $progressPercent)) }}%"></div></div>
-                <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"><span class="badge {{ $ritmeBadge }}">Ritme: {{ $ritmeLabel }}</span><span class="text-text-secondary">{{ $regularityTooltip }}</span></div>
+                @if ($completion)
+                    @php
+                        $doneSteps = $completion->doneCount();
+                    @endphp
+                    <div class="mt-4 flex justify-between text-sm"><span class="text-text-secondary">Penyelesaian: {{ $doneSteps }} dari 4 langkah</span><strong class="tabular-nums text-text-primary">{{ $doneSteps * 25 }}%</strong></div>
+                    <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-label="Langkah penyelesaian" aria-valuemin="0" aria-valuemax="4" aria-valuenow="{{ $doneSteps }}" aria-valuetext="{{ $doneSteps }} dari 4 langkah penyelesaian"><div class="h-full rounded-full bg-status-success" style="width: {{ $doneSteps * 25 }}%"></div></div>
+                    <p class="mt-2 text-xs text-text-secondary">{{ $approved }} sesi bimbingan disetujui sepanjang {{ $ta->jenisLabel() }}.</p>
+                @else
+                    <div class="mt-4 flex justify-between text-sm"><span class="text-text-secondary">{{ $approved }} / {{ $target }} sesi disetujui</span><strong class="tabular-nums text-text-primary">{{ $progressPercent }}%</strong></div>
+                    <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-label="Sesi bimbingan disetujui" aria-valuemin="0" aria-valuemax="{{ max(1, $target) }}" aria-valuenow="{{ min($approved, max(1, $target)) }}" aria-valuetext="{{ $approved }} dari {{ $target }} sesi disetujui"><div class="h-full rounded-full bg-brand" style="width: {{ min(100, max(0, $progressPercent)) }}%"></div></div>
+                    <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"><span class="badge {{ $ritmeBadge }}">Ritme: {{ $ritmeLabel }}</span><span class="text-text-secondary">{{ $regularityTooltip }}</span></div>
+                @endif
 
                 <div class="mt-4 border-t border-border pt-3 text-xs text-text-secondary">{{ $ta->isKp() ? 'Tempat Kerja Praktek' : 'Judul TA' }}: <strong class="break-words text-text-primary">{{ ($ta->isKp() ? $ta->tempat_kp : $ta->judul_ta) ?: 'Belum diisi' }}</strong>@if ($ta->isKp() && $ta->periode_mulai) · {{ $ta->periode_mulai->format('d M Y') }} – {{ $ta->periode_selesai?->format('d M Y') ?? 'sekarang' }} @endif</div>
                 @if ($ta->isKp() && $ta->members->isNotEmpty())<p class="mt-2 break-words text-xs text-text-secondary">Anggota Kelompok: {{ $ta->allMembers()->pluck('name')->join(', ') }}</p>@endif

@@ -37,6 +37,9 @@ final class MahasiswaNextStep
 
     public const SESSION = 'session';
 
+    /** Tahap penyelesaian: bahan sidang sudah dikirim, program belum di fase akhir. */
+    public const COMPLETION = 'completion';
+
     /** Langkah yang termasuk tahap awal (belum ada program yang berjalan). */
     public const ONBOARDING = [self::PROFILE, self::SELECT_DOSEN, self::NO_PROGRAM, self::PENDING_APPROVAL];
 
@@ -47,6 +50,7 @@ final class MahasiswaNextStep
         bool $hasPendingRevision,
         bool $missingDetail,
         bool $seminarPhase,
+        bool $completionStage = false,
     ): string {
         if (! $ta || $ta->status_ta === MahasiswaTa::STATUS_DITOLAK) {
             // Halaman Pilih Dosen menolak profil yang belum lengkap, jadi profil selalu lebih dulu.
@@ -55,6 +59,12 @@ final class MahasiswaNextStep
             }
 
             return $selectDosen ? self::SELECT_DOSEN : self::NO_PROGRAM;
+        }
+
+        // Tahap penyelesaian punya kartu sendiri (jalur + satu fokus) yang sudah
+        // memprioritaskan revisi, jadi didahulukan dari revisi dan milestone sidang.
+        if ($completionStage && ! self::isFinalPhase($ta)) {
+            return self::COMPLETION;
         }
 
         if ($hasPendingRevision) {
