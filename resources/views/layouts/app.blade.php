@@ -21,11 +21,11 @@
             ->count();
     }
 
-    // Jumlah berkas finalisasi yang menunggu persetujuan dosen ini (dihitung sekali per request).
+    // Jumlah mahasiswa yang berkas finalisasinya menunggu persetujuan dosen ini (sama dengan
+    // pil "Finalisasi" di kotak masuk dan kolom "Menunggu Anda"; dihitung sekali per request).
     $pendingFinalizationCount = 0;
     if ($user?->isDosen()) {
-        $pendingFinalizationCount = \App\Models\ThesisFinalization::awaitingFor($user)
-            ->sum(fn ($row) => count($row['items']));
+        $pendingFinalizationCount = \App\Models\ThesisFinalization::awaitingFor($user)->count();
     }
 
     // Papan peringatan: dosen dengan mahasiswa pending menunggu keputusan.

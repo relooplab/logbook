@@ -59,8 +59,12 @@
                 <div class="min-w-0">
                     <h2 class="font-heading text-lg font-bold text-status-success">Selesai</h2>
                     <p class="mt-1 text-sm text-text-primary">
-                        Program {{ $jenisLabel }} dinyatakan selesai pada
-                        {{ $mahasiswaTa->selesai_at ? $mahasiswaTa->selesai_at->locale('id')->translatedFormat('d M Y') : '-' }}.
+                        @if ($mahasiswaTa->selesai_at)
+                            Program {{ $jenisLabel }} dinyatakan selesai pada
+                            {{ $mahasiswaTa->selesai_at->locale('id')->translatedFormat('d M Y') }}.
+                        @else
+                            Program {{ $jenisLabel }} sudah berstatus selesai.
+                        @endif
                     </p>
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
                         <p class="mt-1 text-sm text-text-secondary">

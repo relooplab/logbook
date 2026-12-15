@@ -28,13 +28,11 @@ class TaCompletionController extends Controller
             'catatan.required' => 'Tuliskan alasan karena berkas finalisasi belum semuanya disetujui.',
         ]);
 
-        if ($mahasiswaTa->isFinalFase()) {
-            return back()->with('success', 'Program ini sudah berstatus Selesai.');
-        }
+        $changed = $this->completion->markSelesai($mahasiswaTa, $request->user(), MahasiswaTa::SELESAI_DITETAPKAN, $validated['catatan'] ?? null);
 
-        $this->completion->markSelesai($mahasiswaTa, $request->user(), MahasiswaTa::SELESAI_DITETAPKAN, $validated['catatan'] ?? null);
-
-        return back()->with('success', $mahasiswaTa->jenisLabel().' '.$mahasiswaTa->mahasiswa?->name.' ditetapkan selesai.');
+        return back()->with('success', $changed
+            ? $mahasiswaTa->jenisLabel().' '.$mahasiswaTa->mahasiswa?->name.' ditetapkan selesai.'
+            : 'Program ini sudah berstatus Selesai.');
     }
 
     public function destroy(Request $request, MahasiswaTa $mahasiswaTa): RedirectResponse
@@ -42,8 +40,10 @@ class TaCompletionController extends Controller
         abort_unless($this->completion->canSetSelesai($request->user(), $mahasiswaTa), 403, 'Hanya pembimbing atau penguji program aktif yang dapat membatalkan status selesai.');
 
         $validated = $request->validate(['catatan' => ['nullable', 'string', 'max:1000']]);
-        $this->completion->revert($mahasiswaTa, $request->user(), $validated['catatan'] ?? null);
+        $changed = $this->completion->revert($mahasiswaTa, $request->user(), $validated['catatan'] ?? null);
 
-        return back()->with('success', 'Status selesai dibatalkan. Program kembali ke fase '.$mahasiswaTa->faseLabel().'.');
+        return back()->with('success', $changed
+            ? 'Status selesai dibatalkan. Program kembali ke fase '.$mahasiswaTa->faseLabel().'.'
+            : 'Program belum berstatus selesai.');
     }
 }

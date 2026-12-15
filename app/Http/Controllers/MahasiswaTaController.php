@@ -125,6 +125,7 @@ class MahasiswaTaController extends Controller
 
         abort_unless($user->isDosen(), 403, 'Hanya dosen yang dapat mengubah fase.');
         abort_unless($mahasiswaTa->isPembimbing($user) || $mahasiswaTa->isPenguji($user), 403, 'Anda bukan pembimbing atau penguji program ini.');
+        abort_unless($mahasiswaTa->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program tidak aktif; fase tidak dapat diubah.');
 
         $fases = $mahasiswaTa->isKp() ? MahasiswaTa::FASES_KP : MahasiswaTa::FASES;
         $validated = $request->validate([
@@ -136,7 +137,7 @@ class MahasiswaTaController extends Controller
         // Fase akhir = menetapkan selesai. Pembimbing/penguji boleh menetapkannya walau
         // finalisasi TA belum lengkap, asal menuliskan alasan (jejak keputusan).
         if ($validated['fase'] === $mahasiswaTa->finalFaseKey()) {
-            $needsReason = $mahasiswaTa->isTa() && ! $completion->finalizationComplete($mahasiswaTa);
+            $needsReason = ! $completion->finalizationComplete($mahasiswaTa);
             $extra = $request->validate([
                 'catatan' => [$needsReason ? 'required' : 'nullable', 'string', 'min:5', 'max:1000'],
             ], [

@@ -15,6 +15,15 @@
     $focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 @endphp
 <div class="mx-auto max-w-5xl min-w-0 space-y-5">
+    @if ($errors->any())
+        <div class="rounded-card border border-status-danger/40 bg-status-danger/10 px-4 py-3 text-sm text-status-danger" role="alert">
+            <ul class="list-disc space-y-1 pl-5">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
             <p class="text-xs font-semibold uppercase tracking-widest text-brand">Tahap penyelesaian</p>
@@ -94,7 +103,7 @@
                                         @if ($isFile && $f->itemFilled($item))
                                             <a href="{{ route('finalization.file', [$f, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat PDF</a>
                                         @endif
-                                        @if ($state === 'approved')
+                                        @if ($state === 'approved' && ! $f->mahasiswaTa?->isFinalFase())
                                             <form method="POST" action="{{ route('finalization.unlock', [$f, $item]) }}">
                                                 @csrf
                                                 <button type="submit" class="rounded-control bg-bg-hover px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary {{ $focusRing }}">Buka kembali</button>
@@ -122,7 +131,7 @@
                                         @php
                                             $others = $f->pendingDosenFor($item)->pluck('name');
                                         @endphp
-                                        <p class="mt-1 text-xs text-text-secondary" data-review-waiting-other>Anda sudah menyetujui{{ $others->isNotEmpty() ? ' · menunggu '.$others->join(', ', ' dan ') : '' }}.</p>
+                                        <p class="mt-1 text-xs text-text-secondary" data-review-waiting-other>Anda sudah menyetujui{{ $others->isNotEmpty() ? ' · menunggu '.$others->join(', ', ' dan ').(str_ends_with($others->join(', ', ' dan '), '.') ? '' : '.') : '.' }}</p>
                                     @endif
                                 </div>
 
@@ -182,7 +191,11 @@
                         <h3 class="font-heading text-sm font-semibold text-text-primary">Status penyelesaian</h3>
                         @if ($ta->isFinalFase())
                             <p class="mt-1 text-sm text-text-primary">
-                                Selesai sejak {{ $ta->selesai_at ? $ta->selesai_at->locale('id')->translatedFormat('d M Y') : '-' }}.
+                                @if ($ta->selesai_at)
+                                    Selesai sejak {{ $ta->selesai_at->locale('id')->translatedFormat('d M Y') }}.
+                                @else
+                                    Program sudah berstatus Selesai.
+                                @endif
                             </p>
                             <p class="mt-1 text-xs text-text-secondary">
                                 @if ($ta->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)

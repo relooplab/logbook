@@ -105,7 +105,7 @@ Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan s
 - **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk
 - **BIMBINGAN**: Mahasiswa Saya, Riwayat Bimbingan, Antrean Review, Agenda Seminar/Sidang, Quick Review, Persetujuan
 - **WORKSPACE & DATA**: Workspace, Workspace Mahasiswa, Workspace Institusi
-- **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang, Finalisasi (badge angka = jumlah berkas yang menunggu persetujuan Anda)
+- **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang, Finalisasi (badge angka = jumlah mahasiswa yang berkas finalisasinya menunggu persetujuan Anda)
 
 ![Dashboard dosen: 1 Kotak masuk, 2 Agenda 30 hari, 3 Mahasiswa aktif](../public/images/petunjuk/d00-dashboard.webp)
 
@@ -880,7 +880,7 @@ Keduanya menambah hitungan **Kotak masuk** dan kolom **Menunggu Anda** di tabel 
 
 ### C13. Menyetujui finalisasi
 
-1. Buka menu **Finalisasi** di sidebar (badge angka = jumlah berkas yang menunggu persetujuan Anda) atau klik **Periksa** pada baris **Finalisasi: ...** di **Kotak masuk**. Halaman **Review Finalisasi** menampilkan kartu per mahasiswa bimbingan beserta progres **n dari N berkas disetujui** dan jumlah berkas yang menunggu keputusan Anda.
+1. Buka menu **Finalisasi** di sidebar (badge angka = jumlah mahasiswa yang berkas finalisasinya menunggu persetujuan Anda) atau klik **Periksa** pada baris **Finalisasi: ...** di **Kotak masuk**. Halaman **Review Finalisasi** menampilkan kartu per mahasiswa bimbingan beserta progres **n dari N berkas disetujui** dan jumlah berkas yang menunggu keputusan Anda.
 2. Setiap item (Abstrak, Kata kunci, Cover, Lembar pengesahan, File lengkap; KP hanya File lengkap) menampilkan chip keadaan serta tautan **Lihat PDF** (berkas) atau **Lihat isi** (teks). Untuk item yang sudah disetujui, gunakan **Buka kembali** untuk membukanya lagi.
 3. Untuk item yang menunggu keputusan Anda:
    - klik **Setujui**, atau

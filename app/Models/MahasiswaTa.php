@@ -131,6 +131,16 @@ class MahasiswaTa extends Model
         return $this->fase === $this->finalFaseKey();
     }
 
+    /** Sidang TA terakhir berhasil 'mengulang' — belum boleh dianggap selesai. */
+    public function sidangTerakhirMengulang(): bool
+    {
+        if (! $this->isTa()) {
+            return false;
+        }
+
+        return $this->sidangs()->where('jenis', Sidang::JENIS_SIDANG)->orderByDesc('tanggal')->orderByDesc('id')->value('hasil') === Sidang::HASIL_MENGULANG;
+    }
+
     /**
      * Tahap penyelesaian: program aktif yang sudah mengirim bahan sidang (TA) /
      * seminar KP, atau yang sudah di fase akhir. Dashboard mahasiswa dan menu

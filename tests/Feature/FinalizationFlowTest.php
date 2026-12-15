@@ -438,6 +438,7 @@ class FinalizationFlowTest extends TestCase
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringContainsString('href="'.route('finalization.review').'"', $sidebar);
         $this->assertStringContainsString('Finalisasi', $sidebar);
-        $this->assertMatchesRegularExpression('/'.preg_quote(route('finalization.review'), '/').'".*?Finalisasi.*?>\s*2\s*</s', $sidebar);
+        // Badge = jumlah mahasiswa yang berkasnya menunggu (sama dengan pil "Finalisasi" di kotak masuk).
+        $this->assertMatchesRegularExpression('/'.preg_quote(route('finalization.review'), '/').'".*?Finalisasi.*?>\s*1\s*</s', $sidebar);
     }
 }

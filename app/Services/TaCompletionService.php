@@ -35,23 +35,34 @@ class TaCompletionService
         return (bool) $ta->finalization?->allItemsApproved();
     }
 
-    public function markSelesai(MahasiswaTa $ta, ?User $by, string $cara, ?string $catatan = null): void
+    /**
+     * Tandai program selesai. True bila status berubah. Hanya program aktif yang bisa
+     * ditandai; baris dikunci agar klik ganda / dua dosen bersamaan tidak dobel.
+     */
+    public function markSelesai(MahasiswaTa $ta, ?User $by, string $cara, ?string $catatan = null): bool
     {
-        if ($ta->isFinalFase()) {
-            return;
-        }
-
         $old = $ta->faseLabel();
 
-        DB::transaction(function () use ($ta, $by, $cara, $catatan) {
-            $ta->update([
-                'fase' => $ta->finalFaseKey(),
+        $changed = DB::transaction(function () use ($ta, $by, $cara, $catatan) {
+            $locked = MahasiswaTa::whereKey($ta->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status_ta !== MahasiswaTa::STATUS_AKTIF || $locked->isFinalFase() || $locked->sidangTerakhirMengulang()) {
+                return false;
+            }
+            $locked->update([
+                'fase' => $locked->finalFaseKey(),
                 'selesai_at' => now(),
                 'selesai_oleh_id' => $by?->id,
                 'selesai_cara' => $cara,
                 'selesai_catatan' => filled($catatan) ? trim($catatan) : null,
             ]);
+            $ta->setRawAttributes($locked->getAttributes(), true);
+
+            return true;
         });
+
+        if (! $changed) {
+            return false;
+        }
 
         $this->audit('Program ditandai selesai', $ta, $by, [
             'dari' => $old,
@@ -64,24 +75,33 @@ class TaCompletionService
             ? "{$jenis} Anda ditetapkan selesai oleh {$by?->name}."
             : "Semua berkas finalisasi disetujui. {$jenis} Anda kini berstatus Selesai.";
         $this->notifyStudents($ta, $message, "{$jenis} selesai");
+
+        return true;
     }
 
-    /** Kembalikan program ke fase sebelum akhir (TA: sidang, KP: seminar_kp). */
-    public function revert(MahasiswaTa $ta, User $by, ?string $catatan = null): void
+    /** Kembalikan program ke fase sebelum akhir (TA: sidang, KP: seminar_kp). True bila berubah. */
+    public function revert(MahasiswaTa $ta, User $by, ?string $catatan = null): bool
     {
-        if (! $ta->isFinalFase()) {
-            return;
-        }
-
-        DB::transaction(function () use ($ta) {
-            $ta->update([
-                'fase' => $ta->preFinalFaseKey(),
+        $changed = DB::transaction(function () use ($ta) {
+            $locked = MahasiswaTa::whereKey($ta->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isFinalFase()) {
+                return false;
+            }
+            $locked->update([
+                'fase' => $locked->preFinalFaseKey(),
                 'selesai_at' => null,
                 'selesai_oleh_id' => null,
                 'selesai_cara' => null,
                 'selesai_catatan' => null,
             ]);
+            $ta->setRawAttributes($locked->getAttributes(), true);
+
+            return true;
         });
+
+        if (! $changed) {
+            return false;
+        }
 
         $this->audit('Status selesai dibatalkan', $ta, $by, ['catatan' => $catatan]);
 
@@ -91,6 +111,8 @@ class TaCompletionService
             "Status selesai {$jenis} Anda dibatalkan oleh {$by->name}".(filled($catatan) ? ': '.trim($catatan) : '.'),
             "Status {$jenis} diperbarui"
         );
+
+        return true;
     }
 
     private function notifyStudents(MahasiswaTa $ta, string $message, string $subject): void

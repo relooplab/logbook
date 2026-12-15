@@ -49,6 +49,9 @@ final class TaCompletion
 
     public readonly ?Carbon $sidangDate;
 
+    /** Hasil sidang terakhir 'mengulang': sidang belum dianggap selesai. */
+    public readonly bool $sidangMengulang;
+
     private readonly array $items;
 
     private readonly array $counts;
@@ -75,8 +78,9 @@ final class TaCompletion
 
         $date = $sidang?->tanggal ?? $submission?->tanggal;
         $this->sidangDate = $date ? Carbon::parse($date) : null;
-        $this->sidangDone = $this->finished || $sidang !== null
-            || ($this->sidangDate && $this->sidangDate->copy()->startOfDay()->lt(today()));
+        $this->sidangMengulang = ! $this->finished && $sidang?->hasil === Sidang::HASIL_MENGULANG;
+        $this->sidangDone = $this->finished || (! $this->sidangMengulang && ($sidang !== null
+            || ($this->sidangDate && $this->sidangDate->copy()->startOfDay()->lt(today()))));
 
         $this->buildSteps();
         $this->focus = $this->finished ? $this->finishedFocus() : $this->pickFocus();
@@ -137,7 +141,9 @@ final class TaCompletion
         $sidangLabel = $this->ta->isKp() ? 'Seminar KP' : 'Sidang';
 
         // 1. Sidang / seminar KP
-        if ($this->sidangDone) {
+        if ($this->sidangMengulang) {
+            $this->step('sidang', $sidangLabel, 'action', 'Hasil '.mb_strtolower($sidangLabel).': mengulang'.($this->sidangDate ? ' · '.$this->sidangDate->locale('id')->translatedFormat('d M Y') : ''));
+        } elseif ($this->sidangDone) {
             $meta = $this->sidangDate ? $this->sidangDate->locale('id')->translatedFormat('d M Y') : 'Sudah dilaksanakan';
             $meta .= $this->sidang?->hasil ? ' · '.$this->sidang->hasilLabel() : ($this->ta->isTa() && ! $this->finished ? ' · hasil belum dicatat dosen' : '');
             $this->step('sidang', $sidangLabel, 'done', $meta);
@@ -195,7 +201,7 @@ final class TaCompletion
             }
             $this->step('selesai', 'Selesai', 'done', $meta);
         } else {
-            $this->step('selesai', 'Selesai', 'goal', 'Terbuka otomatis setelah semua berkas disetujui');
+            $this->step('selesai', 'Selesai', 'goal', 'Terbuka setelah semua berkas disetujui atau ditetapkan pembimbing/penguji');
         }
     }
 
@@ -251,7 +257,20 @@ final class TaCompletion
             ? 'Perbaikan pasca-'.($this->ta->isKp() ? 'seminar' : 'sidang').': '.collect($this->steps)->firstWhere('key', 'perbaikan')['meta'].'.'
             : null;
 
-        // 3) Sidang belum berlangsung.
+        // 3) Hasil sidang mengulang: yang harus dikerjakan adalah sidang ulang, bukan berkas akhir.
+        if ($this->sidangMengulang) {
+            return $this->focusArray(
+                'danger',
+                'Sidang mengulang',
+                ($this->ta->isKp() ? 'Seminar KP' : 'Sidang').' perlu diulang',
+                'Hasil sidang terakhir: mengulang. Siapkan perbaikan dan bahan sidang baru bersama pembimbing, lalu ajukan jadwal sidang berikutnya. Berkas finalisasi belum dihitung sampai sidang dinyatakan lulus.',
+                $waitNote,
+                $this->submission ? ['Lihat bahan sidang', route('seminar-submission.show', $this->submission)] : null,
+                [['Lihat finalisasi', $this->finalUrl]],
+            );
+        }
+
+        // 4) Sidang belum berlangsung.
         if (! $this->sidangDone) {
             $sidang = $this->ta->isKp() ? 'seminar KP' : 'sidang';
 
@@ -261,7 +280,7 @@ final class TaCompletion
                 $this->sidangDate
                     ? ucfirst($sidang).' '.($this->sidangDate->isToday() ? 'hari ini' : $this->sidangDate->locale('id')->translatedFormat('d M Y')).($this->submission?->waktu ? ' · '.$this->submission->waktu->format('H:i') : '')
                     : 'Menunggu jadwal '.$sidang,
-                'Setelah '.$sidang.' masih ada tahap penyelesaian: '.$n.' berkas finalisasi harus disetujui pembimbing sebelum '.$this->jenis.' Anda berstatus Selesai. Anda boleh mulai menyiapkannya sekarang.',
+                'Setelah '.$sidang.' masih ada tahap penyelesaian: '.$n.' berkas finalisasi harus disetujui pembimbing — atau ditetapkan pembimbing/penguji — sebelum '.$this->jenis.' Anda berstatus Selesai. Anda boleh mulai menyiapkannya sekarang.',
                 null,
                 $this->submission ? ['Lihat bahan '.$sidang, route('seminar-submission.show', $this->submission)] : ['Mulai finalisasi', $this->finalUrl],
                 $this->submission ? [['Mulai siapkan berkas finalisasi', $this->finalUrl]] : [],
@@ -278,7 +297,7 @@ final class TaCompletion
                 'brand',
                 'Langkah yang bisa dikerjakan sekarang',
                 $fresh ? 'Lengkapi '.$n.' berkas finalisasi' : 'Kirim '.count($remaining).' berkas finalisasi yang tersisa',
-                collect($remaining)->map(fn ($i) => ThesisFinalization::ITEM_LABELS[$i])->join(', ', ' dan ').'. Setelah semua disetujui pembimbing, '.$this->jenis.' Anda otomatis berstatus Selesai.',
+                collect($remaining)->map(fn ($i) => ThesisFinalization::ITEM_LABELS[$i])->join(', ', ' dan ').'. Setelah semua disetujui pembimbing — atau ditetapkan pembimbing/penguji — '.$this->jenis.' Anda otomatis berstatus Selesai.',
                 $waitNote,
                 [$fresh ? 'Mulai finalisasi' : 'Lanjutkan finalisasi', $this->finalUrl],
             );
@@ -293,7 +312,7 @@ final class TaCompletion
                 'pending',
                 'Menunggu dosen · belum selesai',
                 $waiting.' berkas menunggu persetujuan'.($names ? ' '.$names : ' pembimbing'),
-                'Anda akan diberi tahu lewat notifikasi dan email begitu berkas disetujui atau perlu diperbaiki. Status Selesai terbuka otomatis setelah semua disetujui.',
+                'Anda akan diberi tahu lewat notifikasi begitu berkas disetujui atau perlu diperbaiki. Status Selesai terbuka setelah semua disetujui atau ditetapkan pembimbing/penguji.',
                 $waitNote,
                 ['Lihat status berkas', $this->finalUrl],
             );

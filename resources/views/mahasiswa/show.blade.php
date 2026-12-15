@@ -225,7 +225,7 @@
                 @endif
             @else
                 <div class="mt-2 space-y-1 text-sm text-text-primary">
-                    <p class="font-semibold">Selesai sejak {{ $mahasiswaTa->selesai_at?->locale('id')->translatedFormat('d M Y') ?? '—' }}</p>
+                    <p class="font-semibold">@if ($mahasiswaTa->selesai_at)Selesai sejak {{ $mahasiswaTa->selesai_at->locale('id')->translatedFormat('d M Y') }}@else Program berstatus Selesai @endif</p>
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_FINALISASI)
                         <p class="text-text-secondary">Selesai otomatis setelah semua berkas finalisasi disetujui.</p>
                     @elseif ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
@@ -254,6 +254,7 @@
 
     {{-- ===== Ringkasan dashboard mahasiswa (view dosen) ===== --}}
     <div class="space-y-6">
+        @if (! $mahasiswaTa->isFinalFase())
         {{-- Health indicator (self-awareness) --}}
         <div class="px-4 py-3 rounded-card border flex items-center gap-3
             {{ $regularity === 'green' ? 'bg-status-success/10 border-status-success/20 text-status-success' : '' }}
@@ -269,11 +270,13 @@
             </div>
         </div>
 
+        @endif
+
         {{-- Milestone Journey (fase) --}}
         <div class="card p-6 bg-bg-surface rounded-xl border border-border">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="font-heading font-semibold text-text-primary">Perjalanan Fase</h2>
-                <span class="text-sm text-text-secondary">{{ $mahasiswaTa->faseLabel() }} · {{ $percent }}%</span>
+                <span class="text-sm text-text-secondary">{{ $mahasiswaTa->faseLabel() }}@if (! $mahasiswaTa->isFinalFase()) · {{ $percent }}%@endif</span>
             </div>
             @include('partials.milestone', ['faseKeys' => $faseKeys, 'faseIndex' => $faseIndex, 'faseLabels' => $faseLabels ?? []])
             @if ($mahasiswaTa->inCompletionStage() && ! $mahasiswaTa->isFinalFase())

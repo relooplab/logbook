@@ -221,7 +221,9 @@
                     <p class="text-xs text-text-secondary">@if (isset($faseKeys[$faseIndex + 1]))Berikutnya: {{ $faseLabels[$faseKeys[$faseIndex + 1]] ?? $faseKeys[$faseIndex + 1] }} · @endif Fase ditetapkan oleh dosen pembimbing.</p>
                 @endif
 
-                @if ($completion)
+                @if ($completion && $completion->finished)
+                    <p class="mt-4 text-sm text-text-secondary">Tahap penyelesaian sudah dilalui; riwayat bimbingan tetap dapat direkap kapan saja.</p>
+                @elseif ($completion)
                     @php
                         $doneSteps = $completion->doneCount();
                     @endphp

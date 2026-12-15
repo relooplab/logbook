@@ -118,7 +118,11 @@ class LecturerStudentWorkspaceTest extends TestCase
         $this->actingAs($this->lecturer)->get(route('mahasiswa-ta.show', $examinedTa))
             ->assertOk()->assertSee(route('mahasiswa-ta.fase', $examinedTa));
 
+        // KP juga wajib beralasan bila berkas finalisasi (full_file) belum disetujui.
         $this->actingAs($this->lecturer)->post(route('mahasiswa-kp.fase', $examined), ['fase' => 'selesai'])
+            ->assertSessionHasErrors('catatan');
+        $this->assertSame('laporan', $examined->fresh()->fase);
+        $this->actingAs($this->lecturer)->post(route('mahasiswa-kp.fase', $examined), ['fase' => 'selesai', 'catatan' => 'Laporan KP sudah diterima prodi.'])
             ->assertRedirect()->assertSessionHas('success');
         $this->assertSame('selesai', $examined->fresh()->fase);
 
