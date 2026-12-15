@@ -10,8 +10,10 @@
         'approval' => ['label' => 'Persetujuan', 'icon' => 'how_to_reg', 'tone' => 'bg-status-danger/10 text-status-danger'],
         'penguji' => ['label' => 'Usulan penguji', 'icon' => 'group_add', 'tone' => 'bg-status-pending/10 text-status-pending'],
         'grade' => ['label' => 'Nilai sidang', 'icon' => 'grading', 'tone' => 'bg-status-pending/10 text-status-pending'],
+        'hasil_sidang' => ['label' => 'Hasil sidang', 'icon' => 'history_edu', 'tone' => 'bg-status-danger/10 text-status-danger'],
         'review' => ['label' => 'Review', 'icon' => 'rate_review', 'tone' => 'bg-status-info/10 text-status-info'],
         'seminar' => ['label' => 'Bahan seminar', 'icon' => 'co_present', 'tone' => 'bg-brand/10 text-brand'],
+        'finalisasi' => ['label' => 'Finalisasi', 'icon' => 'task_alt', 'tone' => 'bg-status-pending/10 text-status-pending'],
     ];
     $hiddenLabel = ['review' => 'logbook/revisi', 'seminar' => 'bahan seminar/sidang'];
     $ritmeBadge = ['ok' => 'badge-success', 'slow' => 'badge-pending', 'late' => 'badge-danger', 'new' => 'badge-neutral'];
@@ -120,7 +122,7 @@
                 @else
                     <p class="mt-3 flex items-center gap-2 rounded-control bg-bg-panel p-3 text-sm text-text-secondary">
                         <span class="material-symbols-outlined icon-sm text-status-success" aria-hidden="true">task_alt</span>
-                        Review, persetujuan, bahan seminar, dan nilai sidang sudah beres.
+                        Review, persetujuan, bahan seminar, nilai sidang, finalisasi, dan hasil sidang sudah beres.
                     </p>
                 @endif
             </section>
