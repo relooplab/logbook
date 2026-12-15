@@ -118,13 +118,19 @@
                                     @else
                                         <p class="text-text-secondary">Belum ada isi.</p>
                                     @endif
+                                    @if ($state === 'submitted' && ! $isAwaiting)
+                                        @php
+                                            $others = $f->pendingDosenFor($item)->pluck('name');
+                                        @endphp
+                                        <p class="mt-1 text-xs text-text-secondary" data-review-waiting-other>Anda sudah menyetujui{{ $others->isNotEmpty() ? ' · menunggu '.$others->join(', ', ' dan ') : '' }}.</p>
+                                    @endif
                                 </div>
 
                                 @if ($state === 'rejected' && $rejectedApprovals->isNotEmpty())
                                     <div class="mt-2 space-y-1">
                                         @foreach ($rejectedApprovals as $rejected)
                                             <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
-                                                <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $rejected->updated_at->format('d M Y') }}@endif:</span>
+                                                <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $rejected->updated_at->locale('id')->translatedFormat('d M Y') }}@endif:</span>
                                                 {{ $rejected->alasan }}
                                             </p>
                                         @endforeach
@@ -176,7 +182,7 @@
                         <h3 class="font-heading text-sm font-semibold text-text-primary">Status penyelesaian</h3>
                         @if ($ta->isFinalFase())
                             <p class="mt-1 text-sm text-text-primary">
-                                Selesai sejak {{ $ta->selesai_at ? $ta->selesai_at->format('d M Y') : '-' }}.
+                                Selesai sejak {{ $ta->selesai_at ? $ta->selesai_at->locale('id')->translatedFormat('d M Y') : '-' }}.
                             </p>
                             <p class="mt-1 text-xs text-text-secondary">
                                 @if ($ta->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)

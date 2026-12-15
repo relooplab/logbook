@@ -60,7 +60,7 @@
                     <h2 class="font-heading text-lg font-bold text-status-success">Selesai</h2>
                     <p class="mt-1 text-sm text-text-primary">
                         Program {{ $jenisLabel }} dinyatakan selesai pada
-                        {{ $mahasiswaTa->selesai_at ? $mahasiswaTa->selesai_at->format('d M Y') : '-' }}.
+                        {{ $mahasiswaTa->selesai_at ? $mahasiswaTa->selesai_at->locale('id')->translatedFormat('d M Y') : '-' }}.
                     </p>
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
                         <p class="mt-1 text-sm text-text-secondary">
@@ -95,7 +95,14 @@
                 @elseif ($approvedCount === 0)
                     Belum ada berkas yang disetujui
                 @else
-                    {{ $approvedCount }}/{{ $totalItems }} berkas disetujui
+                    @php
+                        $__counts = $finalization->stateCounts();
+                    @endphp
+                    {{ collect([
+                        ($__counts['submitted'] ?? 0) ? ($__counts['submitted'] ?? 0).' menunggu persetujuan' : null,
+                        ($__counts['rejected'] ?? 0) ? ($__counts['rejected'] ?? 0).' perlu diperbaiki' : null,
+                        (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)) ? (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)).' belum dikirim' : null,
+                    ])->filter()->join(' · ') }}
                 @endif
             </span>
         </div>
@@ -152,7 +159,7 @@
                                 <p class="text-xs font-semibold">
                                     {{ $rejected->pembimbing?->name ?? 'Dosen' }}
                                     @if ($rejected->updated_at)
-                                        · {{ $rejected->updated_at->format('d M Y') }}
+                                        · {{ $rejected->updated_at->locale('id')->translatedFormat('d M Y') }}
                                     @endif
                                 </p>
                                 <p class="mt-0.5">{{ $rejected->alasan }}</p>

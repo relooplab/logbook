@@ -113,23 +113,28 @@ class LecturerInboxCompletionTest extends TestCase
         $this->assertSame(1, $row['waiting']['finalisasi']);
         $this->assertSame((int) array_sum($response->viewData('inboxCounts')), (int) array_sum($row['waiting']));
 
-        // Pembimbing yang tidak punya approval pending dan dosen lain tidak melihat item ini.
-        foreach ([$p2, $lain] as $other) {
-            $otherResponse = $this->actingAs($other)->get(route('dashboard'))->assertOk();
-            $this->assertSame(0, $otherResponse->viewData('inboxCounts')['finalisasi']);
-            $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $otherResponse->getContent());
-        }
+        // Pembimbing kedua (P2) juga harus menyetujui walau baris approval-nya belum ada.
+        $p2Response = $this->actingAs($p2)->get(route('dashboard'))->assertOk();
+        $this->assertSame(1, $p2Response->viewData('inboxCounts')['finalisasi']);
+        $this->assertStringContainsString('2 berkas menunggu persetujuan Anda', $p2Response->getContent());
 
-        // Setelah dosen menyetujui semua item yang menunggu, item kotak masuk hilang.
-        foreach (['abstrak', 'keyword'] as $item) {
-            $this->actingAs($p1)->post(route('finalization.approve', [$finalization, $item]))
-                ->assertSessionHas('success');
-        }
+        // Dosen lain tidak melihat item ini.
+        $lainResponse = $this->actingAs($lain)->get(route('dashboard'))->assertOk();
+        $this->assertSame(0, $lainResponse->viewData('inboxCounts')['finalisasi']);
+        $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $lainResponse->getContent());
 
-        $after = $this->actingAs($p1)->get(route('dashboard'))->assertOk();
-        $this->assertSame(0, $after->viewData('inboxCounts')['finalisasi']);
-        $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $after->getContent());
-        $this->assertArrayNotHasKey('finalisasi', $after->viewData('roster')->firstWhere('ta.id', $ta->id)['waiting']);
+        // Setelah semua pembimbing menyetujui, item kotak masuk hilang untuk keduanya.
+        foreach ([$p1, $p2] as $approver) {
+            foreach (['abstrak', 'keyword'] as $item) {
+                $this->actingAs($approver)->post(route('finalization.approve', [$finalization, $item]))
+                    ->assertSessionHas('success');
+            }
+
+            $after = $this->actingAs($approver)->get(route('dashboard'))->assertOk();
+            $this->assertSame(0, $after->viewData('inboxCounts')['finalisasi']);
+            $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $after->getContent());
+            $this->assertArrayNotHasKey('finalisasi', $after->viewData('roster')->firstWhere('ta.id', $ta->id)['waiting']);
+        }
     }
 
     public function test_kind_hasil_sidang_muncul_setelah_tanggal_lewat_dan_hilang_setelah_hasil_dicatat(): void

@@ -232,6 +232,21 @@ class TaCompletionTest extends TestCase
 
     public function test_item_menunggu_dosen_mengikuti_kontrak_status_dan_approval(): void
     {
+        // Pembimbing yang diganti setelah berkas dikirim: belum punya baris approval → tetap menunggu.
+        $lama = $this->user('dosen');
+        $baru = $this->user('dosen');
+        $ganti = $this->program(['pembimbing_1_id' => $lama->id]);
+        $g = $ganti->finalization()->create(['abstrak' => 'Isi', 'abstrak_status' => 'submitted']);
+        FinalizationApproval::create(['finalization_id' => $g->id, 'item' => 'abstrak', 'pembimbing_id' => $lama->id, 'status' => 'pending']);
+        $ganti->update(['pembimbing_1_id' => $baru->id]);
+        $g = $g->fresh(['approvals', 'mahasiswaTa']);
+        $this->assertSame(['abstrak'], $g->itemsAwaiting($baru));
+        $this->assertSame([], $g->itemsAwaiting($lama), 'mantan pembimbing tidak lagi menunggu');
+        $this->assertSame([$baru->id], $g->pendingDosenFor('abstrak')->pluck('id')->all());
+        $this->assertCount(1, ThesisFinalization::awaitingFor($baru));
+        $this->actingAs($baru)->post(route('finalization.approve', [$g, 'abstrak']))->assertSessionHas('success');
+        $this->assertSame('approved', $g->fresh()->abstrak_status);
+
         $p1 = $this->user('dosen');
         $p2 = $this->user('dosen');
         $ta = $this->program(['pembimbing_1_id' => $p1->id, 'pembimbing_2_id' => $p2->id]);

@@ -116,19 +116,42 @@ class ThesisFinalization extends Model
         return true;
     }
 
-    /** Item program ini yang sedang menunggu keputusan dosen tertentu. */
+    /**
+     * Item program ini yang sedang menunggu keputusan dosen tertentu: item `submitted`,
+     * dosen adalah pembimbing SAAT INI, dan dosen itu belum menyetujuinya. Baris approval
+     * yang belum ada (mis. pembimbing diganti setelah berkas dikirim) dihitung menunggu.
+     */
     public function itemsAwaiting(User $dosen): array
     {
-        $pending = $this->approvals
-            ->where('pembimbing_id', $dosen->id)
-            ->where('status', 'pending')
+        $ta = $this->mahasiswaTa;
+        if (! $ta || ! in_array((int) $dosen->id, array_map('intval', array_filter([$ta->pembimbing_1_id, $ta->pembimbing_2_id])), true)) {
+            return [];
+        }
+
+        $approved = $this->approvals
+            ->filter(fn ($a) => (int) $a->pembimbing_id === (int) $dosen->id && $a->status === 'approved')
             ->pluck('item')
             ->all();
 
         return array_values(array_filter(
             $this->items(),
-            fn ($item) => $this->{$item.'_status'} === self::STATUS_SUBMITTED && in_array($item, $pending, true)
+            fn ($item) => $this->{$item.'_status'} === self::STATUS_SUBMITTED && ! in_array($item, $approved, true)
         ));
+    }
+
+    /** Pembimbing saat ini yang masih harus memutuskan item tertentu. */
+    public function pendingDosenFor(string $item): Collection
+    {
+        $ta = $this->mahasiswaTa;
+        if (! $ta || $this->{$item.'_status'} !== self::STATUS_SUBMITTED) {
+            return collect();
+        }
+
+        return collect([$ta->pembimbing1, $ta->pembimbing2])
+            ->filter()
+            ->unique('id')
+            ->filter(fn (User $d) => in_array($item, $this->itemsAwaiting($d), true))
+            ->values();
     }
 
     /**
@@ -139,8 +162,8 @@ class ThesisFinalization extends Model
     public static function awaitingFor(User $dosen): Collection
     {
         return self::query()
-            ->whereHas('approvals', fn ($q) => $q->where('pembimbing_id', $dosen->id)->where('status', 'pending'))
-            ->whereHas('mahasiswaTa', fn ($q) => $q->where('status_ta', MahasiswaTa::STATUS_AKTIF))
+            ->whereHas('mahasiswaTa', fn ($q) => $q->where('status_ta', MahasiswaTa::STATUS_AKTIF)
+                ->where(fn ($w) => $w->where('pembimbing_1_id', $dosen->id)->orWhere('pembimbing_2_id', $dosen->id)))
             ->where(function ($q) {
                 foreach (self::ITEMS_TA as $item) {
                     $q->orWhere($item.'_status', self::STATUS_SUBMITTED);

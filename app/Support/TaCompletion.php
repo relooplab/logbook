@@ -139,7 +139,7 @@ final class TaCompletion
         // 1. Sidang / seminar KP
         if ($this->sidangDone) {
             $meta = $this->sidangDate ? $this->sidangDate->locale('id')->translatedFormat('d M Y') : 'Sudah dilaksanakan';
-            $meta .= $this->sidang?->hasil ? ' · '.$this->sidang->hasilLabel() : ($this->ta->isTa() ? ' · hasil belum dicatat dosen' : '');
+            $meta .= $this->sidang?->hasil ? ' · '.$this->sidang->hasilLabel() : ($this->ta->isTa() && ! $this->finished ? ' · hasil belum dicatat dosen' : '');
             $this->step('sidang', $sidangLabel, 'done', $meta);
         } else {
             $isToday = $this->sidangDate?->isToday();
@@ -227,8 +227,9 @@ final class TaCompletion
                 count($rejectedItems) === 1
                     ? 'Perbaiki '.mb_strtolower(ThesisFinalization::ITEM_LABELS[$first])
                     : 'Perbaiki '.count($rejectedItems).' berkas finalisasi',
-                $reason ? $reason['by'].($reason['at'] ? ', '.$reason['at'] : '').': '.$reason['alasan'] : 'Dosen meminta perbaikan berkas ini.',
-                'Berkas lain yang sudah disetujui tidak perlu dikirim ulang.',
+                ($reason ? $reason['by'].($reason['at'] ? ', '.$reason['at'] : '').': '.$reason['alasan'] : 'Dosen meminta perbaikan berkas ini.')
+                    .' Berkas lain yang sudah disetujui tidak perlu dikirim ulang.',
+                null,
                 ['Perbaiki berkas', $this->finalUrl],
             );
         }
@@ -247,7 +248,7 @@ final class TaCompletion
         }
 
         $waitNote = $this->stepState('perbaikan') === 'wait'
-            ? 'Perbaikan pasca-'.($this->ta->isKp() ? 'seminar' : 'sidang').' masih menunggu review: '.collect($this->steps)->firstWhere('key', 'perbaikan')['meta'].'.'
+            ? 'Perbaikan pasca-'.($this->ta->isKp() ? 'seminar' : 'sidang').': '.collect($this->steps)->firstWhere('key', 'perbaikan')['meta'].'.'
             : null;
 
         // 3) Sidang belum berlangsung.
@@ -401,20 +402,16 @@ final class TaCompletion
         ] : null;
     }
 
-    /** Nama pembimbing yang masih punya persetujuan tertunda atas item yang sudah dikirim. */
+    /** Nama pembimbing saat ini yang masih harus memutuskan berkas yang sudah dikirim. */
     private function waitingDosenNames(): ?string
     {
         if (! $this->finalization) {
             return null;
         }
-        $submitted = array_filter($this->items, fn ($i) => $this->itemState($i) === 'submitted');
-        $names = $this->finalization->approvals
-            ->whereIn('item', $submitted)
-            ->where('status', 'pending')
-            ->map(fn ($a) => $a->pembimbing?->name)
-            ->filter()
-            ->unique()
-            ->values();
+        $names = collect($this->items)
+            ->flatMap(fn ($item) => $this->finalization->pendingDosenFor($item))
+            ->unique('id')
+            ->pluck('name');
 
         return $names->isEmpty() ? null : $names->join(', ', ' dan ');
     }

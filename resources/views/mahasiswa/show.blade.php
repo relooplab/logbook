@@ -225,7 +225,7 @@
                 @endif
             @else
                 <div class="mt-2 space-y-1 text-sm text-text-primary">
-                    <p class="font-semibold">Selesai sejak {{ $mahasiswaTa->selesai_at?->format('d M Y') ?? '—' }}</p>
+                    <p class="font-semibold">Selesai sejak {{ $mahasiswaTa->selesai_at?->locale('id')->translatedFormat('d M Y') ?? '—' }}</p>
                     @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_FINALISASI)
                         <p class="text-text-secondary">Selesai otomatis setelah semua berkas finalisasi disetujui.</p>
                     @elseif ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
