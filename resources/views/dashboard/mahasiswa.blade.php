@@ -45,6 +45,9 @@
             'others' => array_values(array_filter([
                 $seminarSubmission && $ta->isTa() ? ['Lihat Detail', route('seminar-submission.show', $seminarSubmission)] : null,
                 $hasOther ? ['Lihat '.$seminarLatest->jenisLabel(), route('seminar-submission.show', $seminarLatest)] : null,
+                // Kelengkapan akhir setelah sidang: halaman finalisasi tidak punya
+                // tautan di menu, jadi tampilkan di kartu langkah saat fase sidang.
+                $ta->isTa() && $ta->fase === 'sidang' ? ['Finalisasi TA', route('finalization.index', $ta)] : null,
             ])),
             'hint' => $ta->isTa(),
         ];

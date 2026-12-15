@@ -228,4 +228,29 @@ class StudentDashboardNextStepTest extends TestCase
         $this->assertMatchesRegularExpression('/aria-hidden="true">AP<\/span>/', $html);
         $this->assertStringContainsString('data-persist-open="dashboard-mahasiswa-statistik"', $html);
     }
+
+    public function test_fase_sidang_menampilkan_tautan_finalisasi_di_kartu_langkah(): void
+    {
+        $ta = $this->program(['fase' => 'sidang']);
+        $html = $this->dashboard();
+
+        $this->assertStringContainsString('data-next-step="seminar"', $html);
+        $this->assertStringContainsString('Finalisasi TA', $html);
+        $this->assertStringContainsString('href="'.e(route('finalization.index', $ta)).'"', $html);
+    }
+
+    public function test_tautan_finalisasi_tidak_muncul_sebelum_fase_sidang_atau_untuk_kp(): void
+    {
+        $ta = $this->program(['fase' => 'seminar_hasil']);
+        $html = $this->dashboard();
+
+        $this->assertStringNotContainsString('Finalisasi TA', $html);
+        $this->assertStringNotContainsString(e(route('finalization.index', $ta)), $html);
+
+        $ta->update(['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']);
+        $html = $this->dashboard();
+
+        $this->assertStringNotContainsString('Finalisasi TA', $html);
+        $this->assertStringNotContainsString(e(route('finalization.index', $ta)), $html);
+    }
 }
