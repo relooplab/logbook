@@ -107,9 +107,19 @@ Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan s
 - **WORKSPACE & DATA**: Workspace, Workspace Mahasiswa, Workspace Institusi
 - **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang
 
-![Dashboard dosen](../public/images/petunjuk/d00-dashboard.webp)
+![Dashboard dosen: 1 Kotak masuk, 2 Agenda 30 hari, 3 Mahasiswa aktif](../public/images/petunjuk/d00-dashboard.webp)
 
-> 💡 Banner kuning dan kartu **Antrean Review** di dashboard selalu menunjukkan hal yang paling mendesak. Cek setiap kali masuk.
+Dashboard dosen dibuka dengan sapaan **Halo, …** dan ringkasan jumlah mahasiswa aktif serta agenda 30 hari. Di bawahnya ada tiga kartu (nomor sesuai penanda pada gambar):
+
+1. **Kotak masuk**: semua hal yang menunggu keputusan Anda, urut: permintaan bimbingan (dengan tenggat), usulan penguji, nilai sidang, logbook/revisi, lalu bahan seminar/sidang. Filter **Semua**, **Persetujuan**, **Usulan penguji**, **Nilai sidang**, **Review**, dan **Bahan seminar** muncul sesuai jumlah item. Tombol per baris: **Putuskan**, **Isi nilai**, **Review**, atau **Baca bahan**. Tombol **Mulai Quick Review** muncul bila ada logbook atau revisi yang menunggu.
+2. **Agenda 30 hari**: maksimal 4 seminar/sidang terdekat mahasiswa yang Anda bimbing atau uji, dengan label **Hari ini**, **Besok**, atau **n hari lagi**.
+3. **Mahasiswa aktif**: tabel program aktif tempat Anda menjadi pembimbing atau penguji, dengan filter **Semua**, **Menunggu Anda**, **Perlu perhatian**, **Belum ada bimbingan**. Kolomnya mencakup mahasiswa, program · fase, sesi, **Bimbingan terakhir** (dengan label ritme), **Menunggu Anda**, dan **Peran Anda**. Di ponsel tampil sebagai kartu. Rinciannya di [C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif).
+
+Dosen baru yang belum punya mahasiswa dan kotak masuknya kosong melihat checklist **Siap menerima mahasiswa bimbingan**. Isinya tiga langkah yang bertaut ke Petunjuk masing-masing: **Lengkapi afiliasi institusi**, **Lengkapi profil & tautan jadwal bimbingan**, dan **Terima mahasiswa pertama** (tombol **Buka Persetujuan**).
+
+![Checklist dosen baru](../public/images/petunjuk/d00b-dashboard-dosen-baru.webp)
+
+> 💡 Kartu **Kotak masuk** selalu menunjukkan hal yang paling mendesak. Banner kuning persetujuan hanya muncul di halaman lain, tidak di dashboard, karena permintaan bimbingan sudah tampil di **Kotak masuk** beserta batas waktunya.
 <!-- /peran -->
 
 ---
@@ -640,6 +650,8 @@ Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahka
 
 - **Tambah Mahasiswa Manual**: masukkan email mahasiswa. Mahasiswa tetap perlu verifikasi email dan memilih dosen.
 - **Permintaan Penguji**: usulan penguji dari mahasiswa juga diputuskan di halaman ini.
+- Permintaan bimbingan (filter **Persetujuan**) dan usulan penguji (filter **Usulan penguji**) juga muncul di kartu **Kotak masuk** dashboard dengan tombol **Putuskan**. Permintaan bimbingan menampilkan tenggat 4 hari sejak diajukan: **Batas** + tanggal, **Batas besok**, atau **Batas hari ini**. Lewat dari tenggat, dashboard dan menu lain dialihkan ke **Persetujuan** sampai permintaan diputuskan.
+- Di halaman selain dashboard, banner kuning menampilkan peringatan persetujuan yang belum diputuskan dengan tombol **Keputusan Persetujuan →**.
 
 > ⚠️ Putuskan permintaan **dalam 4 hari**. Lewat dari itu, akses menu lain dibatasi sampai permintaan diputuskan.
 
@@ -647,13 +659,13 @@ Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahka
 
 ### C4. Antrean Review dan memutuskan entri
 
-1. Pantau kartu **Antrean Review** di dashboard, atau buka menu **Antrean Review**. Logbook dan revisi yang menunggu ditampilkan dengan label **Baru** bila belum dibuka.
+1. Pantau kartu **Kotak masuk** di dashboard (filter **Review**), atau buka menu **Antrean Review**. Di dashboard, logbook dan revisi tampil paling lama dulu (maksimal 5 baris) dengan tombol **Review**; bila lebih, ada tautan **+n logbook/revisi lainnya di Antrean Review →**. Di halaman Antrean Review, logbook dan revisi yang menunggu ditampilkan dengan label **Baru** bila belum dibuka.
 
-![Antrean review di dashboard](../public/images/petunjuk/d04b-antrean-dashboard.webp)
+![Kotak masuk di dashboard](../public/images/petunjuk/d04b-antrean-dashboard.webp)
 
 ![Halaman antrean review](../public/images/petunjuk/d04-antrean-review.webp)
 
-2. Klik **Tinjau →**. Halaman detail menampilkan:
+2. Dari halaman Antrean Review, klik **Tinjau →** (bila membuka dari tombol **Review** di **Kotak masuk**, Anda langsung masuk ke detail entri). Halaman detail menampilkan:
    - topik, **Pesan untuk Dosen**, dan berkas (**Buka PDF**);
    - **Jawaban Mahasiswa**: transkrip masukan Anda dan perbaikan mahasiswa. Anda bisa membalas per baris.
 
@@ -694,7 +706,7 @@ Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahka
 
 ### C6. Quick Review
 
-Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (misalnya "1 dari 2"), lengkap dengan transkrip jawaban, pesan terakhir, dan panel keputusan. Pilih keputusan lalu klik **Simpan & Berikutnya** untuk langsung lanjut ke entri berikutnya.
+Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dashboard (tombol ini muncul bila ada logbook atau revisi yang menunggu), atau buka menu **Quick Review**. Entri ditampilkan satu per satu (misalnya "1 dari 2"), lengkap dengan transkrip jawaban, pesan terakhir, dan panel keputusan. Pilih keputusan lalu klik **Simpan & Berikutnya** untuk langsung lanjut ke entri berikutnya.
 
 ![Quick Review](../public/images/petunjuk/d07-quick-review.webp)
 
@@ -713,7 +725,7 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 ---
 
-### C8. Memantau mahasiswa (Mahasiswa Saya, kesehatan, fase)
+### C8. Memantau mahasiswa (Mahasiswa Saya dan Mahasiswa aktif)
 
 1. **Mahasiswa Saya** menampilkan semua mahasiswa yang Anda bimbing atau uji.
    - Filter: program, fase, status, dan peran.
@@ -726,16 +738,14 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 ![Detail mahasiswa](../public/images/petunjuk/d09b-detail-mahasiswa.webp)
 
-3. Di dashboard, beberapa kartu membantu menentukan prioritas:
-   - **Mahasiswa Prioritas** mendahulukan status kritis/perhatian.
-   - **Health Bimbingan** merangkum status Sehat/Perhatian/Kritis (Sehat: bimbingan terakhir < 15 hari; Perhatian: 15–40 hari; Kritis: > 40 hari atau belum pernah bimbingan).
-   - **Distribusi Fase** menampilkan sebaran mahasiswa per fase.
+3. Di dashboard, kartu **Mahasiswa aktif** merangkum program berstatus aktif tempat Anda menjadi pembimbing atau penguji (program lulus, nonaktif, atau menunggu ada di **Mahasiswa Saya**).
+   - Filter: **Semua**, **Menunggu Anda**, **Perlu perhatian**, **Belum ada bimbingan**.
+   - Kolom: **Mahasiswa** (klik nama → detail, beserta NIM), **Program · fase** (dengan batang fase), **Sesi** (disetujui/target), **Bimbingan terakhir**, **Menunggu Anda** (jenis dari kotak masuk), dan **Peran Anda** (**Pembimbing 1**, **Pembimbing 2**, **Penguji 1**, **Penguji 2**). Di ponsel tabel tampil sebagai kartu.
+   - **Bimbingan terakhir** menampilkan "x hari lalu · biasanya tiap y hari" dan label ritme: **Teratur** (< 15 hari), **Mulai jarang** (15–40 hari), **Lama tidak bimbingan** (> 40 hari), atau **Belum ada bimbingan** (belum ada sesi bertanggal, misalnya baru disetujui). **Perlu perhatian** = **Mulai jarang** + **Lama tidak bimbingan**.
+   - Urutan: yang **Menunggu Anda** dulu, lalu **Lama tidak bimbingan**, **Mulai jarang**, **Belum ada bimbingan**, dan **Teratur**.
+   - Tautan **Tambah mahasiswa** membuka **Persetujuan** (ada formulir **Tambah Mahasiswa Manual**); **Kelola di Mahasiswa Saya →** membuka daftar lengkap.
 
-![Mahasiswa prioritas](../public/images/petunjuk/d09e-prioritas.webp)
-
-![Health bimbingan](../public/images/petunjuk/d09c-health.webp)
-
-![Distribusi fase](../public/images/petunjuk/d09d-fase.webp)
+![Mahasiswa aktif di dashboard](../public/images/petunjuk/d09c-mahasiswa-aktif.webp)
 
 ---
 
@@ -765,16 +775,17 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 ### C11. Agenda seminar/sidang dan bahan mahasiswa
 
-1. **Agenda Seminar/Sidang** menampilkan jadwal seminar mahasiswa yang Anda bimbing/uji, diurutkan dari yang terdekat. Ada tab **Akan Datang** dan **Riwayat**, serta filter peran dan jenis.
+1. Kartu **Agenda 30 hari** di dashboard menampilkan maksimal 4 seminar/sidang mahasiswa yang Anda bimbing atau uji dalam 30 hari ke depan (jadwal hari ini yang jamnya belum lewat ikut). Setiap baris berlabel **Hari ini**, **Besok**, atau **n hari lagi**. Klik **Semua agenda →** untuk daftar lengkap, atau **Catat hasil sidang** untuk mencatat hasilnya ([C12](#c12-riwayat-sidang-dan-penilaian)). Bahan seminar/sidang yang belum dibaca juga muncul di kartu **Kotak masuk** dashboard (filter **Bahan seminar**, maksimal 3) dengan tombol **Baca bahan**.
+2. **Agenda Seminar/Sidang** menampilkan jadwal seminar mahasiswa yang Anda bimbing/uji, diurutkan dari yang terdekat. Ada tab **Akan Datang** dan **Riwayat**, serta filter peran dan jenis.
 
 ![Agenda seminar/sidang](../public/images/petunjuk/d12-agenda-seminar.webp)
 
-2. Klik **Lihat Bahan** untuk membuka detail. Di halaman ini Anda dapat:
+3. Klik **Lihat Bahan** untuk membuka detail. Di halaman ini Anda dapat:
    - **Buka PDF** atau **Download** surat undangan dan materi;
    - **Balas via Chat**;
    - mengisi **Catatan Hardcopy** (misalnya batas penyerahan cetakan);
    - mengoreksi **Jenis Bahan** bila mahasiswa salah memilih (fase ikut disesuaikan).
-3. Setelah seminar berlangsung, klik **Catat Hasil Sidang / Seminar** ([C12](#c12-riwayat-sidang-dan-penilaian)).
+4. Setelah seminar berlangsung, klik **Catat Hasil Sidang / Seminar** ([C12](#c12-riwayat-sidang-dan-penilaian)).
 
 ![Detail bahan seminar](../public/images/petunjuk/d12b-detail-bahan.webp)
 
@@ -782,7 +793,7 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 ### C12. Riwayat sidang dan penilaian
 
-1. Buka **Riwayat Sidang** (atau **Catat Sidang** di dashboard).
+1. Buka **Riwayat Sidang** (atau **Catat hasil sidang** di kartu **Agenda 30 hari** dashboard).
 2. Di **Catat Riwayat Sidang / Seminar**, isi:
    - **Mahasiswa bimbingan**, atau ketik nama mahasiswa **di luar sistem**;
    - **Jenis**, **Tanggal**, dan **Hasil** (Lulus / Lulus + Revisi / Mengulang);
@@ -791,7 +802,7 @@ Untuk antrean panjang, buka **Quick Review**. Entri ditampilkan satu per satu (m
 
 ![Formulir catat riwayat sidang](../public/images/petunjuk/d13-catat-sidang.webp)
 
-4. Bagian **Nilai yang perlu Anda isi** menampilkan sidang yang menunggu nilai Anda (0–100).
+4. Bagian **Nilai yang perlu Anda isi** menampilkan sidang yang menunggu nilai Anda (0–100). Nilai yang belum diisi juga muncul di kartu **Kotak masuk** dashboard (filter **Nilai sidang**) dengan tombol **Isi nilai** yang langsung menuju bagian ini.
 5. Gunakan **Export PDF** untuk mengunduh riwayat menguji (misalnya untuk BKD).
 
 ![Riwayat sidang dan nilai](../public/images/petunjuk/d13b-riwayat-sidang.webp)

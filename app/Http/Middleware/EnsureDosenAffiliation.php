@@ -23,7 +23,7 @@ class EnsureDosenAffiliation
 
         $user = $request->user();
 
-        if ($user && $user->isDosen() && ! $this->hasAffiliation($user)) {
+        if ($user && $user->isDosen() && ! $user->hasCompleteAffiliation()) {
             $allowed = ['profile.affiliation', 'profile.affiliation.update', 'profile.affiliation.revoke', 'logout', 'petunjuk.index', 'petunjuk.show'];
 
             if (! in_array($request->route()?->getName(), $allowed, true)) {
@@ -33,15 +33,5 @@ class EnsureDosenAffiliation
         }
 
         return $next($request);
-    }
-
-    private function hasAffiliation(User $user): bool
-    {
-        $univ = $user->primaryUniversity();
-
-        return (bool) ($univ
-            && $univ->pivot?->faculty_id
-            && $univ->pivot?->department_id
-            && $univ->pivot?->study_program_id);
     }
 }

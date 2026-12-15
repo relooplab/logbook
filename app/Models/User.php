@@ -133,6 +133,20 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Afiliasi dosen lengkap sampai program studi — syarat gate EnsureDosenAffiliation
+     * dan langkah C1 di checklist dashboard dosen.
+     */
+    public function hasCompleteAffiliation(): bool
+    {
+        $univ = $this->primaryUniversity();
+
+        return (bool) ($univ
+            && $univ->pivot?->faculty_id
+            && $univ->pivot?->department_id
+            && $univ->pivot?->study_program_id);
+    }
+
+    /**
      * Langganan user (subscriptions).
      */
     public function subscriptions(): \Illuminate\Database\Eloquent\Relations\HasMany

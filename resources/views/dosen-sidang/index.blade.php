@@ -9,7 +9,7 @@
 
     {{-- ===== Nilai yang perlu diisi ===== --}}
     @if ($myGrades->isNotEmpty())
-        <div class="bg-bg-surface rounded-xl border border-border p-5">
+        <div id="nilai-saya" class="bg-bg-surface rounded-xl border border-border p-5 scroll-mt-24">
             <h2 class="font-semibold mb-3">Nilai yang perlu Anda isi</h2>
             <div class="space-y-3">
                 @foreach ($myGrades as $g)

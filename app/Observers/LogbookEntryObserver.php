@@ -3,18 +3,19 @@
 namespace App\Observers;
 
 use App\Models\LogbookEntry;
+use App\Models\MahasiswaTa;
 use Illuminate\Support\Facades\Cache;
 
 class LogbookEntryObserver
 {
     /**
-     * Invalidate cache regularity saat entry dibuat/status berubah,
-     * agar health indicator selalu segar.
+     * Invalidate cache regularity saat entry dibuat/diubah/dihapus,
+     * agar ritme bimbingan (dashboard mahasiswa & dosen) selalu segar.
      */
     private function forgetCache(LogbookEntry $entry): void
     {
         if ($taId = $entry->mahasiswa_ta_id) {
-            Cache::forget("regularity2:{$taId}");
+            Cache::forget(MahasiswaTa::regularityCacheKey($taId));
         }
     }
 
@@ -24,6 +25,11 @@ class LogbookEntryObserver
     }
 
     public function updated(LogbookEntry $entry): void
+    {
+        $this->forgetCache($entry);
+    }
+
+    public function deleted(LogbookEntry $entry): void
     {
         $this->forgetCache($entry);
     }
