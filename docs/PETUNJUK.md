@@ -82,11 +82,21 @@ Tampilan terbagi menjadi tiga area:
 
 - **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk, Jadwalkan Bimbingan, Seminar/sidang
 - **PROFIL**: Profil Akademik
-- **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program aktif): Logbook, Tambah Logbook, Kirim Perbaikan, Pesan Dosen, Workspace. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
+- **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program dibuat; label di samping judul menunjukkan status program: **menunggu**, **aktif**, **ditolak**, **nonaktif**, atau **tamat**): Logbook, Tambah Logbook, Kirim Perbaikan, Pesan Dosen, Workspace. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
 
-![Dashboard mahasiswa](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
+**Dashboard mahasiswa**
 
-> 💡 Kartu **Perlu Tindakan** di dashboard selalu menunjukkan hal yang paling mendesak. Cek kartu itu setiap kali masuk.
+Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan singkat program; tombol aksi tidak ditaruh di header. Kartu-kartu utama disusun dari atas ke bawah:
+
+1. **Langkah Berikutnya** — kartu paling atas dengan satu langkah dan satu tombol utama sesuai kondisi Anda (misalnya **Buat Sesi**, **Kirim Perbaikan**, atau **Kirim Bahan**).
+2. **Perlu Tindakan (n)** — hal-hal yang benar-benar tertunda, misalnya draf belum dikirim, action item belum selesai, pengumuman belum dibaca, atau data wajib yang belum diisi.
+3. **Perjalanan TA/KP** — posisi fase, sesi disetujui, dan ritme bimbingan.
+4. **Agenda Terdekat** dan **Hasil Sidang** (KP: **Hasil Seminar KP**) bila ada, lalu **Aktivitas Terbaru** dan **Tim Pembimbing**.
+5. **Statistik & Pencapaian** — panel lipat; klik untuk membuka dan status buka diingat per perangkat.
+
+![Dashboard mahasiswa dengan penanda 1 Langkah Berikutnya, 2 Perlu Tindakan, 3 Perjalanan TA, 4 Statistik & Pencapaian](../public/images/petunjuk/m00-dashboard-mahasiswa.webp)
+
+> 💡 Mulai dari kartu **Langkah Berikutnya** setiap kali masuk. Rincian kartu **Perjalanan TA/KP** dan panel **Statistik & Pencapaian** ada di [B9](#b9-memantau-progres).
 <!-- /peran -->
 
 <!-- peran: dosen -->
@@ -143,7 +153,7 @@ Dosen baru yang belum punya mahasiswa dan kotak masuknya kosong melihat checklis
 
 **Pengumuman**
 
-- Mahasiswa melihat pengumuman dari dosen di menu **Pengumuman** dan di kartu **Pengumuman Belum Dibaca** pada dashboard. Klik **Tandai Dibaca** setelah membacanya. Dosen dapat melihat siapa yang belum membaca.
+- Mahasiswa melihat pengumuman dari dosen di menu **Pengumuman** dan di kartu **Perlu Tindakan** pada dashboard (pengumuman yang belum dibaca ikut dihitung di judul kartu). Klik **Tandai Dibaca** setelah membacanya. Dosen dapat melihat siapa yang belum membaca.
 <!-- peran: dosen -->
 
 - Cara membuat pengumuman ada di [C10. Membuat pengumuman](#c10-membuat-pengumuman).
@@ -211,7 +221,7 @@ Urutan yang disarankan untuk mahasiswa baru: **B1 → B2 → B3**. Bagian lain d
 
 Profil dan afiliasi **wajib** diisi sebelum Anda bisa memilih dosen.
 
-1. Klik avatar (kanan atas) → **Profil**, atau klik kartu **Lengkapi Profil Anda** di dashboard.
+1. Klik avatar (kanan atas) → **Profil**, atau di dashboard klik **Isi Profil** pada kartu **Langkah Berikutnya** (**Langkah 1 dari 3 — Lengkapi Profil Anda**). Bila langkah lain lebih mendesak, tautan **Isi Profil** tetap tersedia di kartu **Perlu Tindakan**.
 2. Di **Informasi Profil**, isi **NIM** dan **WhatsApp** (wajib), serta Telegram/LinkedIn bila ada. Klik **Simpan Profil**.
 
 ![Mengisi NIM dan WhatsApp di profil](../public/images/petunjuk/m01-profil-isi.webp)
@@ -227,7 +237,7 @@ Profil dan afiliasi **wajib** diisi sebelum Anda bisa memilih dosen.
 
 ### B2. ★ Pilih dosen pembimbing
 
-1. Setelah profil lengkap, buka **Pilih Dosen** dari dashboard (atau **Profil → Pilih Dosen**).
+1. Setelah profil lengkap, klik **Pilih Dosen** pada kartu **Langkah Berikutnya** di dashboard (**Langkah 2 dari 3 — Pilih Dosen Pembimbing**), atau buka **Profil → Pilih Dosen**. Bila permintaan sebelumnya ditolak, kartu yang sama menampilkan alasan penolakan dan tombol **Pilih Dosen** untuk mengajukan ulang.
 2. Isi formulir:
    - **Jenis Program**: TA atau KP.
    - **Fase/Milestone Saat Ini**: fase yang sedang Anda jalani (misalnya *Penyusunan Proposal*).
@@ -237,16 +247,16 @@ Profil dan afiliasi **wajib** diisi sebelum Anda bisa memilih dosen.
 
 ![Formulir Pilih Dosen](../public/images/petunjuk/m02-pilih-dosen.webp)
 
-4. Dashboard akan menampilkan **Menunggu Persetujuan Dosen**. Program aktif setelah dosen menyetujui; Anda akan mendapat notifikasi.
+4. Dashboard akan menampilkan kartu **Langkah Berikutnya** berjudul **Menunggu Persetujuan Dosen** (**Langkah 2 dari 3**) beserta catatan tanggal batas persetujuan dan tombol **Buat Sesi**, karena Anda sudah bisa menulis logbook pertama. Di bawahnya tampil checklist **Mulai di Logbook** berisi tiga langkah (Lengkapi profil dan afiliasi, Pilih dosen pembimbing, Tulis logbook pertama) dengan status Selesai/Sekarang/Menunggu dosen/Berikutnya, masing-masing menaut ke **Petunjuk B1**, **B2**, atau **B3**. Program aktif setelah dosen menyetujui; Anda akan mendapat notifikasi.
 
-![Status menunggu persetujuan dosen](../public/images/petunjuk/m02b-menunggu-persetujuan.webp)
+![Status menunggu persetujuan dosen dengan catatan tanggal batas dan checklist Mulai di Logbook](../public/images/petunjuk/m02b-menunggu-persetujuan.webp)
 
-5. Setelah disetujui, menu **TUGAS AKHIR** (atau **KERJA PRAKTIK**) muncul di sidebar dan Anda siap menulis logbook.
+5. Setelah disetujui, menu **TUGAS AKHIR** (atau **KERJA PRAKTIK**) muncul di sidebar dan Anda siap menulis logbook. Kartu **Langkah Berikutnya** berubah menjadi **Catat Sesi Bimbingan Berikutnya** dengan tombol **Buat Sesi**, sedangkan kartu **Perlu Tindakan (0)** menampilkan "Tidak ada tindakan lain yang tertunda".
 
-![Dashboard setelah disetujui dosen](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
+![Dashboard setelah disetujui dosen: kartu Langkah Berikutnya dengan tombol Buat Sesi](../public/images/petunjuk/m02c-dashboard-setelah-disetujui.webp)
 
 > ⚠️ Jika permintaan **ditolak**, alasan penolakan ditampilkan dan Anda dapat memilih dosen lain.
-> ⚠️ Akun mahasiswa yang **tidak memilih dosen dalam 1 bulan** dihapus otomatis.
+> ⚠️ Akun mahasiswa dihapus otomatis bila permintaan bimbingan (program yang **menunggu persetujuan dosen**) **belum disetujui dalam 1 bulan sejak dikirim** dan Anda tidak punya program lain yang sudah disetujui. Tanggal batasnya tampil di kartu **Langkah Berikutnya**.
 
 **Mengusulkan penguji belakangan.** Buka **Profil Akademik** → **Usulkan Dosen Penguji**. Usulan perlu disetujui semua dosen terkait sebelum ditetapkan.
 
@@ -258,7 +268,7 @@ Profil dan afiliasi **wajib** diisi sebelum Anda bisa memilih dosen.
 
 Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langkah**, dengan ringkasan entri di panel kanan.
 
-1. Klik **Tambah Logbook** di sidebar, atau **Buat Sesi** di dashboard.
+1. Klik **Tambah Logbook** di sidebar, atau **Buat Sesi** pada kartu **Langkah Berikutnya** di dashboard (tombol ini juga tersedia saat program masih **Menunggu Persetujuan Dosen**).
 2. **Langkah 1 · Info Bimbingan**
    - **Penerima**: dosen yang akan mereview entri (pembimbing atau penguji). Pembimbing tetap mendapat pemberitahuan.
    - **Tanggal Bimbingan** dan **Topik Bimbingan**.
@@ -329,7 +339,7 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perbaikan tersambung dengan komentar dosen. Revisi selalu menjawab **satu** entri.
 
-1. Klik **Kirim Perbaikan** di sidebar atau dashboard. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
+1. Klik **Kirim Perbaikan** di sidebar, atau tombol **Kirim Perbaikan** pada kartu **Langkah Berikutnya** (**Perlu Dijawab**) di dashboard saat ada revisi tertunda. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
 2. **Langkah 1 · Pilih Sesi**:
    - Pilih **entri yang dijawab** dan **Penerima** (default: Pembimbing 1).
    - Tandai setiap anotasi PDF dosen: **Sudah**, **Sebagian**, atau **Belum**.
@@ -395,41 +405,41 @@ Kartu dosen hanya muncul bila dosen sudah mengisi tautan jadwal di profilnya.
 
 ### B9. Memantau progres
 
-Dashboard menampilkan beberapa kartu pemantauan:
+Dashboard memantau progres lewat kartu **Perjalanan TA/KP** dan panel lipat **Statistik & Pencapaian**. Langkah yang perlu dikerjakan ditampilkan terpisah di kartu **Langkah Berikutnya**.
 
-- **Progres Bimbingan**: jumlah sesi disetujui dibanding target, dosen pembimbing/penguji, dan **status kesehatan bimbingan**:
+- **Perjalanan TA/KP**: bar fase bersegmen dan teks posisi, misalnya **Fase 5 dari 8: Seminar Hasil** dengan keterangan **Berikutnya: Draft Sidang**; jumlah sesi disetujui dibanding target beserta persentasenya, misalnya **2 / 7 sesi disetujui** dan **29%**; badge ritme bimbingan; **Judul TA** (KP: **Tempat Kerja Praktek**); serta tautan **Rekap PDF** dan **Excel** (KP juga **Logbook Harian** dan **Profil Perusahaan**). Fase ditetapkan oleh dosen pembimbing.
 
-  | Status | Arti |
+  | Badge | Arti |
   |---|---|
-  | 🟢 Sehat | Bimbingan terakhir kurang dari 15 hari lalu |
-  | 🟡 Perhatian | 15–40 hari |
-  | 🔴 Kritis/Risiko | Lebih dari 40 hari, atau belum pernah bimbingan |
+  | **Ritme: Teratur** | Bimbingan terakhir kurang dari 15 hari lalu |
+  | **Ritme: Mulai jarang** | 15–40 hari sejak bimbingan terakhir |
+  | **Ritme: Lama tidak bimbingan** | Lebih dari 40 hari sejak bimbingan terakhir |
+  | **Ritme: Belum mulai** | Belum pernah ada sesi bimbingan |
 
-  ![Kartu progres bimbingan](../public/images/petunjuk/m09b-progres.webp)
+  Di samping badge tampil keterangan seperti "Terakhir bimbingan 7 hari lalu (biasanya tiap 17 hari)". Untuk KP, kartu juga menampilkan **Tempat Kerja Praktek** beserta periode dan **Anggota Kelompok**.
 
-- **Perjalanan TA/KP**: fase saat ini dan langkah berikutnya. Fase ditetapkan oleh dosen pembimbing.
+  ![Kartu Perjalanan TA: Fase 5 dari 8, 2 / 7 sesi disetujui, dan Ritme: Teratur](../public/images/petunjuk/m09c-perjalanan.webp)
 
-  ![Kartu perjalanan TA](../public/images/petunjuk/m09c-perjalanan.webp)
+- **Panel Statistik & Pencapaian**: tertutup secara default. Klik baris **Statistik & Pencapaian** untuk membuka; status buka diingat per perangkat. Panel berisi:
+  - **Statistik Ringkas**: streak konsistensi, rasio revisi, rata-rata tunggu review, dan rata-rata respons revisi, ditambah hitungan **Draf**, **Dikirim**, dan **Revisi**.
 
-- **Pencapaian**: badge yang terbuka otomatis. Ada 8 badge:
-  - Langkah Pertama
-  - Konsisten
-  - Zero Revisi
-  - Comeback
-  - Setengah Jalan
-  - Garis Akhir
-  - Responsif
-  - Tepat Waktu
+    ![Statistik Ringkas di dalam panel Statistik & Pencapaian](../public/images/petunjuk/m09h-statistik.webp)
 
-  ![Kartu pencapaian](../public/images/petunjuk/m09d-achievement.webp)
+  - **Pencapaian** (khusus TA): badge yang terbuka otomatis. Ada 8 badge:
+    - Langkah Pertama
+    - Konsisten
+    - Zero Revisi
+    - Comeback
+    - Setengah Jalan
+    - Garis Akhir
+    - Responsif
+    - Tepat Waktu
 
-- **Statistik Ringkas**: streak konsistensi, rasio revisi, dan rata-rata waktu tunggu review.
+    ![Kartu pencapaian di dalam panel Statistik & Pencapaian](../public/images/petunjuk/m09d-achievement.webp)
 
-  ![Kartu statistik ringkas](../public/images/petunjuk/m09h-statistik.webp)
+  - **Aktivitas 12 Bulan**: peta intensitas bimbingan (semakin gelap, semakin aktif).
 
-- **Aktivitas 12 Bulan**: peta intensitas bimbingan (semakin gelap, semakin aktif).
-
-  ![Heatmap aktivitas 12 bulan](../public/images/petunjuk/m09e-heatmap.webp)
+    ![Heatmap aktivitas 12 bulan di dalam panel Statistik & Pencapaian](../public/images/petunjuk/m09e-heatmap.webp)
 
 > 💡 Mahasiswa yang lama tidak bimbingan dapat menerima email pengingat, dan dosen pembimbing ikut diberi tahu.
 
@@ -451,28 +461,32 @@ Contoh di bawah: mahasiswa sedang di fase **Seminar Proposal** dan bahan proposa
 
 Ada dua jalan ke formulir.
 
-**① Dari Dashboard (kartu *Perjalanan TA*)**
+**① Dari kartu *Langkah Berikutnya* di Dashboard**
 
-Lihat kotak **Milestone Berikutnya** di dalam kartu **Perjalanan TA**. Isi kotak ini mengikuti kondisi Anda:
+Saat fase Anda **Seminar Proposal**, **Seminar Hasil**, atau **Sidang** (KP: **Seminar KP**), kartu **Langkah Berikutnya** paling atas menampilkan kondisi bahan fase ini:
 
-| Kondisi | Yang tampil di kotak | Tombol yang diklik |
+| Kondisi | Yang tampil di kartu | Tombol yang diklik |
 |---|---|---|
-| Belum pernah mengirim bahan untuk fase ini | "Kirim Bahan Seminar Proposal" | **Kirim Bahan** |
-| Bahan fase ini **sudah terkirim** (contoh ini) | "Bahan Seminar Proposal: Dikirim" + jadwal | **Kirim Bahan Seminar/Sidang**. Tombol **Lihat Detail** hanya membuka bahan yang sudah ada. |
+| Belum pernah mengirim bahan untuk fase ini | Judul "Kirim Bahan Seminar Proposal" dengan keterangan "Unggah dokumen yang diminta untuk Seminar Proposal." | **Kirim Bahan** |
+| Bahan fase ini **sudah terkirim** (contoh ini) | Judul "Bahan Seminar Proposal: Dikirim", jadwal, dan label "Milestone Berikutnya · … hari lagi" bila jadwal masih akan datang | **Kirim Bahan Seminar/Sidang** (TA). Tautan **Lihat Detail** membuka bahan yang sudah ada; **Buat Sesi** untuk mencatat sesi bimbingan. |
+
+> Untuk KP, setelah bahan terkirim tombol utamanya **Lihat Detail** karena hanya ada satu jenis bahan, yaitu **Seminar KP**.
+
+Bila kartu **Langkah Berikutnya** sedang dipakai langkah lain yang lebih mendesak (misalnya revisi tertunda), milestone bahan tetap tampil sebagai butir **Milestone Berikutnya** di kartu **Perlu Tindakan** dengan tombol yang sama.
 
 **② Dari menu sidebar Seminar/sidang**
 
 Buka menu **Seminar/sidang** di sidebar, lalu klik **Kirim Bahan Seminar/Sidang** di kanan atas halaman **Riwayat Seminar/Sidang**. Jalur ini **selalu tersedia** di fase apa pun.
 
-![Dashboard: tombol Kirim Bahan Seminar/Sidang (1) dan menu Seminar/sidang (2)](../public/images/petunjuk/m10a-dashboard-tombol-seminar.webp)
+![Dashboard: tombol Kirim Bahan Seminar/Sidang (1) di kartu Langkah Berikutnya dan menu Seminar/sidang (2)](../public/images/petunjuk/m10a-dashboard-tombol-seminar.webp)
 
-![Perbesaran kartu Perjalanan TA: fase Seminar Proposal, bahan proposal sudah dikirim](../public/images/petunjuk/m10a2-perjalanan-tombol.webp)
+![Kartu Langkah Berikutnya: fase Seminar Proposal, bahan proposal sudah dikirim](../public/images/petunjuk/m10a2-perjalanan-tombol.webp)
 
 ![Halaman Riwayat Seminar/Sidang dengan tombol Kirim Bahan Seminar/Sidang](../public/images/petunjuk/m10a3-riwayat-tombol.webp)
 
-> 💡 **Kotak Milestone tidak berisi tombol?** Kotak hanya memuat tombol kirim bahan saat fase Anda **Seminar Proposal**, **Seminar Hasil**, atau **Sidang** (KP: **Seminar KP**). Di fase lain, misalnya *Penyusunan Proposal* atau *Penyusunan Laporan*, kotak hanya berisi "Konteks Program". Gunakan jalur ② lewat menu **Seminar/sidang**.
+> 💡 **Kartu tidak menampilkan tombol kirim bahan?** Kartu **Langkah Berikutnya** hanya memuat tombol kirim bahan saat fase Anda **Seminar Proposal**, **Seminar Hasil**, atau **Sidang** (KP: **Seminar KP**). Di fase lain, misalnya *Penyusunan Proposal* atau *Penyusunan Laporan*, kartu tersebut menampilkan **Catat Sesi Bimbingan Berikutnya** dengan tombol **Buat Sesi**. Gunakan jalur ② lewat menu **Seminar/sidang**.
 >
-> ![Kartu Perjalanan TA pada fase non-seminar: tanpa tombol kirim bahan](../public/images/petunjuk/m10g-perjalanan-fase-non-seminar.webp)
+> ![Kartu Langkah Berikutnya pada fase non-seminar: tanpa tombol kirim bahan](../public/images/petunjuk/m10g-perjalanan-fase-non-seminar.webp)
 
 #### Langkah 2 · Pilih Jenis Bahan
 
@@ -513,9 +527,9 @@ Panel kanan menampilkan **Status Pengajuan** (masih "Belum Dikirim") dan daftar 
 
 ![Detail Seminar Hasil setelah dikirim](../public/images/petunjuk/m10b-seminar-terkirim.webp)
 
-2. Kembali ke Dashboard. Fase otomatis maju menjadi **Seminar Hasil**, dan kotak Milestone kini menampilkan "Bahan Seminar Hasil: Dikirim".
+2. Kembali ke Dashboard. Fase otomatis maju menjadi **Seminar Hasil**, dan kartu **Langkah Berikutnya** kini menampilkan **Bahan Seminar Hasil: Dikirim** dengan label **Milestone Berikutnya · … hari lagi** (hitung mundur ke jadwal) bila jadwal masih akan datang, jadwal, tombol **Kirim Bahan Seminar/Sidang**, serta tautan **Lihat Detail** dan **Buat Sesi**.
 
-![Kartu Perjalanan TA setelah kirim: fase maju ke Seminar Hasil](../public/images/petunjuk/m10f-perjalanan-setelah-kirim.webp)
+![Kartu Langkah Berikutnya setelah kirim: Bahan Seminar Hasil: Dikirim, Milestone Berikutnya · 20 hari lagi](../public/images/petunjuk/m10f-perjalanan-setelah-kirim.webp)
 
 3. Semua bahan yang pernah dikirim (Proposal maupun Hasil) tercatat di **Seminar/sidang → Riwayat Seminar/Sidang**.
 
@@ -551,15 +565,15 @@ Setelah sidang, kirim kelengkapan akhir untuk disetujui pembimbing.
 
 ![Status item finalisasi](../public/images/petunjuk/m11b-finalisasi-status.webp)
 
-Jika semua item disetujui saat fase **Sidang**, fase otomatis maju ke **Achievement Unlocked** 🎉.
+Jika semua item disetujui saat fase **Sidang**, fase TA otomatis maju ke **Selesai** 🎉. Di fase terakhir ini kartu **Langkah Berikutnya** menampilkan label **Selesai** dengan judul **TA Anda Selesai** (atau **KP Anda Selesai** untuk KP) dan tombol **Unduh Rekap PDF** bila pembimbing sudah ditetapkan.
 
 ---
 
 ### B12. Mengekspor rekap bimbingan
 
-Di kartu **Perjalanan TA** pada dashboard, klik **Rekap PDF** atau **Excel** untuk mengunduh rekap seluruh sesi bimbingan, misalnya untuk syarat seminar/sidang.
+Di kartu **Perjalanan TA** (atau **Perjalanan KP**) pada dashboard, klik **Rekap PDF** atau **Excel** untuk mengunduh rekap seluruh sesi bimbingan, misalnya untuk syarat seminar/sidang. Untuk KP, kartu yang sama juga memuat tautan **Logbook Harian** dan **Profil Perusahaan**.
 
-![Tautan Rekap PDF dan Excel](../public/images/petunjuk/m09c-perjalanan.webp)
+![Tautan Rekap PDF dan Excel di kartu Perjalanan TA](../public/images/petunjuk/m09c-perjalanan.webp)
 
 ---
 
@@ -580,9 +594,9 @@ Program KP punya dua menu tambahan di sidebar.
 
 ![Profil perusahaan KP](../public/images/petunjuk/m14-profil-perusahaan.webp)
 
-**Kelompok KP.** Anggota kelompok ditampilkan di dashboard. Tambah teman lewat **Profil Akademik → Tambah teman ke kelompok**.
+**Kelompok KP dan dashboard KP.** Anggota kelompok ditampilkan di kartu **Perjalanan KP** pada dashboard. Tambah teman lewat **Profil Akademik → Tambah teman ke kelompok**. Kartu **Langkah Berikutnya** memilih satu aksi utama (misalnya **Buat Sesi**), kartu **Perjalanan KP** menampilkan fase, sesi disetujui, **Ritme**, **Tempat Kerja Praktek**, dan **Anggota Kelompok**, sedangkan kartu **Tim Pembimbing** memuat **Pembimbing Lapangan**.
 
-![Dashboard mahasiswa KP](../public/images/petunjuk/m14b-dashboard-kp.webp)
+![Dashboard mahasiswa KP dengan kartu Langkah Berikutnya, Perlu Tindakan, dan Perjalanan KP](../public/images/petunjuk/m14b-dashboard-kp.webp)
 
 ---
 

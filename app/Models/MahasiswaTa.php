@@ -38,7 +38,7 @@ class MahasiswaTa extends Model
         'seminar_hasil' => 'Seminar Hasil',
         'draft_sidang' => 'Draft Sidang',
         'sidang' => 'Sidang',
-        'achievement' => 'Achievement Unlocked',
+        'achievement' => 'Selesai',
     ];
 
     /** Fase perjalanan KP. */
