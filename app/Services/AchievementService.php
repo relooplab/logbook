@@ -187,7 +187,7 @@ class AchievementService
     {
         // Mengacu pada fase TA, bukan jumlah sesi: unlock ketika fase sudah
         // mencapai Seminar Hasil (termasuk fase sesudahnya: Draft Sidang,
-        // Sidang, Achievement Unlocked). Program KP tidak memiliki fase ini.
+        // Sidang, Selesai). Program KP tidak memiliki fase ini.
         if ($ta->jenis !== MahasiswaTa::JENIS_TA) {
             return false;
         }

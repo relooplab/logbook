@@ -169,9 +169,12 @@ class SeminarJenisUxTest extends TestCase
             'Tombol kirim bahan harus memakai gaya filled (btn-primary).'
         );
 
-        // "Lihat Detail" = outline, tanpa btn-primary
+        // "Lihat Detail" = tautan sekunder, tanpa btn-primary
         $this->assertSame(1, preg_match('/class="([^"]*)"[^>]*>\s*Lihat Detail/s', $html, $m));
-        $this->assertStringNotContainsString('btn-primary', $m[1], 'Tombol Lihat Detail harus outline, bukan filled.');
+        $this->assertStringNotContainsString('btn-primary', $m[1], 'Tombol Lihat Detail harus sekunder, bukan filled.');
+        // Dashboard hanya punya satu tombol utama (dihitung di konten halaman, bukan sidebar/header).
+        $main = \Illuminate\Support\Str::between($html, '<main', '</main>');
+        $this->assertSame(1, preg_match_all('/class="[^"]*\bbtn-primary\b/', $main), 'Dashboard mahasiswa hanya boleh punya satu tombol utama.');
     }
 
     public function test_sidebar_mahasiswa_punya_link_seminar_sidang_di_bawah_jadwalkan_bimbingan(): void

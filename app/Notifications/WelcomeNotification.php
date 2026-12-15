@@ -60,7 +60,7 @@ class WelcomeNotification extends Notification implements ShouldQueue
             ->line('Petunjuk juga bisa dibuka kapan saja lewat menu **Petunjuk** di panel kiri aplikasi.');
 
         if (! $isDosen) {
-            $mail->line('Catatan: akun mahasiswa yang belum memilih dosen pembimbing dalam 1 bulan akan dihapus otomatis.');
+            $mail->line('Catatan: bila permintaan bimbingan belum disetujui dosen dalam 1 bulan sejak dikirim, akun mahasiswa dihapus otomatis.');
         }
 
         return $mail;

@@ -44,10 +44,13 @@ class StudentDashboardWorkspaceTest extends TestCase
 
     public function test_student_without_program_sees_profile_action_but_not_unavailable_creation_links(): void
     {
+        // Tanpa program: kartu utama mengarahkan ke langkah 1 + checklist onboarding.
         $this->actingAs($this->student)->get(route('dashboard'))->assertOk()
-            ->assertSee('Perlu Tindakan')
+            ->assertSee('data-next-step="profile"', false)
             ->assertSee('Lengkapi Profil Anda')
             ->assertSee(route('profile.index'))
+            ->assertSee('Mulai di Logbook')
+            ->assertSee(route('petunjuk.show', 'b1'))
             ->assertDontSee('href="'.route('logbook.create').'"', false)
             ->assertDontSee('Perjalanan TA');
     }
@@ -57,9 +60,11 @@ class StudentDashboardWorkspaceTest extends TestCase
         $ta = $this->program();
         $ta->update(['judul_ta' => 'Judul TA asli mahasiswa']);
         $response = $this->actingAs($this->student)->get(route('dashboard'));
+        // Urutan: langkah berikutnya → tindakan & posisi → aktivitas & tim → statistik (dilipat).
         $response->assertOk()->assertSeeInOrder([
-            'Perlu Tindakan', 'Perjalanan', 'Progres Bimbingan', 'Aktivitas Terbaru', 'Pencapaian', 'Statistik Ringkas', 'Aktivitas 12 Bulan',
-        ])->assertSee('0 / 9 sesi disetujui')
+            'id="next-step-heading"', 'Perlu Tindakan', 'Perjalanan', 'sesi disetujui', 'Aktivitas Terbaru', 'Tim Pembimbing',
+            '<details', 'Statistik Ringkas', 'Pencapaian', 'Aktivitas 12 Bulan',
+        ], false)->assertSee('0 / 9 sesi disetujui')
             ->assertSee('Belum pernah bimbingan')
             ->assertSee('Judul TA asli mahasiswa')
             ->assertSee('Belum ada aktivitas terbaru.')
