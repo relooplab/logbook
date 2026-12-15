@@ -11,8 +11,9 @@ use App\Models\SeminarSubmissionRead;
 use App\Models\Sidang;
 use App\Models\User;
 use App\Services\MahasiswaDashboardService;
-use App\Services\MaterialsReviewQueue;
 use App\Services\ProgramNamingService;
+use App\Support\DosenInbox;
+use App\Support\DosenRoster;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -56,106 +57,63 @@ class DashboardController extends Controller
 
     private function dosenDashboard(User $user): View
     {
-        $pendingMaterialsCount = app(MaterialsReviewQueue::class)->countFor($user);
+        // Kotak masuk = satu sumber untuk semua yang menunggu keputusan dosen; kolom
+        // "Menunggu Anda" di tabel mahasiswa memakai data yang sama agar angka selalu cocok.
+        $inbox = DosenInbox::for($user);
+        $roster = DosenRoster::rows($user, $inbox->waitingByProgram());
 
-        // TA where the dosen is pembimbing 1/2 atau penguji 1/2 (sudah disetujui).
-        $tas = MahasiswaTa::where(fn ($q) => $q->where('pembimbing_1_id', $user->id)
+        $involved = MahasiswaTa::where(fn ($q) => $q->where('pembimbing_1_id', $user->id)
             ->orWhere('pembimbing_2_id', $user->id)
             ->orWhere('penguji_1_id', $user->id)
-            ->orWhere('penguji_2_id', $user->id))
-            ->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK])
-            ->with('mahasiswa')
-            ->latest()
-            ->get();
+            ->orWhere('penguji_2_id', $user->id));
 
-        // Antrean review hanya untuk TA yang benar-benar dibimbing (bukan diuji).
-        $taIds = $tas->pluck('id');
-        $reviewTaIds = MahasiswaTa::where('pembimbing_1_id', $user->id)
-            ->orWhere('pembimbing_2_id', $user->id)
-            ->pluck('id');
-        $queueQuery = LogbookEntry::where(function ($query) use ($reviewTaIds, $user) {
-            $query->whereIn('mahasiswa_ta_id', $reviewTaIds)
-                ->orWhere('dosen_id', $user->id);
-        })
-            ->where('status', LogbookEntry::STATUS_SUBMITTED)
-            ->whereHas('mahasiswaTa', fn ($q) => $q->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK]));
-        $queueCount = (clone $queueQuery)->count();
-        $queue = $queueQuery
-            ->with(['mahasiswaTa.mahasiswa'])
-            ->orderByDesc('submitted_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get();
-
-        // Statistik & progres per mahasiswa bimbingan.
-        $entryCounts = LogbookEntry::whereIn('mahasiswa_ta_id', $taIds)
-            ->selectRaw('mahasiswa_ta_id, jenis, status, COUNT(*) as total')
-            ->groupBy('mahasiswa_ta_id', 'jenis', 'status')
-            ->get()
-            ->groupBy('mahasiswa_ta_id');
-        $perTa = $tas->map(function ($ta) use ($entryCounts) {
-            $counts = $entryCounts->get($ta->id, collect());
-            $approved = $counts->where('jenis', LogbookEntry::JENIS_LOGBOOK)->where('status', LogbookEntry::STATUS_APPROVED)->sum('total');
-            $target = $ta->target_sesi ?? 7;
-            $percent = $target > 0 ? (int) round($approved / $target * 100) : 0;
-
-            return [
-                'ta' => $ta,
-                'approved' => $approved,
-                'target' => $target,
-                'percent' => $percent,
-                'menunggu' => $counts->where('status', LogbookEntry::STATUS_SUBMITTED)->sum('total'),
-                'regularity' => $ta->regularity_status,
-                'tooltip' => $ta->regularity_tooltip,
-            ];
-        })
-            ->sortBy(fn ($r) => ['red' => 0, 'yellow' => 1, 'green' => 2][$r['regularity']] ?? 3)
-            ->values();
-
-        // Summary counter health indicator.
-        $healthCount = [
-            'green' => $perTa->where('regularity', 'green')->count(),
-            'yellow' => $perTa->where('regularity', 'yellow')->count(),
-            'red' => $perTa->where('regularity', 'red')->count(),
-        ];
-
-        // Kartu statistik bimbingan & pengujian.
-        $stats = [
-            'sedang_progres' => MahasiswaTa::bimbinganOleh($user)->aktif()->count(),
-        ];
-
-        // Ringkasan aksi untuk dosen: permintaan attachment pending + mahasiswa perlu perhatian.
-        $pendingRegistrations = MahasiswaTa::where('status_ta', MahasiswaTa::STATUS_PENDING_APPROVAL)
-            ->where(fn ($q) => $q->where('pembimbing_1_id', $user->id)
-                ->orWhere('pembimbing_2_id', $user->id)
-                ->orWhere('penguji_1_id', $user->id)
-                ->orWhere('penguji_2_id', $user->id))
-            ->count();
-        $needsAttention = $perTa->whereIn('regularity', ['yellow', 'red'])->count();
-        $priorityStudents = $perTa->whereIn('regularity', ['red', 'yellow'])->take(6);
-        $phaseDistribution = $tas->groupBy(fn ($ta) => $ta->jenis.'|'.$ta->fase.'|'.$ta->faseLabel())
-            ->map(function ($students) {
-                $ta = $students->first();
-
-                return ['label' => $ta->faseLabel(), 'program' => $ta->jenisLabel(), 'count' => $students->count()];
-            })
-            ->sortByDesc('count')->values();
-
-        // ---- Agenda terdekat: jadwal seminar/sidang mahasiswa bimbingan/pengujian ----
-        $agendaTerdekat = SeminarSubmission::where('status', SeminarSubmission::STATUS_SUBMITTED)
-            ->where('tanggal', '>=', now()->toDateString())
-            ->whereIn('mahasiswa_ta_id', $taIds)
-            ->with(['mahasiswaTa.mahasiswa'])
+        // ---- Agenda 30 hari: seminar/sidang yang belum lewat (jam hari ini ikut dihitung) ----
+        $today = now()->toDateString();
+        $agendaQuery = SeminarSubmission::where('status', SeminarSubmission::STATUS_SUBMITTED)
+            ->whereIn('mahasiswa_ta_id', (clone $involved)
+                ->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK])
+                ->pluck('id'))
+            ->whereBetween('tanggal', [$today, now()->addDays(30)->toDateString()])
+            ->where(fn ($q) => $q->where('tanggal', '>', $today)
+                ->orWhereNull('waktu')
+                ->orWhere('waktu', '>=', now()->format('H:i')));
+        $agendaCount = (clone $agendaQuery)->count();
+        $agenda = $agendaQuery
+            ->with(['mahasiswaTa.mahasiswa.universities'])
             ->orderBy('tanggal')
             ->orderBy('waktu')
             ->limit(4)
             ->get();
 
-        return view('dashboard.dosen', compact(
-            'queue', 'queueCount', 'priorityStudents', 'phaseDistribution', 'healthCount', 'stats',
-            'pendingRegistrations', 'needsAttention', 'pendingMaterialsCount',
-            'agendaTerdekat'
-        ));
+        // ---- Dosen baru: checklist C1–C3 sampai ada program/permintaan pertama ----
+        $onboarding = null;
+        if ($inbox->total() === 0 && ! (clone $involved)->exists()) {
+            $affiliation = $user->primaryUniversity();
+            $affiliationDone = $user->hasCompleteAffiliation();
+            $hasSchedule = filled($user->jadwal_bimbingan_url);
+            $onboarding = [
+                ['topic' => 'c1', 'label' => 'Lengkapi afiliasi institusi', 'done' => $affiliationDone,
+                    'detail' => $affiliationDone ? 'Afiliasi: '.$affiliation->name : 'Afiliasi belum lengkap sampai program studi',
+                    'action' => 'Lihat afiliasi', 'url' => route('profile.affiliation')],
+                ['topic' => 'c2', 'label' => 'Lengkapi profil & tautan jadwal bimbingan', 'done' => $hasSchedule,
+                    'detail' => $hasSchedule ? 'Tautan jadwal bimbingan sudah diisi' : 'Tautan jadwal bimbingan belum diisi',
+                    'action' => 'Isi profil', 'url' => route('profile.index')],
+                ['topic' => 'c3', 'label' => 'Terima mahasiswa pertama', 'done' => false,
+                    'detail' => 'Mahasiswa memilih Anda lewat Pilih Dosen; permintaannya muncul di Persetujuan. Anda juga bisa menambah mahasiswa manual lewat email.',
+                    'action' => 'Buka Persetujuan', 'url' => route('approval.index')],
+            ];
+        }
+
+        return view('dashboard.dosen', [
+            'inbox' => $inbox->visible(),
+            'inboxCounts' => $inbox->counts(),
+            'inboxTotal' => $inbox->total(),
+            'inboxHidden' => $inbox->hidden(),
+            'roster' => $roster,
+            'agenda' => $agenda,
+            'agendaCount' => $agendaCount,
+            'onboarding' => $onboarding,
+        ]);
     }
 
     /**

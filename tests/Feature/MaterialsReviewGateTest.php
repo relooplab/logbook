@@ -75,7 +75,7 @@ class MaterialsReviewGateTest extends TestCase
         $this->actingAs($this->dosen)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('1 bahan menunggu review')
+            ->assertSee('1 hal menunggu keputusan Anda')
             ->assertSeeInOrder([
                 route('logbook.index'), 'Riwayat Bimbingan',
                 route('materials-review.index'), 'Antrean Review',
@@ -159,7 +159,7 @@ class MaterialsReviewGateTest extends TestCase
         $this->actingAs($this->dosen)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('1 bahan menunggu review');
+            ->assertSee('1 hal menunggu keputusan Anda');
 
         $this->actingAs($this->dosen)
             ->get(route('materials-review.index'))
@@ -209,7 +209,24 @@ class MaterialsReviewGateTest extends TestCase
         $this->actingAs($this->dosen)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSee('bahan menunggu review');
+            ->assertSee('Tidak ada yang menunggu keputusan Anda')
+            ->assertSee('data-inbox-total="0"', false);
+    }
+
+    public function test_logbook_program_menunggu_persetujuan_tidak_masuk_antrean_pembimbing_1(): void
+    {
+        // Regresi precedence guidedTaIds: dulu `p1 OR (p2 AND status NOT IN ...)`.
+        $this->ta->update(['status_ta' => MahasiswaTa::STATUS_PENDING_APPROVAL]);
+        LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 1,
+            'topik' => 'Belum disetujui',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+
+        $this->assertSame(0, app(\App\Services\MaterialsReviewQueue::class)->countFor($this->dosen));
     }
 
     public function test_bahan_sudah_ditinjau_tidak_memicu_redirect(): void

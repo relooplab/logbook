@@ -538,7 +538,8 @@
                 </div>
             @endif
 
-            @if ($pendingApprovals->isNotEmpty())
+            {{-- Di dashboard dosen, persetujuan sudah tampil di Kotak masuk (dengan batas waktunya). --}}
+            @if ($pendingApprovals->isNotEmpty() && ! request()->routeIs('dashboard'))
                 <div class="mb-4 px-4 py-3 rounded-xl border border-status-pending/40 bg-status-pending/10 text-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <p class="text-status-pending font-medium">

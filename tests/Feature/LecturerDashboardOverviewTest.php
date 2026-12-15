@@ -69,15 +69,15 @@ class LecturerDashboardOverviewTest extends TestCase
         $response = $this->actingAs($this->lecturer)->get(route('dashboard'));
 
         $response->assertOk()
-            ->assertSee('Antrean Review')
-            ->assertSee('Mahasiswa Prioritas')
-            ->assertSee('Distribusi Fase')
-            ->assertSee('Tidak ada mahasiswa yang memerlukan perhatian khusus.')
-            ->assertSee(route('dashboard.dosen.mahasiswa-list'))
+            ->assertSee('Kotak masuk')
+            ->assertSee('Mahasiswa aktif')
+            ->assertSee('Agenda 30 hari')
+            ->assertSee('Tidak ada yang menunggu keputusan Anda')
             ->assertSee(route('dosen.mahasiswa-saya'))
             ->assertSee(route('dosen.seminar-jadwal'))
             ->assertDontSee('Manajemen Fase Mahasiswa (')
-            ->assertDontSee('Health Indicator Bimbingan');
+            ->assertDontSee('Health Indicator Bimbingan')
+            ->assertDontSee('Antrean Review</h2>');
     }
 
     public function test_review_and_agenda_are_limited_and_priority_uses_existing_health(): void
@@ -110,16 +110,23 @@ class LecturerDashboardOverviewTest extends TestCase
 
         $response = $this->actingAs($this->lecturer)->get(route('dashboard'));
         $response->assertOk()
-            ->assertSee('13 bahan menunggu review')
-            ->assertSee('Topik-1')
-            ->assertSee('Topik-5')
-            ->assertDontSee('Topik-6')
-            ->assertSee('Kritis')
+            ->assertSee('13 hal menunggu keputusan Anda')
+            // Kotak masuk FIFO selaras Quick Review: yang tertua lebih dulu.
+            ->assertSee('Topik-7')
+            ->assertSee('Topik-3')
+            ->assertDontSee('Topik-2')
+            ->assertSee('+2 logbook/revisi lainnya')
+            ->assertSee('Belum ada bimbingan')
+            ->assertDontSee('Kritis')
             ->assertSee(route('mahasiswa-ta.show', $this->program));
 
-        $this->assertCount(5, $response->viewData('queue'));
-        $this->assertCount(4, $response->viewData('agendaTerdekat'));
-        $this->assertSame(7, $response->viewData('queueCount'));
-        $this->assertSame(1, $response->viewData('phaseDistribution')->first()['count']);
+        // 5 review + 3 bahan seminar tampil, sisanya lewat tautan Antrean Review.
+        $this->assertCount(8, $response->viewData('inbox'));
+        $this->assertCount(4, $response->viewData('agenda'));
+        $this->assertSame(6, $response->viewData('agendaCount'));
+        $this->assertSame(['review' => 2, 'seminar' => 3], $response->viewData('inboxHidden'));
+        $this->assertSame(7, $response->viewData('inboxCounts')['review']);
+        $this->assertSame(6, $response->viewData('inboxCounts')['seminar']);
+        $this->assertCount(1, $response->viewData('roster'));
     }
 }
