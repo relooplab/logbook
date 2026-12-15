@@ -5,11 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\FinalizationApproval;
 use App\Models\MahasiswaTa;
 use App\Models\ThesisFinalization;
+use App\Models\User;
+use App\Notifications\ActivityNotification;
 use App\Services\StorageUsageService;
+use App\Services\TaCompletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FinalizationController extends Controller
 {
@@ -20,6 +27,8 @@ class FinalizationController extends Controller
         abort_unless($mahasiswaTa->isMember($request->user()), 403);
         abort_unless($mahasiswaTa->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program belum aktif.');
         $finalization = $mahasiswaTa->finalization ?? $mahasiswaTa->finalization()->create([]);
+        $finalization->load('approvals.pembimbing');
+        $mahasiswaTa->loadMissing(['mahasiswa', 'pembimbing1', 'pembimbing2', 'penguji1', 'penguji2', 'selesaiOleh']);
         return view('finalization.index', compact('mahasiswaTa', 'finalization'));
     }
 
@@ -27,70 +36,232 @@ class FinalizationController extends Controller
     {
         abort_unless($mahasiswaTa->isMember($request->user()), 403);
         abort_unless($mahasiswaTa->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program belum aktif.');
+
         $isKp = $mahasiswaTa->isKp();
-        $items = $isKp ? ['full_file'] : self::ITEMS;
+        $items = $isKp ? ThesisFinalization::ITEMS_KP : ThesisFinalization::ITEMS_TA;
 
-        $rules = [];
-        if (!$isKp) {
-            $rules['abstrak'] = ['required', 'string'];
-            $rules['keyword'] = ['required', 'string', 'max:255'];
-            $rules['cover'] = ['required', 'file', 'mimes:pdf', 'max:25600'];
-            $rules['pengesahan'] = ['required', 'file', 'mimes:pdf', 'max:25600'];
+        $rules = [
+            'aksi' => ['nullable', Rule::in(['draft', 'kirim'])],
+        ];
+        if (! $isKp) {
+            $rules['abstrak'] = ['nullable', 'string', 'max:5000'];
+            $rules['keyword'] = ['nullable', 'string', 'max:255'];
+            $rules['cover'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
+            $rules['pengesahan'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
         }
-        $rules['full_file'] = ['required', 'file', 'mimes:pdf', 'max:25600'];
+        $rules['full_file'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
 
-        $request->validate($rules);
+        $validated = $request->validate($rules);
+        $aksi = $validated['aksi'] ?? 'draft';
+
         $finalization = $mahasiswaTa->finalization ?? $mahasiswaTa->finalization()->create([]);
+
+        // Item berstatus submitted/approved terkunci: input untuk item tersebut diabaikan.
+        $editable = fn (string $item) => ! in_array(
+            $finalization->{$item.'_status'},
+            [ThesisFinalization::STATUS_SUBMITTED, ThesisFinalization::STATUS_APPROVED],
+            true
+        );
+
+        $textItems = array_values(array_filter($items, fn ($item) => ! in_array($item, ThesisFinalization::FILE_ITEMS, true)));
+        $fileItems = array_values(array_filter($items, fn ($item) => in_array($item, ThesisFinalization::FILE_ITEMS, true)));
+
+        $textChanges = [];
+        foreach ($textItems as $item) {
+            if (! $editable($item) || ! $request->exists($item)) {
+                continue;
+            }
+            $value = $request->input($item);
+            if ($value === null) {
+                continue;
+            }
+            $value = (string) $value;
+            $current = (string) ($finalization->{$item} ?? '');
+            if ($value !== $current) {
+                $textChanges[$item] = $value;
+            }
+        }
+
+        $fileChanges = [];
+        foreach ($fileItems as $item) {
+            if (! $editable($item) || ! $request->hasFile($item)) {
+                continue;
+            }
+            $fileChanges[$item] = $request->file($item);
+        }
+
+        if ($aksi === 'kirim') {
+            $sendable = array_filter($items, function ($item) use ($finalization, $editable, $textChanges, $fileChanges) {
+                if (! $editable($item)) {
+                    return false;
+                }
+                $status = $finalization->{$item.'_status'} ?: ThesisFinalization::STATUS_DRAFT;
+                if (! in_array($status, [ThesisFinalization::STATUS_DRAFT, ThesisFinalization::STATUS_REJECTED], true)) {
+                    return false;
+                }
+                if (in_array($item, ThesisFinalization::FILE_ITEMS, true)) {
+                    return isset($fileChanges[$item]) || filled($finalization->{$item.'_path'});
+                }
+
+                return array_key_exists($item, $textChanges)
+                    ? filled($textChanges[$item])
+                    : filled($finalization->{$item});
+            });
+
+            if ($sendable === []) {
+                throw ValidationException::withMessages(['aksi' => 'Belum ada berkas yang bisa dikirim.']);
+            }
+        }
+
+        $oldPaths = [];
+        $storeChanges = function () use ($request, $mahasiswaTa, $finalization, $textChanges, $fileChanges, &$oldPaths) {
+            $data = [];
+            foreach ($textChanges as $item => $value) {
+                $data[$item] = $value;
+                $data[$item.'_status'] = ThesisFinalization::STATUS_DRAFT;
+            }
+            foreach ($fileChanges as $item => $file) {
+                $oldPath = $finalization->{$item.'_path'};
+                $path = $this->storePdf($file, $this->fileDir($item), $mahasiswaTa->id);
+                $data[$item.'_path'] = $path;
+                $data[$item.'_original_name'] = $file->getClientOriginalName();
+                $data[$item.'_status'] = ThesisFinalization::STATUS_DRAFT;
+                if (filled($oldPath) && $oldPath !== $path) {
+                    $oldPaths[] = $oldPath;
+                }
+            }
+
+            if ($data !== []) {
+                $finalization->update($data);
+            }
+
+            // Hapus berkas lama setelah perubahan tersimpan.
+            foreach ($oldPaths as $oldPath) {
+                Storage::disk('local')->delete($oldPath);
+            }
+        };
 
         // Cek kuota target pembebanan (dosen pembimbing saat aktif, mahasiswa 100 MB saat pending).
         $dosen = $mahasiswaTa->storageChargeTarget();
-        $storeFinalizationFiles = function () use ($request, $isKp, $items, $mahasiswaTa, $finalization) {
-            $data = [];
-            if (!$isKp) {
-                $data['abstrak'] = $request->input('abstrak');
-                $data['keyword'] = $request->input('keyword');
-                $data['cover_path'] = $this->storePdf($request->file('cover'), 'cover', $mahasiswaTa->id);
-                $data['cover_original_name'] = $request->file('cover')->getClientOriginalName();
-                $data['pengesahan_path'] = $this->storePdf($request->file('pengesahan'), 'pengesahan', $mahasiswaTa->id);
-                $data['pengesahan_original_name'] = $request->file('pengesahan')->getClientOriginalName();
-            }
-            $data['full_file_path'] = $this->storePdf($request->file('full_file'), 'full', $mahasiswaTa->id);
-            $data['full_file_original_name'] = $request->file('full_file')->getClientOriginalName();
-
-            foreach ($items as $item) {
-                $data[$item.'_status'] = 'submitted';
-            }
-            $finalization->update($data);
-        };
-
         if ($dosen) {
-            $incoming = collect(['cover', 'pengesahan', 'full_file'])
-                ->sum(fn ($f) => $request->hasFile($f) ? $request->file($f)->getSize() : 0);
-            app(StorageUsageService::class)->withUploadLock($dosen, $incoming, $storeFinalizationFiles);
+            $incoming = collect($fileChanges)->sum(fn ($file) => $file->getSize());
+            app(StorageUsageService::class)->withUploadLock($dosen, $incoming, $storeChanges);
         } else {
-            $storeFinalizationFiles();
+            $storeChanges();
         }
 
-        foreach ([$mahasiswaTa->pembimbing_1_id, $mahasiswaTa->pembimbing_2_id] as $pid) {
-            if ($pid) {
-                foreach ($items as $item) {
-                    FinalizationApproval::updateOrCreate(
-                        ['finalization_id' => $finalization->id, 'item' => $item, 'pembimbing_id' => $pid],
-                        ['status' => 'pending']
-                    );
-                }
+        if ($aksi === 'kirim') {
+            $toSubmit = array_values(array_filter($items, function ($item) use ($finalization) {
+                $status = $finalization->{$item.'_status'} ?: ThesisFinalization::STATUS_DRAFT;
+
+                return in_array($status, [ThesisFinalization::STATUS_DRAFT, ThesisFinalization::STATUS_REJECTED], true)
+                    && $finalization->itemFilled($item);
+            }));
+
+            if ($toSubmit === []) {
+                throw ValidationException::withMessages(['aksi' => 'Belum ada berkas yang bisa dikirim.']);
             }
+
+            DB::transaction(function () use ($finalization, $mahasiswaTa, $toSubmit) {
+                $data = [];
+                foreach ($toSubmit as $item) {
+                    $data[$item.'_status'] = ThesisFinalization::STATUS_SUBMITTED;
+                }
+                $finalization->update($data);
+
+                foreach ([$mahasiswaTa->pembimbing_1_id, $mahasiswaTa->pembimbing_2_id] as $pid) {
+                    if (! $pid) {
+                        continue;
+                    }
+                    foreach ($toSubmit as $item) {
+                        FinalizationApproval::updateOrCreate(
+                            [
+                                'finalization_id' => $finalization->id,
+                                'item' => $item,
+                                'pembimbing_id' => $pid,
+                            ],
+                            ['status' => 'pending', 'alasan' => null]
+                        );
+                    }
+                }
+            });
+
+            $mahasiswaTa->loadMissing(['mahasiswa', 'pembimbing1', 'pembimbing2']);
+            $pembimbings = collect([$mahasiswaTa->pembimbing1, $mahasiswaTa->pembimbing2])
+                ->filter()->unique('id');
+            $labels = collect($toSubmit)
+                ->map(fn ($item) => ThesisFinalization::ITEM_LABELS[$item] ?? $item)
+                ->implode(', ');
+            $nama = $mahasiswaTa->mahasiswa?->name ?? 'Mahasiswa';
+            $jumlah = count($toSubmit);
+            $url = route('finalization.review').'#finalisasi-'.$finalization->id;
+
+            foreach ($pembimbings as $pembimbing) {
+                $this->bestEffort(fn () => $pembimbing->notify(new ActivityNotification(
+                    "{$nama} mengirim {$jumlah} berkas finalisasi untuk disetujui: {$labels}.",
+                    $url,
+                    'Finalisasi menunggu persetujuan'
+                )));
+            }
+
+            return back()->with('success', 'Finalisasi dikirim untuk persetujuan dosen.');
         }
 
-        return back()->with('success', 'Finalisasi dikirim untuk persetujuan dosen.');
+        return back()->with('success', 'Draf finalisasi disimpan.');
+    }
+
+    /**
+     * Berkas PDF finalisasi (hanya untuk anggota program, pembimbing, penguji, admin).
+     */
+    public function file(Request $request, ThesisFinalization $finalization, string $item): StreamedResponse
+    {
+        $this->validateItem($finalization, $item);
+        abort_unless(in_array($item, ThesisFinalization::FILE_ITEMS, true), 404, "Item '{$item}' bukan berkas.");
+
+        $user = $request->user();
+        $ta = $finalization->mahasiswaTa;
+        $allowed = $ta && (
+            $ta->isMember($user)
+            || ($user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user)))
+            || $user->isAdmin()
+        );
+        abort_unless($allowed, 403);
+
+        $path = $finalization->{$item.'_path'};
+        abort_unless(filled($path) && Storage::disk('local')->exists($path), 404, 'Berkas tidak ditemukan.');
+
+        $name = $finalization->{$item.'_original_name'}
+            ?: ((ThesisFinalization::ITEM_LABELS[$item] ?? $item).'.pdf');
+
+        return Storage::disk('local')->response($path, $name);
     }
 
     public function review(Request $request): View
     {
         $user = $request->user();
-        $finalizations = ThesisFinalization::whereHas('mahasiswaTa', fn ($q) => $q->where('pembimbing_1_id', $user->id)->orWhere('pembimbing_2_id', $user->id))
-            ->with(['mahasiswaTa.mahasiswa', 'approvals'])
-            ->get();
+        $finalizations = ThesisFinalization::query()
+            ->whereHas('mahasiswaTa', function ($q) use ($user) {
+                $q->where('status_ta', MahasiswaTa::STATUS_AKTIF)
+                    ->where(function ($w) use ($user) {
+                        $w->where('pembimbing_1_id', $user->id)
+                            ->orWhere('pembimbing_2_id', $user->id);
+                    });
+            })
+            ->with([
+                'approvals.pembimbing',
+                'mahasiswaTa.mahasiswa',
+                'mahasiswaTa.selesaiOleh',
+                'mahasiswaTa.pembimbing1',
+                'mahasiswaTa.pembimbing2',
+            ])
+            ->get()
+            ->sortBy(function (ThesisFinalization $f) use ($user) {
+                $awaiting = $f->itemsAwaiting($user);
+
+                return [empty($awaiting) ? 1 : 0, $f->updated_at?->getTimestamp() ?? 0];
+            })
+            ->values();
+
         return view('finalization.review', compact('finalizations', 'user'));
     }
 
@@ -99,8 +270,12 @@ class FinalizationController extends Controller
         $this->authorizePembimbing($request->user(), $finalization);
         $this->validateItem($finalization, $item);
 
-        DB::transaction(function () use ($request, $finalization, $item) {
+        $becameApproved = false;
+        $allApproved = false;
+
+        DB::transaction(function () use ($request, $finalization, $item, &$becameApproved, &$allApproved) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $wasApproved = $locked->{$item.'_status'} === ThesisFinalization::STATUS_APPROVED;
 
             $this->getApproval($locked, $item, $request->user()->id)->update(['status' => 'approved']);
 
@@ -108,12 +283,87 @@ class FinalizationController extends Controller
             $approvedCount = $locked->approvals()->where('item', $item)->where('status', 'approved')->count();
 
             if ($approvedCount >= $required) {
-                $locked->update([$item.'_status' => 'approved']);
+                $locked->update([$item.'_status' => ThesisFinalization::STATUS_APPROVED]);
                 $this->maybeUnlockMilestone($locked, $request->user());
+                $becameApproved = ! $wasApproved;
             }
+
+            $allApproved = $locked->allItemsApproved();
         });
 
+        if ($becameApproved && ! $allApproved) {
+            $ta = $finalization->mahasiswaTa;
+            if ($ta) {
+                $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                $this->notifyStudents(
+                    $ta,
+                    "{$label} disetujui {$request->user()->name}.",
+                    route('finalization.index', $ta),
+                    'Berkas finalisasi disetujui',
+                    ['database']
+                );
+            }
+        }
+
         return back()->with('success', "Item '{$item}' disetujui.");
+    }
+
+    public function approveAll(Request $request, ThesisFinalization $finalization): RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorizePembimbing($user, $finalization);
+
+        $newlyApproved = [];
+        $allApproved = false;
+
+        DB::transaction(function () use ($finalization, $user, &$newlyApproved, &$allApproved) {
+            $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $locked->load('approvals');
+            $awaiting = $locked->itemsAwaiting($user);
+
+            foreach ($awaiting as $item) {
+                $wasApproved = $locked->{$item.'_status'} === ThesisFinalization::STATUS_APPROVED;
+                $this->getApproval($locked, $item, $user->id)->update(['status' => 'approved']);
+
+                $required = $this->requiredApprovals($locked);
+                $approvedCount = $locked->approvals()->where('item', $item)->where('status', 'approved')->count();
+
+                if ($approvedCount >= $required) {
+                    $locked->update([$item.'_status' => ThesisFinalization::STATUS_APPROVED]);
+                    if (! $wasApproved) {
+                        $newlyApproved[] = $item;
+                    }
+                }
+            }
+
+            if ($newlyApproved !== []) {
+                $this->maybeUnlockMilestone($locked, $user);
+            }
+
+            $allApproved = $locked->allItemsApproved();
+        });
+
+        if (! $allApproved && $newlyApproved !== []) {
+            $ta = $finalization->mahasiswaTa;
+            if ($ta) {
+                foreach ($newlyApproved as $item) {
+                    $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                    $this->notifyStudents(
+                        $ta,
+                        "{$label} disetujui {$user->name}.",
+                        route('finalization.index', $ta),
+                        'Berkas finalisasi disetujui',
+                        ['database']
+                    );
+                }
+            }
+        }
+
+        $total = count($newlyApproved);
+
+        return back()->with('success', $total > 0
+            ? "{$total} berkas disetujui."
+            : 'Tidak ada berkas yang menunggu persetujuan Anda.');
     }
 
     public function rejectItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
@@ -135,8 +385,19 @@ class FinalizationController extends Controller
             $locked->approvals()->where('item', $item)->update(['status' => 'pending']);
             $this->getApproval($locked, $item, $request->user()->id)
                 ->update(['status' => 'rejected', 'alasan' => $validated['alasan']]);
-            $locked->update([$item.'_status' => 'rejected']);
+            $locked->update([$item.'_status' => ThesisFinalization::STATUS_REJECTED]);
         });
+
+        $ta = $finalization->mahasiswaTa;
+        if ($ta) {
+            $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+            $this->notifyStudents(
+                $ta,
+                "{$request->user()->name} meminta perbaikan {$label}: {$validated['alasan']}",
+                route('finalization.index', $ta),
+                'Berkas finalisasi perlu diperbaiki'
+            );
+        }
 
         return back()->with('success', "Item '{$item}' ditolak dengan alasan.");
     }
@@ -197,13 +458,37 @@ class FinalizationController extends Controller
         return $file->storeAs('finalization/'.$taId.'/'.$dir, \Illuminate\Support\Str::uuid().'.pdf', 'local');
     }
 
+    private function fileDir(string $item): string
+    {
+        return match ($item) {
+            'cover' => 'cover',
+            'pengesahan' => 'pengesahan',
+            'full_file' => 'full',
+            default => $item,
+        };
+    }
+
+    /**
+     * Kirim notifikasi ke pemilik program dan seluruh anggotanya.
+     *
+     * @param  array<int, string>  $channels
+     */
+    private function notifyStudents(MahasiswaTa $ta, string $message, string $url, string $subject, array $channels = ['database', 'mail']): void
+    {
+        $ta->loadMissing(['mahasiswa', 'members']);
+        $students = collect([$ta->mahasiswa])->merge($ta->members)->filter()->unique('id');
+        foreach ($students as $student) {
+            $this->bestEffort(fn () => $student->notify(new ActivityNotification($message, $url, $subject, $channels)));
+        }
+    }
+
     private function maybeUnlockMilestone(ThesisFinalization $finalization, ?\App\Models\User $approver = null): void
     {
         if ($finalization->allItemsApproved()) {
             $ta = $finalization->mahasiswaTa;
             // Fase akhir terbuka otomatis dari fase sebelum akhir (TA: sidang, KP: seminar_kp).
             if ($ta && $ta->fase === $ta->preFinalFaseKey()) {
-                app(\App\Services\TaCompletionService::class)
+                app(TaCompletionService::class)
                     ->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
             }
         }
