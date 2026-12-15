@@ -82,21 +82,21 @@ Tampilan terbagi menjadi tiga area:
 
 - **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk, Jadwalkan Bimbingan, Seminar/sidang
 - **PROFIL**: Profil Akademik
-- **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program dibuat; label di samping judul menunjukkan status program: **menunggu**, **aktif**, **ditolak**, **nonaktif**, atau **tamat**): Logbook, Tambah Logbook, Kirim Perbaikan, Pesan Dosen, Workspace. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
+- **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program dibuat; label di samping judul menunjukkan status program: **menunggu**, **aktif**, **ditolak**, **nonaktif**, atau **tamat**): Logbook, Tambah Logbook, Kirim Perbaikan, **Finalisasi TA** (KP: **Finalisasi KP**), Pesan Dosen, Workspace. Menu **Finalisasi TA/KP** baru muncul setelah Anda masuk **tahap penyelesaian** (lihat [B11](#b11-finalisasi-takp)) dan menampilkan badge angka bila ada berkas yang perlu diperbaiki. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
 
 **Dashboard mahasiswa**
 
 Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan singkat program; tombol aksi tidak ditaruh di header. Kartu-kartu utama disusun dari atas ke bawah:
 
-1. **Langkah Berikutnya** — kartu paling atas dengan satu langkah dan satu tombol utama sesuai kondisi Anda (misalnya **Buat Sesi**, **Kirim Perbaikan**, atau **Kirim Bahan**).
-2. **Perlu Tindakan (n)** — hal-hal yang benar-benar tertunda, misalnya draf belum dikirim, action item belum selesai, pengumuman belum dibaca, atau data wajib yang belum diisi.
-3. **Perjalanan TA/KP** — posisi fase, sesi disetujui, dan ritme bimbingan.
+1. **Langkah Berikutnya** — kartu paling atas dengan satu langkah dan satu tombol utama sesuai kondisi Anda (misalnya **Buat Sesi**, **Kirim Perbaikan**, atau **Kirim Bahan**). Setelah Anda mengirim bahan **Sidang** (TA) atau **Seminar KP** (KP), kartu ini berganti menjadi jalur lima titik **Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan pembimbing → Selesai** dengan label **MENUJU SELESAI · n DARI 4 LANGKAH** dan satu kotak fokus berisi tombol utama. Judul kartunya **Sidang, lalu penyelesaian TA** (sebelum sidang), **Satu tahap lagi: penyelesaian TA** (sesudah sidang), atau **Selamat! TA Anda selesai** (saat selesai). Rincian di [B11](#b11-finalisasi-takp).
+2. **Perlu Tindakan (n)** — hal-hal yang benar-benar tertunda, misalnya draf belum dikirim, action item belum selesai, pengumuman belum dibaca, data wajib yang belum diisi, atau berkas finalisasi yang belum terkirim. Baris **Menunggu dosen: ...** (ikon jam) tampil di kartu ini tetapi tidak dihitung; setelah program **Selesai**, kartu menampilkan **Semua tahap selesai**.
+3. **Perjalanan TA/KP** — posisi fase, sesi disetujui, dan ritme bimbingan. Pada tahap penyelesaian, tampil **Fase n dari 8: Sidang · tahap penyelesaian** dan **Penyelesaian: n dari 4 langkah** (tanpa hitungan sesi/ritme).
 4. **Agenda Terdekat** dan **Hasil Sidang** (KP: **Hasil Seminar KP**) bila ada, lalu **Aktivitas Terbaru** dan **Tim Pembimbing**.
 5. **Statistik & Pencapaian** — panel lipat; klik untuk membuka dan status buka diingat per perangkat.
 
-![Dashboard mahasiswa dengan penanda 1 Langkah Berikutnya, 2 Perlu Tindakan, 3 Perjalanan TA, 4 Statistik & Pencapaian](../public/images/petunjuk/m00-dashboard-mahasiswa.webp)
+![Dashboard mahasiswa pada tahap penyelesaian dengan penanda 1 Kartu utama menuju Selesai, 2 Perlu Tindakan, 3 Perjalanan TA, 4 Statistik & Pencapaian](../public/images/petunjuk/m00-dashboard-mahasiswa.webp)
 
-> 💡 Mulai dari kartu **Langkah Berikutnya** setiap kali masuk. Rincian kartu **Perjalanan TA/KP** dan panel **Statistik & Pencapaian** ada di [B9](#b9-memantau-progres).
+> 💡 Mulai dari kartu **Langkah Berikutnya** setiap kali masuk. Rincian kartu **Perjalanan TA/KP** ada di [B9](#b9-memantau-progres); alur penyelesaian dan finalisasi berkas di [B11](#b11-finalisasi-takp).
 <!-- /peran -->
 
 <!-- peran: dosen -->
@@ -105,15 +105,15 @@ Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan s
 - **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk
 - **BIMBINGAN**: Mahasiswa Saya, Riwayat Bimbingan, Antrean Review, Agenda Seminar/Sidang, Quick Review, Persetujuan
 - **WORKSPACE & DATA**: Workspace, Workspace Mahasiswa, Workspace Institusi
-- **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang
+- **PROFIL & KOMUNITAS**: Afiliasi Institusi, Grup Dosen, Riwayat Sidang, Finalisasi (badge angka = jumlah berkas yang menunggu persetujuan Anda)
 
 ![Dashboard dosen: 1 Kotak masuk, 2 Agenda 30 hari, 3 Mahasiswa aktif](../public/images/petunjuk/d00-dashboard.webp)
 
 Dashboard dosen dibuka dengan sapaan **Halo, …** dan ringkasan jumlah mahasiswa aktif serta agenda 30 hari. Di bawahnya ada tiga kartu (nomor sesuai penanda pada gambar):
 
-1. **Kotak masuk**: semua hal yang menunggu keputusan Anda, urut: permintaan bimbingan (dengan tenggat), usulan penguji, nilai sidang, logbook/revisi, lalu bahan seminar/sidang. Filter **Semua**, **Persetujuan**, **Usulan penguji**, **Nilai sidang**, **Review**, dan **Bahan seminar** muncul sesuai jumlah item. Tombol per baris: **Putuskan**, **Isi nilai**, **Review**, atau **Baca bahan**. Tombol **Mulai Quick Review** muncul bila ada logbook atau revisi yang menunggu.
-2. **Agenda 30 hari**: maksimal 4 seminar/sidang terdekat mahasiswa yang Anda bimbing atau uji, dengan label **Hari ini**, **Besok**, atau **n hari lagi**.
-3. **Mahasiswa aktif**: tabel program aktif tempat Anda menjadi pembimbing atau penguji, dengan filter **Semua**, **Menunggu Anda**, **Perlu perhatian**, **Belum ada bimbingan**. Kolomnya mencakup mahasiswa, program · fase, sesi, **Bimbingan terakhir** (dengan label ritme), **Menunggu Anda**, dan **Peran Anda**. Di ponsel tampil sebagai kartu. Rinciannya di [C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif).
+1. **Kotak masuk**: semua hal yang menunggu keputusan Anda, urut: permintaan bimbingan (dengan tenggat), usulan penguji, nilai sidang, **hasil sidang belum dicatat** (`Catat hasil sidang: {nama}`, tombol **Catat**), logbook/revisi, bahan seminar/sidang, lalu **finalisasi** (`Finalisasi: {nama mahasiswa}`, tombol **Periksa**). Baris **Catat hasil sidang** menampilkan tanggal sidang dan berapa hari sudah lewat; baris **Finalisasi** menampilkan jumlah berkas yang menunggu persetujuan Anda dan tanggal kirim. Filter **Semua**, **Persetujuan**, **Usulan penguji**, **Nilai sidang**, **Hasil sidang**, **Review**, **Bahan seminar**, dan **Finalisasi** muncul sesuai jumlah item. Tombol per baris: **Putuskan**, **Isi nilai**, **Catat**, **Review**, **Baca bahan**, atau **Periksa**. Tombol **Mulai Quick Review** muncul bila ada logbook atau revisi yang menunggu.
+2. **Agenda 30 hari**: maksimal 4 seminar/sidang terdekat mahasiswa yang Anda bimbing atau uji, dengan label **Hari ini**, **Besok**, atau **n hari lagi**. Di bawahnya ada tautan **Catat hasil sidang**.
+3. **Mahasiswa aktif**: tabel program aktif tempat Anda menjadi pembimbing atau penguji, dengan filter **Semua**, **Menunggu Anda**, **Perlu perhatian**, **Belum ada bimbingan**. Kolomnya mencakup mahasiswa, program · fase, sesi, **Bimbingan terakhir** (dengan label ritme), **Menunggu Anda** (termasuk **Finalisasi** dan **Hasil sidang**), dan **Peran Anda**. Di ponsel tampil sebagai kartu. Rinciannya di [C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif).
 
 Dosen baru yang belum punya mahasiswa dan kotak masuknya kosong melihat checklist **Siap menerima mahasiswa bimbingan**. Isinya tiga langkah yang bertaut ke Petunjuk masing-masing: **Lengkapi afiliasi institusi**, **Lengkapi profil & tautan jadwal bimbingan**, dan **Terima mahasiswa pertama** (tombol **Buka Persetujuan**).
 
@@ -128,7 +128,8 @@ Dosen baru yang belum punya mahasiswa dan kotak masuknya kosong melihat checklis
 
 - Angka merah pada **lonceng** menunjukkan jumlah notifikasi yang belum dibaca. Klik lonceng untuk melihat daftar singkat, atau **Lihat semua** untuk halaman lengkap.
 - Di halaman **Notifikasi**, klik **Tandai semua sudah dibaca** untuk membersihkan penanda.
-- Contoh notifikasi: entri disetujui/diminta revisi, komentar baru pada PDF, pengumuman, bahan seminar terkirim, dan achievement baru.
+- Contoh notifikasi: entri disetujui/diminta revisi, komentar baru pada PDF, pengumuman, bahan seminar terkirim, berkas finalisasi disetujui/ditolak beserta alasannya, status Selesai (otomatis, ditetapkan, atau dibatalkan dosen), dan achievement baru.
+- Pada tahap penyelesaian: dosen pembimbing menerima notifikasi saat mahasiswa mengirim berkas finalisasi; mahasiswa menerima notifikasi saat berkas disetujui/ditolak, saat semua berkas disetujui (TA/KP otomatis **Selesai**), dan saat pembimbing atau penguji menetapkan atau membatalkan status **Selesai** (termasuk alasan/catatannya).
 
 ![Dropdown notifikasi](../public/images/petunjuk/u04-notifikasi.webp)
 
@@ -178,8 +179,9 @@ Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** 
 |---|---|---|
 | Lampiran logbook / revisi | **PDF** (agar bisa dianotasi) | 1 berkas per entri, maks. **10 MB** (mengikuti pengaturan institusi) |
 | Workspace | PDF, DOC/DOCX, XLS/XLSX | maks. **50 MB per berkas**; beberapa berkas bisa diunggah sekaligus |
-| Finalisasi (cover, pengesahan, file lengkap) | PDF | 1 berkas per item |
+| Finalisasi (Cover, Lembar pengesahan, File lengkap) | PDF | maks. **25 MB per berkas**, 1 berkas per item; Abstrak & Kata kunci berupa teks |
 
+- Berkas finalisasi yang sudah dikirim atau disetujui terkunci dan tidak bisa ditimpa; berkas yang ditolak cukup diunggah ulang.
 - Unggah dengan **klik** zona unggah atau **tarik & lepas** berkas ke zona tersebut.
 - Kuota penyimpanan mengikuti paket dosen pembimbing. Pemakaian terlihat di bagian bawah halaman Workspace.
 
@@ -198,6 +200,12 @@ Lengkapi dulu **NIM**, **WhatsApp**, dan **afiliasi sampai program studi** di Pr
 
 **Mahasiswa: dosen yang dicari tidak muncul di daftar Pilih Dosen.**
 Dosen tersebut belum mendaftar atau belum mengisi afiliasi di perguruan tinggi Anda. Minta dosen melengkapi afiliasi institusinya di aplikasi.
+
+**Mahasiswa: kartu Langkah Berikutnya berubah menjadi jalur Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan pembimbing → Selesai.**
+Itu tanda Anda sudah masuk **tahap penyelesaian**, yaitu setelah mengirim bahan **Sidang** (TA) atau **Seminar KP** (KP). Isi berkas finalisasi dan pantau persetujuannya di [B11](#b11-finalisasi-takp).
+
+**Mahasiswa: status TA/KP sudah Selesai padahal berkas finalisasi belum semua disetujui.**
+Pembimbing atau penguji boleh menetapkan status **Selesai** dengan alasan (minimal 5 karakter) bila berkas belum lengkap. Status, nama penetap, tanggal, dan catatan dosen tampil di kartu selesai dashboard serta halaman Finalisasi. Lihat [B11](#b11-finalisasi-takp).
 <!-- /peran -->
 
 <!-- peran: dosen -->
@@ -420,6 +428,10 @@ Dashboard memantau progres lewat kartu **Perjalanan TA/KP** dan panel lipat **St
 
   ![Kartu Perjalanan TA: Fase 5 dari 8, 2 / 7 sesi disetujui, dan Ritme: Teratur](../public/images/petunjuk/m09c-perjalanan.webp)
 
+- **Saat tahap penyelesaian** (setelah bahan **Sidang** TA atau **Seminar KP** dikirim): kartu **Perjalanan TA/KP** menampilkan **Fase 7 dari 8: Sidang · tahap penyelesaian** (TA) atau **Fase 3 dari 4: Seminar KP · tahap penyelesaian** (KP). Keterangan di bawahnya menjelaskan bahwa fase **Selesai** terbuka otomatis setelah semua berkas finalisasi disetujui, atau ditetapkan dosen pembimbing/penguji. Progres berubah menjadi **Penyelesaian: n dari 4 langkah** beserta persentasenya; hitungan **n / 7 sesi disetujui** dan badge ritme tidak ditampilkan lagi (sesi yang sudah disetujui disebut singkat sebagai "n sesi bimbingan disetujui sepanjang TA/KP").
+
+  ![Kartu Perjalanan TA pada tahap penyelesaian: Fase 7 dari 8: Sidang · tahap penyelesaian dan Penyelesaian: 1 dari 4 langkah](../public/images/petunjuk/m09f-perjalanan-penyelesaian.webp)
+
 - **Panel Statistik & Pencapaian**: tertutup secara default. Klik baris **Statistik & Pencapaian** untuk membuka; status buka diingat per perangkat. Panel berisi:
   - **Statistik Ringkas**: streak konsistensi, rasio revisi, rata-rata tunggu review, dan rata-rata respons revisi, ditambah hitungan **Draf**, **Dikirim**, dan **Revisi**.
 
@@ -455,6 +467,8 @@ Bahan seminar/sidang (surat undangan + dokumen materi) dikirim lewat formulir **
 
 KP hanya punya **Seminar KP**. Dosen yang diundang langsung mendapat notifikasi.
 
+> ⚠️ Mengirim bahan **Sidang** (TA) atau **Seminar KP** (KP) memulai **tahap penyelesaian**. Setelah terkirim, kartu **Langkah Berikutnya** berganti menjadi jalur lima titik **Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan pembimbing → Selesai** (bukan lagi "Bahan Sidang: Dikirim" dengan label milestone), dan menu **Finalisasi TA/KP** muncul di sidebar. Untuk **Seminar Proposal** dan **Seminar Hasil**, kartu tetap menampilkan "Bahan ...: Dikirim" seperti contoh di bawah. Lihat [B11](#b11-finalisasi-takp).
+
 Contoh di bawah: mahasiswa sedang di fase **Seminar Proposal** dan bahan proposalnya sudah terkirim. Sekarang ia ingin mengirim bahan **Seminar Hasil**.
 
 #### Langkah 1 · Temukan tombolnya
@@ -468,11 +482,13 @@ Saat fase Anda **Seminar Proposal**, **Seminar Hasil**, atau **Sidang** (KP: **S
 | Kondisi | Yang tampil di kartu | Tombol yang diklik |
 |---|---|---|
 | Belum pernah mengirim bahan untuk fase ini | Judul "Kirim Bahan Seminar Proposal" dengan keterangan "Unggah dokumen yang diminta untuk Seminar Proposal." | **Kirim Bahan** |
-| Bahan fase ini **sudah terkirim** (contoh ini) | Judul "Bahan Seminar Proposal: Dikirim", jadwal, dan label "Milestone Berikutnya · … hari lagi" bila jadwal masih akan datang | **Kirim Bahan Seminar/Sidang** (TA). Tautan **Lihat Detail** membuka bahan yang sudah ada; **Buat Sesi** untuk mencatat sesi bimbingan. |
+| Bahan fase ini **sudah terkirim** (contoh ini: Seminar Proposal atau Seminar Hasil) | Judul "Bahan Seminar Proposal: Dikirim", jadwal, dan label "Milestone Berikutnya · … hari lagi" bila jadwal masih akan datang | **Kirim Bahan Seminar/Sidang** (TA). Tautan **Lihat Detail** membuka bahan yang sudah ada; **Buat Sesi** untuk mencatat sesi bimbingan. |
 
-> Untuk KP, setelah bahan terkirim tombol utamanya **Lihat Detail** karena hanya ada satu jenis bahan, yaitu **Seminar KP**.
+> Untuk KP, hanya ada satu jenis bahan yaitu **Seminar KP**; setelah bahan itu terkirim, dashboard langsung masuk tahap penyelesaian (lihat catatan di bawah) dan bahan tetap bisa dibuka lewat **Seminar/sidang → Riwayat Seminar/Sidang**.
+>
+> Khusus bahan **Sidang** (TA) dan **Seminar KP** (KP), setelah terkirim kartu **Langkah Berikutnya** langsung memakai kartu tahap penyelesaian (lima titik) — tidak menampilkan baris "Bahan ...: Dikirim" atau **Milestone Berikutnya**.
 
-Bila kartu **Langkah Berikutnya** sedang dipakai langkah lain yang lebih mendesak (misalnya revisi tertunda), milestone bahan tetap tampil sebagai butir **Milestone Berikutnya** di kartu **Perlu Tindakan** dengan tombol yang sama.
+Bila kartu **Langkah Berikutnya** sedang dipakai langkah lain yang lebih mendesak (misalnya revisi tertunda), milestone bahan tetap tampil sebagai butir **Milestone Berikutnya** di kartu **Perlu Tindakan** dengan tombol yang sama. Ini berlaku untuk Seminar Proposal/Seminar Hasil, bukan untuk tahap penyelesaian.
 
 **② Dari menu sidebar Seminar/sidang**
 
@@ -527,7 +543,7 @@ Panel kanan menampilkan **Status Pengajuan** (masih "Belum Dikirim") dan daftar 
 
 ![Detail Seminar Hasil setelah dikirim](../public/images/petunjuk/m10b-seminar-terkirim.webp)
 
-2. Kembali ke Dashboard. Fase otomatis maju menjadi **Seminar Hasil**, dan kartu **Langkah Berikutnya** kini menampilkan **Bahan Seminar Hasil: Dikirim** dengan label **Milestone Berikutnya · … hari lagi** (hitung mundur ke jadwal) bila jadwal masih akan datang, jadwal, tombol **Kirim Bahan Seminar/Sidang**, serta tautan **Lihat Detail** dan **Buat Sesi**.
+2. Kembali ke Dashboard. Fase otomatis maju menjadi **Seminar Hasil**, dan karena contoh ini mengirim **Seminar Hasil** (bukan Sidang), kartu **Langkah Berikutnya** kini menampilkan **Bahan Seminar Hasil: Dikirim** dengan label **Milestone Berikutnya · … hari lagi** (hitung mundur ke jadwal) bila jadwal masih akan datang, jadwal, tombol **Kirim Bahan Seminar/Sidang**, serta tautan **Lihat Detail** dan **Buat Sesi**. Bila yang dikirim adalah bahan **Sidang** (TA) atau **Seminar KP** (KP), dashboard langsung masuk **tahap penyelesaian** dengan kartu lima titik dan menu **Finalisasi TA/KP** di sidebar (lihat [B11](#b11-finalisasi-takp)).
 
 ![Kartu Langkah Berikutnya setelah kirim: Bahan Seminar Hasil: Dikirim, Milestone Berikutnya · 20 hari lagi](../public/images/petunjuk/m10f-perjalanan-setelah-kirim.webp)
 
@@ -542,36 +558,68 @@ Panel kanan menampilkan **Status Pengajuan** (masih "Belum Dikirim") dan daftar 
 - **Satu pengajuan aktif per jenis.** Bila sudah ada pengajuan Seminar Hasil yang masih aktif, Anda tidak bisa mengirim yang kedua. Gunakan **Edit** pada pengajuan tersebut.
 - **Edit setelah hari H.** Seminar dianggap **selesai** sehari setelah jadwalnya, kecuali dosen menahannya. Setelah selesai, tombol **Edit** akan mengirim permintaan izin ke dosen. Perubahan baru bisa dilakukan setelah dosen menyetujuinya.
 - **Salah memilih jenis?** Hubungi dosen pembimbing. Dosen dapat **mengoreksi Jenis Bahan** dari halaman detail, dan fase akan disesuaikan.
+- **Mengirim bahan Sidang atau Seminar KP = masuk tahap penyelesaian.** Setelah pengajuan terkirim, dashboard berganti ke jalur penyelesaian dan menu **Finalisasi TA/KP** tersedia (lihat [B11](#b11-finalisasi-takp)).
 
 ---
 
 ### B11. Finalisasi TA/KP
 
-Setelah sidang, kirim kelengkapan akhir untuk disetujui pembimbing.
+Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda mengirim bahan **Sidang** untuk TA atau **Seminar KP** untuk KP. Tahap ini bukan sekadar milestone "Bahan Sidang: Dikirim": dashboard berubah menjadi jalur menuju **Selesai**, sidebar menampilkan menu **Finalisasi TA/KP**, dan Anda mengisi berkas finalisasi satu per satu untuk disetujui pembimbing.
 
-1. Buka halaman **Finalisasi TA**.
-2. Isi **Abstrak** dan **Keyword**, lalu unggah **File Cover**, **Lembar Pengesahan**, dan **File Lengkap** (semua PDF). Untuk **KP**, cukup File Lengkap.
-3. Klik **Kirim Finalisasi**.
+#### Masuk ke tahap penyelesaian
 
-![Formulir finalisasi TA](../public/images/petunjuk/m11-finalisasi-form.webp)
+1. Kirim bahan **Sidang** (TA) atau **Seminar KP** (KP) lewat formulir **Pengajuan** ([B10](#b10-mengirim-bahan-seminarsidang)). Tahap ini juga terbuka setelah dosen mencatat baris sidang atau program sudah berada di fase **Selesai**.
+2. Kartu utama dashboard berubah menjadi jalur lima titik **Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan pembimbing → Selesai** (KP: **Seminar KP → Perbaikan pasca-seminar → Berkas akhir → Persetujuan pembimbing → Selesai**), dengan label **MENUJU SELESAI · n DARI 4 LANGKAH**.
+   - Sebelum sidang berlangsung, judul kartu **Sidang, lalu penyelesaian TA** (KP: **Seminar KP, lalu penyelesaian KP**).
+   - Setelah sidang, judulnya **Satu tahap lagi: penyelesaian TA** (KP: **Satu tahap lagi: penyelesaian KP**).
+   - Saat selesai, judulnya **Selamat! TA Anda selesai** (KP: **Selamat! KP Anda selesai**).
+3. Di sidebar, menu **Finalisasi TA** (KP: **Finalisasi KP**) muncul setelah **Kirim Perbaikan** dan menampilkan badge angka bila ada berkas yang perlu diperbaiki.
+4. Satu kotak fokus berisi langkah paling mendesak dan tombol utamanya, dengan urutan prioritas:
+   - berkas finalisasi **ditolak** → **Perlu diperbaiki** (**Perbaiki berkas**);
+   - revisi logbook tertunda → **Perlu dijawab**;
+   - jadwal sidang belum berlangsung → **Jadwal sidang**;
+   - berkas belum lengkap/terkirim → **Langkah yang bisa dikerjakan sekarang** (**Mulai finalisasi** / **Lanjutkan finalisasi**);
+   - menunggu persetujuan dosen → **Menunggu dosen · belum selesai**, hanya tautan **Lihat status berkas** (tanpa tombol aksi);
+   - semua berkas disetujui tetapi belum ditetapkan Selesai → **Hampir selesai** (**Lihat berkas akhir**).
+5. Kartu **Perlu Tindakan** selalu mengingatkan berkas finalisasi yang belum terkirim. Baris **Menunggu dosen: ...** (ikon jam) tampil tetapi tidak dihitung sebagai tugas Anda. Selama program belum **Selesai**, kartu ini tidak menampilkan "Tidak ada tindakan lain yang tertunda"; setelah selesai, tampil **Semua tahap selesai**.
+6. Kartu **Perjalanan TA** berubah menjadi **Fase 7 dari 8: Sidang · tahap penyelesaian** (KP: **Fase 3 dari 4: Seminar KP · tahap penyelesaian**) dengan **Penyelesaian: n dari 4 langkah**. Keterangan sesi/ritme diganti penjelasan bahwa fase **Selesai** terbuka otomatis setelah semua berkas disetujui atau ditetapkan pembimbing/penguji.
 
-4. Pantau **Status Item**:
+#### Mengisi dan mengirim berkas per berkas
 
-   | Status | Arti |
-   |---|---|
-   | Submitted | Menunggu dosen |
-   | Approved | Disetujui **semua** pembimbing |
-   | Rejected | Ditolak; baca alasannya, perbaiki, lalu kirim ulang |
+1. Buka menu **Finalisasi TA** (KP: **Finalisasi KP**). Halaman **Finalisasi TA** menampilkan progres **n dari N berkas disetujui** beserta ringkasannya, misalnya **2 menunggu persetujuan · 1 perlu diperbaiki · 2 belum dikirim**.
+2. Setiap berkas punya kartu sendiri dengan keadaan:
+   - **Belum diisi** — belum ada isi/berkas;
+   - **Draf** — sudah disimpan tetapi belum dikirim;
+   - **Menunggu persetujuan** — sudah dikirim, menunggu dosen;
+   - **Disetujui** — sudah disetujui semua pembimbing;
+   - **Perlu diperbaiki** — ditolak; alasan penolakan menempel di kartu tersebut.
+3. Untuk TA ada lima berkas: **Abstrak** (teks), **Kata kunci** (teks), **Cover (PDF)**, **Lembar pengesahan (PDF)**, dan **File lengkap (PDF)**. Untuk **KP** hanya **File lengkap (PDF)**.
+4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (maks. 25 MB per berkas), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap.
+5. Berkas yang sudah **Menunggu persetujuan** atau **Disetujui** terkunci dan tidak bisa ditimpa; gunakan tautan **Lihat**/**Lihat PDF** untuk membukanya. Setiap persetujuan pembimbing tampil sebagai chip nama pembimbing (misalnya **Disetujui** atau **Menunggu**). Berkas baru final (**Disetujui**) bila **semua pembimbing** (Pembimbing 1 dan Pembimbing 2 bila ada) menyetujuinya.
+6. Berkas yang **Perlu diperbaiki** cukup diunggah ulang lalu klik **Kirim untuk disetujui**; persetujuan berkas lain tidak ikut direset. Setiap pembimbing wajib menyetujui ulang versi baru berkas yang ditolak.
 
-![Status item finalisasi](../public/images/petunjuk/m11b-finalisasi-status.webp)
+![Halaman Finalisasi TA: progres persetujuan dan isian tiap berkas (1 isi atau unggah, 2 kirim untuk disetujui, 3 simpan draf)](../public/images/petunjuk/m11-finalisasi-form.webp)
 
-Jika semua item disetujui saat fase **Sidang**, fase TA otomatis maju ke **Selesai** 🎉. Di fase terakhir ini kartu **Langkah Berikutnya** menampilkan label **Selesai** dengan judul **TA Anda Selesai** (atau **KP Anda Selesai** untuk KP) dan tombol **Unduh Rekap PDF** bila pembimbing sudah ditetapkan.
+![Status berkas finalisasi: ada yang disetujui, menunggu persetujuan, dan perlu diperbaiki beserta alasannya](../public/images/petunjuk/m11b-finalisasi-status.webp)
+
+#### Selesai otomatis atau ditetapkan dosen
+
+- Bila semua berkas disetujui, status TA/KP **otomatis Selesai** dan Anda mendapat notifikasi.
+- Dosen **pembimbing atau penguji** juga dapat menetapkan status **Selesai** lebih awal, meskipun berkas finalisasi belum semuanya disetujui. Bila berkas belum lengkap, dosen wajib menulis alasan (minimal 5 karakter); bila sudah lengkap, alasan opsional. Dosen yang sama dapat **membatalkan status selesai**, dan Anda mendapat notifikasi untuk keduanya.
+- Setelah **Selesai**, kartu utama dashboard menampilkan judul **Selamat! TA Anda selesai** (KP: **Selamat! KP Anda selesai**), keterangan **Ditetapkan selesai oleh ...** atau **Semua berkas finalisasi disetujui pembimbing** beserta tanggal, **Catatan dosen** bila ada, tombol **Unduh rekap bimbingan (PDF)**, dan tautan **Lihat berkas akhir**. Kartu **Perlu Tindakan** menampilkan **Semua tahap selesai**.
+- Halaman **Finalisasi TA** juga menampilkan kotak **Selesai** berisi tanggal, **Ditetapkan oleh ...** atau **Otomatis setelah semua berkas disetujui**, dan catatan dosen. Tampilan ini hanya-baca bagi mahasiswa.
+
+![Kartu dashboard saat TA selesai: penetapan oleh dosen, catatan, tombol Unduh rekap bimbingan (PDF), dan tautan Lihat berkas akhir](../public/images/petunjuk/m11c-kartu-selesai.webp)
+
+> 💡 Mahasiswa pemilik program hanya melihat informasi status selesai (tanpa tombol penetapan/pembatalan). Penetapan dan pembatalan dilakukan pembimbing atau penguji dari halaman detail program maupun **Review Finalisasi**. Mahasiswa menerima notifikasi setiap kali berkas disetujui/ditolak, semua berkas disetujui, atau status Selesai ditetapkan/dibatalkan.
+
+> ⚠️ Tidak semua berkas harus disetujui untuk berstatus Selesai bila pembimbing/penguji menetapkannya dengan alasan. Tanpa penetapan dosen, TA/KP tetap berjalan sampai semua berkas disetujui.
 
 ---
 
 ### B12. Mengekspor rekap bimbingan
 
-Di kartu **Perjalanan TA** (atau **Perjalanan KP**) pada dashboard, klik **Rekap PDF** atau **Excel** untuk mengunduh rekap seluruh sesi bimbingan, misalnya untuk syarat seminar/sidang. Untuk KP, kartu yang sama juga memuat tautan **Logbook Harian** dan **Profil Perusahaan**.
+Di kartu **Perjalanan TA** (atau **Perjalanan KP**) pada dashboard, klik **Rekap PDF** atau **Excel** untuk mengunduh rekap seluruh sesi bimbingan, misalnya untuk syarat seminar/sidang. Saat program sudah **Selesai**, tombol **Unduh rekap bimbingan (PDF)** juga tersedia di kartu utama dashboard bersama tautan **Lihat berkas akhir** ([B11](#b11-finalisasi-takp)). Untuk KP, kartu **Perjalanan KP** juga memuat tautan **Logbook Harian** dan **Profil Perusahaan**.
 
 ![Tautan Rekap PDF dan Excel di kartu Perjalanan TA](../public/images/petunjuk/m09c-perjalanan.webp)
 
@@ -595,6 +643,8 @@ Program KP punya dua menu tambahan di sidebar.
 ![Profil perusahaan KP](../public/images/petunjuk/m14-profil-perusahaan.webp)
 
 **Kelompok KP dan dashboard KP.** Anggota kelompok ditampilkan di kartu **Perjalanan KP** pada dashboard. Tambah teman lewat **Profil Akademik → Tambah teman ke kelompok**. Kartu **Langkah Berikutnya** memilih satu aksi utama (misalnya **Buat Sesi**), kartu **Perjalanan KP** menampilkan fase, sesi disetujui, **Ritme**, **Tempat Kerja Praktek**, dan **Anggota Kelompok**, sedangkan kartu **Tim Pembimbing** memuat **Pembimbing Lapangan**.
+
+**Tahap penyelesaian KP.** Setelah Anda mengirim bahan **Seminar KP** (satu-satunya jenis bahan KP), program masuk tahap penyelesaian. Kartu utama dashboard berubah menjadi jalur **Seminar KP → Perbaikan pasca-seminar → Berkas akhir → Persetujuan pembimbing → Selesai** dengan judul **Seminar KP, lalu penyelesaian KP** (sebelum seminar) atau **Satu tahap lagi: penyelesaian KP** (sesudah seminar), serta label **MENUJU SELESAI · n DARI 4 LANGKAH**. Menu **Finalisasi KP** muncul di sidebar setelah **Kirim Perbaikan**, dan menu **Finalisasi** dosen menampilkan berkas KP. Finalisasi KP hanya berisi **File lengkap (PDF)**; aturan kirim, persetujuan semua pembimbing, Selesai otomatis, serta penetapan/pembatalan Selesai oleh pembimbing/penguji sama dengan TA (lihat [B11](#b11-finalisasi-takp)). Kartu **Perjalanan KP** menampilkan **Fase 3 dari 4: Seminar KP · tahap penyelesaian** dan **Penyelesaian: n dari 4 langkah**.
 
 ![Dashboard mahasiswa KP dengan kartu Langkah Berikutnya, Perlu Tindakan, dan Perjalanan KP](../public/images/petunjuk/m14b-dashboard-kp.webp)
 
@@ -730,22 +780,41 @@ Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dash
 1. **Mahasiswa Saya** menampilkan semua mahasiswa yang Anda bimbing atau uji.
    - Filter: program, fase, status, dan peran.
    - Tampilan bisa **Daftar** atau **Kelompokkan per Fase**.
-   - **Fase** bisa diubah langsung dari baris mahasiswa (pilih fase → **Simpan**).
+   - **Fase** bisa diubah langsung dari baris mahasiswa (pilih fase → **Simpan**). Saat memilih fase akhir **Selesai**, muncul kolom **Alasan menetapkan selesai**: alasan **wajib** (minimal 5 karakter) bila berkas finalisasi TA belum semuanya disetujui, dan **opsional** bila sudah lengkap. Aturan yang sama berlaku untuk pengubah fase di halaman Detail Mahasiswa.
 
-![Daftar Mahasiswa Saya](../public/images/petunjuk/d09-mahasiswa-saya.webp)
+![Daftar Mahasiswa Saya dengan pengubah fase per baris; memilih fase Selesai menampilkan kolom alasan menetapkan selesai](../public/images/petunjuk/d09-mahasiswa-saya.webp)
 
 2. Klik **Lihat** untuk membuka **Detail Mahasiswa**. Halaman ini memuat kontak, progres, fase, achievement, statistik, timeline, dan tombol **Chat**, **Workspace**, serta **Rekap PDF**. Pembimbing juga dapat **mengganti dosen penguji** dari sini.
 
-![Detail mahasiswa](../public/images/petunjuk/d09b-detail-mahasiswa.webp)
+   Untuk program pada tahap penyelesaian (setelah bahan sidang/Seminar KP dikirim) atau yang sudah **Selesai**, tersedia panel **Status penyelesaian**:
+   - ringkasan **n dari N berkas disetujui** dan tautan **Lihat berkas finalisasi →** (untuk pembimbing);
+   - textarea **Alasan menetapkan selesai** (wajib bila berkas belum semuanya disetujui, opsional bila sudah lengkap) dan tombol **Tetapkan selesai**;
+   - bila sudah selesai: **Selesai sejak [tanggal]**, **Selesai ditetapkan oleh [nama]** atau **Selesai otomatis setelah semua berkas finalisasi disetujui**, **Catatan: ...**, textarea **Catatan pembatalan (opsional)**, dan tombol **Batalkan status selesai**.
+
+   Pembimbing (P1/P2) maupun penguji (1/2) dapat menetapkan atau membatalkan status **Selesai**; siapa, kapan, dan alasannya tercatat, dan mahasiswa mendapat notifikasi. Mahasiswa pemilik program hanya melihat informasi selesai secara hanya-baca.
+
+![Detail mahasiswa dengan panel Status penyelesaian](../public/images/petunjuk/d09b-detail-mahasiswa.webp)
+
+![Panel Status penyelesaian: ringkasan berkas disetujui, alasan menetapkan selesai, tombol Tetapkan selesai](../public/images/petunjuk/d09d-status-penyelesaian.webp)
+
+![Panel Status penyelesaian saat sudah selesai: Selesai sejak tanggal, penetap, catatan, catatan pembatalan, tombol Batalkan status selesai](../public/images/petunjuk/d09e-status-selesai.webp)
 
 3. Di dashboard, kartu **Mahasiswa aktif** merangkum program berstatus aktif tempat Anda menjadi pembimbing atau penguji (program lulus, nonaktif, atau menunggu ada di **Mahasiswa Saya**).
    - Filter: **Semua**, **Menunggu Anda**, **Perlu perhatian**, **Belum ada bimbingan**.
    - Kolom: **Mahasiswa** (klik nama → detail, beserta NIM), **Program · fase** (dengan batang fase), **Sesi** (disetujui/target), **Bimbingan terakhir**, **Menunggu Anda** (jenis dari kotak masuk), dan **Peran Anda** (**Pembimbing 1**, **Pembimbing 2**, **Penguji 1**, **Penguji 2**). Di ponsel tabel tampil sebagai kartu.
    - **Bimbingan terakhir** menampilkan "x hari lalu · biasanya tiap y hari" dan label ritme: **Teratur** (< 15 hari), **Mulai jarang** (15–40 hari), **Lama tidak bimbingan** (> 40 hari), atau **Belum ada bimbingan** (belum ada sesi bertanggal, misalnya baru disetujui). **Perlu perhatian** = **Mulai jarang** + **Lama tidak bimbingan**.
    - Urutan: yang **Menunggu Anda** dulu, lalu **Lama tidak bimbingan**, **Mulai jarang**, **Belum ada bimbingan**, dan **Teratur**.
+   - Kolom **Menunggu Anda** memakai sumber data yang sama dengan **Kotak masuk** dashboard, termasuk **Finalisasi** (berkas menunggu persetujuan Anda) dan **Hasil sidang** (sidang sudah lewat tetapi hasil belum dicatat); angkanya selalu cocok dengan kotak masuk.
    - Tautan **Tambah mahasiswa** membuka **Persetujuan** (ada formulir **Tambah Mahasiswa Manual**); **Kelola di Mahasiswa Saya →** membuka daftar lengkap.
 
 ![Mahasiswa aktif di dashboard](../public/images/petunjuk/d09c-mahasiswa-aktif.webp)
+
+**Kotak masuk dosen.** Di dashboard, **Kotak masuk** memuat dua jenis tambahan di samping item lama:
+
+- **Finalisasi: {nama mahasiswa}** — keterangan "n berkas menunggu persetujuan Anda · dikirim {tanggal}", tombol **Periksa** menuju **Review Finalisasi** di bagian mahasiswa tersebut ([C13](#c13-menyetujui-finalisasi)).
+- **Catat hasil sidang: {nama}** — keterangan "Sidang {tanggal} · sudah lewat n hari, hasil belum dicatat", tombol **Catat** menuju formulir [C12](#c12-riwayat-sidang-dan-penilaian) yang sudah terisi data sidang.
+
+Keduanya menambah hitungan **Kotak masuk** dan kolom **Menunggu Anda** di tabel Mahasiswa aktif. Tampilan dan filter kotak masuk dirinci di [A3](#a3-mengenal-dashboard-dan-sidebar).
 
 ---
 
@@ -793,14 +862,14 @@ Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dash
 
 ### C12. Riwayat sidang dan penilaian
 
-1. Buka **Riwayat Sidang** (atau **Catat hasil sidang** di kartu **Agenda 30 hari** dashboard).
+1. Buka **Riwayat Sidang** (atau tautan **Catat hasil sidang** di kartu **Agenda 30 hari** dashboard, atau tombol **Catat** pada baris **Catat hasil sidang: ...** di **Kotak masuk**). Bila dibuka dari kotak masuk, formulir sudah terisi mahasiswa, jenis **Sidang Akhir**, dan tanggal dari bahan sidang dengan keterangan **Dari bahan seminar: ...**.
 2. Di **Catat Riwayat Sidang / Seminar**, isi:
    - **Mahasiswa bimbingan**, atau ketik nama mahasiswa **di luar sistem**;
    - **Jenis**, **Tanggal**, dan **Hasil** (Lulus / Lulus + Revisi / Mengulang);
    - **Penguji**, serta nama **pembimbing** mahasiswa yang diuji (maks. 3).
 3. Klik **Simpan Riwayat**.
 
-![Formulir catat riwayat sidang](../public/images/petunjuk/d13-catat-sidang.webp)
+![Formulir catat riwayat sidang terisi otomatis dari bahan seminar](../public/images/petunjuk/d13-catat-sidang.webp)
 
 4. Bagian **Nilai yang perlu Anda isi** menampilkan sidang yang menunggu nilai Anda (0–100). Nilai yang belum diisi juga muncul di kartu **Kotak masuk** dashboard (filter **Nilai sidang**) dengan tombol **Isi nilai** yang langsung menuju bagian ini.
 5. Gunakan **Export PDF** untuk mengunduh riwayat menguji (misalnya untuk BKD).
@@ -811,15 +880,21 @@ Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dash
 
 ### C13. Menyetujui finalisasi
 
-1. Buka halaman **Review Finalisasi**. Halaman ini menampilkan semua mahasiswa bimbingan beserta item finalisasinya.
-2. Untuk setiap item (Abstrak, Keyword, File Cover, Lembar Pengesahan, File Lengkap):
+1. Buka menu **Finalisasi** di sidebar (badge angka = jumlah berkas yang menunggu persetujuan Anda) atau klik **Periksa** pada baris **Finalisasi: ...** di **Kotak masuk**. Halaman **Review Finalisasi** menampilkan kartu per mahasiswa bimbingan beserta progres **n dari N berkas disetujui** dan jumlah berkas yang menunggu keputusan Anda.
+2. Setiap item (Abstrak, Kata kunci, Cover, Lembar pengesahan, File lengkap; KP hanya File lengkap) menampilkan chip keadaan serta tautan **Lihat PDF** (berkas) atau **Lihat isi** (teks). Untuk item yang sudah disetujui, gunakan **Buka kembali** untuk membukanya lagi.
+3. Untuk item yang menunggu keputusan Anda:
    - klik **Setujui**, atau
-   - tulis alasan (minimal 5 karakter) lalu klik **Tolak**.
-   - **Unlock** membuka kembali item yang sudah disetujui.
-3. Item baru final (**Approved**) bila **semua pembimbing** menyetujui.
-4. Isi **Nilai Akhir** (0–100) → **Simpan Nilai**.
+   - tulis alasan penolakan (minimal 5 karakter) lalu klik **Tolak…**;
+   - **Setujui semua yang menunggu (n)** menyetujui sekaligus semua item yang menunggu Anda pada kartu itu.
+4. Item baru final (**Disetujui**) bila **semua pembimbing** (P1 dan P2 bila ada) menyetujui — bukan salah satu. Bila Anda sudah menyetujui tetapi pembimbing lain belum, tampil keterangan **Anda sudah menyetujui · menunggu {nama}**. Penolakan mewajibkan setiap pembimbing menyetujui ulang versi baru dari mahasiswa.
+5. Di bagian **Status penyelesaian** pada kartu yang sama, Anda dapat:
+   - menetapkan **Selesai** — isi **Catatan** (wajib minimal 5 karakter bila berkas finalisasi belum semuanya disetujui, opsional bila sudah lengkap) lalu klik **Tetapkan selesai**;
+   - **Batalkan status selesai** — isi **Catatan pembatalan** bila perlu, lalu klik **Batalkan status selesai**.
+   
+   Pembimbing maupun penguji (1/2) juga dapat menetapkan atau membatalkan **Selesai** lewat panel **Status penyelesaian** di Detail Mahasiswa ([C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif)). Penguji yang bukan pembimbing tidak melihat kartu di halaman Review Finalisasi, jadi gunakan detail program.
+6. Isi **Nilai Akhir** (0–100) → **Simpan Nilai**.
 
-![Review finalisasi](../public/images/petunjuk/d14-finalisasi-review.webp)
+![Review Finalisasi: kartu per mahasiswa, item per berkas, Setujui semua yang menunggu (1), dan Status penyelesaian (2)](../public/images/petunjuk/d14-finalisasi-review.webp)
 
 ---
 
