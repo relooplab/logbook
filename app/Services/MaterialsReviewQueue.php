@@ -6,6 +6,7 @@ use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
 use App\Models\SeminarSubmission;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,16 +26,17 @@ class MaterialsReviewQueue
      */
     private function guidedTaIds(User $user): Collection
     {
-        return MahasiswaTa::where('pembimbing_1_id', $user->id)
-            ->orWhere('pembimbing_2_id', $user->id)
+        // OR pembimbing dibungkus closure agar filter status berlaku untuk keduanya.
+        return MahasiswaTa::where(fn ($q) => $q->where('pembimbing_1_id', $user->id)
+            ->orWhere('pembimbing_2_id', $user->id))
             ->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK])
             ->pluck('id');
     }
 
     /**
-     * Logbook/revisi yang menunggu review dosen ini.
+     * Query logbook/revisi yang menunggu review dosen ini (FIFO).
      */
-    public function pendingLogbook(User $user): Collection
+    public function pendingLogbookQuery(User $user): Builder
     {
         $taIds = $this->guidedTaIds($user);
 
@@ -44,17 +46,23 @@ class MaterialsReviewQueue
                     ->orWhere('dosen_id', $user->id);
             })
             ->whereHas('mahasiswaTa', fn ($q) => $q->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK]))
-            ->with(['mahasiswaTa.mahasiswa'])
             // Antrean dilayani FIFO (tertua dulu), selaras urutan quick-review.
             ->orderBy('submitted_at')
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
     }
 
     /**
-     * Seminar/sidang yang belum dibaca dosen ini.
+     * Logbook/revisi yang menunggu review dosen ini.
      */
-    public function pendingSeminar(User $user): Collection
+    public function pendingLogbook(User $user): Collection
+    {
+        return $this->pendingLogbookQuery($user)->with(['mahasiswaTa.mahasiswa'])->get();
+    }
+
+    /**
+     * Query seminar/sidang yang belum dibaca dosen ini (FIFO).
+     */
+    public function pendingSeminarQuery(User $user): Builder
     {
         return SeminarSubmission::where('status', SeminarSubmission::STATUS_SUBMITTED)
             ->whereHas('mahasiswaTa', function ($q) use ($user) {
@@ -66,11 +74,17 @@ class MaterialsReviewQueue
                 })->whereNotIn('status_ta', [MahasiswaTa::STATUS_PENDING_APPROVAL, MahasiswaTa::STATUS_DITOLAK]);
             })
             ->whereDoesntHave('reads', fn ($q) => $q->where('user_id', $user->id))
-            ->with(['mahasiswaTa.mahasiswa'])
             // Antrean dilayani FIFO (tertua dulu).
             ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+    }
+
+    /**
+     * Seminar/sidang yang belum dibaca dosen ini.
+     */
+    public function pendingSeminar(User $user): Collection
+    {
+        return $this->pendingSeminarQuery($user)->with(['mahasiswaTa.mahasiswa'])->get();
     }
 
     /**
@@ -87,10 +101,10 @@ class MaterialsReviewQueue
     }
 
     /**
-     * Total bahan belum ditinjau (untuk gate redirect).
+     * Total bahan belum ditinjau (untuk gate redirect). Hanya COUNT, tanpa memuat baris.
      */
     public function countFor(User $user): int
     {
-        return $this->pendingLogbook($user)->count() + $this->pendingSeminar($user)->count();
+        return $this->pendingLogbookQuery($user)->count() + $this->pendingSeminarQuery($user)->count();
     }
 }

@@ -360,10 +360,43 @@ class MahasiswaTa extends Model
     public function regularityData(): array
     {
         return Cache::remember(
-            "regularity2:{$this->id}",
+            self::regularityCacheKey($this->id),
             now()->addHours(6),
             fn () => $this->computeRegularity()
         );
+    }
+
+    public static function regularityCacheKey(int $id): string
+    {
+        // Dihapus LogbookEntryObserver saat entri berubah.
+        return "regularity2:{$id}";
+    }
+
+    /**
+     * Isi cache regularity banyak program sekaligus (1 query), untuk daftar/dashboard.
+     * Hasilnya identik dengan computeRegularity() per program.
+     *
+     * @param  \Illuminate\Support\Collection<int, self>  $tas
+     */
+    public static function primeRegularity(\Illuminate\Support\Collection $tas): void
+    {
+        $keys = $tas->mapWithKeys(fn (self $ta) => [$ta->id => self::regularityCacheKey($ta->id)]);
+        $cached = Cache::many($keys->values()->all());
+        $missing = $keys->filter(fn ($key) => ($cached[$key] ?? null) === null)->keys();
+        if ($missing->isEmpty()) {
+            return;
+        }
+
+        $dates = LogbookEntry::whereIn('mahasiswa_ta_id', $missing)
+            ->whereNotNull('tanggal_bimbingan')
+            ->orderByDesc('tanggal_bimbingan')
+            ->get(['mahasiswa_ta_id', 'tanggal_bimbingan'])
+            ->groupBy('mahasiswa_ta_id');
+
+        foreach ($missing as $id) {
+            $taDates = ($dates->get($id) ?? collect())->take(5)->pluck('tanggal_bimbingan');
+            Cache::put(self::regularityCacheKey($id), self::regularityFromDates($taDates), now()->addHours(6));
+        }
     }
 
     public function getRegularityStatusAttribute(): string
@@ -390,26 +423,32 @@ class MahasiswaTa extends Model
      */
     public function computeRegularity(): array
     {
+        return self::regularityFromDates(
+            $this->entries()
+                ->whereNotNull('tanggal_bimbingan')
+                ->orderByDesc('tanggal_bimbingan')
+                ->limit(5)
+                ->pluck('tanggal_bimbingan')
+        );
+    }
+
+    /**
+     * Status regularity dari maksimal 5 tanggal bimbingan terbaru (urut terbaru dulu).
+     *
+     * @param  \Illuminate\Support\Collection<int, \Carbon\CarbonInterface>  $dates
+     */
+    public static function regularityFromDates(\Illuminate\Support\Collection $dates): array
+    {
         $now = now();
+        $last = $dates->first();
 
-        $lastEntry = $this->entries()
-            ->whereNotNull('tanggal_bimbingan')
-            ->orderByDesc('tanggal_bimbingan')
-            ->first();
-
-        if (!$lastEntry) {
+        if (! $last) {
             return ['status' => 'red', 'days_since' => null, 'avg_interval' => null];
         }
 
         // Guard: tanggal di masa depan (data lama/impor) dianggap "bimbingan hari ini".
-        $daysSinceLast = (int) max(0, $lastEntry->tanggal_bimbingan->startOfDay()
+        $daysSinceLast = (int) max(0, $last->copy()->startOfDay()
             ->diffInDays($now->copy()->startOfDay()));
-
-        $dates = $this->entries()
-            ->whereNotNull('tanggal_bimbingan')
-            ->orderByDesc('tanggal_bimbingan')
-            ->limit(5)
-            ->pluck('tanggal_bimbingan');
 
         $avgInterval = 14; // asumsi 2 minggu untuk mahasiswa baru
         if ($dates->count() > 1) {
