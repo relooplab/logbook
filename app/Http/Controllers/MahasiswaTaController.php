@@ -53,8 +53,13 @@ class MahasiswaTaController extends Controller
             'pembimbing2',
             'penguji1',
             'penguji2',
+            'finalization',
+            'selesaiOleh',
             'entries.mahasiswaTa.mahasiswa',
         ]);
+
+        $completion = app(\App\Services\TaCompletionService::class);
+        $canSetSelesai = $completion->canSetSelesai($user, $mahasiswaTa);
 
         $entries = $mahasiswaTa->entries()->with('comments')->orderByDesc('created_at')->get();
 
@@ -106,7 +111,7 @@ class MahasiswaTaController extends Controller
             'faseKeys', 'faseIndex', 'faseLabels',
             'unlockedAchievements', 'unlockedCodes', 'totalAchievements',
             'stats', 'timeline', 'heatmap', 'regularity', 'regularityTooltip',
-            'logbookHarian', 'dosenList', 'eligibleMembers'
+            'logbookHarian', 'dosenList', 'eligibleMembers', 'canSetSelesai'
         ));
     }
 
