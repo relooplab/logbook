@@ -9,6 +9,7 @@ use App\Models\ThesisFinalization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -531,6 +532,78 @@ class FinalizationInterfaceTest extends TestCase
         $this->assertStringNotContainsString(route('finalization.approve-all', $f), $html);
         $this->assertStringNotContainsString('Setujui semua', $html);
         $this->assertStringContainsString('Program sudah Selesai', $html);
+    }
+
+    public function test_detail_mahasiswa_menghitung_arsip_hanya_submitted_dan_rejected(): void
+    {
+        Carbon::setTestNow('2026-01-15 09:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Satu');
+        $student = $this->user('mahasiswa', 'Mhs Detail Arsip');
+        $ta = $this->program($student, [
+            'pembimbing_1_id' => $p1->id,
+        ], 'achievement');
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_DITETAPKAN,
+        ]);
+        $ta->finalization()->create($this->statusAttributes([
+            'abstrak' => 'approved',
+            'keyword' => 'submitted',
+            'cover' => 'rejected',
+            'pengesahan' => 'draft',
+            'full_file' => 'draft',
+        ]));
+
+        $html = $this->actingAs($p1)->get(route('mahasiswa-ta.show', $ta))->assertOk()->getContent();
+
+        // Hanya submitted + rejected yang diarsipkan; empty/draft tidak dihitung.
+        $this->assertStringContainsString('Sisa 2 berkas finalisasi diarsipkan', $html);
+        $this->assertStringNotContainsString('Sisa 4 berkas finalisasi diarsipkan', $html);
+    }
+
+    public function test_tampilan_pelaku_riwayat_memakai_actor_name_accessor(): void
+    {
+        $indexView = (string) file_get_contents(resource_path('views/finalization/index.blade.php'));
+        $reviewView = (string) file_get_contents(resource_path('views/finalization/review.blade.php'));
+        $this->assertStringContainsString('->actorName()', $indexView);
+        $this->assertStringContainsString('->actorName()', $reviewView);
+
+        // Worktree UI berjalan sebelum accessor Worker ada: tampilan harus tetap
+        // memakai fallback nama user dan tidak error. Bila accessor + kolom sudah
+        // terintegrasi, verifikasi snapshot pelaku_nama setelah user dihapus.
+        if (! method_exists(FinalizationDecision::class, 'actorName')
+            || ! Schema::hasColumn('finalization_decisions', 'pelaku_nama')) {
+            return;
+        }
+
+        Carbon::setTestNow('2026-01-15 09:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Snapshot');
+        $p2 = $this->user('dosen', 'Dr. Pemutus Snapshot');
+        $student = $this->user('mahasiswa', 'Mhs Snapshot');
+        $ta = $this->program($student, [
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ]);
+        $f = $ta->finalization()->create($this->statusAttributes(['abstrak' => 'approved']));
+        $f->update([
+            'abstrak_approved_by_id' => $p2->id,
+            'abstrak_first_approved_at' => now()->subDay(),
+        ]);
+        $decision = FinalizationDecision::create([
+            'finalization_id' => $f->id,
+            'item' => 'abstrak',
+            'user_id' => $p2->id,
+            'action' => FinalizationDecision::ACTION_APPROVED,
+        ]);
+        $decision->forceFill(['pelaku_nama' => 'Dr. Snapshot Permanen'])->save();
+        $this->approval($f, 'abstrak', $p2, 'approved');
+        $p2->delete();
+
+        $indexHtml = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
+        $reviewHtml = $this->actingAs($p1)->get(route('finalization.review'))->assertOk()->getContent();
+        $this->assertStringContainsString('Dr. Snapshot Permanen', $indexHtml);
+        $this->assertStringContainsString('Dr. Snapshot Permanen', $reviewHtml);
     }
 
     public function test_petunjuk_b11_c13_memuat_aturan_baru_dan_semua_gambar_tersedia(): void

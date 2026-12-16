@@ -192,7 +192,9 @@
             $stateCounts = $mahasiswaTa->finalization?->stateCounts() ?? [];
             $approvedItems = (int) ($stateCounts['approved'] ?? 0);
             $totalItems = $mahasiswaTa->finalization ? count($mahasiswaTa->finalization->items()) : 0;
-            $sisaBerkasFinalisasi = max(0, $totalItems - $approvedItems);
+            $sisaBerkasFinalisasi = $mahasiswaTa->isFinalFase()
+                ? ((int) ($stateCounts['submitted'] ?? 0) + (int) ($stateCounts['rejected'] ?? 0))
+                : 0;
             $isPembimbingProgram = $isDosen && $mahasiswaTa->isPembimbing($user);
             $isPengujiProgram = $isDosen && $mahasiswaTa->isPenguji($user);
         @endphp
