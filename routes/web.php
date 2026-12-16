@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenSidangController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FinalizationController;
+use App\Http\Controllers\FinalizationReminderController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\LogbookHarianController;
@@ -290,6 +291,7 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::get('/finalisasi/review', [FinalizationController::class, 'review'])->name('finalization.review');
     Route::get('/finalisasi/{mahasiswaTa}', [FinalizationController::class, 'index'])->name('finalization.index');
     Route::post('/finalisasi/{mahasiswaTa}', [FinalizationController::class, 'store'])->name('finalization.store');
+    Route::post('/finalisasi/{finalization}/ingatkan', [FinalizationReminderController::class, 'store'])->name('finalization.remind');
     Route::post('/finalisasi/{finalization}/approve-all', [FinalizationController::class, 'approveAll'])->name('finalization.approve-all');
     Route::get('/finalisasi/{finalization}/file/{item}', [FinalizationController::class, 'file'])->name('finalization.file');
     Route::post('/finalisasi/{finalization}/approve/{item}', [FinalizationController::class, 'approveItem'])->name('finalization.approve');

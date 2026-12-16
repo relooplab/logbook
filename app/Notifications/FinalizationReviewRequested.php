@@ -40,7 +40,7 @@ class FinalizationReviewRequested extends ActivityNotification
         parent::__construct(
             $message,
             route('finalization.review').'#finalisasi-'.$finalization->id,
-            $reminder ? 'Pengingat finalisasi menunggu persetujuan' : 'Finalisasi menunggu persetujuan',
+            $reminder ? 'Periksa Berkas Finalisasi' : 'Finalisasi menunggu persetujuan',
             ['database', 'mail']
         );
     }
@@ -56,17 +56,22 @@ class FinalizationReviewRequested extends ActivityNotification
         $mail = (new MailMessage)
             ->theme('clean-minimal')
             ->subject($this->subject)
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo '.($notifiable->name ?? 'Dosen'))
             ->line($this->reminder
                 ? 'Pengingat: berkas finalisasi berikut masih menunggu keputusan Anda.'
                 : 'Berkas finalisasi berikut dikirim untuk disetujui.')
-            ->line('Mahasiswa: '.$nama.' ('.$jenis.')');
+            ->line('Mahasiswa: '.$nama.' ('.$jenis.')')
+            ->line('Daftar berkas yang menunggu persetujuan ('.count($this->items).'):');
 
         foreach ($this->items as $item) {
             $mail->line('- '.(ThesisFinalization::ITEM_LABELS[$item] ?? $item));
         }
 
-        return $mail->action('Review finalisasi', $this->url);
+        return $mail
+            ->line($this->reminder
+                ? 'Mohon periksa kembali berkas tersebut dan berikan keputusan Anda.'
+                : 'Silakan periksa berkas tersebut dan ambil keputusan melalui halaman review.')
+            ->action('Periksa Berkas Finalisasi', $this->url);
     }
 
     public function toArray(object $notifiable): array
