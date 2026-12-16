@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\NotificationFake;
@@ -134,6 +135,20 @@ class FinalizationReminderTest extends TestCase
         Notification::swap($fake);
 
         return $fake;
+    }
+
+    /**
+     * Ganti fake Notification dengan ChannelManager asli + antrean palsu,
+     * sehingga kanal (database/mail) benar-benar dieksekusi saat notifyNow().
+     */
+    private function useRealChannels(): \Illuminate\Notifications\ChannelManager
+    {
+        $channels = new \Illuminate\Notifications\ChannelManager($this->app);
+        $this->app->instance(\Illuminate\Notifications\ChannelManager::class, $channels);
+        $this->app->instance(\Illuminate\Contracts\Notifications\Dispatcher::class, $channels);
+        $this->app->instance(\Illuminate\Contracts\Notifications\Factory::class, $channels);
+
+        return $channels;
     }
 
     // ---------------------------------------------------------------- Route & manual HTTP
@@ -1124,5 +1139,134 @@ class FinalizationReminderTest extends TestCase
         $fresh = $f->fresh();
         $this->assertNull($fresh->abstrak_auto_reminded_at);
         $this->assertNull($fresh->keyword_auto_reminded_at);
+    }
+
+    // ---------------------------------------------------------------- G5 F3: pengiriman sinkron nyata
+
+    public function test_revisi2_manual_gagal_kanal_sync_nyata_tidak_menulis_cooldown_atau_auto(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        config(['mail.default' => 'array']);
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        Queue::fake();
+        $channels = $this->useRealChannels();
+        $mailChannel = null;
+        $channels->extend('mail', function ($container) use (&$mailChannel) {
+            return $mailChannel = new class
+            {
+                public int $attempts = 0;
+
+                public function send($notifiable, $notification): void
+                {
+                    $this->attempts++;
+                    throw new \RuntimeException('Simulasi kegagalan SMTP pada kanal mail sinkron.');
+                }
+            };
+        });
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasErrors('finalization');
+
+        $this->assertNotNull($mailChannel);
+        $this->assertSame(1, $mailChannel->attempts, 'Kanal mail asli harus dieksekusi sinkron, bukan hanya di-enqueue.');
+        $this->assertNull($f->fresh()->last_reminded_at);
+        $this->assertNull($f->fresh()->abstrak_auto_reminded_at);
+        $this->assertSame(0, $p1->notifications()->count());
+        Queue::assertNotPushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+    }
+
+    public function test_revisi2_command_gagal_kanal_sync_nyata_tidak_menandai_auto(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        config(['mail.default' => 'array']);
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        Queue::fake();
+        $channels = $this->useRealChannels();
+        $mailChannel = null;
+        $channels->extend('mail', function ($container) use (&$mailChannel) {
+            return $mailChannel = new class
+            {
+                public int $attempts = 0;
+
+                public function send($notifiable, $notification): void
+                {
+                    $this->attempts++;
+                    throw new \RuntimeException('Simulasi kegagalan SMTP pada kanal mail sinkron.');
+                }
+            };
+        });
+
+        $this->assertSame(0, Artisan::call('finalization:remind'));
+        $output = Artisan::output();
+
+        $this->assertNotNull($mailChannel);
+        $this->assertSame(1, $mailChannel->attempts);
+        $this->assertStringContainsString('0 program, 0 notifikasi', $output);
+        $this->assertStringContainsString('gagal', $output);
+        $this->assertNull($f->fresh()->last_reminded_at);
+        $this->assertNull($f->fresh()->abstrak_auto_reminded_at);
+        Queue::assertNotPushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+    }
+
+    public function test_revisi2_sukses_kanal_sync_nyata_menulis_cooldown_dan_auto(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        config(['mail.default' => 'array']);
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        Queue::fake();
+        $this->useRealChannels();
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $fresh = $f->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->last_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->abstrak_auto_reminded_at);
+        $this->assertSame(1, $p1->notifications()->count());
+        Queue::assertNotPushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+    }
+
+    public function test_revisi2_kirim_awal_tetap_queue_tidak_berubah(): void
+    {
+        config(['mail.default' => 'array']);
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        Queue::fake();
+        $this->useRealChannels();
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.store', $ta), [
+                'aksi' => 'kirim',
+                'abstrak' => 'Abstrak awal',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        Queue::assertPushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+        $this->assertSame(0, $p1->notifications()->count());
     }
 }

@@ -329,7 +329,11 @@ class FinalizationReminderService
             $result['attempted']++;
 
             try {
-                $reviewer->notify(new FinalizationReviewRequested($finalization, $items, $reminder));
+                // Pengingat finalisasi harus benar-benar mengeksekusi kanal saat
+                // itu juga (bukan hanya enqueue) agar kegagalan SMTP/kanal nyata
+                // tidak dihitung sukses dan tidak mengonsumsi cooldown/auto.
+                // Kirim awal (FinalizationController) tetap memakai notify() queue.
+                $reviewer->notifyNow(new FinalizationReviewRequested($finalization, $items, $reminder));
                 $result['sent']++;
                 foreach ($items as $item) {
                     $successfulItems[$item] = true;
