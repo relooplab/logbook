@@ -61,6 +61,9 @@
                 $canSet = $ta && $completion->canSetSelesai($user, $ta);
                 $complete = $ta && $completion->finalizationComplete($ta);
                 $isPembimbing = $ta && $ta->isPembimbing($user);
+                $archivedCount = $isFinal
+                    ? collect($items)->filter(fn ($item) => in_array($f->itemState($item), ['submitted', 'rejected'], true))->count()
+                    : 0;
                 $decisions = $f->decisions
                     ->sortBy(fn ($d) => (($d->created_at?->getTimestamp() ?? 0) * 1000000) + ($d->id ?? 0))
                     ->values();
@@ -87,6 +90,8 @@
                             <p class="text-sm font-semibold text-text-primary">{{ $approvedCount }} dari {{ $totalItems }} berkas disetujui</p>
                             @if (count($awaiting) > 0)
                                 <p class="text-xs font-semibold text-status-pending">{{ count($awaiting) }} berkas menunggu persetujuan Anda</p>
+                            @elseif ($isFinal && $archivedCount > 0)
+                                <p class="text-xs font-semibold text-text-secondary" data-review-archived>{{ $archivedCount }} berkas diarsipkan; program sudah Selesai</p>
                             @endif
                         </div>
                         <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $totalItems }}" aria-valuenow="{{ $approvedCount }}" aria-label="Progres persetujuan berkas finalisasi">
@@ -126,21 +131,24 @@
                                 }
                                 $until = $state === 'approved' ? $f->reopenUntil($item) : null;
                                 $canReopen = $state === 'approved' && $f->canReopen($user, $item);
+                                $archived = $isFinal && in_array($state, ['submitted', 'rejected'], true);
                                 $displayLabel = $label.($isFile ? ' (PDF)' : '');
                             @endphp
-                            <div class="rounded-control border border-border bg-bg-panel p-3 sm:p-4" data-review-item="{{ $item }}" data-state="{{ $state }}">
+                            <div class="rounded-control border border-border bg-bg-panel p-3 sm:p-4" data-review-item="{{ $item }}" data-state="{{ $state }}" @if ($archived) data-archived="1" @endif>
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <div class="flex min-w-0 flex-wrap items-center gap-2">
                                             <span class="text-sm font-semibold text-text-primary">{{ $displayLabel }}</span>
-                                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $stateChip[$state] ?? 'bg-bg-hover text-text-secondary' }}">
-                                                {{ \App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state }}
+                                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $archived ? 'bg-bg-hover text-text-secondary' : ($stateChip[$state] ?? 'bg-bg-hover text-text-secondary') }}" data-review-chip="{{ $archived ? 'archived' : $state }}">
+                                                {{ $archived ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state) }}
                                             </span>
                                         </div>
                                         @if (in_array($state, ['approved', 'rejected'], true) && $deciderName)
                                             <p class="mt-1 text-xs text-text-secondary" data-review-decider>
                                                 @if ($state === 'approved')
                                                     Disetujui oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
+                                                @elseif ($archived)
+                                                    Keputusan terakhir oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
                                                 @else
                                                     Perlu perbaikan oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
                                                 @endif
@@ -172,35 +180,53 @@
                                     @else
                                         <p class="text-text-secondary">Belum ada isi.</p>
                                     @endif
-                                    @if ($state === 'submitted')
+                                    @if ($state === 'submitted' && ! $archived)
                                         <p class="mt-1 text-xs text-text-secondary" data-review-pending>
-                                            @if ($isFinal)
-                                                Program sudah Selesai; berkas yang masih menunggu tidak dapat diputuskan lagi.
-                                            @elseif ($isAwaiting)
+                                            @if ($isAwaiting)
                                                 Menunggu keputusan Anda.
                                             @else
                                                 Menunggu keputusan dosen terkait.
                                             @endif
                                         </p>
+                                    @elseif ($archived && $state === 'submitted')
+                                        <p class="mt-1 text-xs text-text-secondary" data-review-archived-pending>Berkas diarsipkan. Program sudah Selesai; tidak ada keputusan yang ditagih.</p>
                                     @endif
                                 </div>
 
                                 @if ($state === 'rejected')
-                                    <div class="mt-2 space-y-1" data-review-rejection>
-                                        @if ($lastRejectedDecision)
-                                            <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
-                                                <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · {{ $actionLabels[$lastRejectedDecision->action] ?? 'Perlu perbaikan' }}:</span>
-                                                {{ $lastRejectedDecision->alasan }}
-                                            </p>
-                                        @else
-                                            @foreach ($itemApprovals->where('status', 'rejected') as $rejected)
-                                                <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
-                                                    <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $fmtTime($rejected->updated_at) }}@endif:</span>
-                                                    {{ $rejected->alasan }}
+                                    @if ($archived)
+                                        <div class="mt-2 space-y-1">
+                                            @if ($lastRejectedDecision)
+                                                <p class="rounded-control border-l-4 border-border bg-bg-hover px-3 py-1.5 text-xs text-text-secondary">
+                                                    <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · Riwayat permintaan perbaikan:</span>
+                                                    {{ $lastRejectedDecision->alasan }}
                                                 </p>
-                                            @endforeach
-                                        @endif
-                                    </div>
+                                            @else
+                                                @foreach ($itemApprovals->where('status', 'rejected') as $rejected)
+                                                    <p class="rounded-control border-l-4 border-border bg-bg-hover px-3 py-1.5 text-xs text-text-secondary">
+                                                        <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $fmtTime($rejected->updated_at) }}@endif:</span>
+                                                        {{ $rejected->alasan }}
+                                                    </p>
+                                                @endforeach
+                                            @endif
+                                        </div>
+                                    @else
+                                        <div class="mt-2 space-y-1" data-review-rejection>
+                                            @if ($lastRejectedDecision)
+                                                <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
+                                                    <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · {{ $actionLabels[$lastRejectedDecision->action] ?? 'Perlu perbaikan' }}:</span>
+                                                    {{ $lastRejectedDecision->alasan }}
+                                                </p>
+                                            @else
+                                                @foreach ($itemApprovals->where('status', 'rejected') as $rejected)
+                                                    <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
+                                                        <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $fmtTime($rejected->updated_at) }}@endif:</span>
+                                                        {{ $rejected->alasan }}
+                                                    </p>
+                                                @endforeach
+                                            @endif
+                                        </div>
+                                    @endif
                                 @endif
 
                                 @if ($itemDecisions->isNotEmpty())
@@ -322,6 +348,9 @@
                                     Catatan: {{ $ta->selesai_catatan }}
                                 @endif
                             </p>
+                            @if ($archivedCount > 0)
+                                <p class="mt-1 text-xs text-text-secondary">Sisa {{ $archivedCount }} berkas diarsipkan karena program sudah Selesai dan tidak ditagih.</p>
+                            @endif
                             @if ($canSet)
                                 <form method="POST" action="{{ route('mahasiswa-ta.selesai.batal', $ta) }}" class="mt-3">
                                     @csrf

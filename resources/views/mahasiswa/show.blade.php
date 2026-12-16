@@ -192,6 +192,7 @@
             $stateCounts = $mahasiswaTa->finalization?->stateCounts() ?? [];
             $approvedItems = (int) ($stateCounts['approved'] ?? 0);
             $totalItems = $mahasiswaTa->finalization ? count($mahasiswaTa->finalization->items()) : 0;
+            $sisaBerkasFinalisasi = max(0, $totalItems - $approvedItems);
             $isPembimbingProgram = $isDosen && $mahasiswaTa->isPembimbing($user);
             $isPengujiProgram = $isDosen && $mahasiswaTa->isPenguji($user);
         @endphp
@@ -234,6 +235,9 @@
                     @endif
                     @if ($mahasiswaTa->selesai_catatan)
                         <p class="rounded-control bg-bg-panel px-3 py-2 text-text-secondary">Catatan: {{ $mahasiswaTa->selesai_catatan }}</p>
+                    @endif
+                    @if ($mahasiswaTa->finalization && $sisaBerkasFinalisasi > 0)
+                        <p class="text-xs text-text-secondary">Sisa {{ $sisaBerkasFinalisasi }} berkas finalisasi diarsipkan dan tidak ditagih; riwayat keputusan tetap tersimpan.</p>
                     @endif
                 </div>
                 @if ($mahasiswaTa->finalization && ($isPembimbingProgram || $isPengujiProgram))

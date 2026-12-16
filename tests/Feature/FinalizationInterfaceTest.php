@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -17,7 +18,7 @@ use Tests\TestCase;
  * UI finalisasi tahap penyelesaian sesuai kontrak keputusan HQ 16 Des 2026:
  * - semua dosen terkait (P1/P2/penguji 1/2) adalah reviewer, satu keputusan per item;
  * - nama dosen pemutus + riwayat keputusan, tanpa chip pending usang;
- * - Minta perbaikan (unlock Opsi A) hanya bila canReopen, dengan alasan dan dampak;
+ * - Minta perbaikan (unlock setelah berkas disetujui) hanya bila canReopen, dengan alasan dan dampak;
  * - nilai akhir hanya pembimbing;
  * - pengingat mahasiswa (POST /finalisasi/{id}/ingatkan) dengan cooldown 24 jam;
  * - program Selesai tidak menampilkan kirim/pengingat maupun approve/reject submitted;
@@ -397,6 +398,141 @@ class FinalizationInterfaceTest extends TestCase
         $this->assertStringNotContainsString('Anda sudah menyetujui', $html);
     }
 
+    public function test_index_pending_names_memakai_dosen_terkait_aktual_bukan_approval_lama(): void
+    {
+        Carbon::setTestNow('2026-01-15 09:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Aktif');
+        $pOld = $this->user('dosen', 'Dr. Pembimbing Lama');
+        $u1 = $this->user('dosen', 'Dr. Penguji Aktif');
+        $student = $this->user('mahasiswa', 'Mhs Ganti Dosen');
+        $ta = $this->program($student, [
+            'pembimbing_1_id' => $p1->id,
+            'penguji_1_id' => $u1->id,
+        ]);
+        $f = $ta->finalization()->create($this->statusAttributes(['cover' => 'submitted']));
+        // Baris pending usang milik dosen yang sudah diganti; dosen aktif belum punya baris approval.
+        $this->approval($f, 'cover', $pOld, 'pending');
+
+        $html = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Menunggu keputusan: '.$p1->name, $html);
+        $this->assertStringContainsString($u1->name, $html);
+        $this->assertStringNotContainsString($pOld->name, $html);
+    }
+
+    public function test_index_selesai_override_menyembunyikan_kewajiban_dan_menampilkan_arsip(): void
+    {
+        Carbon::setTestNow('2026-01-15 09:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Satu');
+        $p2 = $this->user('dosen', 'Dr. Pembimbing Dua');
+        $student = $this->user('mahasiswa', 'Mhs Selesai Override');
+        $ta = $this->program($student, [
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ], 'achievement');
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_DITETAPKAN,
+            'selesai_catatan' => 'Berkas fisik sudah diterima.',
+        ]);
+        $f = $ta->finalization()->create($this->statusAttributes([
+            'abstrak' => 'approved', 'keyword' => 'submitted', 'cover' => 'rejected',
+        ]));
+        $f->update([
+            'abstrak_approved_by_id' => $p1->id,
+            'abstrak_first_approved_at' => now()->subDays(5),
+        ]);
+        $this->approval($f, 'abstrak', $p1, 'approved');
+        $this->decision($f, 'abstrak', $p1, FinalizationDecision::ACTION_APPROVED);
+        $this->approval($f, 'keyword', $p1, 'pending');
+        $this->approval($f, 'cover', $p2, 'rejected', 'Format cover lama.');
+        $this->decision($f, 'cover', $p2, FinalizationDecision::ACTION_REJECTED, 'Format cover lama.');
+
+        $html = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-final-status="selesai"', $html);
+        $this->assertStringContainsString('Diarsipkan', $html);
+        $this->assertStringContainsString('2 berkas diarsipkan', $html);
+        $this->assertSame(2, substr_count($html, 'data-final-state-chip="archived"'));
+        $this->assertStringNotContainsString('data-final-state-chip="submitted"', $html);
+        $this->assertStringNotContainsString('data-final-state-chip="rejected"', $html);
+        $this->assertStringNotContainsString('data-pending-reviewers', $html);
+        $this->assertStringNotContainsString('Menunggu keputusan', $html);
+        $this->assertStringNotContainsString('Menunggu persetujuan', $html);
+        $this->assertStringNotContainsString('menunggu persetujuan', $html);
+        $this->assertStringNotContainsString('Perlu diperbaiki', $html);
+        $this->assertStringNotContainsString('perlu diperbaiki', $html);
+        // Riwayat tetap tersimpan.
+        $this->assertStringContainsString('Riwayat keputusan', $html);
+        $this->assertStringContainsString('Format cover lama.', $html);
+        $this->assertStringContainsString($p2->name, $html);
+        // Form kirim/pengingat tersembunyi.
+        $this->assertStringNotContainsString('Kirim untuk disetujui', $html);
+        $this->assertStringNotContainsString('name="aksi"', $html);
+        $this->assertStringNotContainsString('finalisasi-input-', $html);
+        $this->assertStringNotContainsString('/ingatkan', $html);
+        $this->assertStringNotContainsString('Ingatkan dosen', $html);
+        // Badge sidebar untuk sisa rejected tidak ditampilkan saat Selesai.
+        $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
+        $this->assertStringNotContainsString('bg-status-danger/15', $sidebar);
+    }
+
+    public function test_review_selesai_override_menampilkan_arsip_tanpa_form_keputusan(): void
+    {
+        Carbon::setTestNow('2026-01-15 09:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Satu');
+        $p2 = $this->user('dosen', 'Dr. Pembimbing Dua');
+        $student = $this->user('mahasiswa', 'Mhs Review Selesai');
+        $ta = $this->program($student, [
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ], 'achievement');
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_DITETAPKAN,
+        ]);
+        $f = $ta->finalization()->create($this->statusAttributes([
+            'abstrak' => 'approved', 'keyword' => 'rejected', 'cover' => 'submitted',
+        ]));
+        $f->update([
+            'abstrak_approved_by_id' => $p2->id,
+            'abstrak_first_approved_at' => now()->subDays(3),
+        ]);
+        $this->approval($f, 'abstrak', $p2, 'approved');
+        $this->decision($f, 'abstrak', $p2, FinalizationDecision::ACTION_APPROVED);
+        $this->approval($f, 'keyword', $p2, 'rejected', 'Perlu revisi format.');
+        $this->decision($f, 'keyword', $p2, FinalizationDecision::ACTION_REJECTED, 'Perlu revisi format.');
+        $this->approval($f, 'cover', $p1, 'pending');
+
+        $html = $this->actingAs($p1)->get(route('finalization.review'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-final-state="selesai"', $html);
+        $this->assertStringContainsString('data-review-archived', $html);
+        $this->assertStringContainsString('Diarsipkan', $html);
+        $this->assertStringContainsString('2 berkas diarsipkan', $html);
+        $this->assertSame(2, substr_count($html, 'data-review-chip="archived"'));
+        $this->assertStringNotContainsString('data-review-chip="submitted"', $html);
+        $this->assertStringNotContainsString('data-review-chip="rejected"', $html);
+        $this->assertStringNotContainsString('Perlu perbaikan oleh', $html);
+        $this->assertStringNotContainsString('Program sudah Selesai; berkas yang masih menunggu', $html);
+        $this->assertStringNotContainsString('data-review-pending', $html);
+        $this->assertStringNotContainsString('data-review-rejection', $html);
+        // Riwayat keputusan tetap tersimpan.
+        $this->assertStringContainsString('Riwayat keputusan', $html);
+        $this->assertStringContainsString('Perlu revisi format.', $html);
+        $this->assertStringContainsString($p2->name, $html);
+        // Minta perbaikan untuk approved tetap ada, tetapi form keputusan submitted/rejected hilang.
+        $this->assertStringContainsString(route('finalization.unlock', [$f, 'abstrak']), $html);
+        $this->assertStringContainsString('Minta perbaikan', $html);
+        $this->assertStringNotContainsString(route('finalization.approve', [$f, 'cover']), $html);
+        $this->assertStringNotContainsString(route('finalization.reject', [$f, 'cover']), $html);
+        $this->assertStringNotContainsString(route('finalization.approve-all', $f), $html);
+        $this->assertStringNotContainsString('Setujui semua', $html);
+        $this->assertStringContainsString('Program sudah Selesai', $html);
+    }
+
     public function test_petunjuk_b11_c13_memuat_aturan_baru_dan_semua_gambar_tersedia(): void
     {
         $student = $this->user('mahasiswa', 'Mhs Petunjuk');
@@ -408,16 +544,30 @@ class FinalizationInterfaceTest extends TestCase
             ->assertSee('tidak direset')
             ->assertSee('Ingatkan dosen')
             ->assertSee('H+3')
-            ->assertSee('kembali aktif');
+            ->assertSee('kembali aktif')
+            ->assertSee('setiap jam')
+            ->assertSee('minimal 72 jam')
+            ->assertSee('jeda bersama')
+            ->assertSee('≥72 jam')
+            ->assertSee('memenuhi pengingat otomatis')
+            ->assertSee('Nilai akhir hanya dapat diisi oleh pembimbing')
+            ->assertDontSee('Opsi A');
 
         $this->actingAs($dosen)->get('/petunjuk/c13')->assertOk()
             ->assertSee('Minta perbaikan')
             ->assertSee('5–1000')
             ->assertSee('satu bulan kalender')
             ->assertSee('Riwayat keputusan')
-            ->assertSee('hanya pembimbing');
+            ->assertSee('setiap jam')
+            ->assertSee('jeda bersama')
+            ->assertSee('≥72 jam')
+            ->assertSee('memenuhi pengingat otomatis')
+            ->assertSee('Nilai akhir hanya dapat diisi oleh pembimbing')
+            ->assertDontSee('Opsi A');
 
         $doc = (string) file_get_contents(base_path('docs/PETUNJUK.md'));
+        $this->assertStringNotContainsString('Opsi A', $doc);
+        $this->assertStringNotContainsString('Nilai akhir hanya pembimbing', $doc);
         preg_match_all('#\.\./public/images/petunjuk/([A-Za-z0-9._-]+)#', $doc, $matches);
         $referenced = array_values(array_unique($matches[1]));
         $this->assertNotEmpty($referenced);

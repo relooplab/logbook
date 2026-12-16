@@ -15,6 +15,9 @@
     $canEdit = fn (string $item) => ! $isFinished && in_array($finalization->itemState($item), ['empty', 'draft', 'rejected'], true);
     $editableItems = collect($items)->filter(fn ($item) => $canEdit($item));
     $submittedItems = collect($items)->filter(fn ($item) => $finalization->itemState($item) === 'submitted');
+    $archivedCount = $isFinished
+        ? collect($items)->filter(fn ($item) => in_array($finalization->itemState($item), ['submitted', 'rejected'], true))->count()
+        : 0;
     $decisions = $finalization->decisions
         ->sortBy(fn ($d) => (($d->created_at?->getTimestamp() ?? 0) * 1000000) + ($d->id ?? 0))
         ->values();
@@ -88,7 +91,7 @@
                         <p class="mt-1 text-sm text-text-secondary">Otomatis setelah semua berkas disetujui.</p>
                     @endif
                     <p class="mt-2 text-xs text-text-secondary">
-                        Program sudah Selesai. Berkas tidak dapat dikirim ulang; bila dosen lain meminta perbaikan, status Selesai akan dibuka kembali dan Anda dapat mengirim versi perbaikan.
+                        Program sudah Selesai. Sisa berkas yang belum disetujui diarsipkan dan tidak ditagih; riwayat keputusan tetap tersimpan. Berkas tidak dapat dikirim ulang; bila dosen lain meminta perbaikan atas berkas yang disetujui, status Selesai akan dibuka kembali dan Anda dapat mengirim versi perbaikan.
                     </p>
                 </div>
             </div>
@@ -108,7 +111,15 @@
                 {{ $approvedCount }} dari {{ $totalItems }} berkas disetujui
             </h2>
             <span class="text-xs text-text-secondary">
-                @if ($approvedCount === $totalItems && $totalItems > 0)
+                @if ($isFinished)
+                    @if ($archivedCount > 0)
+                        {{ $archivedCount }} berkas diarsipkan; program sudah Selesai
+                    @elseif ($approvedCount === $totalItems && $totalItems > 0)
+                        Semua berkas sudah disetujui
+                    @else
+                        Program sudah Selesai
+                    @endif
+                @elseif ($approvedCount === $totalItems && $totalItems > 0)
                     Semua berkas sudah disetujui
                 @elseif ($approvedCount === 0)
                     Belum ada berkas yang disetujui
@@ -187,15 +198,16 @@
                     ?? $fallbackApproval?->pembimbing?->name
                     ?? (in_array($state, ['approved', 'rejected'], true) && $itemApprovals->isNotEmpty() ? 'Dosen' : null);
                 $deciderAt = $lastDecision?->created_at ?? $fallbackApproval?->updated_at;
-                $pendingNames = $state === 'submitted'
-                    ? $itemApprovals->where('status', 'pending')->map(fn ($a) => $a->pembimbing?->name)->filter()->unique()->implode(', ')
+                $archived = $isFinished && in_array($state, ['submitted', 'rejected'], true);
+                $pendingNames = $state === 'submitted' && ! $archived
+                    ? $finalization->pendingDosenFor($item)->pluck('name')->unique()->implode(', ')
                     : '';
                 $displayLabel = $label.($isFile ? ' (PDF)' : '');
             @endphp
-            <div id="finalisasi-item-{{ $item }}" class="card border p-4 sm:p-5 {{ $state === 'rejected' ? 'border-status-danger/40' : 'border-border' }}" data-final-item="{{ $item }}" data-state="{{ $state }}">
+            <div id="finalisasi-item-{{ $item }}" class="card border p-4 sm:p-5 {{ $state === 'rejected' && ! $archived ? 'border-status-danger/40' : 'border-border' }}" data-final-item="{{ $item }}" data-state="{{ $state }}" @if ($archived) data-archived="1" @endif>
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <div class="flex min-w-0 items-start gap-3">
-                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $state === 'approved' ? 'bg-status-success/10 text-status-success' : ($state === 'rejected' ? 'bg-status-danger/10 text-status-danger' : ($state === 'submitted' ? 'bg-status-pending/10 text-status-pending' : 'bg-bg-hover text-text-secondary')) }}" aria-hidden="true">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $archived ? 'bg-bg-hover text-text-secondary' : ($state === 'approved' ? 'bg-status-success/10 text-status-success' : ($state === 'rejected' ? 'bg-status-danger/10 text-status-danger' : ($state === 'submitted' ? 'bg-status-pending/10 text-status-pending' : 'bg-bg-hover text-text-secondary'))) }}" aria-hidden="true">
                             <span class="material-symbols-outlined icon-sm">{{ $isFile ? 'picture_as_pdf' : ($item === 'abstrak' ? 'notes' : 'sell') }}</span>
                         </span>
                         <div class="min-w-0">
@@ -204,6 +216,8 @@
                                 <p class="mt-1 text-xs text-text-secondary" data-final-decider>
                                     @if ($state === 'approved')
                                         Disetujui oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
+                                    @elseif ($archived)
+                                        Keputusan terakhir oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
                                     @else
                                         Perlu perbaikan oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
                                     @endif
@@ -212,20 +226,48 @@
                                     @endif
                                 </p>
                             @elseif ($state === 'submitted')
-                                <p class="mt-1 text-xs text-text-secondary" data-pending-reviewers>
-                                    Menunggu keputusan{{ $pendingNames !== '' ? ': '.$pendingNames : ' dosen terkait' }}{{ $pendingNames !== '' && str_ends_with($pendingNames, '.') ? '' : '.' }}
-                                </p>
+                                @if ($archived)
+                                    <p class="mt-1 text-xs text-text-secondary" data-final-archived>Berkas diarsipkan. Program sudah Selesai; tidak ada keputusan yang ditagih.</p>
+                                @else
+                                    <p class="mt-1 text-xs text-text-secondary" data-pending-reviewers>
+                                        Menunggu keputusan{{ $pendingNames !== '' ? ': '.$pendingNames : ' dosen terkait' }}{{ $pendingNames !== '' && str_ends_with($pendingNames, '.') ? '' : '.' }}
+                                    </p>
+                                @endif
                             @endif
                         </div>
                     </div>
-                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $stateChip[$state] ?? 'bg-bg-hover text-text-secondary' }}" data-final-state-chip="{{ $state }}">
-                        {{ \App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state }}
+                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $archived ? 'bg-bg-hover text-text-secondary' : ($stateChip[$state] ?? 'bg-bg-hover text-text-secondary') }}" data-final-state-chip="{{ $archived ? 'archived' : $state }}">
+                        {{ $archived ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state) }}
                     </span>
                 </div>
 
                 @if ($state === 'rejected')
                     <div class="mt-3 space-y-1.5" data-rejection-reason>
-                        @if ($lastRejectedDecision)
+                        @if ($archived)
+                            @if ($lastRejectedDecision)
+                                <div class="rounded-control border-l-4 border-border bg-bg-hover px-3 py-2 text-sm text-text-secondary">
+                                    <p class="text-xs font-semibold">
+                                        Riwayat permintaan perbaikan · {{ $lastRejectedDecision->user?->name ?? 'Dosen' }}
+                                        @if ($lastRejectedDecision->created_at)
+                                            · {{ $fmtTime($lastRejectedDecision->created_at) }}
+                                        @endif
+                                    </p>
+                                    <p class="mt-0.5">{{ $lastRejectedDecision->alasan }}</p>
+                                </div>
+                            @else
+                                @foreach ($rejectedApprovals as $rejected)
+                                    <div class="rounded-control border-l-4 border-border bg-bg-hover px-3 py-2 text-sm text-text-secondary">
+                                        <p class="text-xs font-semibold">
+                                            Riwayat permintaan perbaikan · {{ $rejected->pembimbing?->name ?? 'Dosen' }}
+                                            @if ($rejected->updated_at)
+                                                · {{ $fmtTime($rejected->updated_at) }}
+                                            @endif
+                                        </p>
+                                        <p class="mt-0.5">{{ $rejected->alasan }}</p>
+                                    </div>
+                                @endforeach
+                            @endif
+                        @elseif ($lastRejectedDecision)
                             <div class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-2 text-sm text-status-danger">
                                 <p class="text-xs font-semibold">
                                     {{ $lastRejectedDecision->user?->name ?? 'Dosen' }}

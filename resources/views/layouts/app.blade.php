@@ -268,7 +268,7 @@
                         @if ($p->inCompletionStage())
                             @php
                                 $__finalization = $p->finalization()->with('approvals')->first();
-                                $__finalizationRejected = $__finalization
+                                $__finalizationRejected = ($__finalization && ! $p->isFinalFase())
                                     ? collect($__finalization->items())->filter(fn ($item) => $__finalization->itemState($item) === 'rejected')->count()
                                     : 0;
                             @endphp
