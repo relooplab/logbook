@@ -58,11 +58,12 @@ class FinalizationController extends Controller
         $validated = $request->validate($rules);
         $aksi = $validated['aksi'] ?? 'draft';
 
-        // Setelah program Selesai tidak ada pengiriman baru ke dosen; melihat
+        // Setelah program Selesai berkas terkunci: tidak ada penulisan (draf maupun
+        // kirim) sampai program dibuka kembali lewat permintaan revisi. Melihat
         // halaman/berkas dan menyimpan nilai tetap seperti sebelumnya.
-        if ($aksi === 'kirim' && $mahasiswaTa->isFinalFase()) {
+        if ($mahasiswaTa->isFinalFase()) {
             throw ValidationException::withMessages([
-                'aksi' => 'Program sudah berstatus Selesai; berkas finalisasi tidak dapat dikirim lagi.',
+                'aksi' => 'Program sudah berstatus Selesai; berkas finalisasi tidak dapat disimpan atau dikirim lagi sampai program dibuka kembali untuk revisi.',
             ]);
         }
 
@@ -102,9 +103,9 @@ class FinalizationController extends Controller
                     abort_unless($taLocked->isMember($user), 403);
                     abort_unless($taLocked->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program belum aktif.');
 
-                    if ($aksi === 'kirim' && $taLocked->isFinalFase()) {
+                    if ($taLocked->isFinalFase()) {
                         throw ValidationException::withMessages([
-                            'aksi' => 'Program sudah berstatus Selesai; berkas finalisasi tidak dapat dikirim lagi.',
+                            'aksi' => 'Program sudah berstatus Selesai; berkas finalisasi tidak dapat disimpan atau dikirim lagi sampai program dibuka kembali untuk revisi.',
                         ]);
                     }
 
@@ -378,6 +379,7 @@ class FinalizationController extends Controller
                 'finalization_id' => $locked->id,
                 'item' => $item,
                 'user_id' => $user->id,
+                'pelaku_nama' => $user->name,
                 'action' => FinalizationDecision::ACTION_APPROVED,
                 'alasan' => null,
             ]);
@@ -444,6 +446,7 @@ class FinalizationController extends Controller
                     'finalization_id' => $locked->id,
                     'item' => $item,
                     'user_id' => $user->id,
+                    'pelaku_nama' => $user->name,
                     'action' => FinalizationDecision::ACTION_APPROVED,
                     'alasan' => null,
                 ]);
@@ -520,6 +523,7 @@ class FinalizationController extends Controller
                 'finalization_id' => $locked->id,
                 'item' => $item,
                 'user_id' => $user->id,
+                'pelaku_nama' => $user->name,
                 'action' => FinalizationDecision::ACTION_REJECTED,
                 'alasan' => $validated['alasan'],
             ]);
@@ -594,6 +598,7 @@ class FinalizationController extends Controller
                 'finalization_id' => $locked->id,
                 'item' => $item,
                 'user_id' => $user->id,
+                'pelaku_nama' => $user->name,
                 'action' => FinalizationDecision::ACTION_REVISION_REQUESTED,
                 'alasan' => $validated['alasan'],
             ]);
@@ -603,6 +608,10 @@ class FinalizationController extends Controller
             // notifikasi internal ditekan agar hanya ada satu notifikasi mahasiswa).
             if ($ta->isFinalFase()) {
                 $reopened = app(TaCompletionService::class)->revert($ta, $user, $validated['alasan'], false);
+                if ($reopened) {
+                    // Penanda eksplisit buka-kembali dari fase akhir; dibersihkan saat Selesai lagi.
+                    $ta->update(['revisi_dibuka_at' => now()]);
+                }
                 $taProgram = $ta;
             } else {
                 $taProgram = $ta;

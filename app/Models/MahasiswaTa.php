@@ -87,6 +87,7 @@ class MahasiswaTa extends Model
         'selesai_oleh_id',
         'selesai_cara',
         'selesai_catatan',
+        'revisi_dibuka_at',
     ];
 
     /** Cara program mencapai fase akhir (kolom `selesai_cara`). */
@@ -101,6 +102,7 @@ class MahasiswaTa extends Model
             'periode_mulai' => 'date',
             'periode_selesai' => 'date',
             'selesai_at' => 'datetime',
+            'revisi_dibuka_at' => 'datetime',
         ];
     }
 
@@ -161,13 +163,11 @@ class MahasiswaTa extends Model
 
         // Perbaikan pasca-unlock (Opsi A) tetap dapat diakses walau program
         // sebelumnya Selesai manual tanpa record bahan sidang/seminar. Pengecualian
-        // ini didasarkan pada riwayat permintaan revisi (revision_requested) dan
-        // hanya berlaku di fase sesudah dibuka (TA: sidang, KP: seminar_kp), sehingga
-        // bertahan saat draf/kirim ulang tanpa mengubah aturan pra-sidang/reject biasa.
-        if ($this->fase === $this->preFinalFaseKey()
-            && $this->finalization()
-                ->whereHas('decisions', fn ($q) => $q->where('action', FinalizationDecision::ACTION_REVISION_REQUESTED))
-                ->exists()) {
+        // ini hanya didasarkan pada penanda eksplisit buka-kembali dari fase akhir
+        // (`revisi_dibuka_at`) di fase sesudah dibuka (TA: sidang, KP: seminar_kp),
+        // sehingga bertahan saat draf/kirim ulang tanpa mengubah aturan pra-sidang
+        // biasa maupun reject/unlock yang terjadi sebelum pernah Selesai.
+        if ($this->fase === $this->preFinalFaseKey() && $this->revisi_dibuka_at !== null) {
             return true;
         }
 
