@@ -8,6 +8,7 @@ use App\Models\Sidang;
 use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
+use App\Notifications\FinalizationReviewRequested;
 use App\Services\TaCompletionService;
 use App\Support\TaCompletion;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -68,27 +69,36 @@ class PenyelesaianReviewFixesTest extends TestCase
         }
     }
 
-    public function test_persetujuan_pembimbing_lama_tidak_menghitung_item(): void
+    public function test_satu_keputusan_cukup_dan_dosen_lama_yang_diganti_tidak_berwenang(): void
     {
         $a = $this->user('dosen', 'A');
         $b = $this->user('dosen', 'B');
         $c = $this->user('dosen', 'C');
         $ta = $this->program(['pembimbing_1_id' => $a->id, 'pembimbing_2_id' => $b->id]);
-        $f = $ta->finalization()->create(['abstrak' => 'Isi', 'abstrak_status' => 'submitted']);
-        foreach ([$a, $b] as $d) {
-            FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $d->id, 'status' => 'pending']);
+        $f = $ta->finalization()->create([
+            'abstrak' => 'Isi', 'abstrak_status' => 'submitted',
+            'keyword' => 'K', 'keyword_status' => 'submitted',
+        ]);
+        foreach (['abstrak', 'keyword'] as $item) {
+            foreach ([$a, $b] as $d) {
+                FinalizationApproval::create(['finalization_id' => $f->id, 'item' => $item, 'pembimbing_id' => $d->id, 'status' => 'pending']);
+            }
         }
 
-        // B (pembimbing 2) menyetujui, lalu diganti C. Persetujuan B tidak boleh dihitung lagi.
+        // Cukup satu keputusan: B (pembimbing 2) menyetujui abstrak → langsung approved.
         $this->actingAs($b)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHas('success');
-        $this->assertSame('submitted', $f->fresh()->abstrak_status);
-        $ta->update(['pembimbing_2_id' => $c->id]);
-
-        $this->actingAs($a)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHas('success');
-        $this->assertSame('submitted', $f->fresh()->abstrak_status, 'C belum menyetujui, item belum boleh approved');
-
-        $this->actingAs($c)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHas('success');
         $this->assertSame('approved', $f->fresh()->abstrak_status);
+        $this->assertSame($b->id, (int) $f->fresh()->abstrak_approved_by_id);
+
+        // B diganti C: B bukan lagi dosen terkait, tidak boleh memutuskan item lain.
+        $ta->update(['pembimbing_2_id' => $c->id]);
+        $this->actingAs($b)->post(route('finalization.approve', [$f, 'keyword']))->assertForbidden();
+        $this->assertSame('submitted', $f->fresh()->keyword_status);
+
+        // A (pembimbing 1 saat ini) tetap berwenang; satu keputusan langsung approved.
+        $this->actingAs($a)->post(route('finalization.approve', [$f, 'keyword']))->assertSessionHas('success');
+        $this->assertSame('approved', $f->fresh()->keyword_status);
+        $this->assertSame($a->id, (int) $f->fresh()->keyword_approved_by_id);
     }
 
     public function test_hasil_sidang_mengulang_tidak_otomatis_selesai(): void
@@ -122,25 +132,50 @@ class PenyelesaianReviewFixesTest extends TestCase
         $this->assertSame('action', collect($c->steps)->firstWhere('key', 'sidang')['state']);
     }
 
-    public function test_unlock_saat_program_selesai_atau_item_belum_disetujui_ditolak(): void
+    public function test_unlock_opsi_a_saat_program_selesai_dan_item_belum_disetujui(): void
     {
         $p1 = $this->user('dosen');
-        $ta = $this->program(['pembimbing_1_id' => $p1->id], 'achievement');
-        $f = $ta->finalization()->create(['abstrak' => 'Isi', 'abstrak_status' => 'approved', 'keyword' => 'k', 'keyword_status' => 'submitted']);
+        $p2 = $this->user('dosen');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id, 'pembimbing_2_id' => $p2->id], 'achievement');
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_FINALISASI,
+        ]);
+        $f = $ta->finalization()->create([
+            'abstrak' => 'Isi', 'abstrak_status' => 'approved',
+            'abstrak_first_approved_at' => now(), 'abstrak_approved_by_id' => $p1->id,
+            'keyword' => 'k', 'keyword_status' => 'submitted',
+        ]);
         FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'approved']);
 
-        $this->actingAs($p1)->post(route('finalization.unlock', [$f, 'abstrak']))->assertSessionHasErrors('item');
+        // Item belum disetujui tidak bisa diminta revisi lewat unlock.
+        $this->actingAs($p1)->post(route('finalization.unlock', [$f, 'keyword']), ['alasan' => 'Alasan yang cukup panjang.'])->assertSessionHasErrors('item');
+        // Pemberi persetujuan sendiri tidak dapat meminta revisi.
+        $this->actingAs($p1)->post(route('finalization.unlock', [$f, 'abstrak']), ['alasan' => 'Alasan yang cukup panjang.'])->assertSessionHasErrors('item');
         $this->assertSame('approved', $f->fresh()->abstrak_status);
-        $this->actingAs($p1)->post(route('finalization.unlock', [$f, 'keyword']))->assertSessionHasErrors('item');
 
-        // Program belum Selesai: item approved boleh dibuka, approval kembali pending & alasan dikosongkan.
-        $ta2 = $this->program(['pembimbing_1_id' => $p1->id]);
-        $g = $ta2->finalization()->create(['abstrak' => 'Isi', 'abstrak_status' => 'approved']);
-        FinalizationApproval::create(['finalization_id' => $g->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'approved', 'alasan' => 'lama']);
-        $this->actingAs($p1)->post(route('finalization.unlock', [$g, 'abstrak']))->assertSessionHas('success');
-        $this->assertSame('draft', $g->fresh()->abstrak_status);
-        $this->assertSame('pending', $g->approvals()->first()->status);
-        $this->assertNull($g->approvals()->first()->alasan);
+        // Dosen lain yang terkait boleh meminta revisi walau program sudah Selesai;
+        // fase dibuka kembali dalam transaksi yang sama.
+        $this->actingAs($p2)->post(route('finalization.unlock', [$f, 'abstrak']), ['alasan' => 'Revisi setelah selesai.'])
+            ->assertSessionHas('success');
+        $fresh = $f->fresh();
+        $this->assertSame('rejected', $fresh->abstrak_status);
+        $this->assertSame('Revisi setelah selesai.', $fresh->approvals()->where('item', 'abstrak')->first()->alasan);
+        $this->assertSame('sidang', $ta->fresh()->fase);
+        $this->assertNull($ta->fresh()->selesai_at);
+
+        // Program belum Selesai: item approved boleh diminta revisi dalam jendela, fase tetap.
+        $ta2 = $this->program(['pembimbing_1_id' => $p1->id, 'pembimbing_2_id' => $p2->id]);
+        $g = $ta2->finalization()->create([
+            'abstrak' => 'Isi', 'abstrak_status' => 'approved',
+            'abstrak_first_approved_at' => now(), 'abstrak_approved_by_id' => $p1->id,
+        ]);
+        FinalizationApproval::create(['finalization_id' => $g->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'approved']);
+        $this->actingAs($p2)->post(route('finalization.unlock', [$g, 'abstrak']), ['alasan' => 'Perbaiki abstrak lagi.'])
+            ->assertSessionHas('success');
+        $this->assertSame('rejected', $g->fresh()->abstrak_status);
+        $this->assertSame('sidang', $ta2->fresh()->fase);
     }
 
     public function test_berkas_ditolak_tanpa_perubahan_tidak_terkirim_ulang(): void
@@ -160,7 +195,7 @@ class PenyelesaianReviewFixesTest extends TestCase
         $this->assertSame('submitted', $f->keyword_status);
         $this->assertSame('rejected', $f->abstrak_status);
         $this->assertSame('rejected', $f->approvals()->where('item', 'abstrak')->first()->status);
-        Notification::assertSentTo($p1, ActivityNotification::class, fn ($n) => str_contains($n->message, 'Kata kunci') && ! str_contains($n->message, 'Abstrak'));
+        Notification::assertSentTo($p1, FinalizationReviewRequested::class, fn ($n) => str_contains($n->message, 'Kata kunci') && ! str_contains($n->message, 'Abstrak'));
 
         // Setelah abstrak diperbaiki (teks berbeda) dan dikirim, barulah abstrak masuk untuk disetujui ulang.
         $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'abstrak' => 'Isi baru yang diperbaiki'])

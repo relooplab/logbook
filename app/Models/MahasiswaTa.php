@@ -159,6 +159,19 @@ class MahasiswaTa extends Model
             return true;
         }
 
+        // Perbaikan pasca-unlock (Opsi A) tetap dapat diakses walau program
+        // sebelumnya Selesai manual tanpa record bahan sidang/seminar.
+        $hasRejectedFinalization = $this->finalization()
+            ->where(function ($q) {
+                foreach (ThesisFinalization::ITEMS_TA as $item) {
+                    $q->orWhere($item.'_status', ThesisFinalization::STATUS_REJECTED);
+                }
+            })
+            ->exists();
+        if ($hasRejectedFinalization) {
+            return true;
+        }
+
         $jenis = $this->isKp() ? SeminarSubmission::JENIS_SEMINAR_KP : SeminarSubmission::JENIS_SIDANG;
 
         return $this->seminarSubmissions()

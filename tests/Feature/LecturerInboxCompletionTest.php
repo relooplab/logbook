@@ -123,18 +123,22 @@ class LecturerInboxCompletionTest extends TestCase
         $this->assertSame(0, $lainResponse->viewData('inboxCounts')['finalisasi']);
         $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $lainResponse->getContent());
 
-        // Setelah semua pembimbing menyetujui, item kotak masuk hilang untuk keduanya.
+        // Setelah satu pembimbing memutuskan, item langsung approved dan kotak masuk
+        // hilang untuk SEMUA dosen terkait (bukan menunggu persetujuan kedua).
+        foreach (['abstrak', 'keyword'] as $item) {
+            $this->actingAs($p1)->post(route('finalization.approve', [$finalization, $item]))
+                ->assertSessionHas('success');
+        }
         foreach ([$p1, $p2] as $approver) {
-            foreach (['abstrak', 'keyword'] as $item) {
-                $this->actingAs($approver)->post(route('finalization.approve', [$finalization, $item]))
-                    ->assertSessionHas('success');
-            }
-
             $after = $this->actingAs($approver)->get(route('dashboard'))->assertOk();
             $this->assertSame(0, $after->viewData('inboxCounts')['finalisasi']);
             $this->assertStringNotContainsString('data-inbox-kind="finalisasi"', $after->getContent());
             $this->assertArrayNotHasKey('finalisasi', $after->viewData('roster')->firstWhere('ta.id', $ta->id)['waiting']);
         }
+        // Permintaan usang dari dosen lain ditolak dan tidak mengubah keputusan.
+        $this->actingAs($p2)->post(route('finalization.approve', [$finalization, 'abstrak']))
+            ->assertSessionHasErrors('item');
+        $this->assertSame('approved', $finalization->fresh()->abstrak_status);
     }
 
     public function test_kind_hasil_sidang_muncul_setelah_tanggal_lewat_dan_hilang_setelah_hasil_dicatat(): void

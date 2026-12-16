@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\FinalizationApproval;
+use App\Models\FinalizationDecision;
 use App\Models\MahasiswaTa;
 use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
+use App\Notifications\FinalizationReviewRequested;
 use App\Services\StorageUsageService;
 use App\Services\TaCompletionService;
 use Illuminate\Http\RedirectResponse;
@@ -156,6 +158,8 @@ class FinalizationController extends Controller
             $changedNow = array_fill_keys(array_keys($textChanges), true) + array_fill_keys(array_keys($fileChanges), true);
             $toSubmit = DB::transaction(function () use ($finalization, $mahasiswaTa, $items, $changedNow) {
                 $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+                $taLocked = MahasiswaTa::whereKey($mahasiswaTa->id)->lockForUpdate()->firstOrFail();
+                $locked->setRelation('mahasiswaTa', $taLocked);
                 $send = array_values(array_filter($items, function ($item) use ($locked, $changedNow) {
                     $status = $locked->{$item.'_status'} ?: ThesisFinalization::STATUS_DRAFT;
                     if ($status === ThesisFinalization::STATUS_REJECTED) {
@@ -168,22 +172,31 @@ class FinalizationController extends Controller
                 if ($send === []) {
                     return [];
                 }
+
+                $now = now();
                 $data = [];
                 foreach ($send as $item) {
                     $data[$item.'_status'] = ThesisFinalization::STATUS_SUBMITTED;
+                    $data[$item.'_submitted_at'] = $now;
+                    $data[$item.'_auto_reminded_at'] = null;
+                    $data[$item.'_approved_by_id'] = null;
                 }
                 $locked->update($data);
 
-                foreach ([$mahasiswaTa->pembimbing_1_id, $mahasiswaTa->pembimbing_2_id] as $pid) {
-                    if (! $pid) {
-                        continue;
+                $reviewerIds = $locked->reviewers()->pluck('id')->map(fn ($id) => (int) $id)->all();
+                foreach ($send as $item) {
+                    $query = FinalizationApproval::where('finalization_id', $locked->id)->where('item', $item);
+                    if ($reviewerIds === []) {
+                        $query->delete();
+                    } else {
+                        $query->whereNotIn('pembimbing_id', $reviewerIds)->delete();
                     }
-                    foreach ($send as $item) {
+                    foreach ($reviewerIds as $rid) {
                         FinalizationApproval::updateOrCreate(
                             [
                                 'finalization_id' => $locked->id,
                                 'item' => $item,
-                                'pembimbing_id' => $pid,
+                                'pembimbing_id' => $rid,
                             ],
                             ['status' => 'pending', 'alasan' => null]
                         );
@@ -197,22 +210,10 @@ class FinalizationController extends Controller
                 throw ValidationException::withMessages(['aksi' => 'Belum ada berkas yang bisa dikirim.']);
             }
 
-            $mahasiswaTa->loadMissing(['mahasiswa', 'pembimbing1', 'pembimbing2']);
-            $pembimbings = collect([$mahasiswaTa->pembimbing1, $mahasiswaTa->pembimbing2])
-                ->filter()->unique('id');
-            $labels = collect($toSubmit)
-                ->map(fn ($item) => ThesisFinalization::ITEM_LABELS[$item] ?? $item)
-                ->implode(', ');
-            $nama = $mahasiswaTa->mahasiswa?->name ?? 'Mahasiswa';
-            $jumlah = count($toSubmit);
-            $url = route('finalization.review').'#finalisasi-'.$finalization->id;
-
-            foreach ($pembimbings as $pembimbing) {
-                $this->bestEffort(fn () => $pembimbing->notify(new ActivityNotification(
-                    "{$nama} mengirim {$jumlah} berkas finalisasi untuk disetujui: {$labels}.",
-                    $url,
-                    'Finalisasi menunggu persetujuan'
-                )));
+            $mahasiswaTa->loadMissing(['mahasiswa', 'pembimbing1', 'pembimbing2', 'penguji1', 'penguji2']);
+            $finalization->setRelation('mahasiswaTa', $mahasiswaTa);
+            foreach ($finalization->reviewers() as $reviewer) {
+                $this->bestEffort(fn () => $reviewer->notify(new FinalizationReviewRequested($finalization, $toSubmit)));
             }
 
             return back()->with('success', 'Finalisasi dikirim untuk persetujuan dosen.');
@@ -254,7 +255,9 @@ class FinalizationController extends Controller
                 $q->where('status_ta', MahasiswaTa::STATUS_AKTIF)
                     ->where(function ($w) use ($user) {
                         $w->where('pembimbing_1_id', $user->id)
-                            ->orWhere('pembimbing_2_id', $user->id);
+                            ->orWhere('pembimbing_2_id', $user->id)
+                            ->orWhere('penguji_1_id', $user->id)
+                            ->orWhere('penguji_2_id', $user->id);
                     });
             })
             ->with([
@@ -277,28 +280,57 @@ class FinalizationController extends Controller
 
     public function approveItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
     {
-        $this->authorizePembimbing($request->user(), $finalization);
+        $user = $request->user();
+        $this->authorizeReviewer($user, $finalization);
         $this->validateItem($finalization, $item);
-        $this->ensureSubmitted($finalization, $item);
 
         $becameApproved = false;
         $allApproved = false;
 
         DB::transaction(function () use ($request, $finalization, $item, &$becameApproved, &$allApproved) {
+            $user = $request->user();
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
-            $wasApproved = $locked->{$item.'_status'} === ThesisFinalization::STATUS_APPROVED;
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
+            $locked->setRelation('mahasiswaTa', $ta);
+            $this->authorizeReviewer($user, $locked, $ta);
+            $this->ensureSubmitted($locked, $item);
 
-            $this->getApproval($locked, $item, $request->user()->id)->update(['status' => 'approved']);
-
-            $required = $this->requiredApprovals($locked);
-            $approvedCount = $this->approvedCountForItem($locked, $item);
-
-            if ($approvedCount >= $required) {
-                $locked->update([$item.'_status' => ThesisFinalization::STATUS_APPROVED]);
-                $this->maybeUnlockMilestone($locked, $request->user());
-                $becameApproved = ! $wasApproved;
+            if ($locked->approvals()
+                ->where('item', $item)
+                ->where('pembimbing_id', $user->id)
+                ->whereIn('status', [ThesisFinalization::STATUS_APPROVED, ThesisFinalization::STATUS_REJECTED])
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'item' => (ThesisFinalization::ITEM_LABELS[$item] ?? $item).' sudah Anda putuskan.',
+                ]);
             }
 
+            FinalizationApproval::where('finalization_id', $locked->id)
+                ->where('item', $item)
+                ->where('pembimbing_id', '!=', $user->id)
+                ->delete();
+            $this->getApproval($locked, $item, $user->id)->update(['status' => 'approved', 'alasan' => null]);
+
+            $now = now();
+            $data = [
+                $item.'_status' => ThesisFinalization::STATUS_APPROVED,
+                $item.'_approved_by_id' => $user->id,
+            ];
+            if (! $locked->{$item.'_first_approved_at'}) {
+                $data[$item.'_first_approved_at'] = $now;
+            }
+            $locked->update($data);
+
+            FinalizationDecision::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'user_id' => $user->id,
+                'action' => FinalizationDecision::ACTION_APPROVED,
+                'alasan' => null,
+            ]);
+
+            $this->maybeUnlockMilestone($locked, $user);
+            $becameApproved = true;
             $allApproved = $locked->allItemsApproved();
         });
 
@@ -322,29 +354,47 @@ class FinalizationController extends Controller
     public function approveAll(Request $request, ThesisFinalization $finalization): RedirectResponse
     {
         $user = $request->user();
-        $this->authorizePembimbing($user, $finalization);
+        $this->authorizeReviewer($user, $finalization);
 
         $newlyApproved = [];
         $allApproved = false;
 
         DB::transaction(function () use ($finalization, $user, &$newlyApproved, &$allApproved) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
+            $locked->setRelation('mahasiswaTa', $ta);
+            $this->authorizeReviewer($user, $locked, $ta);
             $locked->load('approvals');
             $awaiting = $locked->itemsAwaiting($user);
 
+            $now = now();
             foreach ($awaiting as $item) {
-                $wasApproved = $locked->{$item.'_status'} === ThesisFinalization::STATUS_APPROVED;
-                $this->getApproval($locked, $item, $user->id)->update(['status' => 'approved']);
-
-                $required = $this->requiredApprovals($locked);
-                $approvedCount = $this->approvedCountForItem($locked, $item);
-
-                if ($approvedCount >= $required) {
-                    $locked->update([$item.'_status' => ThesisFinalization::STATUS_APPROVED]);
-                    if (! $wasApproved) {
-                        $newlyApproved[] = $item;
-                    }
+                if ($locked->{$item.'_status'} !== ThesisFinalization::STATUS_SUBMITTED) {
+                    continue;
                 }
+                FinalizationApproval::where('finalization_id', $locked->id)
+                    ->where('item', $item)
+                    ->where('pembimbing_id', '!=', $user->id)
+                    ->delete();
+                $this->getApproval($locked, $item, $user->id)->update(['status' => 'approved', 'alasan' => null]);
+
+                $data = [
+                    $item.'_status' => ThesisFinalization::STATUS_APPROVED,
+                    $item.'_approved_by_id' => $user->id,
+                ];
+                if (! $locked->{$item.'_first_approved_at'}) {
+                    $data[$item.'_first_approved_at'] = $now;
+                }
+                $locked->update($data);
+
+                FinalizationDecision::create([
+                    'finalization_id' => $locked->id,
+                    'item' => $item,
+                    'user_id' => $user->id,
+                    'action' => FinalizationDecision::ACTION_APPROVED,
+                    'alasan' => null,
+                ]);
+                $newlyApproved[] = $item;
             }
 
             if ($newlyApproved !== []) {
@@ -379,25 +429,47 @@ class FinalizationController extends Controller
 
     public function rejectItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
     {
-        $this->authorizePembimbing($request->user(), $finalization);
+        $user = $request->user();
+        $this->authorizeReviewer($user, $finalization);
         $this->validateItem($finalization, $item);
-        $this->ensureSubmitted($finalization, $item);
 
-        // Alasan penolakan wajib diisi (mirip feedback logbook min. 20 karakter).
+        $this->trimReasonInput($request);
+        // Alasan penolakan wajib diisi (5–1000 karakter, tanpa spasi kosong saja).
         $validated = $request->validate([
             'alasan' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($request, $finalization, $item, $validated) {
+        DB::transaction(function () use ($user, $finalization, $item, $validated) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
+            $locked->setRelation('mahasiswaTa', $ta);
+            $this->authorizeReviewer($user, $locked, $ta);
+            $this->ensureSubmitted($locked, $item);
 
-            // Reset semua approval item ini ke pending supaya setiap pembimbing
-            // wajib menyetujui ulang versi terbaru; baris milik penolak sendiri
-            // tetap 'rejected' sebagai jejak siapa yang menolak.
-            $locked->approvals()->where('item', $item)->update(['status' => 'pending']);
-            $this->getApproval($locked, $item, $request->user()->id)
-                ->update(['status' => 'rejected', 'alasan' => $validated['alasan']]);
-            $locked->update([$item.'_status' => ThesisFinalization::STATUS_REJECTED]);
+            // Satu keputusan per versi: hanya penolak yang tercatat sebagai keputusan
+            // berjalan; riwayat permanen disimpan di finalization_decisions.
+            FinalizationApproval::where('finalization_id', $locked->id)
+                ->where('item', $item)
+                ->delete();
+            FinalizationApproval::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'pembimbing_id' => $user->id,
+                'status' => ThesisFinalization::STATUS_REJECTED,
+                'alasan' => $validated['alasan'],
+            ]);
+            $locked->update([
+                $item.'_status' => ThesisFinalization::STATUS_REJECTED,
+                $item.'_approved_by_id' => null,
+            ]);
+
+            FinalizationDecision::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'user_id' => $user->id,
+                'action' => FinalizationDecision::ACTION_REJECTED,
+                'alasan' => $validated['alasan'],
+            ]);
         });
 
         $ta = $finalization->mahasiswaTa;
@@ -405,7 +477,7 @@ class FinalizationController extends Controller
             $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
             $this->notifyStudents(
                 $ta,
-                "{$request->user()->name} meminta perbaikan {$label}: {$validated['alasan']}",
+                "{$user->name} meminta perbaikan {$label}: {$validated['alasan']}",
                 route('finalization.index', $ta),
                 'Berkas finalisasi perlu diperbaiki'
             );
@@ -416,30 +488,90 @@ class FinalizationController extends Controller
 
     public function unlockItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
     {
-        $this->authorizePembimbing($request->user(), $finalization);
+        $user = $request->user();
+        $this->authorizeReviewer($user, $finalization);
         $this->validateItem($finalization, $item);
         $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
 
-        if ($finalization->{$item.'_status'} !== ThesisFinalization::STATUS_APPROVED) {
-            throw ValidationException::withMessages(['item' => $label.' belum disetujui, jadi tidak bisa dibuka kembali.']);
-        }
-        $ta = $finalization->mahasiswaTa;
-        if ($ta?->isFinalFase()) {
-            throw ValidationException::withMessages(['item' => 'Program sudah Selesai. Batalkan status selesai lebih dulu bila '.mb_strtolower($label).' perlu dibuka kembali.']);
-        }
+        $this->trimReasonInput($request);
+        $validated = $request->validate([
+            'alasan' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
 
-        DB::transaction(function () use ($finalization, $item) {
+        $taProgram = null;
+
+        DB::transaction(function () use ($user, $finalization, $item, $label, $validated, &$taProgram) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
-            $locked->approvals()->where('item', $item)->update(['status' => 'pending', 'alasan' => null]);
-            $locked->update([$item.'_status' => ThesisFinalization::STATUS_DRAFT]);
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
+            abort_unless($ta && $ta->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program tidak aktif.');
+            $locked->setRelation('mahasiswaTa', $ta);
+            $this->authorizeReviewer($user, $locked, $ta);
+
+            if (! $locked->canReopen($user, $item)) {
+                $reason = 'Permintaan revisi '.$label.' tidak diizinkan.';
+                if ($locked->{$item.'_status'} !== ThesisFinalization::STATUS_APPROVED) {
+                    $reason = $label.' belum disetujui, jadi tidak bisa diminta revisi.';
+                } elseif (! $locked->{$item.'_first_approved_at'}) {
+                    $reason = 'Tanggal persetujuan pertama '.mb_strtolower($label).' tidak tersedia; permintaan revisi tidak dibuka.';
+                } elseif ((int) ($locked->{$item.'_approved_by_id'} ?? 0) === (int) $user->id) {
+                    $reason = 'Anda pemberi persetujuan '.mb_strtolower($label).'; dosen lain yang dapat meminta revisi.';
+                } else {
+                    $reason = 'Jendela permintaan revisi '.mb_strtolower($label).' sudah ditutup.';
+                }
+                throw ValidationException::withMessages(['item' => $reason]);
+            }
+
+            FinalizationApproval::where('finalization_id', $locked->id)
+                ->where('item', $item)
+                ->delete();
+            FinalizationApproval::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'pembimbing_id' => $user->id,
+                'status' => ThesisFinalization::STATUS_REJECTED,
+                'alasan' => $validated['alasan'],
+            ]);
+            $locked->update([
+                $item.'_status' => ThesisFinalization::STATUS_REJECTED,
+                $item.'_approved_by_id' => null,
+            ]);
+
+            FinalizationDecision::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'user_id' => $user->id,
+                'action' => FinalizationDecision::ACTION_REVISION_REQUESTED,
+                'alasan' => $validated['alasan'],
+            ]);
+
+            // Bila program sudah ditutup (otomatis maupun manual), buka kembali fase
+            // dalam transaksi yang sama: TA → sidang, KP → seminar_kp.
+            if ($ta->isFinalFase()) {
+                $ta->update([
+                    'fase' => $ta->preFinalFaseKey(),
+                    'selesai_at' => null,
+                    'selesai_oleh_id' => null,
+                    'selesai_cara' => null,
+                    'selesai_catatan' => null,
+                ]);
+                $taProgram = MahasiswaTa::withoutGlobalScopes()->find($ta->id);
+            } else {
+                $taProgram = $ta;
+            }
         });
 
-        if ($ta) {
-            $ta->loadMissing(['mahasiswa', 'members']);
-            $this->notifyStudents($ta, "{$label} dibuka kembali oleh {$request->user()->name} untuk diperiksa ulang.", route('finalization.index', $ta), 'Berkas finalisasi dibuka kembali', ['database']);
+        if ($taProgram) {
+            $taProgram->loadMissing(['mahasiswa', 'members']);
+            $this->notifyStudents(
+                $taProgram,
+                "{$user->name} meminta revisi {$label} finalisasi: {$validated['alasan']}",
+                route('finalization.index', $taProgram),
+                'Permintaan revisi berkas finalisasi',
+                ['database', 'mail']
+            );
         }
 
-        return back()->with('success', $label.' dibuka kembali.');
+        return back()->with('success', $label.' dibuka untuk diperbaiki.');
     }
 
     private function validateItem(ThesisFinalization $finalization, string $item): void
@@ -449,21 +581,12 @@ class FinalizationController extends Controller
         abort_unless(in_array($item, $allowed, true), 404, "Item '{$item}' tidak dikenal.");
     }
 
-    /**
-     * Jumlah approval yang dibutuhkan = jumlah pembimbing yang benar-benar ada
-     * (pembimbing_2 opsional, jadi tidak selalu 2).
-     */
-    /** Jumlah pembimbing saat ini yang sudah menyetujui item (persetujuan pembimbing lama tidak dihitung). */
-    private function approvedCountForItem(ThesisFinalization $finalization, string $item): int
+    private function trimReasonInput(Request $request): void
     {
-        $ta = $finalization->mahasiswaTa;
-        $currentIds = array_values(array_filter([$ta?->pembimbing_1_id, $ta?->pembimbing_2_id]));
-
-        return $finalization->approvals()
-            ->where('item', $item)
-            ->where('status', 'approved')
-            ->whereIn('pembimbing_id', $currentIds)
-            ->count();
+        $raw = $request->input('alasan');
+        if (is_string($raw)) {
+            $request->merge(['alasan' => trim($raw)]);
+        }
     }
 
     /** Nama berkas asli yang aman untuk Content-Disposition (tanpa garis miring/karakter kontrol). */
@@ -478,12 +601,6 @@ class FinalizationController extends Controller
         return $name;
     }
 
-    private function requiredApprovals(ThesisFinalization $finalization): int
-    {
-        $ta = $finalization->mahasiswaTa;
-        return $ta ? count(array_filter([$ta->pembimbing_1_id, $ta->pembimbing_2_id])) : 1;
-    }
-
     public function inputNilai(Request $request, ThesisFinalization $finalization): RedirectResponse
     {
         $this->authorizePembimbing($request->user(), $finalization);
@@ -492,11 +609,31 @@ class FinalizationController extends Controller
         return back()->with('success', 'Nilai berhasil disimpan.');
     }
 
+    private function authorizeReviewer(User $user, ThesisFinalization $finalization, ?MahasiswaTa $ta = null): void
+    {
+        $ta ??= $finalization->mahasiswaTa()->first() ?? $finalization->mahasiswaTa;
+        $ids = $ta ? array_map('intval', array_filter([
+            $ta->pembimbing_1_id,
+            $ta->pembimbing_2_id,
+            $ta->penguji_1_id,
+            $ta->penguji_2_id,
+        ])) : [];
+        abort_unless(
+            $ta && $ta->status_ta === MahasiswaTa::STATUS_AKTIF && in_array((int) $user->id, $ids, true),
+            403,
+            'Hanya dosen terkait program aktif yang dapat memutuskan finalisasi.'
+        );
+    }
+
     private function authorizePembimbing($user, ThesisFinalization $finalization): void
     {
-        $ta = $finalization->mahasiswaTa;
-        abort_unless($ta && ($ta->pembimbing_1_id === $user->id || $ta->pembimbing_2_id === $user->id), 403);
-        abort_unless($ta->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program tidak aktif.');
+        $ta = $finalization->mahasiswaTa()->first() ?? $finalization->mahasiswaTa;
+        $ids = $ta ? array_map('intval', array_filter([$ta->pembimbing_1_id, $ta->pembimbing_2_id])) : [];
+        abort_unless(
+            $ta && $ta->status_ta === MahasiswaTa::STATUS_AKTIF && in_array((int) $user->id, $ids, true),
+            403,
+            'Hanya pembimbing program aktif yang dapat mengisi nilai.'
+        );
     }
 
     private function getApproval(ThesisFinalization $finalization, string $item, int $pid): FinalizationApproval
@@ -553,7 +690,7 @@ class FinalizationController extends Controller
     private function ensureSubmitted(ThesisFinalization $finalization, string $item): void
     {
         if ($finalization->{$item.'_status'} !== ThesisFinalization::STATUS_SUBMITTED) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'item' => (ThesisFinalization::ITEM_LABELS[$item] ?? $item).' belum dikirim mahasiswa atau sudah diputuskan.',
             ]);
         }

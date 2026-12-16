@@ -8,6 +8,7 @@ use App\Models\SeminarSubmission;
 use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
+use App\Notifications\FinalizationReviewRequested;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -174,7 +175,7 @@ class FinalizationFlowTest extends TestCase
 
         $url = route('finalization.review').'#finalisasi-'.$f->id;
         foreach ([$p1, $p2] as $pembimbing) {
-            Notification::assertSentTo($pembimbing, ActivityNotification::class, function ($n) use ($ta, $url) {
+            Notification::assertSentTo($pembimbing, FinalizationReviewRequested::class, function ($n) use ($ta, $url) {
                 return $n->message === $ta->mahasiswa->name.' mengirim 2 berkas finalisasi untuk disetujui: Abstrak, Cover.'
                     && $n->url === $url
                     && $n->subject === 'Finalisasi menunggu persetujuan';
@@ -223,7 +224,7 @@ class FinalizationFlowTest extends TestCase
             'alasan' => null,
         ]);
 
-        Notification::assertSentTo($p1, ActivityNotification::class, function ($n) {
+        Notification::assertSentTo($p1, FinalizationReviewRequested::class, function ($n) {
             return str_contains($n->message, 'mengirim 1 berkas finalisasi untuk disetujui: Kata kunci.');
         });
     }

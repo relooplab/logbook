@@ -269,14 +269,22 @@ class DosenInbox
         $student = $finalization->mahasiswaTa?->mahasiswa;
         $name = $student?->name ?? 'Mahasiswa';
 
-        // Tanggal kirim = updated_at approval pending terbaru milik dosen ini untuk item yang menunggu.
-        $pending = $finalization->approvals
-            ->filter(fn ($a) => (int) $a->pembimbing_id === (int) $this->user->id
-                && $a->status === 'pending'
-                && in_array($a->item, $items, true))
-            ->sortByDesc(fn ($a) => ($a->updated_at ?? $a->created_at)?->timestamp ?? 0);
-        $latest = $pending->first();
-        $sent = $latest?->updated_at ?? $latest?->created_at ?? $finalization->updated_at;
+        // Tanggal kirim = submitted_at versi berjalan item yang menunggu (fallback
+        // ke approval pending terbaru untuk data lama tanpa submitted_at).
+        $sent = collect($items)
+            ->map(fn ($item) => $finalization->submittedAt($item))
+            ->filter()
+            ->sortBy(fn ($time) => $time->timestamp)
+            ->first();
+        if (! $sent) {
+            $pending = $finalization->approvals
+                ->filter(fn ($a) => (int) $a->pembimbing_id === (int) $this->user->id
+                    && $a->status === 'pending'
+                    && in_array($a->item, $items, true))
+                ->sortByDesc(fn ($a) => ($a->updated_at ?? $a->created_at)?->timestamp ?? 0);
+            $latest = $pending->first();
+            $sent = $latest?->updated_at ?? $latest?->created_at ?? $finalization->updated_at;
+        }
 
         return $this->item(self::FINALISASI, $finalization->mahasiswa_ta_id, $student, [
             'title' => 'Finalisasi: '.$name,
