@@ -21,6 +21,13 @@
             ->count();
     }
 
+    // Jumlah mahasiswa yang berkas finalisasinya menunggu persetujuan dosen ini (sama dengan
+    // pil "Finalisasi" di kotak masuk dan kolom "Menunggu Anda"; dihitung sekali per request).
+    $pendingFinalizationCount = 0;
+    if ($user?->isDosen()) {
+        $pendingFinalizationCount = \App\Models\ThesisFinalization::awaitingFor($user)->count();
+    }
+
     // Papan peringatan: dosen dengan mahasiswa pending menunggu keputusan.
     $pendingApprovals = ($user?->isDosen()) ? $user->pendingApprovals() : collect();
 @endphp
@@ -258,6 +265,21 @@
                                 <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $pendingThreads->count() }}</span>
                             @endif
                         </a>
+                        @if ($p->inCompletionStage())
+                            @php
+                                $__finalization = $p->finalization()->with('approvals')->first();
+                                $__finalizationRejected = ($__finalization && ! $p->isFinalFase())
+                                    ? collect($__finalization->items())->filter(fn ($item) => $__finalization->itemState($item) === 'rejected')->count()
+                                    : 0;
+                            @endphp
+                            <a href="{{ route('finalization.index', $p) }}" class="{{ $navLink }} {{ $pActive('finalization.index') }}">
+                                <span class="material-symbols-outlined icon-md">task_alt</span>
+                                <span class="sidebar-label">Finalisasi {{ $p->jenisLabel() }}</span>
+                                @if ($__finalizationRejected > 0)
+                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $__finalizationRejected }}</span>
+                                @endif
+                            </a>
+                        @endif
                         <a href="{{ route('logbook.feedback', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.feedback') }}">
                             <span class="material-symbols-outlined icon-md">forum</span>
                             <span class="sidebar-label">Pesan Dosen</span>
@@ -335,6 +357,13 @@
                 <a href="{{ route('dosen-sidang.index') }}" class="{{ $navLink }} {{ $active('dosen-sidang.*') }}">
                     <span class="material-symbols-outlined icon-md">verified</span>
                     <span class="sidebar-label">Riwayat Sidang</span>
+                </a>
+                <a href="{{ route('finalization.review') }}" class="{{ $navLink }} {{ $active('finalization.*') }}">
+                    <span class="material-symbols-outlined icon-md">task_alt</span>
+                    <span class="sidebar-label">Finalisasi</span>
+                    @if ($pendingFinalizationCount > 0)
+                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-[10px] font-bold text-status-pending">{{ $pendingFinalizationCount }}</span>
+                    @endif
                 </a>
             @endif
 

@@ -73,3 +73,9 @@ Schedule::command('sidang:remind-grading')
 Schedule::command('chat:send-pending-digests')
     ->hourly()
     ->withoutOverlapping();
+
+// Pengingat otomatis finalisasi (berkas submitted >=72 jam), per jam.
+Schedule::command('finalization:remind')
+    ->hourly()
+    ->timezone('Asia/Jakarta')
+    ->withoutOverlapping();

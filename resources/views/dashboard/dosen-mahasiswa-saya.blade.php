@@ -16,6 +16,17 @@
         <a href="{{ route('dashboard') }}" class="btn-ghost px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">← Dashboard</a>
     </header>
 
+    @if ($errors->any())
+        <div role="alert" class="rounded-control border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger">
+            <p class="font-semibold">Perubahan fase belum tersimpan.</p>
+            <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" aria-label="Ringkasan mahasiswa">
         @foreach (['total' => ['Total Mahasiswa', 'groups'], 'pembimbing' => ['Dibimbing', 'school'], 'penguji' => ['Diuji', 'how_to_reg'], 'aktif' => ['Aktif', 'check_circle'], 'nonaktif' => ['Nonaktif', 'pause_circle']] as $key => [$label, $icon])
             <div class="card flex items-center gap-3 px-3 py-3 sm:px-4">
@@ -95,4 +106,23 @@
         @endif
     </section>
 </div>
+@endsection
+
+@section('scripts')
+<script>
+    // Progressive enhancement: field alasan menetapkan selesai hanya tampil saat fase akhir dipilih.
+    // Tanpa JS, textarea tetap terlihat dan opsional untuk fase lain.
+    document.querySelectorAll('[data-fase-form]').forEach(function (form) {
+        var select = form.querySelector('select[name="fase"]');
+        var box = form.querySelector('[data-fase-catatan]');
+        if (!select || !box) return;
+        function sync() {
+            var show = select.value === select.dataset.finalFase;
+            box.hidden = !show;
+            box.classList.toggle('hidden', !show);
+        }
+        select.addEventListener('change', sync);
+        sync();
+    });
+</script>
 @endsection

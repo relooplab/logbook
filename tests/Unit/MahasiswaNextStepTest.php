@@ -56,6 +56,19 @@ class MahasiswaNextStepTest extends TestCase
         $this->assertSame(Step::PENDING_APPROVAL, Step::resolve($this->ta(MahasiswaTa::STATUS_PENDING_APPROVAL), false, false, false, false, false));
     }
 
+    public function test_tahap_penyelesaian_mendahului_revisi_dan_milestone_sidang(): void
+    {
+        // Kartu penyelesaian sudah memprioritaskan revisi di kotak fokusnya sendiri.
+        $ta = $this->ta(MahasiswaTa::STATUS_AKTIF, 'sidang');
+        $this->assertSame(Step::COMPLETION, Step::resolve($ta, false, false, true, false, true, true));
+        $this->assertSame(Step::SEMINAR, Step::resolve($ta, false, false, false, false, true, false));
+    }
+
+    public function test_tahap_penyelesaian_di_fase_akhir_tetap_selesai(): void
+    {
+        $this->assertSame(Step::FINISHED, Step::resolve($this->ta(MahasiswaTa::STATUS_AKTIF, 'achievement'), false, false, false, false, false, true));
+    }
+
     public function test_milestone_seminar_mendahului_data_wajib(): void
     {
         $ta = $this->ta(MahasiswaTa::STATUS_AKTIF, 'proposal');

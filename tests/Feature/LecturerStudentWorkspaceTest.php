@@ -118,7 +118,11 @@ class LecturerStudentWorkspaceTest extends TestCase
         $this->actingAs($this->lecturer)->get(route('mahasiswa-ta.show', $examinedTa))
             ->assertOk()->assertSee(route('mahasiswa-ta.fase', $examinedTa));
 
+        // KP juga wajib beralasan bila berkas finalisasi (full_file) belum disetujui.
         $this->actingAs($this->lecturer)->post(route('mahasiswa-kp.fase', $examined), ['fase' => 'selesai'])
+            ->assertSessionHasErrors('catatan');
+        $this->assertSame('laporan', $examined->fresh()->fase);
+        $this->actingAs($this->lecturer)->post(route('mahasiswa-kp.fase', $examined), ['fase' => 'selesai', 'catatan' => 'Laporan KP sudah diterima prodi.'])
             ->assertRedirect()->assertSessionHas('success');
         $this->assertSame('selesai', $examined->fresh()->fase);
 
@@ -142,15 +146,31 @@ class LecturerStudentWorkspaceTest extends TestCase
         }
     }
 
-    public function test_examiner_cannot_skip_finalization_or_submit_invalid_phase(): void
+    public function test_examiner_must_give_reason_to_set_selesai_before_finalization_complete(): void
     {
         $program = $this->program('ExaminerFinalizationStudent', 'ta', ['penguji_1_id' => $this->lecturer->id], 'proposal');
 
+        // Penguji boleh menetapkan selesai walau finalisasi belum lengkap, tetapi wajib beralasan.
         $this->actingAs($this->lecturer)->post(route('mahasiswa-ta.fase', $program), ['fase' => 'achievement'])
-            ->assertForbidden();
+            ->assertSessionHasErrors('catatan');
+        $this->assertSame('proposal', $program->fresh()->fase);
         $this->actingAs($this->lecturer)->post(route('mahasiswa-ta.fase', $program), ['fase' => 'invalid'])
             ->assertSessionHasErrors('fase');
         $this->assertSame('proposal', $program->fresh()->fase);
+
+        $this->actingAs($this->lecturer)->post(route('mahasiswa-ta.fase', $program), ['fase' => 'achievement', 'catatan' => 'Berkas fisik sudah diterima prodi.'])
+            ->assertRedirect()->assertSessionHas('success');
+        $fresh = $program->fresh();
+        $this->assertSame('achievement', $fresh->fase);
+        $this->assertSame(MahasiswaTa::SELESAI_DITETAPKAN, $fresh->selesai_cara);
+        $this->assertSame($this->lecturer->id, $fresh->selesai_oleh_id);
+        $this->assertSame('Berkas fisik sudah diterima prodi.', $fresh->selesai_catatan);
+
+        // Keluar dari fase akhir lewat pilihan fase menghapus jejak penyelesaian.
+        $this->actingAs($this->lecturer)->post(route('mahasiswa-ta.fase', $program), ['fase' => 'sidang'])
+            ->assertSessionHas('success');
+        $this->assertNull($program->fresh()->selesai_at);
+        $this->assertNull($program->fresh()->selesai_cara);
     }
 
     public function test_pagination_keeps_filters_and_limits_loaded_students(): void

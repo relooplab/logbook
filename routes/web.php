@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenSidangController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FinalizationController;
+use App\Http\Controllers\FinalizationReminderController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\LogbookHarianController;
@@ -168,6 +169,12 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::post('/mahasiswa-ta/{mahasiswaTa}/penguji', [MahasiswaTaController::class, 'updatePenguji'])
         ->name('mahasiswa-ta.penguji');
 
+    // Tetapkan / batalkan status Selesai (pembimbing atau penguji; TA & KP).
+    Route::post('/mahasiswa-ta/{mahasiswaTa}/selesai', [\App\Http\Controllers\TaCompletionController::class, 'store'])
+        ->name('mahasiswa-ta.selesai');
+    Route::delete('/mahasiswa-ta/{mahasiswaTa}/selesai', [\App\Http\Controllers\TaCompletionController::class, 'destroy'])
+        ->name('mahasiswa-ta.selesai.batal');
+
     // ------------------------------------------------------ detail & fase KP
     Route::get('/mahasiswa-kp/{mahasiswaTa}', [MahasiswaTaController::class, 'show'])->name('mahasiswa-kp.show');
     Route::post('/mahasiswa-kp/{mahasiswaTa}/fase', [MahasiswaTaController::class, 'updateFase'])
@@ -284,6 +291,9 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::get('/finalisasi/review', [FinalizationController::class, 'review'])->name('finalization.review');
     Route::get('/finalisasi/{mahasiswaTa}', [FinalizationController::class, 'index'])->name('finalization.index');
     Route::post('/finalisasi/{mahasiswaTa}', [FinalizationController::class, 'store'])->name('finalization.store');
+    Route::post('/finalisasi/{finalization}/ingatkan', [FinalizationReminderController::class, 'store'])->name('finalization.remind');
+    Route::post('/finalisasi/{finalization}/approve-all', [FinalizationController::class, 'approveAll'])->name('finalization.approve-all');
+    Route::get('/finalisasi/{finalization}/file/{item}', [FinalizationController::class, 'file'])->name('finalization.file');
     Route::post('/finalisasi/{finalization}/approve/{item}', [FinalizationController::class, 'approveItem'])->name('finalization.approve');
     Route::post('/finalisasi/{finalization}/reject/{item}', [FinalizationController::class, 'rejectItem'])->name('finalization.reject');
     Route::post('/finalisasi/{finalization}/unlock/{item}', [FinalizationController::class, 'unlockItem'])->name('finalization.unlock');

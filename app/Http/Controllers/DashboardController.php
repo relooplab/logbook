@@ -402,9 +402,13 @@ class DashboardController extends Controller
         $missingDetail = $ta && $ta->status_ta === MahasiswaTa::STATUS_AKTIF && ($ta->isKp() ? blank($ta->tempat_kp) : blank($ta->judul_ta));
         // Milestone kirim bahan hanya untuk program aktif (program selesai/nonaktif tidak punya aksi).
         $seminarPhase = $ta && $ta->status_ta === MahasiswaTa::STATUS_AKTIF && ($ta->isKp() ? $ta->fase === 'seminar_kp' : in_array($ta->fase, ['proposal', 'seminar_hasil', 'sidang'], true));
+        // Tahap penyelesaian (setelah bahan sidang dikirim): jalur menuju Selesai.
+        $completion = $ta && $ta->inCompletionStage()
+            ? \App\Support\TaCompletion::for($ta, $pendingRevisionAction)
+            : null;
         $nextStep = MahasiswaNextStep::resolve(
             // Revisi hanya bisa dijawab saat program aktif/menunggu (sama dengan gerbang $canCreate).
-            $ta, $profileIncomplete, $selectDosen, $canCreate && ! empty($pendingRevisionAction['url']), $missingDetail, $seminarPhase,
+            $ta, $profileIncomplete, $selectDosen, $canCreate && ! empty($pendingRevisionAction['url']), $missingDetail, $seminarPhase, $completion !== null,
         );
 
         return view('dashboard.mahasiswa', compact(
@@ -417,7 +421,7 @@ class DashboardController extends Controller
             'draftCount', 'revisiCount', 'unresolvedActionItems', 'pendingRevisionAction', 'pendingRevisionThreads',
             'university', 'nilai', 'sidangs', 'agendaTerdekat', 'seminarSubmission', 'seminarLatest',
             'mahasiswaStatus', 'pendingApproval', 'rejectedProgram', 'profileIncomplete',
-            'canCreate', 'selectDosen', 'missingDetail', 'seminarPhase', 'nextStep'
+            'canCreate', 'selectDosen', 'missingDetail', 'seminarPhase', 'nextStep', 'completion'
         ));
     }
 

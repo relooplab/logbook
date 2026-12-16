@@ -7,7 +7,9 @@ use App\Models\DosenChangeRequest;
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
 use App\Models\SeminarSubmission;
+use App\Models\Sidang;
 use App\Models\SidangGrade;
+use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Services\MaterialsReviewQueue;
 use Carbon\CarbonInterface;
@@ -16,9 +18,10 @@ use Illuminate\Support\Collection;
 /**
  * Kotak masuk dashboard dosen: semua yang menunggu keputusan dosen, dalam satu daftar.
  *
- * Urutan: persetujuan mahasiswa → usulan penguji → nilai sidang → review logbook/revisi (FIFO)
- * → bahan seminar/sidang belum dibaca (FIFO). Review dan bahan seminar dipotong di dashboard;
- * sisanya ada di Antrean Review. Hitungan per jenis selalu total penuh.
+ * Urutan: persetujuan mahasiswa → usulan penguji → nilai sidang → hasil sidang belum dicatat
+ * (FIFO) → review logbook/revisi (FIFO) → bahan seminar/sidang belum dibaca (FIFO) → finalisasi
+ * menunggu persetujuan (FIFO). Review dan bahan seminar dipotong di dashboard; sisanya ada di
+ * Antrean Review. Hitungan per jenis selalu total penuh.
  *
  * Model dimuat sekali per jenis; baris tampilan (label program/fase yang butuh relasi afiliasi)
  * hanya dibangun untuk item yang benar-benar ditampilkan.
@@ -28,15 +31,25 @@ class DosenInbox
     public const APPROVAL = 'approval';
     public const PENGUJI = 'penguji';
     public const GRADE = 'grade';
+    public const HASIL_SIDANG = 'hasil_sidang';
     public const REVIEW = 'review';
     public const SEMINAR = 'seminar';
+    public const FINALISASI = 'finalisasi';
 
-    public const KINDS = [self::APPROVAL, self::PENGUJI, self::GRADE, self::REVIEW, self::SEMINAR];
+    public const KINDS = [
+        self::APPROVAL,
+        self::PENGUJI,
+        self::GRADE,
+        self::HASIL_SIDANG,
+        self::REVIEW,
+        self::SEMINAR,
+        self::FINALISASI,
+    ];
 
     /** Batas jumlah baris per jenis yang ditampilkan di dashboard. */
     public const LIMITS = [self::REVIEW => 5, self::SEMINAR => 3];
 
-    /** @var array<string, Collection<int, \Illuminate\Database\Eloquent\Model>> semua model per jenis */
+    /** @var array<string, Collection<int, mixed>> semua item per jenis (model atau baris finalisasi) */
     private array $raw;
 
     public function __construct(private readonly User $user, MaterialsReviewQueue $queue)
@@ -55,9 +68,44 @@ class DosenInbox
                 ->get()
                 ->sortBy(fn (SidangGrade $g) => $g->sidang->tanggal?->timestamp ?? PHP_INT_MAX)
                 ->values(),
+            self::HASIL_SIDANG => $this->pendingHasilSidang(),
             self::REVIEW => $queue->pendingLogbook($user),
             self::SEMINAR => $queue->pendingSeminar($user)->load('mahasiswaTa.mahasiswa.universities'),
+            self::FINALISASI => ThesisFinalization::awaitingFor($user),
         ];
+    }
+
+    /**
+     * Bahan sidang akhir yang sudah lewat jadwalnya tetapi hasil sidangnya belum dicatat.
+     * Terlama dulu (FIFO berdasarkan tanggal sidang).
+     */
+    private function pendingHasilSidang(): Collection
+    {
+        $finalTa = array_key_last(MahasiswaTa::FASES);
+        $finalKp = array_key_last(MahasiswaTa::FASES_KP);
+
+        return SeminarSubmission::query()
+            ->where('jenis', SeminarSubmission::JENIS_SIDANG)
+            ->where('status', SeminarSubmission::STATUS_SUBMITTED)
+            ->whereDate('tanggal', '<', now()->toDateString())
+            ->whereHas('mahasiswaTa', function ($q) use ($finalTa, $finalKp) {
+                $q->where('status_ta', MahasiswaTa::STATUS_AKTIF)
+                    ->where(function ($w) {
+                        $w->where('pembimbing_1_id', $this->user->id)
+                            ->orWhere('pembimbing_2_id', $this->user->id)
+                            ->orWhere('penguji_1_id', $this->user->id)
+                            ->orWhere('penguji_2_id', $this->user->id);
+                    })
+                    ->where(function ($w) use ($finalTa, $finalKp) {
+                        $w->where(fn ($t) => $t->where('jenis', MahasiswaTa::JENIS_TA)->where('fase', '!=', $finalTa))
+                            ->orWhere(fn ($t) => $t->where('jenis', MahasiswaTa::JENIS_KP)->where('fase', '!=', $finalKp));
+                    })
+                    ->whereDoesntHave('sidangs', fn ($s) => $s->where('jenis', Sidang::JENIS_SIDANG)->whereNotNull('hasil'));
+            })
+            ->with('mahasiswaTa.mahasiswa')
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->get();
     }
 
     public static function for(User $user): self
@@ -118,6 +166,7 @@ class DosenInbox
         return match ($kind) {
             self::APPROVAL => $model->id,
             self::GRADE => $model->sidang?->mahasiswa_ta_id,
+            self::FINALISASI => $model['finalization']->mahasiswa_ta_id,
             default => $model->mahasiswa_ta_id,
         };
     }
@@ -128,8 +177,10 @@ class DosenInbox
             self::APPROVAL => $this->approvalItem($model),
             self::PENGUJI => $this->pengujiItem($model),
             self::GRADE => $this->gradeItem($model),
+            self::HASIL_SIDANG => $this->hasilSidangItem($model),
             self::REVIEW => $this->reviewItem($model),
             self::SEMINAR => $this->seminarItem($model),
+            self::FINALISASI => $this->finalisasiItem($model),
         };
     }
 
@@ -205,6 +256,64 @@ class DosenInbox
             'urgent' => false,
             'action' => 'Baca bahan',
             'url' => route('seminar-submission.show', $submission),
+        ]);
+    }
+
+    /**
+     * @param  array{finalization: ThesisFinalization, items: array<int, string>}  $row
+     */
+    private function finalisasiItem(array $row): array
+    {
+        $finalization = $row['finalization'];
+        $items = $row['items'];
+        $student = $finalization->mahasiswaTa?->mahasiswa;
+        $name = $student?->name ?? 'Mahasiswa';
+
+        // Tanggal kirim = submitted_at versi berjalan item yang menunggu (fallback
+        // ke approval pending terbaru untuk data lama tanpa submitted_at).
+        $sent = collect($items)
+            ->map(fn ($item) => $finalization->submittedAt($item))
+            ->filter()
+            ->sortBy(fn ($time) => $time->timestamp)
+            ->first();
+        if (! $sent) {
+            $pending = $finalization->approvals
+                ->filter(fn ($a) => (int) $a->pembimbing_id === (int) $this->user->id
+                    && $a->status === 'pending'
+                    && in_array($a->item, $items, true))
+                ->sortByDesc(fn ($a) => ($a->updated_at ?? $a->created_at)?->timestamp ?? 0);
+            $latest = $pending->first();
+            $sent = $latest?->updated_at ?? $latest?->created_at ?? $finalization->updated_at;
+        }
+
+        return $this->item(self::FINALISASI, $finalization->mahasiswa_ta_id, $student, [
+            'title' => 'Finalisasi: '.$name,
+            'detail' => count($items).' berkas menunggu persetujuan Anda'
+                .($sent ? ' · dikirim '.$this->date($sent, 'j M Y') : ''),
+            'when' => $this->ago($sent),
+            'urgent' => false,
+            'action' => 'Periksa',
+            'url' => route('finalization.review').'#finalisasi-'.$finalization->id,
+        ]);
+    }
+
+    private function hasilSidangItem(SeminarSubmission $submission): array
+    {
+        $student = $submission->mahasiswaTa?->mahasiswa;
+        $name = $student?->name ?? 'Mahasiswa';
+        $days = $submission->tanggal
+            ? (int) $submission->tanggal->copy()->startOfDay()->diffInDays(now()->startOfDay())
+            : 0;
+        $days = max(0, $days);
+
+        return $this->item(self::HASIL_SIDANG, $submission->mahasiswa_ta_id, $student, [
+            'title' => 'Catat hasil sidang: '.$name,
+            'detail' => 'Sidang '.($submission->tanggal ? $this->date($submission->tanggal, 'j M Y') : '—')
+                .' · sudah lewat '.$days.' hari, hasil belum dicatat',
+            'when' => $submission->tanggal ? $this->ago($submission->tanggal) : '',
+            'urgent' => true,
+            'action' => 'Catat',
+            'url' => route('dosen-sidang.index', ['submission' => $submission->id]),
         ]);
     }
 

@@ -83,7 +83,17 @@ class MahasiswaTa extends Model
         'fase',
         'status_ta',
         'alasan_ditolak',
+        'selesai_at',
+        'selesai_oleh_id',
+        'selesai_cara',
+        'selesai_catatan',
+        'revisi_dibuka_at',
     ];
+
+    /** Cara program mencapai fase akhir (kolom `selesai_cara`). */
+    public const SELESAI_FINALISASI = 'finalisasi';
+
+    public const SELESAI_DITETAPKAN = 'ditetapkan';
 
     protected function casts(): array
     {
@@ -91,7 +101,82 @@ class MahasiswaTa extends Model
             'target_sesi' => 'integer',
             'periode_mulai' => 'date',
             'periode_selesai' => 'date',
+            'selesai_at' => 'datetime',
+            'revisi_dibuka_at' => 'datetime',
         ];
+    }
+
+    /** Dosen yang menyetujui berkas terakhir atau menetapkan program selesai. */
+    public function selesaiOleh(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'selesai_oleh_id');
+    }
+
+    /** Kunci fase terakhir sesuai jenis program (TA: achievement, KP: selesai). */
+    public function finalFaseKey(): string
+    {
+        $keys = array_keys($this->isKp() ? self::FASES_KP : self::FASES);
+
+        return end($keys);
+    }
+
+    /** Fase tepat sebelum fase terakhir (TA: sidang, KP: seminar_kp). */
+    public function preFinalFaseKey(): string
+    {
+        $keys = array_keys($this->isKp() ? self::FASES_KP : self::FASES);
+
+        return $keys[count($keys) - 2];
+    }
+
+    public function isFinalFase(): bool
+    {
+        return $this->fase === $this->finalFaseKey();
+    }
+
+    /** Sidang TA terakhir berhasil 'mengulang' — belum boleh dianggap selesai. */
+    public function sidangTerakhirMengulang(): bool
+    {
+        if (! $this->isTa()) {
+            return false;
+        }
+
+        return $this->sidangs()->where('jenis', Sidang::JENIS_SIDANG)->orderByDesc('tanggal')->orderByDesc('id')->value('hasil') === Sidang::HASIL_MENGULANG;
+    }
+
+    /**
+     * Tahap penyelesaian: program aktif yang sudah mengirim bahan sidang (TA) /
+     * seminar KP, atau yang sudah di fase akhir. Dashboard mahasiswa dan menu
+     * Finalisasi memakai aturan yang sama.
+     *
+     * Sengaja hanya "bahan sidang dikirim" (bukan "ada baris Sidang"): baris sidang
+     * bisa dibuat dosen untuk mahasiswa yang masih di fase lain (mis. jadwal sidang
+     * lama), dan itu tidak boleh mengubah dashboard mahasiswa.
+     */
+    public function inCompletionStage(): bool
+    {
+        if ($this->status_ta !== self::STATUS_AKTIF) {
+            return false;
+        }
+        if ($this->isFinalFase()) {
+            return true;
+        }
+
+        // Perbaikan pasca-unlock (Opsi A) tetap dapat diakses walau program
+        // sebelumnya Selesai manual tanpa record bahan sidang/seminar. Pengecualian
+        // ini hanya didasarkan pada penanda eksplisit buka-kembali dari fase akhir
+        // (`revisi_dibuka_at`) di fase sesudah dibuka (TA: sidang, KP: seminar_kp),
+        // sehingga bertahan saat draf/kirim ulang tanpa mengubah aturan pra-sidang
+        // biasa maupun reject/unlock yang terjadi sebelum pernah Selesai.
+        if ($this->fase === $this->preFinalFaseKey() && $this->revisi_dibuka_at !== null) {
+            return true;
+        }
+
+        $jenis = $this->isKp() ? SeminarSubmission::JENIS_SEMINAR_KP : SeminarSubmission::JENIS_SIDANG;
+
+        return $this->seminarSubmissions()
+            ->where('jenis', $jenis)
+            ->where('status', SeminarSubmission::STATUS_SUBMITTED)
+            ->exists();
     }
 
     public function isTa(): bool

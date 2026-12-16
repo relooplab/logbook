@@ -156,21 +156,116 @@
         <div class="px-3 py-2 rounded-xl bg-bg-panel sm:col-span-2"> <span class="text-text-secondary">Fase:</span>
             <span class="font-medium block">{{ $mahasiswaTa->faseLabel() }}</span>
             @if ($isDosen && ($mahasiswaTa->isPembimbing($user) || $mahasiswaTa->isPenguji($user)))
-                <form method="POST" action="{{ route($mahasiswaTa->isKp() ? "mahasiswa-kp.fase" : "mahasiswa-ta.fase", $mahasiswaTa) }}" class="mt-2 flex gap-1" onsubmit="return confirm('Ubah fase {{ $mahasiswaTa->jenisLabel() }} mahasiswa ini? Pastikan perubahan sudah benar.')">
-                    @csrf <select name="fase"
-                        class="rounded-xl border border-border bg-bg-surface px-2 py-1 text-xs">
-                        @foreach ($faseKeys as $key)
-                            <option value="{{ $key }}" @selected($mahasiswaTa->fase === $key)>{{ $faseLabels[$key] ?? $key }}
-                            </option>
-                        @endforeach
-                    </select> <button class="px-2 py-1 rounded-xl bg-brand text-[#0b1420] text-xs">Update</button>
+                <form method="POST" action="{{ route($mahasiswaTa->isKp() ? "mahasiswa-kp.fase" : "mahasiswa-ta.fase", $mahasiswaTa) }}" class="mt-2 space-y-2" data-fase-form onsubmit="return confirm('Ubah fase {{ $mahasiswaTa->jenisLabel() }} mahasiswa ini? Pastikan perubahan sudah benar.')">
+                    @csrf
+                    <div class="flex flex-wrap items-center gap-1">
+                        <label class="sr-only" for="fase-select">Fase {{ $mahasiswaTa->jenisLabel() }} {{ $mahasiswaTa->mahasiswa?->name }}</label>
+                        <select id="fase-select" name="fase" data-final-fase="{{ $mahasiswaTa->finalFaseKey() }}"
+                            class="rounded-xl border border-border bg-bg-surface px-2 py-1 text-xs">
+                            @foreach ($faseKeys as $key)
+                                <option value="{{ $key }}" @selected(old('fase', $mahasiswaTa->fase) === $key)>{{ $faseLabels[$key] ?? $key }}</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" class="px-2 py-1 rounded-xl bg-brand text-[#0b1420] text-xs">Update</button>
+                    </div>
+                    @error('fase')
+                        <p class="text-xs text-status-danger">{{ $message }}</p>
+                    @enderror
+                    <div data-fase-catatan class="rounded-xl border border-border bg-bg-surface p-2">
+                        <label for="fase-catatan" class="block text-xs font-medium text-text-primary">Alasan menetapkan selesai</label>
+                        <textarea id="fase-catatan" name="catatan" rows="2"
+                            class="mt-1 w-full rounded-xl border border-border bg-bg-surface px-2 py-1 text-xs text-text-primary"
+                            placeholder="Wajib bila berkas finalisasi belum semuanya disetujui">{{ old('catatan') }}</textarea>
+                        <p class="mt-1 text-xs text-text-secondary">Wajib diisi bila berkas finalisasi belum semuanya disetujui. Opsional untuk fase lain.</p>
+                        @error('catatan')
+                            <p class="mt-1 text-xs text-status-danger">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </form>
             @endif
         </div>
     </div>
 
+    {{-- Panel status penyelesaian: penetapan/pembatalan Selesai oleh pembimbing atau penguji. --}}
+    @if ($canSetSelesai || $mahasiswaTa->isFinalFase())
+        @php
+            $stateCounts = $mahasiswaTa->finalization?->stateCounts() ?? [];
+            $approvedItems = (int) ($stateCounts['approved'] ?? 0);
+            $totalItems = $mahasiswaTa->finalization ? count($mahasiswaTa->finalization->items()) : 0;
+            $sisaBerkasFinalisasi = $mahasiswaTa->isFinalFase()
+                ? ((int) ($stateCounts['submitted'] ?? 0) + (int) ($stateCounts['rejected'] ?? 0))
+                : 0;
+            $isPembimbingProgram = $isDosen && $mahasiswaTa->isPembimbing($user);
+            $isPengujiProgram = $isDosen && $mahasiswaTa->isPenguji($user);
+        @endphp
+        <section class="rounded-card border border-border bg-bg-surface p-5" data-completion-panel aria-labelledby="completion-heading">
+            <h2 id="completion-heading" class="font-heading text-base font-semibold text-text-primary">Status penyelesaian</h2>
+            @if (! $mahasiswaTa->isFinalFase())
+                <p class="mt-1 text-sm text-text-secondary">Tahap penyelesaian dimulai setelah mahasiswa mengirim bahan sidang. Pembimbing atau penguji boleh menetapkan status Selesai, meski berkas finalisasi belum semuanya disetujui.</p>
+                <div class="mt-3 rounded-control bg-bg-panel px-3 py-2.5 text-sm text-text-primary">
+                    @if ($mahasiswaTa->finalization)
+                        <p><strong class="font-semibold">{{ $approvedItems }} dari {{ $totalItems }} berkas disetujui</strong></p>
+                        @if ($isPembimbingProgram || $isPengujiProgram)
+                            <a href="{{ route('finalization.review') }}{{ $isPembimbingProgram ? '#finalisasi-'.$mahasiswaTa->finalization->id : '' }}"
+                                class="mt-1 inline-flex text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat berkas finalisasi →</a>
+                        @endif
+                    @else
+                        <p class="text-text-secondary">Belum ada berkas</p>
+                    @endif
+                </div>
+                @if ($canSetSelesai)
+                    <form method="POST" action="{{ route('mahasiswa-ta.selesai', $mahasiswaTa) }}" class="mt-3 space-y-2">
+                        @csrf
+                        <label for="selesai-catatan" class="block text-sm font-medium text-text-primary">Alasan menetapkan selesai <span class="font-normal text-text-secondary">(wajib bila berkas belum semuanya disetujui)</span></label>
+                        <textarea id="selesai-catatan" name="catatan" rows="2"
+                            class="w-full rounded-control border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand/40"
+                            aria-describedby="selesai-catatan-hint">{{ old('catatan') }}</textarea>
+                        <p id="selesai-catatan-hint" class="text-xs text-text-secondary">Wajib diisi bila berkas finalisasi belum semuanya disetujui.</p>
+                        @error('catatan')
+                            <p class="text-xs text-status-danger">{{ $message }}</p>
+                        @enderror
+                        <button type="submit" class="btn-primary inline-flex items-center justify-center rounded-control px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Tetapkan selesai</button>
+                    </form>
+                @endif
+            @else
+                <div class="mt-2 space-y-1 text-sm text-text-primary">
+                    <p class="font-semibold">@if ($mahasiswaTa->selesai_at)Selesai sejak {{ $mahasiswaTa->selesai_at->locale('id')->translatedFormat('d M Y') }}@else Program berstatus Selesai @endif</p>
+                    @if ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_FINALISASI)
+                        <p class="text-text-secondary">Selesai otomatis setelah semua berkas finalisasi disetujui.</p>
+                    @elseif ($mahasiswaTa->selesai_cara === \App\Models\MahasiswaTa::SELESAI_DITETAPKAN)
+                        <p class="text-text-secondary">Selesai ditetapkan oleh {{ $mahasiswaTa->selesaiOleh?->name ?? 'dosen' }}{{ str_ends_with($mahasiswaTa->selesaiOleh?->name ?? 'dosen', '.') ? '' : '.' }}</p>
+                    @endif
+                    @if ($mahasiswaTa->selesai_catatan)
+                        <p class="rounded-control bg-bg-panel px-3 py-2 text-text-secondary">Catatan: {{ $mahasiswaTa->selesai_catatan }}</p>
+                    @endif
+                    @if ($mahasiswaTa->finalization && $sisaBerkasFinalisasi > 0)
+                        <p class="text-xs text-text-secondary">Sisa {{ $sisaBerkasFinalisasi }} berkas finalisasi diarsipkan dan tidak ditagih; riwayat keputusan tetap tersimpan.</p>
+                    @endif
+                </div>
+                @if ($mahasiswaTa->finalization && ($isPembimbingProgram || $isPengujiProgram))
+                    <a href="{{ route('finalization.review') }}{{ $isPembimbingProgram ? '#finalisasi-'.$mahasiswaTa->finalization->id : '' }}"
+                        class="mt-2 inline-flex text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat berkas finalisasi →</a>
+                @endif
+                @if ($canSetSelesai)
+                    <form method="POST" action="{{ route('mahasiswa-ta.selesai.batal', $mahasiswaTa) }}" class="mt-3 space-y-2" onsubmit="return confirm('Batalkan status selesai mahasiswa ini?')">
+                        @csrf
+                        @method('DELETE')
+                        <label for="batal-catatan" class="block text-sm font-medium text-text-primary">Catatan pembatalan <span class="font-normal text-text-secondary">(opsional)</span></label>
+                        <textarea id="batal-catatan" name="catatan" rows="2"
+                            class="w-full rounded-control border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand/40"></textarea>
+                        @error('catatan')
+                            <p class="text-xs text-status-danger">{{ $message }}</p>
+                        @enderror
+                        <button type="submit" class="inline-flex items-center justify-center rounded-control border border-border bg-bg-surface px-3 py-2 text-sm font-semibold text-status-danger hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Batalkan status selesai</button>
+                    </form>
+                @endif
+            @endif
+        </section>
+    @endif
+
     {{-- ===== Ringkasan dashboard mahasiswa (view dosen) ===== --}}
     <div class="space-y-6">
+        @if (! $mahasiswaTa->isFinalFase())
         {{-- Health indicator (self-awareness) --}}
         <div class="px-4 py-3 rounded-card border flex items-center gap-3
             {{ $regularity === 'green' ? 'bg-status-success/10 border-status-success/20 text-status-success' : '' }}
@@ -186,14 +281,20 @@
             </div>
         </div>
 
+        @endif
+
         {{-- Milestone Journey (fase) --}}
         <div class="card p-6 bg-bg-surface rounded-xl border border-border">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="font-heading font-semibold text-text-primary">Perjalanan Fase</h2>
-                <span class="text-sm text-text-secondary">{{ $mahasiswaTa->faseLabel() }} · {{ $percent }}%</span>
+                <span class="text-sm text-text-secondary">{{ $mahasiswaTa->faseLabel() }}@if (! $mahasiswaTa->isFinalFase()) · {{ $percent }}%@endif</span>
             </div>
             @include('partials.milestone', ['faseKeys' => $faseKeys, 'faseIndex' => $faseIndex, 'faseLabels' => $faseLabels ?? []])
-            <p class="mt-3 text-xs text-text-secondary">Fase ditetapkan oleh dosen pembimbing.</p>
+            @if ($mahasiswaTa->inCompletionStage() && ! $mahasiswaTa->isFinalFase())
+                <p class="mt-3 text-xs text-text-secondary">Fase terakhir terbuka otomatis setelah semua berkas finalisasi disetujui dosen terkait, atau ditetapkan dosen pembimbing/penguji.</p>
+            @else
+                <p class="mt-3 text-xs text-text-secondary">Fase ditetapkan oleh dosen pembimbing.</p>
+            @endif
         </div>
 
         {{-- Progres Bimbingan --}}
@@ -294,4 +395,23 @@
         @endif
     </div>
 </div>
+@endsection
+
+@section('scripts')
+<script>
+    // Progressive enhancement: tampilkan alasan menetapkan selesai hanya saat fase akhir dipilih.
+    // Tanpa JS, textarea tetap terlihat dan opsional untuk fase lain.
+    document.querySelectorAll('[data-fase-form]').forEach(function (form) {
+        var select = form.querySelector('select[name="fase"]');
+        var box = form.querySelector('[data-fase-catatan]');
+        if (!select || !box) return;
+        function sync() {
+            var show = select.value === select.dataset.finalFase;
+            box.hidden = !show;
+            box.classList.toggle('hidden', !show);
+        }
+        select.addEventListener('change', sync);
+        sync();
+    });
+</script>
 @endsection
