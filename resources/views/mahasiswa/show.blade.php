@@ -192,7 +192,9 @@
             $stateCounts = $mahasiswaTa->finalization?->stateCounts() ?? [];
             $approvedItems = (int) ($stateCounts['approved'] ?? 0);
             $totalItems = $mahasiswaTa->finalization ? count($mahasiswaTa->finalization->items()) : 0;
+            $sisaBerkasFinalisasi = max(0, $totalItems - $approvedItems);
             $isPembimbingProgram = $isDosen && $mahasiswaTa->isPembimbing($user);
+            $isPengujiProgram = $isDosen && $mahasiswaTa->isPenguji($user);
         @endphp
         <section class="rounded-card border border-border bg-bg-surface p-5" data-completion-panel aria-labelledby="completion-heading">
             <h2 id="completion-heading" class="font-heading text-base font-semibold text-text-primary">Status penyelesaian</h2>
@@ -201,8 +203,8 @@
                 <div class="mt-3 rounded-control bg-bg-panel px-3 py-2.5 text-sm text-text-primary">
                     @if ($mahasiswaTa->finalization)
                         <p><strong class="font-semibold">{{ $approvedItems }} dari {{ $totalItems }} berkas disetujui</strong></p>
-                        @if ($isPembimbingProgram)
-                            <a href="{{ route('finalization.review') }}#finalisasi-{{ $mahasiswaTa->finalization->id }}"
+                        @if ($isPembimbingProgram || $isPengujiProgram)
+                            <a href="{{ route('finalization.review') }}{{ $isPembimbingProgram ? '#finalisasi-'.$mahasiswaTa->finalization->id : '' }}"
                                 class="mt-1 inline-flex text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat berkas finalisasi →</a>
                         @endif
                     @else
@@ -234,7 +236,14 @@
                     @if ($mahasiswaTa->selesai_catatan)
                         <p class="rounded-control bg-bg-panel px-3 py-2 text-text-secondary">Catatan: {{ $mahasiswaTa->selesai_catatan }}</p>
                     @endif
+                    @if ($mahasiswaTa->finalization && $sisaBerkasFinalisasi > 0)
+                        <p class="text-xs text-text-secondary">Sisa {{ $sisaBerkasFinalisasi }} berkas finalisasi diarsipkan dan tidak ditagih; riwayat keputusan tetap tersimpan.</p>
+                    @endif
                 </div>
+                @if ($mahasiswaTa->finalization && ($isPembimbingProgram || $isPengujiProgram))
+                    <a href="{{ route('finalization.review') }}{{ $isPembimbingProgram ? '#finalisasi-'.$mahasiswaTa->finalization->id : '' }}"
+                        class="mt-2 inline-flex text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat berkas finalisasi →</a>
+                @endif
                 @if ($canSetSelesai)
                     <form method="POST" action="{{ route('mahasiswa-ta.selesai.batal', $mahasiswaTa) }}" class="mt-3 space-y-2" onsubmit="return confirm('Batalkan status selesai mahasiswa ini?')">
                         @csrf
@@ -280,7 +289,7 @@
             </div>
             @include('partials.milestone', ['faseKeys' => $faseKeys, 'faseIndex' => $faseIndex, 'faseLabels' => $faseLabels ?? []])
             @if ($mahasiswaTa->inCompletionStage() && ! $mahasiswaTa->isFinalFase())
-                <p class="mt-3 text-xs text-text-secondary">Fase terakhir terbuka otomatis setelah pembimbing menyetujui semua berkas finalisasi, atau ditetapkan dosen pembimbing/penguji.</p>
+                <p class="mt-3 text-xs text-text-secondary">Fase terakhir terbuka otomatis setelah semua berkas finalisasi disetujui dosen terkait, atau ditetapkan dosen pembimbing/penguji.</p>
             @else
                 <p class="mt-3 text-xs text-text-secondary">Fase ditetapkan oleh dosen pembimbing.</p>
             @endif

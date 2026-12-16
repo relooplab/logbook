@@ -215,7 +215,7 @@
                     <p class="text-xs text-text-secondary">Riwayat bimbingan tetap tersimpan dan bisa direkap kapan saja.</p>
                 @elseif ($completion)
                     <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }} · tahap penyelesaian</p>
-                    <p class="text-xs text-text-secondary">Fase {{ $finalFaseLabel }} terbuka otomatis setelah pembimbing menyetujui semua berkas finalisasi, atau ditetapkan dosen pembimbing/penguji.</p>
+                    <p class="text-xs text-text-secondary">Fase {{ $finalFaseLabel }} terbuka otomatis setelah semua berkas finalisasi disetujui dosen terkait, atau ditetapkan dosen pembimbing/penguji.</p>
                 @else
                     <p class="mt-2 text-sm font-semibold text-text-primary">Fase {{ $faseIndex + 1 }} dari {{ count($faseKeys) }}: {{ $ta->faseLabel() }}</p>
                     <p class="text-xs text-text-secondary">@if (isset($faseKeys[$faseIndex + 1]))Berikutnya: {{ $faseLabels[$faseKeys[$faseIndex + 1]] ?? $faseKeys[$faseIndex + 1] }} · @endif Fase ditetapkan oleh dosen pembimbing.</p>

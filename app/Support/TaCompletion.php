@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
  * Tahap penyelesaian di dashboard mahasiswa (setelah bahan sidang dikirim).
  *
  * Menyusun jalur 4 langkah + garis finish:
- *   Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan pembimbing → Selesai
+ *   Sidang → Perbaikan pasca-sidang → Berkas akhir → Persetujuan dosen → Selesai
  * dan memilih SATU fokus (aksi mahasiswa yang paling mendesak, atau apa yang sedang
  * ditunggu dari dosen). Keadaan langkah: done | now | wait | action | todo | optional | skip | goal.
  */
@@ -183,14 +183,14 @@ final class TaCompletion
             default => $this->step('berkas', 'Berkas akhir', $this->sidangDone || $sent + $draftItems > 0 ? 'now' : 'todo', $sent.' dari '.$n.' dikirim'.($draftItems ? ' · '.$draftItems.' draf' : '')),
         };
 
-        // 4. Persetujuan pembimbing
+        // 4. Persetujuan dosen (semua dosen terkait; nilai tetap pembimbing)
         $ok = $this->count('approved');
         $waitingNames = $this->waitingDosenNames();
         match (true) {
-            $ok === $n => $this->step('persetujuan', 'Persetujuan pembimbing', 'done', 'Semua berkas disetujui'),
-            $this->finished => $this->step('persetujuan', 'Persetujuan pembimbing', 'skip', $ok.' dari '.$n.' disetujui'),
-            $this->count('submitted') > 0 => $this->step('persetujuan', 'Persetujuan pembimbing', 'wait', $ok.' dari '.$n.' disetujui'.($waitingNames ? ' · menunggu '.$waitingNames : '')),
-            default => $this->step('persetujuan', 'Persetujuan pembimbing', 'todo', $ok > 0 ? $ok.' dari '.$n.' disetujui' : 'Setelah berkas dikirim'),
+            $ok === $n => $this->step('persetujuan', 'Persetujuan dosen', 'done', 'Semua berkas disetujui'),
+            $this->finished => $this->step('persetujuan', 'Persetujuan dosen', 'skip', $ok.' dari '.$n.' disetujui'),
+            $this->count('submitted') > 0 => $this->step('persetujuan', 'Persetujuan dosen', 'wait', $ok.' dari '.$n.' disetujui'.($waitingNames ? ' · menunggu '.$waitingNames : '')),
+            default => $this->step('persetujuan', 'Persetujuan dosen', 'todo', $ok > 0 ? $ok.' dari '.$n.' disetujui' : 'Setelah berkas dikirim'),
         };
 
         // 5. Selesai
@@ -280,7 +280,7 @@ final class TaCompletion
                 $this->sidangDate
                     ? ucfirst($sidang).' '.($this->sidangDate->isToday() ? 'hari ini' : $this->sidangDate->locale('id')->translatedFormat('d M Y')).($this->submission?->waktu ? ' · '.$this->submission->waktu->format('H:i') : '')
                     : 'Menunggu jadwal '.$sidang,
-                'Setelah '.$sidang.' masih ada tahap penyelesaian: '.$n.' berkas finalisasi harus disetujui pembimbing — atau ditetapkan pembimbing/penguji — sebelum '.$this->jenis.' Anda berstatus Selesai. Anda boleh mulai menyiapkannya sekarang.',
+                'Setelah '.$sidang.' masih ada tahap penyelesaian: '.$n.' berkas finalisasi harus disetujui dosen terkait — atau ditetapkan pembimbing/penguji — sebelum '.$this->jenis.' Anda berstatus Selesai. Anda boleh mulai menyiapkannya sekarang.',
                 null,
                 $this->submission ? ['Lihat bahan '.$sidang, route('seminar-submission.show', $this->submission)] : ['Mulai finalisasi', $this->finalUrl],
                 $this->submission ? [['Mulai siapkan berkas finalisasi', $this->finalUrl]] : [],
@@ -297,7 +297,7 @@ final class TaCompletion
                 'brand',
                 'Langkah yang bisa dikerjakan sekarang',
                 $fresh ? 'Lengkapi '.$n.' berkas finalisasi' : 'Kirim '.count($remaining).' berkas finalisasi yang tersisa',
-                collect($remaining)->map(fn ($i) => ThesisFinalization::ITEM_LABELS[$i])->join(', ', ' dan ').'. Setelah semua disetujui pembimbing — atau ditetapkan pembimbing/penguji — '.$this->jenis.' Anda otomatis berstatus Selesai.',
+                collect($remaining)->map(fn ($i) => ThesisFinalization::ITEM_LABELS[$i])->join(', ', ' dan ').'. Setelah semua disetujui dosen terkait — atau ditetapkan pembimbing/penguji — '.$this->jenis.' Anda otomatis berstatus Selesai.',
                 $waitNote,
                 [$fresh ? 'Mulai finalisasi' : 'Lanjutkan finalisasi', $this->finalUrl],
             );
@@ -311,7 +311,7 @@ final class TaCompletion
             return $this->focusArray(
                 'pending',
                 'Menunggu dosen · belum selesai',
-                $waiting.' berkas menunggu persetujuan'.($names ? ' '.$names : ' pembimbing'),
+                $waiting.' berkas menunggu persetujuan'.($names ? ' '.$names : ' dosen terkait'),
                 'Anda akan diberi tahu lewat notifikasi begitu berkas disetujui atau perlu diperbaiki. Status Selesai terbuka setelah semua disetujui atau ditetapkan pembimbing/penguji.',
                 $waitNote,
                 ['Lihat status berkas', $this->finalUrl],
@@ -335,7 +335,7 @@ final class TaCompletion
         $date = $ta->selesai_at?->locale('id')->translatedFormat('d M Y');
         $desc = match (true) {
             $ta->selesai_cara === MahasiswaTa::SELESAI_DITETAPKAN => 'Ditetapkan selesai oleh '.($ta->selesaiOleh?->name ?? 'dosen').($date ? ' pada '.$date : '').'.',
-            $ta->selesai_cara === MahasiswaTa::SELESAI_FINALISASI => 'Semua berkas finalisasi disetujui pembimbing'.($date ? ' pada '.$date : '').'.',
+            $ta->selesai_cara === MahasiswaTa::SELESAI_FINALISASI => 'Semua berkas finalisasi disetujui dosen terkait'.($date ? ' pada '.$date : '').'.',
             default => 'Seluruh tahap bimbingan sudah selesai.',
         };
 
@@ -421,7 +421,7 @@ final class TaCompletion
         ] : null;
     }
 
-    /** Nama pembimbing saat ini yang masih harus memutuskan berkas yang sudah dikirim. */
+    /** Nama dosen terkait saat ini yang masih harus memutuskan berkas yang sudah dikirim. */
     private function waitingDosenNames(): ?string
     {
         if (! $this->finalization) {
