@@ -214,6 +214,18 @@ class StudentDashboardCompletionTest extends TestCase
         $this->assertStringNotContainsString('Tidak ada tindakan lain yang tertunda', $html);
     }
 
+    public function test_label_tahap_persetujuan_memakai_istilah_dosen_terkait(): void
+    {
+        $ta = $this->program();
+        $this->bahanSidang($ta, -30);
+        $this->finalization($ta, ['abstrak' => 'approved', 'keyword' => 'approved', 'cover' => 'approved', 'pengesahan' => 'approved', 'full_file' => 'submitted']);
+        $html = $this->dashboard();
+
+        $this->assertStringContainsString('Persetujuan dosen', $html);
+        $this->assertStringNotContainsString('Persetujuan pembimbing', $html);
+        $this->assertStringContainsString('data-completion-step="persetujuan" data-state="wait"', $html);
+    }
+
     public function test_selesai_ditetapkan_dosen_menampilkan_kartu_selesai(): void
     {
         $ta = $this->program([

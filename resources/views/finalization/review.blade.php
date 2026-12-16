@@ -13,6 +13,15 @@
         'rejected' => 'bg-status-danger/10 text-status-danger',
     ];
     $focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+    $tzLabel = config('app.timezone') === 'Asia/Jakarta' ? 'WIB' : (string) config('app.timezone');
+    $fmtTime = fn ($dt) => $dt
+        ? $dt->copy()->timezone(config('app.timezone'))->locale('id')->translatedFormat('d M Y H:i').' '.$tzLabel
+        : '-';
+    $actionLabels = [
+        \App\Models\FinalizationDecision::ACTION_APPROVED => 'Disetujui',
+        \App\Models\FinalizationDecision::ACTION_REJECTED => 'Ditolak',
+        \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED => 'Diminta revisi',
+    ];
 @endphp
 <div class="mx-auto max-w-5xl min-w-0 space-y-5">
     @if ($errors->any())
@@ -28,7 +37,7 @@
         <div class="min-w-0">
             <p class="text-xs font-semibold uppercase tracking-widest text-brand">Tahap penyelesaian</p>
             <h1 class="mt-1 font-heading text-2xl font-bold text-text-primary">Review Finalisasi</h1>
-            <p class="mt-1 text-sm text-text-secondary">Berkas finalisasi mahasiswa bimbingan Anda yang perlu diperiksa atau sudah diputuskan.</p>
+            <p class="mt-1 text-sm text-text-secondary">Berkas finalisasi mahasiswa yang Anda bimbing atau uji dan perlu diperiksa atau sudah diputuskan. Cukup satu keputusan dosen terkait untuk tiap berkas.</p>
         </div>
         <a href="{{ route('dashboard') }}" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-medium {{ $focusRing }}">← Dashboard</a>
     </div>
@@ -37,22 +46,27 @@
         <div class="card px-6 py-10 text-center">
             <span class="material-symbols-outlined icon-lg text-text-secondary" aria-hidden="true">task_alt</span>
             <h2 class="mt-2 font-heading text-lg font-semibold text-text-primary">Belum ada finalisasi untuk direview</h2>
-            <p class="mt-1 text-sm text-text-secondary">Berkas finalisasi mahasiswa bimbingan Anda akan muncul di sini setelah mereka mengirimkannya.</p>
+            <p class="mt-1 text-sm text-text-secondary">Berkas finalisasi mahasiswa yang Anda bimbing atau uji akan muncul di sini setelah mereka mengirimkannya.</p>
         </div>
     @else
         @foreach ($finalizations as $f)
             @php
                 $ta = $f->mahasiswaTa;
                 $items = $f->items();
+                $isFinal = $ta?->isFinalFase() ?? false;
                 $awaiting = $ta ? $f->itemsAwaiting($user) : [];
                 $approvedCount = collect($items)->filter(fn ($item) => $f->{$item.'_status'} === \App\Models\ThesisFinalization::STATUS_APPROVED)->count();
                 $totalItems = count($items);
                 $persen = $totalItems > 0 ? (int) round($approvedCount / $totalItems * 100) : 0;
                 $canSet = $ta && $completion->canSetSelesai($user, $ta);
                 $complete = $ta && $completion->finalizationComplete($ta);
+                $isPembimbing = $ta && $ta->isPembimbing($user);
+                $decisions = $f->decisions
+                    ->sortBy(fn ($d) => (($d->created_at?->getTimestamp() ?? 0) * 1000000) + ($d->id ?? 0))
+                    ->values();
             @endphp
             @if ($ta)
-                <section id="finalisasi-{{ $f->id }}" class="card min-w-0 space-y-4 p-5 sm:p-6" data-finalization-id="{{ $f->id }}">
+                <section id="finalisasi-{{ $f->id }}" class="card min-w-0 space-y-4 p-5 sm:p-6" data-finalization-id="{{ $f->id }}" data-final-state="{{ $isFinal ? 'selesai' : 'aktif' }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <h2 class="font-heading text-lg font-bold text-text-primary">{{ $ta->mahasiswa?->name ?? 'Mahasiswa' }}</h2>
@@ -88,26 +102,57 @@
                                 $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
                                 $isAwaiting = in_array($item, $awaiting, true);
                                 $itemApprovals = $f->approvals->where('item', $item);
-                                $rejectedApprovals = $itemApprovals->where('status', 'rejected');
+                                $itemDecisions = $decisions->where('item', $item)->values();
+                                $lastDecision = $itemDecisions->last();
+                                $lastRejectedDecision = $itemDecisions
+                                    ->whereIn('action', [\App\Models\FinalizationDecision::ACTION_REJECTED, \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED])
+                                    ->last();
+                                $fallbackApproval = $itemApprovals
+                                    ->whereIn('status', ['approved', 'rejected'])
+                                    ->sortByDesc(fn ($a) => (($a->updated_at?->getTimestamp() ?? 0) * 1000000) + ($a->id ?? 0))
+                                    ->first();
+                                $deciderName = $lastDecision?->user?->name
+                                    ?? $fallbackApproval?->pembimbing?->name
+                                    ?? (in_array($state, ['approved', 'rejected'], true) && $itemApprovals->isNotEmpty() ? 'Dosen' : null);
+                                $deciderAt = $lastDecision?->created_at ?? $fallbackApproval?->updated_at;
+                                $approverId = null;
+                                if ($state === 'approved') {
+                                    $approvedDecision = $itemDecisions
+                                        ->where('action', \App\Models\FinalizationDecision::ACTION_APPROVED)
+                                        ->last();
+                                    $approverId = $approvedDecision?->user_id
+                                        ?? $f->{$item.'_approved_by_id'}
+                                        ?? $itemApprovals->where('status', 'approved')->sortByDesc(fn ($a) => (($a->updated_at?->getTimestamp() ?? 0) * 1000000) + ($a->id ?? 0))->first()?->pembimbing_id;
+                                }
+                                $until = $state === 'approved' ? $f->reopenUntil($item) : null;
+                                $canReopen = $state === 'approved' && $f->canReopen($user, $item);
                                 $displayLabel = $label.($isFile ? ' (PDF)' : '');
                             @endphp
                             <div class="rounded-control border border-border bg-bg-panel p-3 sm:p-4" data-review-item="{{ $item }}" data-state="{{ $state }}">
                                 <div class="flex flex-wrap items-start justify-between gap-2">
-                                    <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                        <span class="text-sm font-semibold text-text-primary">{{ $displayLabel }}</span>
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $stateChip[$state] ?? 'bg-bg-hover text-text-secondary' }}">
-                                            {{ \App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state }}
-                                        </span>
+                                    <div class="min-w-0">
+                                        <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-text-primary">{{ $displayLabel }}</span>
+                                            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $stateChip[$state] ?? 'bg-bg-hover text-text-secondary' }}">
+                                                {{ \App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state }}
+                                            </span>
+                                        </div>
+                                        @if (in_array($state, ['approved', 'rejected'], true) && $deciderName)
+                                            <p class="mt-1 text-xs text-text-secondary" data-review-decider>
+                                                @if ($state === 'approved')
+                                                    Disetujui oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
+                                                @else
+                                                    Perlu perbaikan oleh <span class="font-semibold text-text-primary">{{ $deciderName }}</span>
+                                                @endif
+                                                @if ($deciderAt)
+                                                    · {{ $fmtTime($deciderAt) }}
+                                                @endif
+                                            </p>
+                                        @endif
                                     </div>
                                     <div class="flex flex-wrap items-center gap-2">
                                         @if ($isFile && $f->itemFilled($item))
                                             <a href="{{ route('finalization.file', [$f, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat PDF</a>
-                                        @endif
-                                        @if ($state === 'approved' && ! $f->mahasiswaTa?->isFinalFase())
-                                            <form method="POST" action="{{ route('finalization.unlock', [$f, $item]) }}">
-                                                @csrf
-                                                <button type="submit" class="rounded-control bg-bg-hover px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary {{ $focusRing }}">Buka kembali</button>
-                                            </form>
                                         @endif
                                     </div>
                                 </div>
@@ -127,26 +172,90 @@
                                     @else
                                         <p class="text-text-secondary">Belum ada isi.</p>
                                     @endif
-                                    @if ($state === 'submitted' && ! $isAwaiting)
-                                        @php
-                                            $others = $f->pendingDosenFor($item)->pluck('name');
-                                        @endphp
-                                        <p class="mt-1 text-xs text-text-secondary" data-review-waiting-other>Anda sudah menyetujui{{ $others->isNotEmpty() ? ' · menunggu '.$others->join(', ', ' dan ').(str_ends_with($others->join(', ', ' dan '), '.') ? '' : '.') : '.' }}</p>
+                                    @if ($state === 'submitted')
+                                        <p class="mt-1 text-xs text-text-secondary" data-review-pending>
+                                            @if ($isFinal)
+                                                Program sudah Selesai; berkas yang masih menunggu tidak dapat diputuskan lagi.
+                                            @elseif ($isAwaiting)
+                                                Menunggu keputusan Anda.
+                                            @else
+                                                Menunggu keputusan dosen terkait.
+                                            @endif
+                                        </p>
                                     @endif
                                 </div>
 
-                                @if ($state === 'rejected' && $rejectedApprovals->isNotEmpty())
-                                    <div class="mt-2 space-y-1">
-                                        @foreach ($rejectedApprovals as $rejected)
+                                @if ($state === 'rejected')
+                                    <div class="mt-2 space-y-1" data-review-rejection>
+                                        @if ($lastRejectedDecision)
                                             <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
-                                                <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $rejected->updated_at->locale('id')->translatedFormat('d M Y') }}@endif:</span>
-                                                {{ $rejected->alasan }}
+                                                <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · {{ $actionLabels[$lastRejectedDecision->action] ?? 'Perlu perbaikan' }}:</span>
+                                                {{ $lastRejectedDecision->alasan }}
                                             </p>
-                                        @endforeach
+                                        @else
+                                            @foreach ($itemApprovals->where('status', 'rejected') as $rejected)
+                                                <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
+                                                    <span class="font-semibold">{{ $rejected->pembimbing?->name ?? 'Dosen' }}@if ($rejected->updated_at) · {{ $fmtTime($rejected->updated_at) }}@endif:</span>
+                                                    {{ $rejected->alasan }}
+                                                </p>
+                                            @endforeach
+                                        @endif
                                     </div>
                                 @endif
 
-                                @if ($isAwaiting)
+                                @if ($itemDecisions->isNotEmpty())
+                                    <div class="mt-2 rounded-control border border-border bg-bg-surface px-3 py-2" data-review-history>
+                                        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-secondary">Riwayat keputusan</p>
+                                        <ul class="mt-1 space-y-0.5 text-xs text-text-secondary">
+                                            @foreach ($itemDecisions as $decision)
+                                                <li>
+                                                    <span class="font-medium text-text-primary">{{ $decision->user?->name ?? 'Dosen' }}</span>
+                                                    · {{ $actionLabels[$decision->action] ?? ucfirst($decision->action) }}
+                                                    @if ($decision->created_at)
+                                                        · {{ $fmtTime($decision->created_at) }}
+                                                    @endif
+                                                    @if (filled($decision->alasan))
+                                                        — {{ $decision->alasan }}
+                                                    @endif
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @endif
+
+                                @if ($state === 'approved')
+                                    @if ($canReopen)
+                                        <div class="mt-3 rounded-control border border-brand/30 bg-brand/[0.06] p-3" data-reopen-box>
+                                            <p class="text-xs font-semibold text-text-primary">Minta perbaikan · batas permintaan {{ $fmtTime($until) }}</p>
+                                            <p class="mt-1 text-xs text-text-secondary">
+                                                Tindakan ini mengubah {{ $displayLabel }} menjadi <strong class="font-semibold text-text-primary">Perlu diperbaiki</strong>.
+                                                Mahasiswa perlu mengirim versi baru dan dosen terkait mengambil keputusan ulang; berkas lain tetap utuh.
+                                                Bila program sudah Selesai, status Selesai dibatalkan dan program kembali ke tahap {{ $ta->isKp() ? 'Seminar KP' : 'Sidang' }}.
+                                            </p>
+                                            <form method="POST" action="{{ route('finalization.unlock', [$f, $item]) }}" class="mt-2 space-y-2" data-reopen-form>
+                                                @csrf
+                                                <label for="unlock-alasan-{{ $f->id }}-{{ $item }}" class="block text-xs font-semibold text-text-secondary">Alasan permintaan revisi {{ $label }} (5–1000 karakter)</label>
+                                                <textarea id="unlock-alasan-{{ $f->id }}-{{ $item }}" name="alasan" rows="2" required minlength="5" maxlength="1000" placeholder="Jelaskan alasan perbaikan yang diperlukan..." class="w-full rounded-control border border-border bg-bg-surface px-3 py-1.5 text-xs text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"></textarea>
+                                                <button type="submit" class="rounded-control border border-status-danger/40 bg-status-danger/10 px-3 py-1.5 text-xs font-semibold text-status-danger hover:bg-status-danger/20 {{ $focusRing }}">Minta perbaikan</button>
+                                            </form>
+                                        </div>
+                                    @else
+                                        @php
+                                            $isOwnApproval = $approverId !== null && (int) $approverId === (int) $user->id;
+                                        @endphp
+                                        @if ($until === null)
+                                            <p class="mt-2 text-xs text-text-secondary" data-reopen-unavailable>Tanggal persetujuan pertama tidak tersedia; permintaan revisi tidak dibuka.</p>
+                                        @elseif (now()->startOfSecond()->greaterThan($until->copy()->startOfSecond()))
+                                            <p class="mt-2 text-xs text-text-secondary" data-reopen-expired>Permintaan revisi kedaluwarsa: jendela ditutup pada {{ $fmtTime($until) }}.</p>
+                                        @elseif ($isOwnApproval)
+                                            <p class="mt-2 text-xs text-text-secondary" data-reopen-self>Anda pemberi persetujuan {{ mb_strtolower($label) }}; dosen lain yang terkait dapat meminta revisi sampai {{ $fmtTime($until) }}.</p>
+                                        @else
+                                            <p class="mt-2 text-xs text-text-secondary" data-reopen-unavailable>Permintaan revisi tidak tersedia untuk berkas ini.</p>
+                                        @endif
+                                    @endif
+                                @endif
+
+                                @if ($isAwaiting && ! $isFinal)
                                     <div class="mt-3 flex flex-wrap items-start gap-3 border-t border-border pt-3">
                                         <form method="POST" action="{{ route('finalization.approve', [$f, $item]) }}">
                                             @csrf
@@ -169,7 +278,7 @@
                         @endforeach
                     </div>
 
-                    @if (count($awaiting) > 1)
+                    @if (! $isFinal && count($awaiting) > 1)
                         <form method="POST" action="{{ route('finalization.approve-all', $f) }}">
                             @csrf
                             <button type="submit" class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold {{ $focusRing }}">
@@ -178,14 +287,18 @@
                         </form>
                     @endif
 
-                    <form method="POST" action="{{ route('finalization.nilai', $f) }}" class="flex flex-wrap items-end gap-2 border-t border-border pt-3">
-                        @csrf
-                        <div>
-                            <label for="nilai-{{ $f->id }}" class="mb-1 block text-xs font-semibold text-text-secondary">Nilai Akhir</label>
-                            <input type="number" id="nilai-{{ $f->id }}" name="nilai" min="0" max="100" step="0.01" value="{{ $f->nilai }}" class="w-32 rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-                        </div>
-                        <button type="submit" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">Simpan Nilai</button>
-                    </form>
+                    @if ($isPembimbing)
+                        <form method="POST" action="{{ route('finalization.nilai', $f) }}" class="flex flex-wrap items-end gap-2 border-t border-border pt-3">
+                            @csrf
+                            <div>
+                                <label for="nilai-{{ $f->id }}" class="mb-1 block text-xs font-semibold text-text-secondary">Nilai Akhir</label>
+                                <input type="number" id="nilai-{{ $f->id }}" name="nilai" min="0" max="100" step="0.01" value="{{ $f->nilai }}" class="w-32 rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            </div>
+                            <button type="submit" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">Simpan Nilai</button>
+                        </form>
+                    @else
+                        <p class="border-t border-border pt-3 text-xs text-text-secondary">Nilai akhir hanya dapat diisi oleh pembimbing program.</p>
+                    @endif
 
                     <div class="rounded-control border border-border bg-bg-panel p-4">
                         <h3 class="font-heading text-sm font-semibold text-text-primary">Status penyelesaian</h3>
