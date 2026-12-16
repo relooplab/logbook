@@ -13,7 +13,19 @@ class FinalizationDecision extends Model
 
     public const ACTION_REVISION_REQUESTED = 'revision_requested';
 
-    protected $fillable = ['finalization_id', 'item', 'user_id', 'action', 'alasan'];
+    protected $fillable = ['finalization_id', 'item', 'user_id', 'pelaku_nama', 'action', 'alasan'];
+
+    /** Nama pelaku saat keputusan dibuat; fallback relasi user untuk data legacy. */
+    public function actorName(): string
+    {
+        if (filled($this->pelaku_nama)) {
+            return (string) $this->pelaku_nama;
+        }
+
+        $name = $this->user?->name;
+
+        return filled($name) ? (string) $name : 'Dosen';
+    }
 
     public function finalization(): BelongsTo
     {

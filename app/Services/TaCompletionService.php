@@ -54,6 +54,7 @@ class TaCompletionService
                 'selesai_oleh_id' => $by?->id,
                 'selesai_cara' => $cara,
                 'selesai_catatan' => filled($catatan) ? trim($catatan) : null,
+                'revisi_dibuka_at' => null,
             ]);
             $ta->setRawAttributes($locked->getAttributes(), true);
 
