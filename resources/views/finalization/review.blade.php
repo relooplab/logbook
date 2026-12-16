@@ -17,6 +17,15 @@
     $fmtTime = fn ($dt) => $dt
         ? $dt->copy()->timezone(config('app.timezone'))->locale('id')->translatedFormat('d M Y H:i').' '.$tzLabel
         : '-';
+    $actorName = function ($decision) {
+        if (! $decision) {
+            return 'Dosen';
+        }
+
+        return method_exists($decision, 'actorName')
+            ? $decision->actorName()
+            : ($decision->user?->name ?? 'Dosen');
+    };
     $actionLabels = [
         \App\Models\FinalizationDecision::ACTION_APPROVED => 'Disetujui',
         \App\Models\FinalizationDecision::ACTION_REJECTED => 'Ditolak',
@@ -116,9 +125,9 @@
                                     ->whereIn('status', ['approved', 'rejected'])
                                     ->sortByDesc(fn ($a) => (($a->updated_at?->getTimestamp() ?? 0) * 1000000) + ($a->id ?? 0))
                                     ->first();
-                                $deciderName = $lastDecision?->user?->name
-                                    ?? $fallbackApproval?->pembimbing?->name
+                                $fallbackDeciderName = $fallbackApproval?->pembimbing?->name
                                     ?? (in_array($state, ['approved', 'rejected'], true) && $itemApprovals->isNotEmpty() ? 'Dosen' : null);
+                                $deciderName = $lastDecision ? $actorName($lastDecision) : $fallbackDeciderName;
                                 $deciderAt = $lastDecision?->created_at ?? $fallbackApproval?->updated_at;
                                 $approverId = null;
                                 if ($state === 'approved') {
@@ -198,7 +207,7 @@
                                         <div class="mt-2 space-y-1">
                                             @if ($lastRejectedDecision)
                                                 <p class="rounded-control border-l-4 border-border bg-bg-hover px-3 py-1.5 text-xs text-text-secondary">
-                                                    <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · Riwayat permintaan perbaikan:</span>
+                                                    <span class="font-semibold">{{ $actorName($lastRejectedDecision) }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · Riwayat permintaan perbaikan:</span>
                                                     {{ $lastRejectedDecision->alasan }}
                                                 </p>
                                             @else
@@ -214,7 +223,7 @@
                                         <div class="mt-2 space-y-1" data-review-rejection>
                                             @if ($lastRejectedDecision)
                                                 <p class="rounded-control border-l-4 border-status-danger bg-status-danger/10 px-3 py-1.5 text-xs text-status-danger">
-                                                    <span class="font-semibold">{{ $lastRejectedDecision->user?->name ?? 'Dosen' }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · {{ $actionLabels[$lastRejectedDecision->action] ?? 'Perlu perbaikan' }}:</span>
+                                                    <span class="font-semibold">{{ $actorName($lastRejectedDecision) }}@if ($lastRejectedDecision->created_at) · {{ $fmtTime($lastRejectedDecision->created_at) }}@endif · {{ $actionLabels[$lastRejectedDecision->action] ?? 'Perlu perbaikan' }}:</span>
                                                     {{ $lastRejectedDecision->alasan }}
                                                 </p>
                                             @else
@@ -235,7 +244,7 @@
                                         <ul class="mt-1 space-y-0.5 text-xs text-text-secondary">
                                             @foreach ($itemDecisions as $decision)
                                                 <li>
-                                                    <span class="font-medium text-text-primary">{{ $decision->user?->name ?? 'Dosen' }}</span>
+                                                    <span class="font-medium text-text-primary">{{ $actorName($decision) }}</span>
                                                     · {{ $actionLabels[$decision->action] ?? ucfirst($decision->action) }}
                                                     @if ($decision->created_at)
                                                         · {{ $fmtTime($decision->created_at) }}
