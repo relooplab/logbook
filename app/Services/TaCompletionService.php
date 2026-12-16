@@ -80,7 +80,7 @@ class TaCompletionService
     }
 
     /** Kembalikan program ke fase sebelum akhir (TA: sidang, KP: seminar_kp). True bila berubah. */
-    public function revert(MahasiswaTa $ta, User $by, ?string $catatan = null): bool
+    public function revert(MahasiswaTa $ta, User $by, ?string $catatan = null, bool $notify = true): bool
     {
         $changed = DB::transaction(function () use ($ta) {
             $locked = MahasiswaTa::whereKey($ta->id)->lockForUpdate()->firstOrFail();
@@ -105,12 +105,14 @@ class TaCompletionService
 
         $this->audit('Status selesai dibatalkan', $ta, $by, ['catatan' => $catatan]);
 
-        $jenis = $ta->jenisLabel();
-        $this->notifyStudents(
-            $ta,
-            "Status selesai {$jenis} Anda dibatalkan oleh {$by->name}".(filled($catatan) ? ': '.trim($catatan) : '.'),
-            "Status {$jenis} diperbarui"
-        );
+        if ($notify) {
+            $jenis = $ta->jenisLabel();
+            $this->notifyStudents(
+                $ta,
+                "Status selesai {$jenis} Anda dibatalkan oleh {$by->name}".(filled($catatan) ? ': '.trim($catatan) : '.'),
+                "Status {$jenis} diperbarui"
+            );
+        }
 
         return true;
     }

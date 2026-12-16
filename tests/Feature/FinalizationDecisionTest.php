@@ -12,10 +12,14 @@ use App\Notifications\ActivityNotification;
 use App\Notifications\FinalizationReviewRequested;
 use App\Services\TaCompletionService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -569,6 +573,7 @@ class FinalizationDecisionTest extends TestCase
         $sent = Notification::sent($mhs, ActivityNotification::class)->filter(fn ($n) => str_contains($n->message, 'meminta revisi'));
         $this->assertCount(1, $sent);
         $this->assertSame(['database', 'mail'], $sent->first()->channels);
+        $this->assertStringContainsString('Status Selesai ikut dibatalkan', $sent->first()->message);
         $taFresh = $ta->fresh();
         $this->assertSame('sidang', $taFresh->fase);
         $this->assertNull($taFresh->selesai_at);
@@ -719,5 +724,269 @@ class FinalizationDecisionTest extends TestCase
         $kpRow = $rows->first(fn ($r) => $r['finalization']->mahasiswa_ta_id === $kp->id);
         $this->assertNotNull($kpRow);
         $this->assertSame(['full_file'], $kpRow['items']);
+    }
+
+    // ---------------------------------------------------------------- revisi 1
+
+    private function directStore(MahasiswaTa $ta, User $user, array $payload, array $files = [])
+    {
+        $this->actingAs($user);
+        $request = Request::create(
+            route('finalization.store', $ta),
+            'POST',
+            $payload,
+            [],
+            $files,
+            ['HTTP_REFERER' => route('finalization.index', $ta)]
+        );
+        $request->setUserResolver(fn () => $user);
+        $request->setLaravelSession(app('session.store'));
+
+        return app(\App\Http\Controllers\FinalizationController::class)->store($request, $ta);
+    }
+
+    public function test_revisi_pasca_selesai_manual_tetap_terlihat_setelah_draft_dan_kirim(): void
+    {
+        Carbon::setTestNow('2026-03-01 08:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $mhs = $this->user('mahasiswa', 'Mhs Draft');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id, 'penguji_1_id' => $p2->id], 'achievement', 'ta', 'aktif', $mhs);
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_DITETAPKAN,
+            'selesai_catatan' => 'Berkas fisik diterima.',
+        ]);
+        $f = $ta->finalization()->create([
+            'abstrak' => 'Abstrak lama',
+            'abstrak_status' => 'approved',
+            'abstrak_first_approved_at' => now(),
+            'abstrak_approved_by_id' => $p1->id,
+        ]);
+
+        $this->unlockViaHttp($p2, $f, 'abstrak', 'Perbaiki abstrak pasca selesai.')->assertSessionHas('success');
+        $this->assertSame('sidang', $ta->fresh()->fase);
+        $this->assertSame('rejected', $f->fresh()->abstrak_status);
+
+        // Simpan revisi sebagai draf: status rejected hilang, tetapi tahap
+        // penyelesaian tetap diakses berdasarkan riwayat revision_requested.
+        $this->actingAs($mhs)->post(route('finalization.store', $ta), [
+            'aksi' => 'draft',
+            'abstrak' => 'Abstrak revisi draf',
+        ])->assertRedirect()->assertSessionHas('success');
+        $fresh = $f->fresh();
+        $this->assertSame('draft', $fresh->abstrak_status);
+        $this->assertSame('Abstrak revisi draf', $fresh->abstrak);
+        $this->assertTrue($ta->fresh()->inCompletionStage());
+
+        $html = $this->actingAs($mhs)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-next-step="completion"', $html);
+        $this->assertStringContainsString(route('finalization.index', $ta), $html);
+        $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
+        $this->assertStringContainsString('href="'.route('finalization.index', $ta).'"', $sidebar);
+        $this->assertStringContainsString('Finalisasi TA', $sidebar);
+        $this->actingAs($mhs)->get(route('finalization.index', $ta))->assertOk();
+
+        $this->actingAs($mhs)->post(route('finalization.store', $ta), [
+            'aksi' => 'kirim',
+            'abstrak' => 'Abstrak revisi final',
+        ])->assertRedirect()->assertSessionHas('success');
+        $fresh = $f->fresh();
+        $this->assertSame('submitted', $fresh->abstrak_status);
+        $this->assertTrue($ta->fresh()->inCompletionStage());
+
+        $html = $this->actingAs($mhs)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-next-step="completion"', $html);
+        $this->assertStringContainsString(route('finalization.index', $ta), $html);
+        $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
+        $this->assertStringContainsString('href="'.route('finalization.index', $ta).'"', $sidebar);
+        $this->assertStringContainsString('Finalisasi TA', $sidebar);
+    }
+
+    public function test_reject_biasa_pra_sidang_tidak_memicu_tahap_penyelesaian_atau_menu(): void
+    {
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $mhs = $this->user('mahasiswa', 'Mhs Pra');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id, 'penguji_1_id' => $p2->id], 'penyusunan_laporan', 'ta', 'aktif', $mhs);
+        $f = $ta->finalization()->create(['abstrak' => 'Abstrak', 'abstrak_status' => 'submitted']);
+
+        $this->actingAs($p1)
+            ->post(route('finalization.reject', [$f, 'abstrak']), ['alasan' => 'Abstrak belum lengkap.'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('rejected', $f->fresh()->abstrak_status);
+        $this->assertFalse($ta->fresh()->inCompletionStage());
+
+        $html = $this->actingAs($mhs)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-next-step="completion"', $html);
+        $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
+        $this->assertStringNotContainsString(route('finalization.index', $ta), $sidebar);
+        $this->assertStringNotContainsString('Finalisasi TA', $sidebar);
+
+        // Fase sidang tanpa bahan + reject biasa juga bukan tahap penyelesaian.
+        $ta2 = $this->program(['pembimbing_1_id' => $p1->id], 'sidang', 'ta', 'aktif', $this->user('mahasiswa', 'Mhs Pra 2'));
+        $g = $ta2->finalization()->create(['abstrak' => 'Abstrak', 'abstrak_status' => 'submitted']);
+        $this->actingAs($p1)
+            ->post(route('finalization.reject', [$g, 'abstrak']), ['alasan' => 'Abstrak belum lengkap.'])
+            ->assertSessionHas('success');
+        $this->assertFalse($ta2->fresh()->inCompletionStage());
+    }
+
+    public function test_fase_selesai_menolak_keputusan_submitted_dan_kirim_baru_tetap_boleh_lihat_dan_nilai(): void
+    {
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $mhs = $this->user('mahasiswa', 'Mhs Final');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id, 'penguji_1_id' => $p2->id], 'achievement', 'ta', 'aktif', $mhs);
+        $ta->update([
+            'selesai_at' => now(),
+            'selesai_oleh_id' => $p1->id,
+            'selesai_cara' => MahasiswaTa::SELESAI_DITETAPKAN,
+            'selesai_catatan' => 'Berkas fisik diterima.',
+        ]);
+        $oldPath = 'finalization/'.$ta->id.'/cover-lama.pdf';
+        Storage::disk('local')->put($oldPath, 'pdf lama');
+        $f = $ta->finalization()->create([
+            'abstrak' => 'Abstrak',
+            'abstrak_status' => 'submitted',
+            'keyword' => 'lama',
+            'keyword_status' => 'draft',
+            'cover_path' => $oldPath,
+            'cover_original_name' => 'cover-lama.pdf',
+            'cover_status' => 'approved',
+        ]);
+        FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'pending']);
+        FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'cover', 'pembimbing_id' => $p1->id, 'status' => 'approved']);
+
+        $this->actingAs($p1)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHasErrors('item');
+        $this->actingAs($p1)
+            ->post(route('finalization.reject', [$f, 'abstrak']), ['alasan' => 'Alasan penolakan cukup panjang.'])
+            ->assertSessionHasErrors('item');
+        $this->actingAs($p1)->post(route('finalization.approve-all', $f))->assertRedirect()->assertSessionHas('success');
+
+        $fresh = $f->fresh();
+        $this->assertSame('submitted', $fresh->abstrak_status);
+        $this->assertSame(0, FinalizationDecision::where('finalization_id', $f->id)->count());
+        $this->assertSame([], $fresh->itemsAwaiting($p1));
+
+        // KIRIM baru ditolak sebelum write; berkas lama tetap, tidak ada berkas baru.
+        $this->actingAs($mhs)->post(route('finalization.store', $ta), [
+            'aksi' => 'kirim',
+            'keyword' => 'kata kunci baru',
+            'cover' => $this->pdf('cover-baru.pdf'),
+        ])->assertSessionHasErrors('aksi');
+        $fresh = $f->fresh();
+        $this->assertSame('lama', $fresh->keyword);
+        $this->assertSame('draft', $fresh->keyword_status);
+        $this->assertSame($oldPath, $fresh->cover_path);
+        $this->assertSame('approved', $fresh->cover_status);
+        $this->assertSame([$oldPath], Storage::disk('local')->allFiles());
+
+        // Lihat dan nilai tetap seperti semula.
+        $this->actingAs($mhs)->get(route('finalization.index', $ta))->assertOk();
+        $this->actingAs($p1)->post(route('finalization.nilai', $f), ['nilai' => 91])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('91', (string) $f->fresh()->nilai);
+    }
+
+    public function test_user_bukan_dosen_tidak_dapat_bertindak_sebagai_reviewer_atau_pembimbing(): void
+    {
+        $palsu = $this->user('mahasiswa', 'Bukan Dosen');
+        $mhs = $this->user('mahasiswa', 'Mhs Lain');
+        $ta = $this->program(['pembimbing_1_id' => $palsu->id], 'sidang', 'ta', 'aktif', $mhs);
+        $f = $ta->finalization()->create(['abstrak' => 'Abstrak', 'abstrak_status' => 'submitted']);
+        FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $palsu->id, 'status' => 'pending']);
+
+        $this->actingAs($palsu)->post(route('finalization.approve', [$f, 'abstrak']))->assertForbidden();
+        $this->actingAs($palsu)
+            ->post(route('finalization.reject', [$f, 'abstrak']), ['alasan' => 'Alasan cukup panjang.'])
+            ->assertForbidden();
+        $this->actingAs($palsu)->post(route('finalization.nilai', $f), ['nilai' => 90])->assertForbidden();
+
+        $this->assertSame('submitted', $f->fresh()->abstrak_status);
+        $this->assertNull($f->fresh()->nilai);
+    }
+
+    public function test_store_stale_paralel_tidak_mereset_status_dan_tidak_mengirim_notifikasi_ganda(): void
+    {
+        $p1 = $this->user('dosen', 'P1');
+        $mhs = $this->user('mahasiswa', 'Mhs Stale');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id], 'sidang', 'ta', 'aktif', $mhs);
+        $f = $ta->finalization()->create(['abstrak' => 'Isi awal', 'abstrak_status' => 'draft']);
+        $staleTa = MahasiswaTa::with('finalization')->findOrFail($ta->id);
+        $this->assertSame('draft', $staleTa->finalization->abstrak_status);
+
+        // Kiriman pertama selesai lebih dulu.
+        $this->submit($ta, ['abstrak' => 'Isi final']);
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+
+        // POST paralel dengan model TA/F lama (draft) mencoba menyimpan draf.
+        $this->directStore($staleTa, $mhs, ['aksi' => 'draft', 'abstrak' => 'Timpa dari stale']);
+
+        $fresh = $f->fresh();
+        $this->assertSame('submitted', $fresh->abstrak_status);
+        $this->assertSame('Isi final', $fresh->abstrak);
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+
+        // Disetujui; POST kirim stale tidak boleh mengubah approval atau notifikasi.
+        $this->actingAs($p1)->post(route('finalization.approve', [$f, 'abstrak']))->assertSessionHas('success');
+        $this->assertSame('approved', $f->fresh()->abstrak_status);
+
+        $threw = false;
+        try {
+            $this->directStore($staleTa, $mhs, ['aksi' => 'kirim', 'abstrak' => 'Kirim ulang stale']);
+        } catch (ValidationException $e) {
+            $threw = true;
+            $this->assertArrayHasKey('aksi', $e->errors());
+        }
+        $this->assertTrue($threw, 'kirim stale harus gagal validasi');
+        $fresh = $f->fresh();
+        $this->assertSame('approved', $fresh->abstrak_status);
+        $this->assertSame('Isi final', $fresh->abstrak);
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+    }
+
+    public function test_store_gagal_menyimpan_mempertahankan_berkas_lama_dan_tidak_menyisakan_berkas_baru(): void
+    {
+        $p1 = $this->user('dosen', 'P1');
+        $mhs = $this->user('mahasiswa', 'Mhs Gagal');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id], 'sidang', 'ta', 'aktif', $mhs);
+        $oldPath = 'finalization/'.$ta->id.'/cover-lama.pdf';
+        Storage::disk('local')->put($oldPath, 'pdf lama');
+        $f = $ta->finalization()->create([
+            'cover_path' => $oldPath,
+            'cover_original_name' => 'cover-lama.pdf',
+            'cover_status' => 'draft',
+        ]);
+
+        $event = 'eloquent.updating: '.ThesisFinalization::class;
+        $shouldFail = true;
+        Event::listen($event, function ($model) use (&$shouldFail, $f) {
+            if ($shouldFail && (int) $model->id === (int) $f->id) {
+                $shouldFail = false;
+                throw new \RuntimeException('simulasi gagal simpan');
+            }
+        });
+
+        try {
+            $threw = false;
+            try {
+                $this->directStore($ta, $mhs, ['aksi' => 'draft'], ['cover' => $this->pdf('cover-baru.pdf')]);
+            } catch (\RuntimeException $e) {
+                $threw = true;
+            }
+            $this->assertTrue($threw, 'penyimpanan harus gagal');
+        } finally {
+            Event::forget($event);
+        }
+
+        $fresh = $f->fresh();
+        $this->assertSame($oldPath, $fresh->cover_path);
+        $this->assertSame('cover-lama.pdf', $fresh->cover_original_name);
+        Storage::disk('local')->assertExists($oldPath);
+        $this->assertSame([$oldPath], Storage::disk('local')->allFiles());
     }
 }

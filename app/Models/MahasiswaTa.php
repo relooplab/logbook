@@ -160,15 +160,14 @@ class MahasiswaTa extends Model
         }
 
         // Perbaikan pasca-unlock (Opsi A) tetap dapat diakses walau program
-        // sebelumnya Selesai manual tanpa record bahan sidang/seminar.
-        $hasRejectedFinalization = $this->finalization()
-            ->where(function ($q) {
-                foreach (ThesisFinalization::ITEMS_TA as $item) {
-                    $q->orWhere($item.'_status', ThesisFinalization::STATUS_REJECTED);
-                }
-            })
-            ->exists();
-        if ($hasRejectedFinalization) {
+        // sebelumnya Selesai manual tanpa record bahan sidang/seminar. Pengecualian
+        // ini didasarkan pada riwayat permintaan revisi (revision_requested) dan
+        // hanya berlaku di fase sesudah dibuka (TA: sidang, KP: seminar_kp), sehingga
+        // bertahan saat draf/kirim ulang tanpa mengubah aturan pra-sidang/reject biasa.
+        if ($this->fase === $this->preFinalFaseKey()
+            && $this->finalization()
+                ->whereHas('decisions', fn ($q) => $q->where('action', FinalizationDecision::ACTION_REVISION_REQUESTED))
+                ->exists()) {
             return true;
         }
 

@@ -123,11 +123,8 @@ class ThesisFinalization extends Model
 
     private function currentMahasiswaTa(): ?MahasiswaTa
     {
-        if ($this->exists && $this->mahasiswa_ta_id) {
-            $fresh = MahasiswaTa::withoutGlobalScopes()->find($this->mahasiswa_ta_id);
-            if ($fresh) {
-                return $fresh;
-            }
+        if ($this->relationLoaded('mahasiswaTa')) {
+            return $this->getRelation('mahasiswaTa');
         }
 
         return $this->mahasiswaTa;
@@ -171,6 +168,26 @@ class ThesisFinalization extends Model
         return true;
     }
 
+    /** @return array<int, int> ID dosen terkait (P1, P2, penguji 1, penguji 2) unik. */
+    private function reviewerIds(?MahasiswaTa $ta = null): array
+    {
+        $ta ??= $this->currentMahasiswaTa();
+        if (! $ta) {
+            return [];
+        }
+
+        return array_map('intval', $ta->allDosenIds());
+    }
+
+    private function isReviewerFor(User $user, ?MahasiswaTa $ta = null): bool
+    {
+        if (! $user->isDosen()) {
+            return false;
+        }
+
+        return in_array((int) $user->id, $this->reviewerIds($ta), true);
+    }
+
     /**
      * Semua dosen terkait program saat ini (P1, P2, penguji 1, penguji 2),
      * unik per user, dalam urutan peran. Dibaca dari program terbaru.
@@ -184,17 +201,19 @@ class ThesisFinalization extends Model
             return collect();
         }
 
-        $ids = [];
-        foreach ([
-            $ta->pembimbing_1_id,
-            $ta->pembimbing_2_id,
-            $ta->penguji_1_id,
-            $ta->penguji_2_id,
-        ] as $id) {
-            if ($id && ! in_array((int) $id, $ids, true)) {
-                $ids[] = (int) $id;
+        $relations = ['pembimbing1', 'pembimbing2', 'penguji1', 'penguji2'];
+        if (collect($relations)->every(fn ($relation) => $ta->relationLoaded($relation))) {
+            $reviewers = collect();
+            foreach ([$ta->pembimbing1, $ta->pembimbing2, $ta->penguji1, $ta->penguji2] as $dosen) {
+                if ($dosen && ! $reviewers->contains(fn ($u) => (int) $u->id === (int) $dosen->id)) {
+                    $reviewers->push($dosen);
+                }
             }
+
+            return $reviewers->values();
         }
+
+        $ids = $this->reviewerIds($ta);
         if ($ids === []) {
             return collect();
         }
@@ -206,7 +225,20 @@ class ThesisFinalization extends Model
 
     public function isReviewer(User $user): bool
     {
-        return $this->reviewers()->contains(fn (User $d) => (int) $d->id === (int) $user->id);
+        return $this->isReviewerFor($user);
+    }
+
+    /**
+     * Koleksi approvals yang sudah dimuat dipakai ulang untuk display agar tidak
+     * terjadi query per item.
+     */
+    private function displayApprovals(): Collection
+    {
+        if ($this->relationLoaded('approvals')) {
+            return $this->getRelation('approvals');
+        }
+
+        return $this->approvals()->get();
     }
 
     /** Waktu kirim versi berjalan item (null untuk data lama tanpa jejak tepercaya). */
@@ -228,7 +260,11 @@ class ThesisFinalization extends Model
      */
     public function reopenUntil(string $item): ?CarbonInterface
     {
-        $ta = $this->currentMahasiswaTa();
+        return $this->reopenUntilFor($this->currentMahasiswaTa(), $item);
+    }
+
+    private function reopenUntilFor(?MahasiswaTa $ta, string $item): ?CarbonInterface
+    {
         if ($ta && ! in_array($item, self::itemsFor($ta), true)) {
             return null;
         }
@@ -238,6 +274,22 @@ class ThesisFinalization extends Model
         }
 
         return Carbon::parse($first)->addMonthNoOverflow();
+    }
+
+    /** Pemberi persetujuan versi berjalan (kolom pelaku, fallback approval lama). */
+    private function approvedById(string $item): ?int
+    {
+        $approverId = $this->{$item.'_approved_by_id'} ?? null;
+        if ($approverId !== null) {
+            return (int) $approverId;
+        }
+
+        $approval = $this->displayApprovals()
+            ->filter(fn ($a) => $a->item === $item && $a->status === self::STATUS_APPROVED)
+            ->sortByDesc(fn ($a) => (($a->updated_at?->getTimestamp() ?? 0) * 1000000) + ($a->id ?? 0))
+            ->first();
+
+        return $approval ? (int) $approval->pembimbing_id : null;
     }
 
     /**
@@ -257,25 +309,16 @@ class ThesisFinalization extends Model
         if ($this->{$item.'_status'} !== self::STATUS_APPROVED) {
             return false;
         }
-        if (! $this->isReviewer($user)) {
+        if (! $this->isReviewerFor($user, $ta)) {
             return false;
         }
 
-        $approverId = $this->{$item.'_approved_by_id'} ?? null;
-        if ($approverId === null) {
-            // Fallback konservatif untuk baris approval lama yang belum punya kolom pelaku.
-            $approverId = $this->approvals()
-                ->where('item', $item)
-                ->where('status', self::STATUS_APPROVED)
-                ->orderByDesc('updated_at')
-                ->orderByDesc('id')
-                ->value('pembimbing_id');
-        }
-        if ($approverId === null || (int) $approverId === (int) $user->id) {
+        $approverId = $this->approvedById($item);
+        if ($approverId === null || $approverId === (int) $user->id) {
             return false;
         }
 
-        $until = $this->reopenUntil($item);
+        $until = $this->reopenUntilFor($ta, $item);
         if ($until === null) {
             return false;
         }
@@ -291,13 +334,13 @@ class ThesisFinalization extends Model
     public function itemsAwaiting(User $dosen): array
     {
         $ta = $this->currentMahasiswaTa();
-        if (! $ta || $ta->status_ta !== MahasiswaTa::STATUS_AKTIF || $ta->isFinalFase() || ! $this->isReviewer($dosen)) {
+        if (! $ta || $ta->status_ta !== MahasiswaTa::STATUS_AKTIF || $ta->isFinalFase() || ! $this->isReviewerFor($dosen, $ta)) {
             return [];
         }
 
-        $decided = $this->approvals()
-            ->where('pembimbing_id', $dosen->id)
-            ->whereIn('status', [self::STATUS_APPROVED, self::STATUS_REJECTED])
+        $decided = $this->displayApprovals()
+            ->filter(fn ($a) => (int) $a->pembimbing_id === (int) $dosen->id
+                && in_array($a->status, [self::STATUS_APPROVED, self::STATUS_REJECTED], true))
             ->pluck('item')
             ->all();
 
@@ -317,11 +360,10 @@ class ThesisFinalization extends Model
             return collect();
         }
 
-        $decidedIds = $this->approvals()
-            ->where('item', $item)
-            ->whereIn('status', [self::STATUS_APPROVED, self::STATUS_REJECTED])
-            ->pluck('pembimbing_id')
-            ->map(fn ($id) => (int) $id)
+        $decidedIds = $this->displayApprovals()
+            ->filter(fn ($a) => $a->item === $item
+                && in_array($a->status, [self::STATUS_APPROVED, self::STATUS_REJECTED], true))
+            ->map(fn ($a) => (int) $a->pembimbing_id)
             ->all();
 
         return $this->reviewers()
