@@ -7,8 +7,8 @@ use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Notifications\FinalizationReviewRequested;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,8 +21,12 @@ use Illuminate\Validation\ValidationException;
  * - otomatis sekali per item submitted versi berjalan setelah >=72 jam
  *   (submitted_at, bukan updated_at); manual pada item >=72 jam menandai
  *   auto_reminded_at item itu agar tidak diingatkan otomatis lagi;
- * - penerima = reviewer aktual (P1/P2/penguji1/2, unik) yang masih berhak,
- *   program aktif, bukan fase Selesai;
+ * - item yang dikirim ke tiap penerima = irisan itemsAwaiting(reviewer) dengan
+ *   batch item (manual: semua submitted; otomatis: item due);
+ * - hanya dispatch notify yang benar-benar sukses yang dihitung; bila semua
+ *   gagal, cooldown dan auto_reminded_at tidak ditulis; bila sebagian sukses,
+ *   hanya item yang punya penerima sukses yang ditandai dan cooldown dicatat
+ *   agar penerima sukses tidak dikirimi duplikat;
  * - jangan pernah mengirim untuk program nonaktif/Selesai atau item yang sudah
  *   diputuskan.
  */
@@ -34,13 +38,24 @@ class FinalizationReminderService
 
     /**
      * Kirim pengingat manual oleh mahasiswa anggota program aktif (bukan Selesai).
-     * Mengembalikan jumlah dosen penerima.
+     * Mengembalikan jumlah dispatch sukses yang nyata.
      */
     public function remindManual(ThesisFinalization $finalization, User $user): int
     {
-        $recipientCount = 0;
+        return $this->remindManualResult($finalization, $user)['sent'];
+    }
 
-        DB::transaction(function () use ($finalization, $user, &$recipientCount) {
+    /**
+     * Sama seperti remindManual(), tetapi mengembalikan hitungan aktual untuk
+     * pesan mahasiswa (sent/attempted/failed).
+     *
+     * @return array{sent: int, attempted: int, failed: int}
+     */
+    public function remindManualResult(ThesisFinalization $finalization, User $user): array
+    {
+        $result = ['sent' => 0, 'attempted' => 0, 'failed' => 0];
+
+        DB::transaction(function () use ($finalization, $user, &$result) {
             [$locked, $ta] = $this->lockFinalizationAndTa($finalization->id);
 
             abort_unless(
@@ -63,8 +78,8 @@ class FinalizationReminderService
                 ]);
             }
 
-            $recipients = $this->recipients($locked, $ta);
-            if ($recipients->isEmpty()) {
+            $deliveries = $this->deliveriesFor($locked, $ta, $items);
+            if ($deliveries === []) {
                 throw ValidationException::withMessages([
                     'finalization' => 'Belum ada dosen pembimbing atau penguji yang dapat diingatkan.',
                 ]);
@@ -76,28 +91,42 @@ class FinalizationReminderService
                 ]);
             }
 
+            $outcome = $this->dispatchDeliveries($locked, $ta, $deliveries, true);
+            $result = [
+                'sent' => $outcome['sent'],
+                'attempted' => $outcome['attempted'],
+                'failed' => $outcome['failed'],
+            ];
+
+            if ($outcome['sent'] === 0) {
+                throw ValidationException::withMessages([
+                    'finalization' => 'Pengingat finalisasi gagal dikirim ke semua dosen tujuan. Silakan coba lagi beberapa saat lagi.',
+                ]);
+            }
+
             $data = ['last_reminded_at' => $now];
             foreach ($items as $item) {
-                if (! $locked->{$item.'_auto_reminded_at'} && $this->isDueForAuto($locked, $item, $now)) {
+                if (in_array($item, $outcome['successful_items'], true)
+                    && ! $locked->{$item.'_auto_reminded_at'}
+                    && $this->isDueForAuto($locked, $item, $now)) {
                     // Pengingat manual untuk item >=72 jam dianggap memenuhi
-                    // pengingat otomatis versi kiriman itu.
+                    // pengingat otomatis versi kiriman itu, hanya bila ada
+                    // penerima yang benar-benar menerima item tersebut.
                     $data[$item.'_auto_reminded_at'] = $now;
                 }
             }
             $locked->update($data);
-
-            $this->send($locked, $ta, $items, $recipients, true);
-            $recipientCount = $recipients->count();
         });
 
-        return $recipientCount;
+        return $result;
     }
 
     /**
      * Proses pengingat otomatis untuk semua program yang memenuhi syarat.
-     * Satu notifikasi per program per dosen, berisi semua item due (grouped).
+     * Satu notifikasi per program per dosen, berisi subset item due yang
+     * benar-benar ditunggu dosen tersebut (grouped).
      *
-     * @return array{programs: int, notifications: int}
+     * @return array{programs: int, notifications: int, attempted: int, failed: int}
      */
     public function remindDue(): array
     {
@@ -126,58 +155,65 @@ class FinalizationReminderService
             ->orderBy('id')
             ->pluck('id');
 
-        $programs = 0;
-        $notifications = 0;
+        $result = ['programs' => 0, 'notifications' => 0, 'attempted' => 0, 'failed' => 0];
 
         foreach ($candidateIds as $id) {
-            DB::transaction(function () use ($id, &$programs, &$notifications) {
+            $outcome = DB::transaction(function () use ($id) {
                 [$locked, $ta] = $this->lockFinalizationAndTa((int) $id);
                 $now = now();
 
                 // Baca ulang di dalam lock: status bisa berubah sejak query kandidat.
                 if ($ta->status_ta !== MahasiswaTa::STATUS_AKTIF || $ta->isFinalFase()) {
-                    return;
+                    return null;
                 }
                 if ($this->inCooldown($locked, $now)) {
-                    return;
+                    return null;
                 }
 
-                $items = [];
+                $dueItems = [];
                 foreach (ThesisFinalization::itemsFor($ta) as $item) {
-                    if ($locked->{$item.'_status'} !== ThesisFinalization::STATUS_SUBMITTED) {
-                        continue;
-                    }
-                    if ($locked->{$item.'_auto_reminded_at'}) {
-                        continue;
-                    }
                     if (! $this->isDueForAuto($locked, $item, $now)) {
                         continue;
                     }
-                    $items[] = $item;
+                    $dueItems[] = $item;
                 }
-                if ($items === []) {
-                    return;
+                if ($dueItems === []) {
+                    return null;
                 }
 
-                $recipients = $this->recipients($locked, $ta);
-                if ($recipients->isEmpty()) {
-                    return;
+                $deliveries = $this->deliveriesFor($locked, $ta, $dueItems);
+                if ($deliveries === []) {
+                    return null;
+                }
+
+                $outcome = $this->dispatchDeliveries($locked, $ta, $deliveries, true);
+                if ($outcome['sent'] === 0) {
+                    // Tidak ada dispatch sukses: jangan konsumsi cooldown/auto.
+                    return $outcome;
                 }
 
                 $data = ['last_reminded_at' => $now];
-                foreach ($items as $item) {
-                    $data[$item.'_auto_reminded_at'] = $now;
+                foreach ($dueItems as $item) {
+                    if (in_array($item, $outcome['successful_items'], true)) {
+                        $data[$item.'_auto_reminded_at'] = $now;
+                    }
                 }
                 $locked->update($data);
 
-                $this->send($locked, $ta, $items, $recipients, true);
-
-                $programs++;
-                $notifications += $recipients->count();
+                return $outcome;
             });
+
+            if ($outcome !== null) {
+                $result['attempted'] += $outcome['attempted'];
+                $result['failed'] += $outcome['failed'];
+                $result['notifications'] += $outcome['sent'];
+                if ($outcome['sent'] > 0) {
+                    $result['programs']++;
+                }
+            }
         }
 
-        return ['programs' => $programs, 'notifications' => $notifications];
+        return $result;
     }
 
     /**
@@ -204,23 +240,44 @@ class FinalizationReminderService
     }
 
     /**
-     * Penerima aktual saat lock: P1/P2/penguji1/2 unik ber-role dosen dengan
-     * email valid dan masih punya item submitted yang menunggu keputusannya.
+     * Susun daftar pengiriman per penerima: hanya reviewer aktual yang masih
+     * menunggu item dalam batch, dengan subset item = irisan itemsAwaiting
+     * reviewer dan batch item (bukan seluruh batch).
      *
-     * @return Collection<int, User>
+     * @param  array<int, string>  $batchItems
+     * @return array<int, array{reviewer: User, items: array<int, string>}>
      */
-    private function recipients(ThesisFinalization $finalization, MahasiswaTa $ta): Collection
+    private function deliveriesFor(ThesisFinalization $finalization, MahasiswaTa $ta, array $batchItems): array
     {
         $ta->load(['mahasiswa', 'pembimbing1', 'pembimbing2', 'penguji1', 'penguji2']);
         $finalization->setRelation('mahasiswaTa', $ta);
         $finalization->load('approvals');
 
-        return $finalization->reviewers()
-            ->filter(fn (User $reviewer) => $reviewer->isDosen()
-                && filled($reviewer->email)
-                && $finalization->itemsAwaiting($reviewer) !== [])
-            ->unique(fn (User $reviewer) => (int) $reviewer->id)
-            ->values();
+        $deliveries = [];
+        $seen = [];
+        foreach ($finalization->reviewers() as $reviewer) {
+            if (! $reviewer->isDosen() || ! filled($reviewer->email)) {
+                continue;
+            }
+            $reviewerId = (int) $reviewer->id;
+            if (isset($seen[$reviewerId])) {
+                continue;
+            }
+            $seen[$reviewerId] = true;
+
+            $awaiting = $finalization->itemsAwaiting($reviewer);
+            if ($awaiting === []) {
+                continue;
+            }
+            $items = array_values(array_intersect($batchItems, $awaiting));
+            if ($items === []) {
+                continue;
+            }
+
+            $deliveries[] = ['reviewer' => $reviewer, 'items' => $items];
+        }
+
+        return $deliveries;
     }
 
     private function inCooldown(ThesisFinalization $finalization, CarbonInterface $now): bool
@@ -247,23 +304,51 @@ class FinalizationReminderService
         return $submittedAt->lessThanOrEqualTo($now->copy()->subHours(self::AUTO_AFTER_HOURS));
     }
 
-    /** @param array<int, string> $items @param Collection<int, User> $recipients */
-    private function send(
+    /**
+     * Dispatch notifikasi per penerima dan hitung keberhasilan nyata. Kegagalan
+     * satu penerima dicatat dan tidak menghentikan penerima/program lain.
+     *
+     * @param  array<int, array{reviewer: User, items: array<int, string>}>  $deliveries
+     * @return array{sent: int, attempted: int, failed: int, successful_items: array<int, string>}
+     */
+    private function dispatchDeliveries(
         ThesisFinalization $finalization,
         MahasiswaTa $ta,
-        array $items,
-        Collection $recipients,
+        array $deliveries,
         bool $reminder
-    ): void {
+    ): array {
         $ta->loadMissing('mahasiswa');
         $finalization->setRelation('mahasiswaTa', $ta);
 
-        foreach ($recipients as $reviewer) {
+        $result = ['sent' => 0, 'attempted' => 0, 'failed' => 0, 'successful_items' => []];
+        $successfulItems = [];
+
+        foreach ($deliveries as $delivery) {
+            $reviewer = $delivery['reviewer'];
+            $items = $delivery['items'];
+            $result['attempted']++;
+
             try {
                 $reviewer->notify(new FinalizationReviewRequested($finalization, $items, $reminder));
+                $result['sent']++;
+                foreach ($items as $item) {
+                    $successfulItems[$item] = true;
+                }
             } catch (\Throwable $e) {
-                report($e);
+                $result['failed']++;
+                Log::warning('Pengingat finalisasi gagal dikirim.', [
+                    'finalization_id' => $finalization->id,
+                    'mahasiswa_ta_id' => $ta->id,
+                    'reviewer_id' => $reviewer->id,
+                    'items' => $items,
+                    'reminder' => $reminder,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
+
+        $result['successful_items'] = array_values(array_keys($successfulItems));
+
+        return $result;
     }
 }

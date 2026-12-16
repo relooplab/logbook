@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\FinalizationApproval;
 use App\Models\Institution;
 use App\Models\MahasiswaTa;
 use App\Models\ThesisFinalization;
@@ -11,10 +12,13 @@ use App\Services\FinalizationReminderService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Testing\Fakes\NotificationFake;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -89,6 +93,47 @@ class FinalizationReminderTest extends TestCase
         return Notification::sent($user, FinalizationReviewRequested::class)
             ->filter(fn (FinalizationReviewRequested $n) => $n->reminder === true)
             ->values();
+    }
+
+    /**
+     * Fake dispatcher yang melempar exception untuk user tertentu (simulasi
+     * kegagalan kirim tanpa email nyata) dan merekam percobaan.
+     */
+    private function dispatcherFailingFor(array $failingIds): NotificationFake
+    {
+        $fake = new class($failingIds) extends NotificationFake
+        {
+            public array $failingIds;
+
+            public array $attemptedIds = [];
+
+            public function __construct(array $failingIds)
+            {
+                $this->failingIds = $failingIds;
+            }
+
+            public function send($notifiables, $notification)
+            {
+                $this->sendNow($notifiables, $notification);
+            }
+
+            public function sendNow($notifiables, $notification, ?array $channels = null)
+            {
+                if (! $notifiables instanceof \Illuminate\Support\Collection && ! is_array($notifiables)) {
+                    $notifiables = [$notifiables];
+                }
+                foreach ($notifiables as $notifiable) {
+                    $this->attemptedIds[] = (int) $notifiable->getKey();
+                    if (in_array((int) $notifiable->getKey(), $this->failingIds, true)) {
+                        throw new \RuntimeException('Simulasi gagal kirim ke '.$notifiable->getKey());
+                    }
+                    parent::sendNow($notifiable, $notification, $channels);
+                }
+            }
+        };
+        Notification::swap($fake);
+
+        return $fake;
     }
 
     // ---------------------------------------------------------------- Route & manual HTTP
@@ -819,5 +864,265 @@ class FinalizationReminderTest extends TestCase
         } finally {
             config(['app.name' => $originalApp, 'mail.from' => $originalFrom]);
         }
+    }
+
+    // ---------------------------------------------------------------- Revisi 1: kegagalan dispatch & subset per penerima
+
+    public function test_revisi_manual_gagal_semua_tidak_menulis_cooldown_atau_auto_dan_memberi_pesan(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        $fake = $this->dispatcherFailingFor([$p1->id]);
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasErrors('finalization');
+
+        $this->assertStringContainsString('gagal', session('errors')->first('finalization'));
+        $fresh = $f->fresh();
+        $this->assertNull($fresh->last_reminded_at);
+        $this->assertNull($fresh->abstrak_auto_reminded_at);
+        Notification::assertNotSentTo($p1, FinalizationReviewRequested::class);
+        $this->assertSame([$p1->id], $fake->attemptedIds);
+
+        // Pemulihan: karena cooldown/auto tidak dikonsumsi saat 0 sukses, retry berhasil.
+        $fake->failingIds = [];
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        $fresh = $f->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->last_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->abstrak_auto_reminded_at);
+    }
+
+    public function test_revisi_manual_partial_sukses_menghitung_dispatch_nyata_dan_tanpa_duplikat(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $ta = $this->program([
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        $fake = $this->dispatcherFailingFor([$p2->id]);
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $this->assertStringContainsString('1 dari 2', (string) session('success'));
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertNotSentTo($p2, FinalizationReviewRequested::class);
+        $fresh = $f->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->last_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->abstrak_auto_reminded_at);
+
+        // Retry <24 jam ditolak; penerima sukses tidak dikirimi duplikat.
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertSessionHasErrors('finalization');
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+
+        // Otomatis berikutnya juga tidak mengirim ulang ke penerima yang sudah sukses.
+        $fake->failingIds = [];
+        Carbon::setTestNow('2026-04-06 10:00:00');
+        $this->artisan('finalization:remind')->assertExitCode(0);
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertNotSentTo($p2, FinalizationReviewRequested::class);
+    }
+
+    public function test_revisi_manual_subset_item_per_penerima_dan_tidak_menandai_item_tanpa_sukses(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $ta = $this->program([
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+            'keyword' => 'B',
+            'keyword_status' => 'submitted',
+            'keyword_submitted_at' => now()->subHours(80),
+        ]);
+        // Legacy: A sudah disetujui P1 saja; P1 hanya menunggu B, P2 menunggu A+B.
+        FinalizationApproval::create([
+            'finalization_id' => $f->id,
+            'item' => 'abstrak',
+            'pembimbing_id' => $p1->id,
+            'status' => 'approved',
+        ]);
+        $fake = $this->dispatcherFailingFor([$p2->id]);
+
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertStringContainsString('1 dari 2', (string) session('success'));
+        Notification::assertSentTo($p1, FinalizationReviewRequested::class, fn (FinalizationReviewRequested $n) => $n->reminder === true
+            && $n->items === ['keyword']);
+        Notification::assertNotSentTo($p2, FinalizationReviewRequested::class);
+
+        $fresh = $f->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->last_reminded_at);
+        $this->assertNull($fresh->abstrak_auto_reminded_at, 'A due tidak punya penerima sukses (P2 gagal, P1 tidak menunggu A).');
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->keyword_auto_reminded_at);
+
+        // Setelah cooldown lewat dan P2 pulih: hanya A yang dikirim ke P2; P1 tidak dikirimi ulang B.
+        $fake->failingIds = [];
+        Carbon::setTestNow('2026-04-06 10:00:00');
+        $this->artisan('finalization:remind')->assertExitCode(0);
+
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertSentToTimes($p2, FinalizationReviewRequested::class, 1);
+        Notification::assertSentTo($p2, FinalizationReviewRequested::class, fn (FinalizationReviewRequested $n) => $n->reminder === true
+            && $n->items === ['abstrak']);
+        $fresh = $f->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-06 10:00:00'), $fresh->abstrak_auto_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fresh->keyword_auto_reminded_at);
+    }
+
+    public function test_revisi_command_gagal_total_tidak_konsumsi_cooldown_dan_program_berikutnya_tetap_jalan(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $taGagal = $this->program(['pembimbing_1_id' => $p1->id]);
+        $fGagal = $this->finalization($taGagal, [
+            'abstrak' => 'Gagal',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        $taOk = $this->program(['pembimbing_1_id' => $p2->id]);
+        $fOk = $this->finalization($taOk, [
+            'abstrak' => 'Ok',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        $fake = $this->dispatcherFailingFor([$p1->id]);
+        Log::spy();
+
+        $this->artisan('finalization:remind')
+            ->assertExitCode(0)
+            ->expectsOutputToContain('gagal');
+
+        Notification::assertNotSentTo($p1, FinalizationReviewRequested::class);
+        Notification::assertSentToTimes($p2, FinalizationReviewRequested::class, 1);
+        $freshGagal = $fGagal->fresh();
+        $this->assertNull($freshGagal->last_reminded_at);
+        $this->assertNull($freshGagal->abstrak_auto_reminded_at);
+        $freshOk = $fOk->fresh();
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $freshOk->last_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $freshOk->abstrak_auto_reminded_at);
+        Log::shouldHaveReceived('warning')->atLeast()->once();
+
+        // Program gagal dicoba lagi setelah pulih; program sukses tetap cooldown.
+        $fake->failingIds = [];
+        $this->artisan('finalization:remind')->assertExitCode(0);
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertSentToTimes($p2, FinalizationReviewRequested::class, 1);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fGagal->fresh()->last_reminded_at);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $fGagal->fresh()->abstrak_auto_reminded_at);
+    }
+
+    public function test_revisi_command_partial_sukses_menghitung_notifikasi_aktual_tanpa_duplikat(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $p2 = $this->user('dosen', 'P2');
+        $ta = $this->program([
+            'pembimbing_1_id' => $p1->id,
+            'pembimbing_2_id' => $p2->id,
+        ]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+        ]);
+        $fake = $this->dispatcherFailingFor([$p2->id]);
+        Log::spy();
+
+        $this->assertSame(0, Artisan::call('finalization:remind'));
+        $output = Artisan::output();
+        $this->assertStringContainsString('1 program, 1 notifikasi', $output);
+        $this->assertStringContainsString('gagal', $output);
+        Log::shouldHaveReceived('warning')->atLeast()->once();
+
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertNotSentTo($p2, FinalizationReviewRequested::class);
+        $this->assertEquals(Carbon::parse('2026-04-05 10:00:00'), $f->fresh()->abstrak_auto_reminded_at);
+
+        // Setelah pulih, item sudah ditandai auto untuk penerima sukses: tidak ada kiriman ulang/duplikat.
+        $fake->failingIds = [];
+        Carbon::setTestNow('2026-04-06 11:00:00');
+        $this->assertSame(0, Artisan::call('finalization:remind'));
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertNotSentTo($p2, FinalizationReviewRequested::class);
+    }
+
+    public function test_revisi_command_tidak_menagih_item_due_yang_tidak_ditunggu_reviewer_legacy(): void
+    {
+        Carbon::setTestNow('2026-04-05 10:00:00');
+        $p1 = $this->user('dosen', 'P1');
+        $ta = $this->program(['pembimbing_1_id' => $p1->id]);
+        $f = $this->finalization($ta, [
+            'abstrak' => 'A legacy sudah diputuskan',
+            'abstrak_status' => 'submitted',
+            'abstrak_submitted_at' => now()->subHours(80),
+            'keyword' => 'B belum diputuskan',
+            'keyword_status' => 'submitted',
+            'keyword_submitted_at' => now()->subHours(10),
+        ]);
+        FinalizationApproval::create([
+            'finalization_id' => $f->id,
+            'item' => 'abstrak',
+            'pembimbing_id' => $p1->id,
+            'status' => 'approved',
+        ]);
+        FinalizationApproval::create([
+            'finalization_id' => $f->id,
+            'item' => 'keyword',
+            'pembimbing_id' => $p1->id,
+            'status' => 'pending',
+        ]);
+
+        // Hanya A yang due; P1 hanya menunggu B => P1 tidak boleh ditagih A.
+        $this->artisan('finalization:remind')->assertExitCode(0);
+        Notification::assertNotSentTo($p1, FinalizationReviewRequested::class);
+        $this->assertNull($f->fresh()->last_reminded_at);
+        $this->assertNull($f->fresh()->abstrak_auto_reminded_at);
+
+        // Manual: P1 hanya menerima B (subset itemsAwaiting), A yang due tidak ditandai karena tidak ada penerima sukses untuk A.
+        $this->actingAs($ta->mahasiswa)
+            ->post(route('finalization.remind', $f))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        Notification::assertSentToTimes($p1, FinalizationReviewRequested::class, 1);
+        Notification::assertSentTo($p1, FinalizationReviewRequested::class, fn (FinalizationReviewRequested $n) => $n->reminder === true
+            && $n->items === ['keyword']);
+        $fresh = $f->fresh();
+        $this->assertNull($fresh->abstrak_auto_reminded_at);
+        $this->assertNull($fresh->keyword_auto_reminded_at);
     }
 }

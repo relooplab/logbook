@@ -14,8 +14,18 @@ class FinalizationReminderController extends Controller
         ThesisFinalization $finalization,
         FinalizationReminderService $reminders
     ): RedirectResponse {
-        $count = $reminders->remindManual($finalization, $request->user());
+        $result = $reminders->remindManualResult($finalization, $request->user());
+        $sent = $result['sent'];
+        $attempted = $result['attempted'];
+        $failed = $result['failed'];
 
-        return back()->with('success', "Pengingat finalisasi dikirim ke {$count} dosen.");
+        if ($failed > 0) {
+            return back()->with(
+                'success',
+                "Pengingat finalisasi dikirim ke {$sent} dari {$attempted} dosen; {$failed} pengiriman gagal."
+            );
+        }
+
+        return back()->with('success', "Pengingat finalisasi dikirim ke {$sent} dosen.");
     }
 }
