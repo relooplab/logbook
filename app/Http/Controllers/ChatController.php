@@ -433,7 +433,7 @@ class ChatController extends Controller
                 $this->attachCategory('logbook_harian', 'Logbook Harian KP', 'calendar_month', $harian->map(fn ($h) => [
                     'type' => 'logbook_harian',
                     'id' => $h->id,
-                    'label' => 'KP '.$h->tanggal->format('d M Y').($h->kegiatan ? ' — '.mb_strimwidth($h->kegiatan, 0, 40, '…') : ''),
+                    'label' => 'KP '.$h->tanggal->translatedFormat('d M Y').($h->kegiatan ? ' — '.mb_strimwidth($h->kegiatan, 0, 40, '…') : ''),
                     'student' => $h->mahasiswaTa?->mahasiswa?->name,
                     'url' => $h->mahasiswaTa ? route('logbook-harian.index', $h->mahasiswaTa) : '#',
                 ])),

@@ -54,7 +54,7 @@
             </span>
         @endif
     </td>
-    <td class="py-3 px-4 table-col-tanggal font-mono">{{ $entry->tanggal_tampil?->format('d M Y') ?? '—' }}</td>
+    <td class="py-3 px-4 table-col-tanggal font-mono">{{ $entry->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</td>
     <td class="py-3 px-4">@include('partials.status-badge', ['status' => $entry->status, 'entry' => $entry])</td>
     @if ($isMahasiswa)
         <td class="py-3 px-4">
@@ -73,7 +73,7 @@
                     ->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->sort()->last();
             @endphp
             @if ($lastReplyAt)
-                <span class="block text-[10px] text-brand" title="{{ $lastReplyAt->format('d M Y H:i') }}">Dosen membalas · {{ $lastReplyAt->diffForHumans() }}</span>
+                <span class="block text-[10px] text-brand" title="{{ $lastReplyAt->translatedFormat('d M Y H:i') }}">Dosen membalas · {{ $lastReplyAt->diffForHumans() }}</span>
             @endif
         </td>
     @endif

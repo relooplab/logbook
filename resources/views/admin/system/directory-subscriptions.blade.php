@@ -50,9 +50,9 @@
                                 </span>
                             </td>
                             <td class="py-3 px-4">
-                                <div class="text-text-primary">{{ $sub->starts_at?->format('d M Y') ?? '—' }}</div>
+                                <div class="text-text-primary">{{ $sub->starts_at?->translatedFormat('d M Y') ?? '—' }}</div>
                                 <div class="flex items-center gap-1.5">
-                                    <span class="text-xs text-text-secondary">s/d {{ $sub->ends_at?->format('d M Y') ?? 'selamanya' }}</span>
+                                    <span class="text-xs text-text-secondary">s/d {{ $sub->ends_at?->translatedFormat('d M Y') ?? 'selamanya' }}</span>
                                     @if ($sub->isActive() && $sub->ends_at)
                                         @php
                                             $sisaHari = (int) now()->startOfDay()->diffInDays($sub->ends_at->startOfDay(), false);

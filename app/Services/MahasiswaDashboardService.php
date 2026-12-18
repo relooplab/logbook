@@ -82,7 +82,7 @@ class MahasiswaDashboardService
         foreach ($entries->take(8) as $e) {
             $label = $e->jenis === LogbookEntry::JENIS_REVISI ? 'Revisi' : 'Entri #'.$e->sesi_ke.' "'.($e->topik ?: 'Logbook').'"';
             $items[] = [
-                'date' => $e->created_at->format('d M'),
+                'date' => $e->created_at->translatedFormat('d M'),
                 'ts' => $e->created_at->timestamp,
                 'label' => $label,
                 'status' => $e->status,
@@ -93,7 +93,7 @@ class MahasiswaDashboardService
             $commentCount = $e->comments->count();
             if ($commentCount > 0) {
                 $items[] = [
-                    'date' => $e->created_at->format('d M'),
+                    'date' => $e->created_at->translatedFormat('d M'),
                     'ts' => $e->created_at->timestamp,
                     'label' => "Komentar pada draft ({$commentCount} area)",
                     'status' => 'comment',
@@ -107,7 +107,7 @@ class MahasiswaDashboardService
         if ($ta) {
             foreach ($ta->workspaceFiles()->with('uploader')->latest()->take(3)->get() as $wf) {
                 $items[] = [
-                    'date' => $wf->created_at->format('d M'),
+                    'date' => $wf->created_at->translatedFormat('d M'),
                     'ts' => $wf->created_at->timestamp,
                     'label' => '📁 '.($wf->bab ? $wf->bab.' — ' : '').'File diunggah oleh '.($wf->uploader?->name ?? ''),
                     'status' => 'comment',

@@ -1770,7 +1770,7 @@ class LogbookController extends Controller
             'parent_id' => $child->parent_entry_id,
             'status' => $child->status,
             'status_label' => LogbookEntry::STATUS_LABELS[$child->status] ?? $child->status,
-            'tanggal' => $child->tanggal_tampil?->format('d M Y') ?? '—',
+            'tanggal' => $child->tanggal_tampil?->translatedFormat('d M Y') ?? '—',
             'edit_url' => route('logbook.edit', $child),
             'editable' => $child->isEditable(),
         ];

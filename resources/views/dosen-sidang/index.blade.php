@@ -17,7 +17,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <div>
                                 <p class="font-medium">{{ $g->sidang->mahasiswa_name ?? $g->sidang->mahasiswaTa?->mahasiswa?->name }}</p>
-                                <p class="text-xs text-text-secondary">{{ $g->sidang->jenisLabel() }} · {{ $g->sidang->tanggal?->format('d M Y') }} · {{ ucfirst($g->role) }}</p>
+                                <p class="text-xs text-text-secondary">{{ $g->sidang->jenisLabel() }} · {{ $g->sidang->tanggal?->translatedFormat('d M Y') }} · {{ ucfirst($g->role) }}</p>
                             </div>
                             @if ($g->filled_at)
                                 <span class="badge badge-success">Sudah dinilai</span>
@@ -147,7 +147,7 @@
                             <td class="py-3 px-4">{{ $s->mahasiswa_name ?? $s->mahasiswaTa?->mahasiswa?->name }}</td>
                             <td class="py-3 px-4 text-xs">{{ $s->supervisor_names ? implode(', ', $s->supervisor_names) : '—' }}</td>
                             <td class="py-3 px-4 table-col-jenis">{{ $s->jenisLabel() }}</td>
-                            <td class="py-3 px-4 table-col-tanggal">{{ $s->tanggal?->format('d M Y') }}</td>
+                            <td class="py-3 px-4 table-col-tanggal">{{ $s->tanggal?->translatedFormat('d M Y') }}</td>
                             <td class="py-3 px-4"> <span
                                     class="badge {{ $s->hasil === 'lulus' ? 'badge-success' : '' }} {{ $s->hasil === 'lulus_revisi' ? 'badge-pending' : '' }} {{ $s->hasil === 'mengulang' ? 'badge-danger' : '' }}">
                                     {{ $s->hasilLabel() }} </span> </td>

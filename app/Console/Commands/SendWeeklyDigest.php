@@ -65,7 +65,7 @@ class SendWeeklyDigest extends Command
             $lastBadge = $m->achievements()->latest('user_achievements.unlocked_at')->first();
 
             $message = "Digest mingguan Anda:\n• Fase saat ini: {$ta->faseLabel()}\n";
-            $message .= "• Sesi terakhir: ".($lastEntry ? 'Sesi '.$lastEntry->sesi_ke.' ('.$lastEntry->tanggal_bimbingan?->format('d M').')' : 'belum ada')."\n";
+            $message .= "• Sesi terakhir: ".($lastEntry ? 'Sesi '.$lastEntry->sesi_ke.' ('.$lastEntry->tanggal_bimbingan?->translatedFormat('d M').')' : 'belum ada')."\n";
             $message .= "• Badge terbaru: ".($lastBadge ? $lastBadge->name : 'belum ada')."\n";
             $message .= "• Status bimbingan: ".ucfirst($ta->regularity_status);
 

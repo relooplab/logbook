@@ -19,7 +19,7 @@
                 max="{{ $mahasiswaTa->periode_selesai?->format('Y-m-d') }}"
                 class="w-full rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
             @if ($mahasiswaTa->periode_mulai)
-                <p class="text-xs text-text-secondary mt-1">Periode KP: {{ $mahasiswaTa->periode_mulai->format('d M Y') }} – {{ $mahasiswaTa->periode_selesai?->format('d M Y') ?? 'sekarang' }}</p>
+                <p class="text-xs text-text-secondary mt-1">Periode KP: {{ $mahasiswaTa->periode_mulai->translatedFormat('d M Y') }} – {{ $mahasiswaTa->periode_selesai?->translatedFormat('d M Y') ?? 'sekarang' }}</p>
             @endif
             @error('tanggal')
                 <p class="text-status-danger text-xs mt-1">{{ $message }}</p>

@@ -83,12 +83,12 @@
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">Menunggu izin dosen</span>
                                 @elseif ($submission->isEditApproved())
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-info/15 text-status-info">
-                                        Izin edit s/d {{ $submission->editApprovalExpiresAt()?->format('d M Y') }}
+                                        Izin edit s/d {{ $submission->editApprovalExpiresAt()?->translatedFormat('d M Y') }}
                                     </span>
                                 @endif
                             </div>
                             <p class="mt-0.5 text-xs text-text-secondary">
-                                {{ $submission->tanggal?->format('d M Y') ?? 'Tanggal belum ditentukan' }}
+                                {{ $submission->tanggal?->translatedFormat('d M Y') ?? 'Tanggal belum ditentukan' }}
                                 @if ($submission->waktu) · {{ $submission->waktu->format('H:i') }} WIB @endif
                                 @if ($lokasi !== '') · {{ $lokasi }} @endif
                             </p>

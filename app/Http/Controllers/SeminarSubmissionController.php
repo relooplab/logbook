@@ -947,7 +947,7 @@ class SeminarSubmissionController extends Controller
             $label,
             $submission->jenisLabel(),
             $submission->id,
-            now()->format('d M Y H:i')
+            now()->translatedFormat('d M Y H:i')
         );
 
         // Berkas yang sudah tercatat di workspace (materi dari workspace) cukup

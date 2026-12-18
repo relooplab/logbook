@@ -138,7 +138,7 @@
                             {{ $logbook->lampiran_original_name ?: basename($logbook->lampiran_path) }}</p>
                         <p class="text-xs text-text-secondary">
                             {{ number_format(filesize(Storage::disk("local")->path($logbook->lampiran_path)) / 1048576, 1) }}
-                            MB · {{ $logbook->updated_at->format("d M") }}</p>
+                            MB · {{ $logbook->updated_at->translatedFormat("d M") }}</p>
                     </div>
                     <div class="flex items-center gap-1"> <a href="{{ route("logbook.pdf", $logbook) }}"
                             target="_blank" class="px-2 py-1 rounded-xl bg-bg-panel hover:bg-bg-hover text-xs">Lihat</a>

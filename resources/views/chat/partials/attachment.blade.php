@@ -5,7 +5,7 @@
     @elseif ($a instanceof \App\Models\LogbookEntry)
         @php $link = route('logbook.show', $a); $label = $a->jenis === 'revisi' ? 'Revisi r'.$a->revision_round : 'Entri #'.$a->sesi_ke; @endphp
     @elseif ($a instanceof \App\Models\LogbookHarianKp && $a->mahasiswaTa)
-        @php $link = route('logbook-harian.index', $a->mahasiswaTa); $label = 'Logbook Harian KP · '.$a->tanggal?->format('d M Y'); @endphp
+        @php $link = route('logbook-harian.index', $a->mahasiswaTa); $label = 'Logbook Harian KP · '.$a->tanggal?->translatedFormat('d M Y'); @endphp
     @elseif ($a instanceof \App\Models\SeminarSubmission)
         @php $link = route('seminar-submission.show', $a); $label = 'Seminar · '.$a->jenisLabel(); @endphp
     @elseif ($a instanceof \App\Models\ThesisFinalization && $a->mahasiswaTa)

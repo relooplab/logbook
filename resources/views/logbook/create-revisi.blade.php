@@ -158,7 +158,7 @@
                                 @endphp
                                 <option value="{{ $parent->id }}" data-dosen-id="{{ $parent->dosen_id }}"
                                     @selected(old('parent_entry_id', $selectedParentId) == $parent->id)>
-                                    #{{ $parent->id }} · {{ $parentSesiLabel }} · {{ \Illuminate\Support\Str::limit($parent->topik ?: 'Tanpa topik', 50) }} · {{ $parent->tanggal_tampil?->format('d M Y') ?? '—' }} · {{ \App\Models\LogbookEntry::STATUS_LABELS[$parent->status] ?? $parent->status }}
+                                    #{{ $parent->id }} · {{ $parentSesiLabel }} · {{ \Illuminate\Support\Str::limit($parent->topik ?: 'Tanpa topik', 50) }} · {{ $parent->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }} · {{ \App\Models\LogbookEntry::STATUS_LABELS[$parent->status] ?? $parent->status }}
                                 </option>
                             @endforeach
                         </select>

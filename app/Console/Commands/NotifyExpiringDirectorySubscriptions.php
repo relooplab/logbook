@@ -73,7 +73,7 @@ class NotifyExpiringDirectorySubscriptions extends Command
                 ['notified_at' => now(), 'updated_at' => now()]
             );
 
-            $this->line("Notifikasi H-{$daysLeft}: {$sub->scopeLabel()} \"{$sub->scopeName()}\" berakhir {$sub->ends_at->format('d M Y')}");
+            $this->line("Notifikasi H-{$daysLeft}: {$sub->scopeLabel()} \"{$sub->scopeName()}\" berakhir {$sub->ends_at->translatedFormat('d M Y')}");
         }
 
         foreach ($expired as $sub) {
@@ -96,7 +96,7 @@ class NotifyExpiringDirectorySubscriptions extends Command
                 ['notified_at' => now(), 'updated_at' => now()]
             );
 
-            $this->line("Notifikasi expired: {$sub->scopeLabel()} \"{$sub->scopeName()}\" berakhir {$sub->ends_at->format('d M Y')}");
+            $this->line("Notifikasi expired: {$sub->scopeLabel()} \"{$sub->scopeName()}\" berakhir {$sub->ends_at->translatedFormat('d M Y')}");
         }
 
         $this->info("Selesai. {$sent} notifikasi terkirim.");

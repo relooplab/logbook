@@ -40,7 +40,7 @@
             </div>
         </div>
         <dl class="revision-summary-fields text-sm">
-            <div><dt class="text-xs text-text-secondary">Topik</dt><dd class="font-medium mt-0.5">{{ $logbook->topik ?? ($logbook->jenis === 'revisi' ? 'Revisi' : '—') }}</dd><dd class="mt-0.5 text-xs text-text-secondary">{{ $logbook->tanggal_tampil?->format('d M Y') ?? '—' }}</dd></div>
+            <div><dt class="text-xs text-text-secondary">Topik</dt><dd class="font-medium mt-0.5">{{ $logbook->topik ?? ($logbook->jenis === 'revisi' ? 'Revisi' : '—') }}</dd><dd class="mt-0.5 text-xs text-text-secondary">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd></div>
             <div><dt class="text-xs text-text-secondary">Penerima</dt><dd class="font-medium mt-0.5">{{ $reviewerLabel ?? '—' }}</dd></div>
             @if ($menungguHari > 0)
                 <div><dt class="text-xs text-text-secondary">Menunggu review</dt><dd class="font-medium mt-0.5">{{ $menungguHari }} hari</dd></div>

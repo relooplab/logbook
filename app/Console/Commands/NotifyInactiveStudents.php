@@ -55,7 +55,7 @@ class NotifyInactiveStudents extends Command
             $lastEntry = LogbookEntry::where('mahasiswa_ta_id', $ta->id)
                 ->orderByDesc('created_at')
                 ->first();
-            $lastDate = $lastEntry?->created_at?->format('d M Y') ?? '—';
+            $lastDate = $lastEntry?->created_at?->translatedFormat('d M Y') ?? '—';
             $inactiveDays = $lastEntry
                 ? (int) $lastEntry->created_at->diffInDays(now())
                 : (int) $ta->created_at?->diffInDays(now()) ?? $weeks * 7;

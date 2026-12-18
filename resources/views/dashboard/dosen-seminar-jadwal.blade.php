@@ -74,7 +74,7 @@
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-success/15 text-status-success">Sudah Dinilai</span>
                                         @elseif ($sub->selesaiOtomatisPada())
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">
-                                                Otomatis selesai {{ $sub->selesaiOtomatisPada()->format('d M') }}
+                                                Otomatis selesai {{ $sub->selesaiOtomatisPada()->translatedFormat('d M') }}
                                             </span>
                                         @else
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">Menunggu</span>
@@ -83,13 +83,13 @@
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-status-pending/15 text-status-pending">Minta izin edit</span>
                                         @elseif ($sub->isEditApproved())
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-info/15 text-status-info">
-                                                Edit disetujui s/d {{ $sub->editApprovalExpiresAt()?->format('d M Y') }}
+                                                Edit disetujui s/d {{ $sub->editApprovalExpiresAt()?->translatedFormat('d M Y') }}
                                             </span>
                                         @endif
                                     </div>
                                     <p class="text-sm text-text-secondary mt-0.5">{{ $sub->mahasiswaTa?->mahasiswa?->name ?? 'Mahasiswa' }}</p>
                                     <p class="text-xs text-text-secondary font-mono mt-1">
-                                        {{ $sub->tanggal->format('d M Y') }} · {{ $sub->waktu?->format('H:i') }}@if ($sub->lokasi) · {{ $sub->lokasi }}@endif
+                                        {{ $sub->tanggal->translatedFormat('d M Y') }} · {{ $sub->waktu?->format('H:i') }}@if ($sub->lokasi) · {{ $sub->lokasi }}@endif
                                     </p>
                                 </div>
                             </div>

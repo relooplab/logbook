@@ -62,7 +62,7 @@
                                         <span class="font-medium text-text-primary break-all">{{ $file->original_name }}</span>
                                         @include('partials.file-risk-badge', ['file' => $file])
                                         <span class="text-xs text-text-secondary">{{ $file->sizeHuman() }}</span>
-                                        <span class="text-xs text-text-secondary">{{ $file->created_at->format('d M Y') }}</span>
+                                        <span class="text-xs text-text-secondary">{{ $file->created_at->translatedFormat('d M Y') }}</span>
                                     </div>
                                     @if ($file->description)
                                         <p class="text-xs text-text-secondary mt-0.5">"{{ $file->description }}"</p>
@@ -110,7 +110,7 @@
                                 <div class="px-4 py-2.5 flex items-start gap-3 bg-bg-surface">
                                     <span class="material-symbols-outlined text-2xl text-text-secondary">photo</span>
                                     <div class="min-w-0 flex-1">
-                                        <p class="font-medium text-text-primary">Foto {{ $idx }} — {{ $entry->tanggal->format('d M Y') }}</p>
+                                        <p class="font-medium text-text-primary">Foto {{ $idx }} — {{ $entry->tanggal->translatedFormat('d M Y') }}</p>
                                         <p class="text-xs text-text-secondary">{{ $entry->kegiatan }}</p>
                                     </div>
                                     <div class="flex items-center gap-1 flex-shrink-0">

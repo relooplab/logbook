@@ -7,7 +7,7 @@
     </div>
     <div class="bg-bg-surface rounded-xl border border-border p-5">
         <p class="text-sm">{{ $announcement->body }}</p>
-        <p class="text-xs text-text-secondary mt-2">Dikirim: {{ $announcement->created_at?->format("d M Y H:i") }}</p>
+        <p class="text-xs text-text-secondary mt-2">Dikirim: {{ $announcement->created_at?->translatedFormat("d M Y H:i") }}</p>
     </div>
     <div class="bg-bg-surface rounded-xl border border-border overflow-hidden">
         <div class="px-4 py-3 border-b border-border font-semibold text-sm"> {{ $read->count() }} dari
@@ -25,7 +25,7 @@
                     <tr class="border-b border-border">
                         <td class="py-2 px-4">{{ $r->name }}</td>
                         <td class="py-2 px-4"><span class="badge badge-success">Dibaca
-                                {{ \Illuminate\Support\Carbon::parse($r->pivot->read_at)?->format("d M H:i") }}</span>
+                                {{ \Illuminate\Support\Carbon::parse($r->pivot->read_at)?->translatedFormat("d M H:i") }}</span>
                         </td>
                 </tr> @empty
                     @endforelse @foreach ($unread as $r)

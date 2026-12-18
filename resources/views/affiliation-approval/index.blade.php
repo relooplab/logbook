@@ -23,7 +23,7 @@
                             <span class="text-xs text-text-secondary ml-2">{{ $req->dosen?->email }}</span>
                         </div>
                         <span class="text-xs text-text-secondary">
-                            Diajukan: {{ $req->requested_at?->format('d M Y, H:i') }}
+                            Diajukan: {{ $req->requested_at?->translatedFormat('d M Y, H:i') }}
                         </span>
                     </div>
 

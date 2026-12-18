@@ -48,7 +48,7 @@
             // (lihat students:delete-inactive).
             $hasApprovedProgram = $programs->where('user_id', auth()->id())->whereNotIn('status_ta', [\App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL, \App\Models\MahasiswaTa::STATUS_DITOLAK])->isNotEmpty();
             $note = $ta->created_at && ! $hasApprovedProgram
-                ? 'Bila belum disetujui sampai '.$ta->created_at->copy()->addMonth()->format('d M Y').', akun dihapus otomatis. Hubungi dosen bila prosesnya lama.'
+                ? 'Bila belum disetujui sampai '.$ta->created_at->copy()->addMonth()->translatedFormat('d M Y').', akun dihapus otomatis. Hubungi dosen bila prosesnya lama.'
                 : null;
             $primary = $canCreate ? ['Buat Sesi', $createUrl] : null;
             $links = [['Petunjuk B3', route('petunjuk.show', 'b3')]];

@@ -323,7 +323,7 @@
                     <div class="space-y-2">
                         @foreach ($logbookHarian->take(5) as $lh)
                             <div class="px-3 py-2.5 rounded-xl bg-bg-panel">
-                                <div class="text-xs font-semibold text-text-secondary">{{ $lh->tanggal->format('d M Y') }}</div>
+                                <div class="text-xs font-semibold text-text-secondary">{{ $lh->tanggal->translatedFormat('d M Y') }}</div>
                                 <p class="text-sm mt-0.5">{{ \Illuminate\Support\Str::limit($lh->kegiatan, 120) }}</p>
                             </div>
                         @endforeach
@@ -383,7 +383,7 @@
                                 <td class="py-2 pr-4 font-mono">{{ $entry->jenis === "revisi" ? "—" : $entry->sesi_ke }}</td>
                                 <td class="py-2 pr-4 table-col-jenis">{{ ucfirst($entry->jenis) }}</td>
                                 <td class="py-2 pr-4">{{ $entry->topik ?? "Revisi" }}</td>
-                                <td class="py-2 pr-4 table-col-tanggal font-mono">{{ $entry->tanggal_bimbingan?->format("d M Y") ?? "—" }}</td>
+                                <td class="py-2 pr-4 table-col-tanggal font-mono">{{ $entry->tanggal_bimbingan?->translatedFormat("d M Y") ?? "—" }}</td>
                                 <td class="py-2 pr-4">@include("partials.status-badge", ["status" => $entry->status])</td>
                                 <td class="py-2"><a href="{{ route("logbook.show", $entry) }}"
                                         class="text-brand hover:underline">Detail</a></td>
