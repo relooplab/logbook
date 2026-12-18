@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasSafeFileMeta;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class InstitutionWorkspaceFile extends Model
 {
     use HasFactory;
+    use HasSafeFileMeta;
     use SoftDeletes;
 
     protected $fillable = [
@@ -36,10 +38,5 @@ class InstitutionWorkspaceFile extends Model
     public function deletedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'deleted_by');
-    }
-
-    public function isPdf(): bool
-    {
-        return str_contains((string) $this->mime_type, 'pdf');
     }
 }

@@ -17,7 +17,9 @@ class StoreWorkspaceFileRequest extends FormRequest
     {
         return [
             'files' => ['required', 'array'],
-            'files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:51200'], // 50 MB
+            // Semua jenis berkas diterima; keamanan ditangani UploadedFileSafety
+            // (disimpan pasif, diunduh sebagai attachment, pratinjau terbatas).
+            'files.*' => ['file', 'max:51200'], // 50 MB
             'bab' => ['nullable', 'string', 'max:50'],
         ];
     }
@@ -26,7 +28,6 @@ class StoreWorkspaceFileRequest extends FormRequest
     {
         return [
             'files.required' => 'Pilih minimal satu file.',
-            'files.*.mimes' => 'Hanya file PDF, DOC, DOCX, XLS, atau XLSX yang diperbolehkan.',
             'files.*.max' => 'Ukuran file maksimal 50 MB.',
             'bab.max' => 'Label bab maksimal 50 karakter.',
         ];

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureDosenAffiliation;
 use App\Http\Middleware\EnsureDosenPendingApproval;
 use App\Http\Middleware\EnsureEmailVerified;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\UpdateLastActive;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -35,6 +36,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Dipasang di grup `web` (bukan global) karena butuh session untuk
         // membaca Auth::user(); middleware global berjalan sebelum StartSession.
         $middleware->appendToGroup('web', UpdateLastActive::class);
+
+        // Header keamanan dasar (nosniff, X-Frame-Options, Referrer-Policy,
+        // HSTS) untuk semua respons; tidak menimpa header yang sudah diset.
+        $middleware->append(SecurityHeaders::class);
 
         // Percaya reverse-proxy (bila dikonfigurasi via TRUSTED_PROXIES) agar
         // header X-Forwarded-Proto diteruskan -> Laravel tahu skema https.

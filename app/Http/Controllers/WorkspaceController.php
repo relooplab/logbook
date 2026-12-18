@@ -11,6 +11,7 @@ use App\Services\StorageUsageService;
 use App\Services\WorkspaceUploadNotifier;
 use App\Support\Feature;
 use App\Support\ProgramContext;
+use App\Support\UploadedFileSafety;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -35,12 +36,25 @@ class WorkspaceController extends Controller
 
         $query->when($request->filled('bab'), fn ($q) => $q->where('bab', $request->query('bab')))
             ->when($request->filled('type'), function ($q) use ($request) {
-                $type = $request->query('type');
-                $q->where(function ($qq) use ($type) {
-                    $qq->where('mime_type', 'like', $type === 'pdf' ? '%pdf%'
-                        : ($type === 'doc' ? '%word%'
-                        : ($type === 'xls' ? '%excel%' : '%'.$type.'%')));
-                });
+                // Filter berdasarkan ekstensi nama asli (MIME hasil deteksi isi
+                // bisa berbeda antar-server untuk format Office).
+                $groups = [
+                    'pdf' => ['pdf'],
+                    'doc' => ['doc', 'docx'],
+                    'xls' => ['xls', 'xlsx'],
+                ];
+                $type = (string) $request->query('type');
+                if (isset($groups[$type])) {
+                    $q->where(function ($qq) use ($groups, $type) {
+                        foreach ($groups[$type] as $ext) {
+                            $qq->orWhere('original_name', 'like', '%.'.$ext);
+                        }
+                    });
+                } elseif ($type === 'lainnya') {
+                    foreach (array_merge(...array_values($groups)) as $ext) {
+                        $q->where('original_name', 'not like', '%.'.$ext);
+                    }
+                }
             })
             ->when($request->filled('search'), function ($q) use ($request) {
                 $s = $request->query('search');
@@ -175,7 +189,7 @@ class WorkspaceController extends Controller
         $bab = $request->input('bab');
 
         $fileNames = collect($request->file('files'))
-            ->map(fn ($f) => $f->getClientOriginalName())
+            ->map(fn ($f) => UploadedFileSafety::cleanName($f->getClientOriginalName()))
             ->values()->all();
 
         // Cek kuota sesuai target pembebanan: dosen pembimbing (P1, fallback P2)
@@ -184,15 +198,18 @@ class WorkspaceController extends Controller
         $chargeTo = $mahasiswaTa->storageChargeTarget();
         $storeFiles = function () use ($request, $mahasiswaTa, $bab) {
             foreach ($request->file('files') as $file) {
-                $stored = $file->store('workspace/'.$mahasiswaTa->id, 'local');
+                $stored = UploadedFileSafety::store($file, 'workspace/'.$mahasiswaTa->id);
+                if (! $stored) {
+                    throw new \RuntimeException('Gagal menyimpan file ke workspace.');
+                }
 
                 WorkspaceFile::create([
                     'mahasiswa_ta_id' => $mahasiswaTa->id,
                     'uploaded_by' => $request->user()->id,
                     'bab' => $bab,
-                    'original_name' => $file->getClientOriginalName(),
+                    'original_name' => UploadedFileSafety::cleanName($file->getClientOriginalName()),
                     'path' => $stored,
-                    'mime_type' => $file->getClientMimeType(),
+                    'mime_type' => UploadedFileSafety::detectedMime($file),
                     'size' => $file->getSize(),
                 ]);
             }
@@ -263,15 +280,18 @@ class WorkspaceController extends Controller
         $incoming = collect($request->file('files'))->sum(fn ($f) => $f->getSize());
         app(StorageUsageService::class)->withUploadLock($user, $incoming, function () use ($request, $user, $bab) {
             foreach ($request->file('files') as $file) {
-                $stored = $file->store('workspace/dosen/'.$user->id, 'local');
+                $stored = UploadedFileSafety::store($file, 'workspace/dosen/'.$user->id);
+                if (! $stored) {
+                    throw new \RuntimeException('Gagal menyimpan file ke workspace.');
+                }
 
                 WorkspaceFile::create([
                     'user_id' => $user->id,
                     'uploaded_by' => $user->id,
                     'bab' => $bab,
-                    'original_name' => $file->getClientOriginalName(),
+                    'original_name' => UploadedFileSafety::cleanName($file->getClientOriginalName()),
                     'path' => $stored,
-                    'mime_type' => $file->getClientMimeType(),
+                    'mime_type' => UploadedFileSafety::detectedMime($file),
                     'size' => $file->getSize(),
                 ]);
             }
@@ -281,36 +301,25 @@ class WorkspaceController extends Controller
     }
 
     /**
-     * Download file (attachment dengan original_name).
+     * Download file: selalu attachment + octet-stream + nosniff + CSP sandbox,
+     * apa pun jenis berkasnya (tidak pernah dirender di origin aplikasi).
      */
     public function download(Request $request, WorkspaceFile $file)
     {
         $this->authorizeFileAccess($request->user(), $file);
 
-        return Storage::disk('local')->download($file->path, $file->original_name);
+        return UploadedFileSafety::download($file->path, $file->original_name);
     }
 
     /**
-     * Preview PDF inline (atau redirect ke download utk non-PDF).
+     * Pratinjau inline hanya untuk PDF/gambar raster/teks polos yang isinya
+     * terverifikasi; selain itu jatuh ke unduhan attachment.
      */
     public function preview(Request $request, WorkspaceFile $file)
     {
         $this->authorizeFileAccess($request->user(), $file);
 
-        if (!$file->isPdf()) {
-            return Storage::disk('local')->download($file->path, $file->original_name);
-        }
-
-        $fullPath = Storage::disk('local')->path($file->path);
-        $size = filesize($fullPath);
-
-        return response()->streamDownload(function () use ($fullPath) {
-            readfile($fullPath);
-        }, $file->original_name, [
-            'Content-Type' => 'application/pdf',
-            'Content-Length' => $size,
-            'Cache-Control' => 'private, no-transform',
-        ], 'inline');
+        return UploadedFileSafety::preview($file->path, $file->original_name, $file->mime_type);
     }
 
     /**

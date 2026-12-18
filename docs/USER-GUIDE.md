@@ -102,7 +102,7 @@ Entri logbook mencatat satu sesi bimbingan.
 
 ### 3.5 Workspace File
 
-- Mahasiswa dapat **mengunggah file** (PDF, DOC, DOCX, XLS, XLSX) — maks. 25 MB, hingga 5 file sekaligus, dengan *drag & drop*.
+- Mahasiswa dapat **mengunggah file** semua jenis — maks. 50 MB per file, beberapa file sekaligus, dengan *drag & drop*. File program/skrip/makro diberi label **Berisiko**; pratinjau hanya untuk PDF, gambar, dan teks.
 - File diberi **label Bab** (opsional) dan **catatan** (deskripsi).
 - **Filter** berdasarkan Bab, tipe file, dan kata kunci.
 - **Preview** untuk PDF, **download** untuk semua file.
@@ -238,7 +238,7 @@ Dosen dapat membentuk **grup** untuk kolaborasi dan cross-link dengan dosen lain
 
 Selain workspace mahasiswa, dosen juga memiliki **workspace pribadi** melalui menu **Workspace Saya**:
 
-- Unggah file pribadi (PDF, DOC, DOCX, XLS, XLSX) — maks. 25 MB, hingga 5 file sekaligus.
+- Unggah file pribadi semua jenis — maks. 50 MB per file, beberapa file sekaligus.
 - Kelola file dengan label Bab dan catatan.
 - Filter & pencarian file.
 - Hanya dosen yang bersangkutan yang dapat mengakses file workspace pribadinya.
@@ -303,7 +303,7 @@ Selain workspace mahasiswa, dosen juga memiliki **workspace pribadi** melalui me
 #### 4.1.4 Mengelola Workspace
 
 1. Buka menu **Workspace**.
-2. Klik zona unggah (atau tarik & lepas file) — maks. 5 file, 25 MB per file.
+2. Klik zona unggah (atau tarik & lepas file) — semua jenis file, maks. 50 MB per file.
 3. Isi label **Bab** (opsional) dan **Catatan**.
 4. Klik **Upload** → file muncul di daftar, dikelompokkan per Bab.
 5. Gunakan **filter** (Bab, tipe, kata kunci) atau **search** untuk menemukan file.
@@ -519,7 +519,7 @@ A: Buka entri draf dari halaman **Logbook**, klik **Edit** untuk mengubah, lalu 
 A: Buka entri (status **Dikirim**) → klik **Review PDF & Beri Anotasi** → buka PDF, tandai area, dan beri komentar. Komentar dapat dijadikan feedback otomatis.
 
 **Q: Berapa batas ukuran file di workspace?**
-A: Maksimal 25 MB per file, hingga 5 file sekaligus, dengan format PDF, DOC, DOCX, XLS, XLSX.
+A: Maksimal 50 MB per file; semua jenis file diterima (lewat Pesan maks. 5 file sekaligus). File disimpan pasif dan non-PDF/gambar/teks selalu diunduh, bukan dibuka di browser.
 
 **Q: Bagaimana mahasiswa ditandai "tamat"?**
 A: Otomatis saat dicatat **Sidang Akhir** dengan hasil **Lulus** atau **Lulus + Revisi**, atau diatur manual oleh admin.

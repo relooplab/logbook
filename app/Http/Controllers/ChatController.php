@@ -13,6 +13,7 @@ use App\Models\ThesisFinalization;
 use App\Models\User;
 use App\Models\WorkspaceFile;
 use App\Services\StorageUsageService;
+use App\Support\UploadedFileSafety;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -247,7 +248,7 @@ class ChatController extends Controller
             'attachable_type' => ['nullable', 'in:workspace,logbook,logbook_harian,seminar,finalization'],
             'attachable_id' => ['nullable', 'integer'],
             'files' => ['nullable', 'array', 'max:5'],
-            'files.*' => ['required', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:51200'],
+            'files.*' => ['required', 'file', 'max:51200'], // semua jenis berkas, maks. 50 MB
         ]);
 
         $uploads = $request->file('files', []);
@@ -292,7 +293,7 @@ class ChatController extends Controller
                 }
 
                 foreach ($uploads as $file) {
-                    $path = $file->store('workspace/'.$ta->id, 'local');
+                    $path = UploadedFileSafety::store($file, 'workspace/'.$ta->id);
                     if (! $path) {
                         throw new \RuntimeException('Gagal menyimpan file ke workspace.');
                     }
@@ -300,9 +301,9 @@ class ChatController extends Controller
                     $workspaceFile = WorkspaceFile::create([
                         'mahasiswa_ta_id' => $ta->id,
                         'uploaded_by' => $user->id,
-                        'original_name' => $file->getClientOriginalName(),
+                        'original_name' => UploadedFileSafety::cleanName($file->getClientOriginalName()),
                         'path' => $path,
-                        'mime_type' => $file->getClientMimeType(),
+                        'mime_type' => UploadedFileSafety::detectedMime($file),
                         'size' => $file->getSize(),
                     ]);
                     $message->workspaceFiles()->create([
@@ -413,7 +414,7 @@ class ChatController extends Controller
                     'id' => $f->id,
                     'label' => $f->original_name,
                     'student' => $f->mahasiswaTa?->mahasiswa?->name,
-                    'url' => $f->isPdf() ? route('workspace.preview', $f) : route('workspace.download', $f),
+                    'url' => $f->canPreview() ? route('workspace.preview', $f) : route('workspace.download', $f),
                 ])),
                 $this->attachCategory('logbook', 'Logbook', 'assignment', $logbooks->map(fn ($e) => [
                     'type' => 'logbook',

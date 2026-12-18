@@ -107,8 +107,8 @@ class SeminarSubmissionController extends Controller
         // Daftar dosen untuk pilihan "undangan sebagai".
         $undanganOptions = $this->undanganOptions($mahasiswaTa);
 
-        // File workspace untuk pilihan materi.
-        $workspaceFiles = $mahasiswaTa->workspaceFiles()->orderByDesc('created_at')->get();
+        // File workspace untuk pilihan materi (hanya jenis yang diizinkan institusi).
+        $workspaceFiles = $this->materiWorkspaceFiles($mahasiswaTa, $allowedTypes);
 
         // Relasi konteks sidebar (mahasiswa, pembimbing/penguji) — satu query.
         $mahasiswaTa->loadMissing(['mahasiswa', 'pembimbing1', 'pembimbing2', 'penguji1', 'penguji2']);
@@ -186,6 +186,13 @@ class SeminarSubmissionController extends Controller
         // Materi wajib: salah satu dari upload baru ATAU dari workspace.
         if ($request->file('materi_upload') === null && !$request->filled('materi_workspace_id')) {
             return back()->withErrors(['materi_upload' => 'Pilih salah satu: upload file materi atau ambil dari workspace.'])->withInput();
+        }
+
+        // Workspace menerima semua jenis berkas; materi dari workspace tetap
+        // harus berjenis yang diizinkan institusi dan milik program ini.
+        if ($request->filled('materi_workspace_id') && $request->file('materi_upload') === null
+            && ! $this->materiWorkspaceFileAllowed(WorkspaceFile::find($request->input('materi_workspace_id')), $mahasiswaTa->id, $allowedTypes)) {
+            return back()->withErrors(['materi_workspace_id' => $this->materiWorkspaceError($allowedTypes)])->withInput();
         }
 
         $defaultCatatan = (string) ($institution->seminar_hardcopy_note ?: '');
@@ -314,7 +321,11 @@ class SeminarSubmissionController extends Controller
         $fileAccept = $institution->fileAccept();
 
         $undanganOptions = $this->undanganOptions($submission->mahasiswaTa);
-        $workspaceFiles = $submission->mahasiswaTa->workspaceFiles()->orderByDesc('created_at')->get();
+        $workspaceFiles = $this->materiWorkspaceFiles(
+            $submission->mahasiswaTa,
+            $allowedTypes,
+            $submission->materi_workspace_file_id ? (int) $submission->materi_workspace_file_id : null
+        );
 
         // Relasi konteks sidebar + dokumen existing — satu query.
         $submission->loadMissing(['documents', 'mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'mahasiswaTa.pembimbing2', 'mahasiswaTa.penguji1', 'mahasiswaTa.penguji2']);
@@ -388,6 +399,16 @@ class SeminarSubmissionController extends Controller
         }
         $tautanList = collect((array) $request->input('tautan', []))
             ->map(fn ($u) => trim((string) $u))->filter()->unique()->values()->all();
+
+        if ($request->filled('materi_workspace_id') && $request->file('materi_upload') === null
+            && ! $this->materiWorkspaceFileAllowed(
+                WorkspaceFile::find($request->input('materi_workspace_id')),
+                (int) $submission->mahasiswa_ta_id,
+                $allowedTypes,
+                $submission->materi_workspace_file_id ? (int) $submission->materi_workspace_file_id : null
+            )) {
+            return back()->withErrors(['materi_workspace_id' => $this->materiWorkspaceError($allowedTypes)])->withInput();
+        }
 
         $payload = [
             'tanggal' => $data['tanggal'],
@@ -783,6 +804,40 @@ class SeminarSubmissionController extends Controller
             'Content-Length' => $size,
             'Cache-Control' => 'private, no-transform',
         ], 'inline');
+    }
+
+    /**
+     * File workspace yang boleh dipilih sebagai materi: jenisnya termasuk
+     * allowedFileTypes() institusi. $keepId mempertahankan pilihan lama
+     * (submisi yang dibuat sebelum aturan ini) agar tidak hilang dari form.
+     */
+    private function materiWorkspaceFiles(MahasiswaTa $ta, array $allowedTypes, ?int $keepId = null)
+    {
+        return $ta->workspaceFiles()->orderByDesc('created_at')->get()
+            ->filter(fn (WorkspaceFile $f) => ($keepId !== null && $f->id === $keepId)
+                || in_array($f->extension(), $this->normalizedTypes($allowedTypes), true))
+            ->values();
+    }
+
+    private function materiWorkspaceFileAllowed(?WorkspaceFile $file, int $mahasiswaTaId, array $allowedTypes, ?int $keepId = null): bool
+    {
+        if (! $file || (int) $file->mahasiswa_ta_id !== $mahasiswaTaId) {
+            return false;
+        }
+
+        return ($keepId !== null && $file->id === $keepId)
+            || in_array($file->extension(), $this->normalizedTypes($allowedTypes), true);
+    }
+
+    private function materiWorkspaceError(array $allowedTypes): string
+    {
+        return 'File workspace untuk materi harus berjenis: '
+            .strtoupper(implode(', ', $this->normalizedTypes($allowedTypes))).'.';
+    }
+
+    private function normalizedTypes(array $allowedTypes): array
+    {
+        return array_values(array_map(fn ($t) => strtolower(ltrim(trim((string) $t), '.')), $allowedTypes));
     }
 
     /**

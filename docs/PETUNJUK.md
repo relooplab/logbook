@@ -178,12 +178,20 @@ Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** 
 | Tempat unggah | Format | Batas |
 |---|---|---|
 | Lampiran logbook / revisi | **PDF** (agar bisa dianotasi) | 1 berkas per entri, maks. **10 MB** (mengikuti pengaturan institusi) |
-| Workspace | PDF, DOC/DOCX, XLS/XLSX | maks. **50 MB per berkas**; beberapa berkas bisa diunggah sekaligus |
+| Workspace (mahasiswa, pribadi dosen, institusi) dan unggah lewat Pesan | **Semua jenis berkas** (mis. ZIP, gambar, kode program, APK) | maks. **50 MB per berkas**; beberapa berkas bisa diunggah sekaligus (lewat Pesan maks. 5 berkas) |
 | Finalisasi (Cover, Lembar pengesahan, File lengkap) | PDF | maks. **25 MB per berkas**, 1 berkas per item; Abstrak & Kata kunci berupa teks |
 
 - Berkas finalisasi yang sudah dikirim atau disetujui terkunci dan tidak bisa ditimpa; berkas yang ditolak cukup diunggah ulang.
 - Unggah dengan **klik** zona unggah atau **tarik & lepas** berkas ke zona tersebut.
 - Kuota penyimpanan mengikuti paket dosen pembimbing. Pemakaian terlihat di bagian bawah halaman Workspace.
+
+#### Keamanan berkas Workspace
+
+- Berkas hanya **disimpan**, tidak pernah dijalankan oleh server, dan hanya bisa dibuka oleh pengguna yang berhak.
+- **Pratinjau** di browser hanya untuk PDF, gambar (PNG, JPG, GIF, WebP), dan teks atau kode (TXT, CSV, MD, PY, dan sejenisnya). Berkas lain, termasuk HTML, SVG, dan dokumen Office, selalu **diunduh**.
+- Berkas yang dapat menjalankan program, skrip, makro, atau halaman web (mis. EXE, MSI, APK, BAT, PS1, SH, JS, JAR, DOCM, XLSM, HTML, SVG) diberi label **Berisiko**. Saat diunduh muncul konfirmasi; unduh hanya bila Anda mengenal pengunggahnya.
+- Berkas belum dipindai antivirus. Pindai berkas unduhan dengan antivirus di perangkat Anda sebelum dibuka.
+- Materi seminar/sidang yang diambil dari Workspace tetap harus berjenis yang diizinkan institusi (lihat [B10](#b10-mengirim-bahan-seminarsidang)).
 
 ![Zona unggah di Workspace](../public/images/petunjuk/m07b-workspace-upload.webp)
 
@@ -392,7 +400,7 @@ Workspace adalah folder dokumen TA/KP Anda. **Dosen pembimbing dapat melihat dan
 1. Buka menu **Workspace**.
 2. Isi **Label Bab** (opsional, misalnya *Bab 1*, *Data*, *Proposal*), pilih berkas (klik atau tarik & lepas), lalu klik **Upload**.
 3. Berkas dikelompokkan per label. Gunakan filter **Tipe** dan kolom **Cari** untuk menemukan berkas.
-4. Ikon pada setiap berkas: 👁 pratinjau (PDF), unduh, ✏ ubah label/catatan, 🗑 hapus.
+4. Ikon pada setiap berkas: 👁 pratinjau (PDF, gambar, teks), unduh, ✏ ubah label/catatan, 🗑 hapus. Semua jenis berkas boleh diunggah; berkas program/skrip/makro diberi label **Berisiko** (lihat [A7](#a7-format-dan-batas-berkas)).
 
 ![Workspace mahasiswa](../public/images/petunjuk/m07-workspace.webp)
 
@@ -529,7 +537,7 @@ Pilih **Seminar Hasil**. Kalimat di bawahnya berubah menjadi "Anda akan mengajuk
 |---|---|
 | **1. Jadwal Seminar** | **Tanggal\*** dan **Waktu\*** wajib. **Lokasi** dan **Tautan video conference** (Zoom/Meet) opsional. |
 | **2. Surat Undangan\*** | Unggah **File Surat Undangan**, lalu centang dosen di **Diundang (penerima surat)\***, yaitu dosen yang namanya tercantum di surat. |
-| **3. Dokumen Materi\*** | Pilih **Upload file baru** (dari perangkat) **atau** **Ambil dari Workspace** (berkas yang sudah ada di [Workspace](#b7-workspace-penyimpanan-dokumen-takp)). |
+| **3. Dokumen Materi\*** | Pilih **Upload file baru** (dari perangkat) **atau** **Ambil dari Workspace** (berkas yang sudah ada di [Workspace](#b7-workspace-penyimpanan-dokumen-takp)). Pilihan Workspace hanya menampilkan berkas berjenis yang diizinkan institusi. |
 | **4. Dokumen Tambahan** (opsional) | Maksimal 3 berkas (PDF/DOC/Excel, total 10 MB) dan/atau beberapa **Tautan**. |
 | **5. Catatan Keterangan** (opsional) | Pesan untuk dosen, misalnya "Draf laporan BAB I–V terlampir". |
 

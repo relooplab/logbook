@@ -136,7 +136,7 @@ class UtilityController extends Controller
                 'id' => $f->id,
                 'name' => $f->original_name,
                 'student' => $f->mahasiswaTa?->mahasiswa?->name,
-                'url' => $f->isPdf() ? route('workspace.preview', $f) : route('workspace.download', $f),
+                'url' => $f->canPreview() ? route('workspace.preview', $f) : route('workspace.download', $f),
             ]),
         ]);
     }

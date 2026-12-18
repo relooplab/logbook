@@ -100,7 +100,7 @@ A logbook entry records one supervision session.
 
 ### 3.5 File Workspace
 
-- Students can **upload files** (PDF, DOC, DOCX, XLS, XLSX) — max 25 MB, up to 5 files at once, with *drag & drop*.
+- Students can **upload files** of any type — max 50 MB per file, several files at once, with *drag & drop*. Program/script/macro files are labelled **Berisiko** (risky); only PDF, images, and text are previewed.
 - Files are tagged with a **Chapter label** (optional) and **notes** (description).
 - **Filters** by chapter, file type, and keyword.
 - **Preview** for PDFs, **download** for all files.
@@ -233,7 +233,7 @@ Lecturers can form **groups** for collaboration and cross-linking with other lec
 
 In addition to the student workspace, lecturers also have a **personal workspace** via the **My Workspace** menu:
 
-- Upload personal files (PDF, DOC, DOCX, XLS, XLSX) — max 25 MB, up to 5 files at once.
+- Upload personal files of any type — max 50 MB per file, several files at once.
 - Manage files with chapter labels and notes.
 - Filter & search files.
 - Only the lecturer concerned can access their personal workspace files.
@@ -284,7 +284,7 @@ In addition to the student workspace, lecturers also have a **personal workspace
 #### 4.1.4 Managing the Workspace
 
 1. Open the **Workspace** menu.
-2. Click the upload zone (or drag & drop files) — max 5 files, 25 MB per file.
+2. Click the upload zone (or drag & drop files) — any file type, max 50 MB per file.
 3. Fill in the **Chapter** label (optional) and **Notes**.
 4. Click **Upload** → the files appear in the list, grouped by chapter.
 5. Use **filters** (chapter, type, keyword) or **search** to find files.
@@ -499,7 +499,7 @@ A: Open the draft entry from the **Logbook** page, click **Edit** to modify it, 
 A: Open the entry (status **Submitted**) → click **Review PDF & Annotate** → open the PDF, highlight an area, and add a comment. Comments can be turned into automatic feedback.
 
 **Q: What is the file size limit in the workspace?**
-A: Max 25 MB per file, up to 5 files at once, in PDF, DOC, DOCX, XLS, XLSX formats.
+A: Max 50 MB per file; any file type is accepted (up to 5 files at once via Messages). Files are stored passively; anything other than PDF/images/text is always downloaded, never opened in the browser.
 
 **Q: How is a student marked as "completed"?**
 A: Automatically when a **Final Examination** is recorded with a **Pass** or **Pass + Revision** result, or manually set by the admin.

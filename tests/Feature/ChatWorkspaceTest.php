@@ -181,11 +181,12 @@ class ChatWorkspaceTest extends TestCase
         $this->post(route('chat.store', $thread), [
             'files' => array_map(fn ($i) => $this->pdf("many-{$i}.pdf"), range(1, 6)),
         ])->assertSessionHasErrors('files');
-        $this->post(route('chat.store', $thread), [
-            'files' => [UploadedFile::fake()->create('unsafe.exe', 1)],
-        ])->assertSessionHasErrors('files.0');
+        // Semua jenis berkas diterima (keamanan lewat penyajian pasif), tapi batas ukuran tetap.
         $this->post(route('chat.store', $thread), [
             'files' => [UploadedFile::fake()->create('large.pdf', 51201, 'application/pdf')],
+        ])->assertSessionHasErrors('files.0');
+        $this->post(route('chat.store', $thread), [
+            'files' => [UploadedFile::fake()->create('large.exe', 51201)],
         ])->assertSessionHasErrors('files.0');
         $this->assertSame(0, $thread->messages()->count());
         $this->assertSame(0, WorkspaceFile::where('mahasiswa_ta_id', $program->id)->count());
