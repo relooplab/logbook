@@ -17,7 +17,8 @@
             <h2 class="font-semibold mb-3">Upload File</h2>
             <form method="POST" action="{{ route('workspace-institusi.upload', $workspace) }}" enctype="multipart/form-data" class="space-y-3">
                 @csrf
-                <input type="file" name="files[]" multiple required class="w-full text-sm">
+                <input type="file" name="files[]" multiple required class="w-full text-sm" aria-describedby="inst-upload-hint">
+                <p id="inst-upload-hint" class="text-xs text-text-secondary">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
                 <input type="text" name="description" placeholder="Deskripsi (opsional)" class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
                 <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Upload</button>
             </form>
@@ -66,7 +67,7 @@
                             <div class="flex items-center gap-2">
                                 <span class="material-symbols-outlined icon-md text-brand">description</span>
                                 <div>
-                                    <p class="font-medium">{{ $f->original_name }}</p>
+                                    <p class="font-medium break-all">{{ $f->original_name }} @include('partials.file-risk-badge', ['file' => $f])</p>
                                     @if ($f->description)<p class="text-xs text-text-secondary">{{ $f->description }}</p>@endif
                                 </div>
                             </div>
@@ -74,7 +75,10 @@
                         <td class="py-3 px-4">{{ $f->uploader?->name ?? '—' }}</td>
                         <td class="py-3 px-4">{{ number_format($f->size / 1048576, 1) }} MB</td>
                         <td class="py-3 px-4 flex gap-2">
-                            <a href="{{ route('workspace-institusi.files.download', [$workspace, $f]) }}" class="text-brand hover:underline text-xs">Download</a>
+                            @if ($f->canPreview())
+                                <a href="{{ route('workspace-institusi.files.preview', [$workspace, $f]) }}" target="_blank" class="text-brand hover:underline text-xs">Pratinjau</a>
+                            @endif
+                            <a href="{{ route('workspace-institusi.files.download', [$workspace, $f]) }}" @if ($f->isRisky()) onclick="return confirm(@js($f->riskWarning()))" @endif class="text-brand hover:underline text-xs">Download</a>
                             @if ($workspace->canManage($user))
                                 <form method="POST" action="{{ route('workspace-institusi.files.destroy', [$workspace, $f]) }}" onsubmit="return confirm('Hapus file ini?')" class="inline">@csrf @method('DELETE')
                                     <button class="text-status-danger hover:underline text-xs">Hapus</button>

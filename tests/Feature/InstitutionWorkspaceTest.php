@@ -277,4 +277,46 @@ class InstitutionWorkspaceTest extends AuditSmokeTest
         ]);
         $response->assertForbidden();
     }
+
+    public function test_any_file_type_is_stored_passively_and_downloaded_as_attachment(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $workspace = InstitutionWorkspace::create([
+            'institution_id' => $this->institution->id,
+            'scope_type' => 'study_program',
+            'scope_id' => $this->prodiA->id,
+            'name' => 'WS Prodi A',
+            'access_mode' => 'hierarchical',
+            'created_by' => $this->adminProdiA->id,
+        ]);
+
+        $this->actingAs($this->adminProdiA)->post(route('workspace-institusi.upload', $workspace), [
+            'files' => [
+                \Illuminate\Http\UploadedFile::fake()->createWithContent('pengumuman.html', '<script>alert(1)</script>'),
+                \Illuminate\Http\UploadedFile::fake()->createWithContent("form\u{202E}fdp.exe", 'MZ'),
+            ],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $files = \App\Models\InstitutionWorkspaceFile::where('institution_workspace_id', $workspace->id)->orderBy('id')->get();
+        $this->assertSame(['pengumuman.html', 'formfdp.exe'], $files->pluck('original_name')->all());
+        foreach ($files as $file) {
+            $this->assertSame('', pathinfo($file->path, PATHINFO_EXTENSION));
+            $this->assertFalse($file->canPreview());
+        }
+        $this->assertTrue($files[1]->isRisky());
+
+        foreach (['download', 'preview'] as $action) {
+            $response = $this->actingAs($this->dosenA)->get(route('workspace-institusi.files.'.$action, [$workspace, $files[0]]));
+            $response->assertOk();
+            $response->assertHeader('Content-Type', 'application/octet-stream');
+            $response->assertHeader('X-Content-Type-Options', 'nosniff');
+            $this->assertStringStartsWith('attachment', (string) $response->headers->get('Content-Disposition'));
+            $this->assertStringContainsString('sandbox', (string) $response->headers->get('Content-Security-Policy'));
+        }
+
+        $this->actingAs($this->dosenA)->get(route('workspace-institusi.show', $workspace))
+            ->assertOk()
+            ->assertSee('Berisiko · .exe')
+            ->assertSee('return confirm(', false);
+    }
 }

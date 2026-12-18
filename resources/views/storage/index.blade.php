@@ -59,7 +59,8 @@
                                 <span class="text-2xl">{{ $file->icon() }}</span>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <span class="font-medium text-text-primary">{{ $file->original_name }}</span>
+                                        <span class="font-medium text-text-primary break-all">{{ $file->original_name }}</span>
+                                        @include('partials.file-risk-badge', ['file' => $file])
                                         <span class="text-xs text-text-secondary">{{ $file->sizeHuman() }}</span>
                                         <span class="text-xs text-text-secondary">{{ $file->created_at->format('d M Y') }}</span>
                                     </div>
@@ -68,7 +69,7 @@
                                     @endif
                                 </div>
                                 <div class="flex items-center gap-1 flex-shrink-0">
-                                    <a href="{{ $file->isPdf() ? route('workspace.preview', $file) : route('workspace.download', $file) }}" target="_blank" title="Buka"
+                                    <a href="{{ $file->canPreview() ? route('workspace.preview', $file) : route('workspace.download', $file) }}" target="_blank" title="Buka" @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
                                         class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">open_in_new</span></a>
                                     <form method="POST" action="{{ route('storage.destroy-workspace', $file) }}"
                                         onsubmit="return confirm('Hapus file workspace ini? Mahasiswa akan kehilangan akses ke file ini.')">

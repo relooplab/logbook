@@ -6,6 +6,7 @@ use App\Models\InstitutionWorkspace;
 use App\Models\InstitutionWorkspaceFile;
 use App\Models\User;
 use App\Support\Feature;
+use App\Support\UploadedFileSafety;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -105,14 +106,17 @@ class InstitutionWorkspaceController extends Controller
         ]);
 
         foreach ($request->file('files') as $file) {
-            $stored = $file->store('workspace-institusi/'.$workspace->id, 'local');
+            $stored = UploadedFileSafety::store($file, 'workspace-institusi/'.$workspace->id);
+            if (! $stored) {
+                throw new \RuntimeException('Gagal menyimpan file ke workspace institusi.');
+            }
 
             InstitutionWorkspaceFile::create([
                 'institution_workspace_id' => $workspace->id,
                 'uploaded_by' => $user->id,
-                'original_name' => $file->getClientOriginalName(),
+                'original_name' => UploadedFileSafety::cleanName($file->getClientOriginalName()),
                 'path' => $stored,
-                'mime_type' => $file->getClientMimeType(),
+                'mime_type' => UploadedFileSafety::detectedMime($file),
                 'size' => $file->getSize(),
                 'description' => $validated['description'] ?? null,
             ]);
@@ -150,11 +154,12 @@ class InstitutionWorkspaceController extends Controller
         abort_unless($workspace->isAccessibleBy($user), 403, 'Anda tidak memiliki akses ke workspace ini.');
         abort_unless($file->institution_workspace_id === $workspace->id, 404);
 
-        return Storage::disk('local')->download($file->path, $file->original_name);
+        return UploadedFileSafety::download($file->path, $file->original_name);
     }
 
     /**
-     * Preview PDF inline (atau redirect ke download utk non-PDF).
+     * Pratinjau inline hanya untuk PDF/gambar raster/teks polos terverifikasi;
+     * selain itu jatuh ke unduhan attachment.
      */
     public function preview(Request $request, InstitutionWorkspace $workspace, InstitutionWorkspaceFile $file)
     {
@@ -162,20 +167,7 @@ class InstitutionWorkspaceController extends Controller
         abort_unless($workspace->isAccessibleBy($user), 403, 'Anda tidak memiliki akses ke workspace ini.');
         abort_unless($file->institution_workspace_id === $workspace->id, 404);
 
-        if (!$file->isPdf()) {
-            return Storage::disk('local')->download($file->path, $file->original_name);
-        }
-
-        $fullPath = Storage::disk('local')->path($file->path);
-        $size = filesize($fullPath);
-
-        return response()->streamDownload(function () use ($fullPath) {
-            readfile($fullPath);
-        }, $file->original_name, [
-            'Content-Type' => 'application/pdf',
-            'Content-Length' => $size,
-            'Cache-Control' => 'private, no-transform',
-        ], 'inline');
+        return UploadedFileSafety::preview($file->path, $file->original_name, $file->mime_type);
     }
 
     /**

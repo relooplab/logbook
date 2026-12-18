@@ -27,8 +27,9 @@
             <select name="type" class="w-full sm:w-auto rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
                 <option value="">Semua Tipe</option>
                 <option value="pdf" @selected(request('type') === 'pdf')>PDF</option>
-                <option value="doc" @selected(request('type') === 'doc')>DOCX</option>
-                <option value="xls" @selected(request('type') === 'xls')>XLSX</option>
+                <option value="doc" @selected(request('type') === 'doc')>DOC/DOCX</option>
+                <option value="xls" @selected(request('type') === 'xls')>XLS/XLSX</option>
+                <option value="lainnya" @selected(request('type') === 'lainnya')>Lainnya</option>
             </select>
         </div>
         <div class="w-full sm:w-auto">
@@ -58,7 +59,8 @@
                     class="border-2 border-dashed border-border rounded-xl p-8 text-center cursor-pointer hover:border-brand/30 transition">
                     <p><span class="material-symbols-outlined" style="font-size:48px">folder_open</span></p>
                     <p class="text-sm mt-2">Tarik & lepas file di sini, atau <span class="text-brand font-medium">klik untuk memilih</span></p>
-                    <input type="file" name="files[]" id="file-input" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" class="hidden">
+                    <p class="text-xs text-text-secondary mt-1">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
+                    <input type="file" name="files[]" id="file-input" multiple class="hidden">
                 </div>
                 <div id="file-list" class="mt-3 space-y-1"></div>
                 <div id="progress-wrap" class="hidden mt-3">
@@ -99,10 +101,10 @@
                                     class="text-2xl">{{ $file->icon() }}</span>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-2"> <a
-                                            href="{{ $file->isPdf() ? route("workspace.preview", $file) : route("workspace.download", $file) }}"
-                                            class="font-medium hover:text-brand {{ $file->isPdf() ? "" : "" }}"
-                                            @if ($file->isPdf()) target="_blank" @endif>
-                                            {{ $file->original_name }} </a> <span
+                                            href="{{ $file->canPreview() ? route("workspace.preview", $file) : route("workspace.download", $file) }}"
+                                            class="font-medium hover:text-brand break-all"
+                                            @if ($file->canPreview()) target="_blank" @endif @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif>
+                                            {{ $file->original_name }} </a> @include("partials.file-risk-badge", ["file" => $file]) <span
                                             class="text-xs text-text-secondary">{{ $file->sizeHuman() }}</span> <span
                                             class="text-xs text-text-secondary">{{ $file->created_at->format("d M") }}</span>
                                     </div>
@@ -119,11 +121,12 @@
                                         @include("partials.user-link", ["user" => $file->uploader])</p>
                                 </div>
                                 <div class="flex items-center gap-1 flex-shrink-0">
-                                    @if ($file->isPdf())
+                                    @if ($file->canPreview())
                                         <a href="{{ route("workspace.preview", $file) }}" target="_blank"
                                             title="Preview"
                                             class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">visibility</span></a>
                                     @endif <a href="{{ route("workspace.download", $file) }}"
+                                        @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
                                         title="Download" class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-accent-orange">download</span></a>
                                     @if ($canEdit)
                                         <button type="button" data-edit="{{ $file->id }}"

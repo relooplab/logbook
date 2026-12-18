@@ -56,7 +56,8 @@
                 class="border-2 border-dashed border-border rounded-xl p-8 text-center cursor-pointer hover:border-brand/30 transition">
                 <p><span class="material-symbols-outlined" style="font-size:48px">folder_open</span></p>
                 <p class="text-sm mt-2">Tarik & lepas file di sini, atau <span class="text-brand font-medium">klik untuk memilih</span></p>
-                <input type="file" name="files[]" id="file-input" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" class="hidden">
+                <p class="text-xs text-text-secondary mt-1">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
+                <input type="file" name="files[]" id="file-input" multiple class="hidden">
             </div>
             <div id="file-list" class="mt-3 space-y-1"></div>
             <div id="progress-wrap" class="hidden mt-3">
@@ -90,10 +91,11 @@
                             <span class="text-2xl">{{ $file->icon() }}</span>
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <a href="{{ $file->isPdf() ? route('workspace.preview', $file) : route('workspace.download', $file) }}"
-                                        class="font-medium hover:text-brand" @if ($file->isPdf()) target="_blank" @endif>
+                                    <a href="{{ $file->canPreview() ? route('workspace.preview', $file) : route('workspace.download', $file) }}"
+                                        class="font-medium hover:text-brand break-all" @if ($file->canPreview()) target="_blank" @endif @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif>
                                         {{ $file->original_name }}
                                     </a>
+                                    @include('partials.file-risk-badge', ['file' => $file])
                                     <span class="text-xs text-text-secondary">{{ $file->sizeHuman() }}</span>
                                     <span class="text-xs text-text-secondary">{{ $file->created_at->format('d M') }}</span>
                                 </div>
@@ -102,11 +104,11 @@
                                 @endif
                             </div>
                             <div class="flex items-center gap-1 flex-shrink-0">
-                                @if ($file->isPdf())
+                                @if ($file->canPreview())
                                     <a href="{{ route('workspace.preview', $file) }}" target="_blank" title="Preview"
                                         class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">visibility</span></a>
                                 @endif
-                                <a href="{{ route('workspace.download', $file) }}" title="Download"
+                                <a href="{{ route('workspace.download', $file) }}" title="Download" @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
                                     class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-accent-orange">download</span></a>
                                 <form method="POST" action="{{ route('workspace.destroy', $file) }}"
                                     onsubmit="return confirm('Hapus file ini?')">

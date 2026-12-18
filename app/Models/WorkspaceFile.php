@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasSafeFileMeta;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class WorkspaceFile extends Model
 {
     use HasFactory;
+    use HasSafeFileMeta;
 
     /** Nama grup arsip di workspace (berkas lama yang diganti, tidak dihapus). */
     public const BAB_ARSIP = 'Arsip';
@@ -178,19 +180,17 @@ class WorkspaceFile extends Model
      */
     public function icon(): string
     {
+        $ext = $this->extension();
         $mime = strtolower((string) $this->mime_type);
-        if (str_contains($mime, 'pdf')) return '📕';
-        if (str_contains($mime, 'word') || str_contains($mime, 'doc')) return '📘';
-        if (str_contains($mime, 'excel') || str_contains($mime, 'sheet') || str_contains($mime, 'spreadsheet')) return '📗';
+        if ($this->isRisky()) return '⚠️';
+        if ($ext === 'pdf' || str_contains($mime, 'pdf')) return '📕';
+        if (in_array($ext, ['doc', 'docx', 'odt', 'rtf'], true) || str_contains($mime, 'word')) return '📘';
+        if (in_array($ext, ['xls', 'xlsx', 'ods', 'csv'], true) || str_contains($mime, 'excel') || str_contains($mime, 'spreadsheet')) return '📗';
+        if (in_array($ext, ['ppt', 'pptx', 'odp'], true) || str_contains($mime, 'presentation')) return '📙';
+        if (str_starts_with($mime, 'image/') || in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'], true)) return '🖼️';
+        if (in_array($ext, ['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'], true)) return '🗜️';
+        if (str_starts_with($mime, 'video/') || str_starts_with($mime, 'audio/')) return '🎞️';
         return '📄';
-    }
-
-    /**
-     * True bila file adalah PDF (bisa preview inline).
-     */
-    public function isPdf(): bool
-    {
-        return str_contains(strtolower((string) $this->mime_type), 'pdf');
     }
 
     public function scopeByBab($q, $bab)
