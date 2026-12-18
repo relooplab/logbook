@@ -40,7 +40,7 @@ class RemindSidangGrading extends Command
             }
 
             $user->notify(new ActivityNotification(
-                "Anda belum mengisi nilai untuk {$sidang->jenisLabel()} {$mhs} ({$sidang->tanggal?->format('d M Y')}).",
+                "Anda belum mengisi nilai untuk {$sidang->jenisLabel()} {$mhs} ({$sidang->tanggal?->translatedFormat('d M Y')}).",
                 route('dosen-sidang.index'),
                 'Pengingat Isi Nilai Seminar/Sidang'
             ));

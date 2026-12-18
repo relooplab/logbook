@@ -27,7 +27,7 @@ class SubscriptionExpiringNotification extends Notification implements ShouldQue
     {
         $nodeName = $this->subscription->scopeName();
         $scopeLabel = $this->subscription->scopeLabel();
-        $endsAt = $this->subscription->ends_at?->format('d M Y') ?? '—';
+        $endsAt = $this->subscription->ends_at?->translatedFormat('d M Y') ?? '—';
 
         if ($this->status === 'expired') {
             $subject = '[Logbook] Langganan '.$scopeLabel.' "'.$nodeName.'" Telah Berakhir';
@@ -49,7 +49,7 @@ class SubscriptionExpiringNotification extends Notification implements ShouldQue
     {
         $nodeName = $this->subscription->scopeName();
         $scopeLabel = $this->subscription->scopeLabel();
-        $endsAt = $this->subscription->ends_at?->format('d M Y') ?? '—';
+        $endsAt = $this->subscription->ends_at?->translatedFormat('d M Y') ?? '—';
 
         if ($this->status === 'expired') {
             $message = "Langganan {$scopeLabel} \"{$nodeName}\" telah berakhir ({$endsAt}).";

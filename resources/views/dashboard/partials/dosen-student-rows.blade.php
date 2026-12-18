@@ -17,7 +17,7 @@
                 <td class="px-2 py-2">@include('dashboard.partials.dosen-phase-control', ['controlId' => 'desktop'])</td>
                 <td class="px-2 py-2"><div class="flex flex-wrap gap-1">@foreach ($ta->my_roles as $role)<span class="badge {{ str_starts_with($role, 'Pembimbing') ? 'badge-info' : 'badge-neutral' }}">{{ $role }}</span>@endforeach</div></td>
                 <td class="px-2 py-2"><span class="badge {{ $badgeMap[$ta->status_ta] ?? 'badge-neutral' }}">{{ ucfirst($ta->status_ta) }}</span></td>
-                <td class="hidden px-2 py-2 text-xs text-text-secondary xl:table-cell">{{ $student?->last_active_at?->format('d M Y H:i') ?? '—' }}</td>
+                <td class="hidden px-2 py-2 text-xs text-text-secondary xl:table-cell">{{ $student?->last_active_at?->translatedFormat('d M Y H:i') ?? '—' }}</td>
                 <td class="px-2 py-2"><a href="{{ $detail }}" aria-label="Lihat profil {{ $student?->name ?? 'mahasiswa' }} ({{ $ta->jenisLabel() }})" class="inline-flex rounded-control px-2 py-1 text-brand hover:bg-brand-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a></td>
             </tr>
         @endforeach</tbody>
@@ -30,6 +30,6 @@
         <div class="mt-3 flex flex-wrap items-center gap-1.5"><span class="badge {{ $ta->isKp() ? 'badge-neutral' : 'badge-info' }}">{{ $ta->jenisLabel() }}</span>@foreach ($ta->my_roles as $role)<span class="badge {{ str_starts_with($role, 'Pembimbing') ? 'badge-info' : 'badge-neutral' }}">{{ $role }}</span>@endforeach</div>
         <div class="mt-3 text-sm text-text-secondary">Fase: <span class="text-text-primary">{{ $ta->faseLabel() }}</span></div>
         <div class="mt-2">@include('dashboard.partials.dosen-phase-control', ['controlId' => 'mobile'])</div>
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary"><span>Terakhir aktif: {{ $student?->last_active_at?->format('d M Y H:i') ?? '—' }}</span><a href="{{ route($ta->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $ta) }}" class="font-semibold text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat Profil →</a></div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary"><span>Terakhir aktif: {{ $student?->last_active_at?->translatedFormat('d M Y H:i') ?? '—' }}</span><a href="{{ route($ta->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $ta) }}" class="font-semibold text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat Profil →</a></div>
     </article>
 @endforeach</div>

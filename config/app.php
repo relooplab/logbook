@@ -193,6 +193,10 @@ return [
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
+    // Bahasa nama bulan/hari & waktu relatif (translatedFormat, diffForHumans).
+    // Terpisah dari 'locale' karena produksi memakai APP_LOCALE=en.
+    'date_locale' => env('APP_DATE_LOCALE', 'id'),
+
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
     /*

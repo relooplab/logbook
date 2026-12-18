@@ -70,7 +70,7 @@
                                 <div>
                                     <p class="font-semibold text-text-primary">{{ $m?->name ?? 'Mahasiswa' }}</p>
                                     <p class="text-sm text-text-secondary">{{ $m?->email }}</p>
-                                    <p class="text-xs text-text-secondary mt-0.5">Program: {{ $ta->program_label ?? $ta->jenisLabel() }} · Daftar {{ $ta->created_at?->format('d M Y, H:i') }}</p>
+                                    <p class="text-xs text-text-secondary mt-0.5">Program: {{ $ta->program_label ?? $ta->jenisLabel() }} · Daftar {{ $ta->created_at?->translatedFormat('d M Y, H:i') }}</p>
                                     <p class="text-xs text-text-secondary mt-1">
                                         Memilih: 
                                         @if ($ta->pembimbing1) <span class="inline-block px-1.5 py-0.5 rounded bg-bg-surface border border-border mr-1">P1: {{ $ta->pembimbing1->name }}</span> @endif

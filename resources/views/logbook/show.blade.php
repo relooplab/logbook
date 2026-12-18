@@ -107,7 +107,7 @@
             <section class="card p-5 space-y-2" aria-label="Informasi arsip">
                 <h2 class="font-heading font-semibold text-text-primary">Entri Diarsipkan</h2>
                 @if ($logbook->archive_reason)<p class="text-sm text-text-secondary">Catatan: {{ $logbook->archive_reason }}</p>@endif
-                @if ($logbook->archived_at)<p class="text-xs text-text-secondary">Diarsipkan {{ $logbook->archived_at->format('d M Y H:i') }}</p>@endif
+                @if ($logbook->archived_at)<p class="text-xs text-text-secondary">Diarsipkan {{ $logbook->archived_at->translatedFormat('d M Y H:i') }}</p>@endif
             </section>
         @endif
 

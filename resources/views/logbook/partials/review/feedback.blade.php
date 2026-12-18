@@ -11,7 +11,7 @@
             </span>
             <div class="min-w-0">
                 <h2 id="feedback-title" class="font-heading font-semibold text-lg text-text-primary">Pesan Dosen</h2>
-                <p class="text-xs text-text-secondary mt-0.5">oleh {{ $feedbackReviewer }} · {{ $logbook->reviewed_at?->format('d M Y') ?? '—' }}</p>
+                <p class="text-xs text-text-secondary mt-0.5">oleh {{ $feedbackReviewer }} · {{ $logbook->reviewed_at?->translatedFormat('d M Y') ?? '—' }}</p>
             </div>
         </div>
         <div class="text-sm whitespace-pre-wrap">{{ $logbook->feedback_dosen }}</div>

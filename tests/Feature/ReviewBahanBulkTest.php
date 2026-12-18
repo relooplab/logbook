@@ -83,7 +83,7 @@ class ReviewBahanBulkTest extends TestCase
         $this->actingAs($this->dosen)
             ->get(route('materials-review.index'))
             ->assertOk()
-            ->assertSee('Dikirim '.$entry->submitted_at->format('d M Y H:i'))
+            ->assertSee('Dikirim '.$entry->submitted_at->translatedFormat('d M Y H:i'))
             ->assertSee('Pilih semua')
             ->assertSee('Setujui')
             ->assertSee('Arsipkan');

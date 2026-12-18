@@ -53,7 +53,7 @@
                             <td class="py-3 px-4">{{ $entry->jenis === "revisi" ? "—" : $entry->sesi_ke }}</td>
                             <td class="py-3 px-4 table-col-jenis">{{ ucfirst($entry->jenis) }}</td>
                             <td class="py-3 px-4">{{ $entry->topik ?? "Revisi" }}</td>
-                            <td class="py-3 px-4 table-col-tanggal">{{ $entry->tanggal_bimbingan?->format("d M Y") ?? "—" }}</td>
+                            <td class="py-3 px-4 table-col-tanggal">{{ $entry->tanggal_bimbingan?->translatedFormat("d M Y") ?? "—" }}</td>
                             <td class="py-3 px-4">@include("partials.status-badge", ["status" => $entry->status])</td>
                             <td class="py-3 px-4"><a href="{{ route("logbook.show", $entry) }}"
                                     class="text-brand hover:underline">Detail</a></td>

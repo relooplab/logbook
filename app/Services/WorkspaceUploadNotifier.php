@@ -156,7 +156,7 @@ class WorkspaceUploadNotifier
             ->map(fn ($f) => [
                 'name' => $this->shortName((string) $f->original_name),
                 'bab' => $f->bab ? (string) $f->bab : null,
-                'time' => $f->created_at?->format('d M H:i'),
+                'time' => $f->created_at?->translatedFormat('d M H:i'),
             ])->all();
     }
 }

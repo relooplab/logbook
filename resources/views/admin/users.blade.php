@@ -212,7 +212,7 @@
                                     </td>
                                 @endif
                                 <td class="py-3 px-4 text-xs text-text-secondary">
-                                    {{ $u->created_at?->format('d M Y') ?? '—' }}
+                                    {{ $u->created_at?->translatedFormat('d M Y') ?? '—' }}
                                 </td>
                                 <td class="py-3 px-4">
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

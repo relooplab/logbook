@@ -17,7 +17,7 @@
             <p class="text-xs text-text-secondary mt-0.5">
                 {{ $thread['reviewerName'] ?? '—' }}
                 @if ($thread['firstFeedbackAt'])
-                    · {{ $thread['firstFeedbackAt']->format('d M Y') }}
+                    · {{ $thread['firstFeedbackAt']->translatedFormat('d M Y') }}
                 @endif
             </p>
             <p class="text-xs text-text-secondary mt-0.5">
@@ -80,7 +80,7 @@
                             <div>
                                 <p class="text-sm font-medium text-text-primary">
                                     Logbook dikirim
-                                    <span class="text-xs font-normal text-text-secondary">· {{ $node->submitted_at->format('d M Y, H:i') }}</span>
+                                    <span class="text-xs font-normal text-text-secondary">· {{ $node->submitted_at->translatedFormat('d M Y, H:i') }}</span>
                                 </p>
                             </div>
                         @endif
@@ -98,7 +98,7 @@
                                 <p class="text-xs text-text-secondary mt-1">
                                     {{ $node->dosen?->name ?? '—' }}
                                     @if ($node->reviewed_at)
-                                        · {{ $node->reviewed_at->format('d M Y, H:i') }}
+                                        · {{ $node->reviewed_at->translatedFormat('d M Y, H:i') }}
                                     @endif
                                     · <a href="{{ route('logbook.show', $node) }}" class="text-brand hover:underline">Lihat Detail</a>
                                 </p>
@@ -129,7 +129,7 @@
                                 <p class="text-xs text-text-secondary mt-1">
                                     Mahasiswa
                                     @if ($node->created_at)
-                                        · {{ $node->created_at->format('d M Y, H:i') }}
+                                        · {{ $node->created_at->translatedFormat('d M Y, H:i') }}
                                     @endif
                                 </p>
                             </div>
@@ -140,7 +140,7 @@
                             <div>
                                 <p class="text-sm font-medium text-text-primary">
                                     Revisi dikirim
-                                    <span class="text-xs font-normal text-text-secondary">· {{ $node->submitted_at->format('d M Y, H:i') }}</span>
+                                    <span class="text-xs font-normal text-text-secondary">· {{ $node->submitted_at->translatedFormat('d M Y, H:i') }}</span>
                                 </p>
                                 <div class="mt-1">
                                     @include('partials.status-badge', ['status' => $node->status, 'entry' => $node])
@@ -161,7 +161,7 @@
                                         Pesan Dosen Diterima
                                     @endif
                                     @if ($node->reviewed_at)
-                                        <span class="text-xs font-normal text-text-secondary">· {{ $node->reviewed_at->format('d M Y, H:i') }}</span>
+                                        <span class="text-xs font-normal text-text-secondary">· {{ $node->reviewed_at->translatedFormat('d M Y, H:i') }}</span>
                                     @endif
                                 </p>
                                 @php $longFeedback = mb_strlen($node->feedback_dosen) > 220; @endphp

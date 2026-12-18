@@ -16,7 +16,7 @@
             <h1 class="font-heading font-bold text-2xl text-text-primary">Detail {{ $submission->jenisLabel() }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary">
                 <span class="font-medium text-text-primary">{{ $submission->mahasiswaTa->mahasiswa?->name }}</span>
-                <span>{{ $submission->tanggal?->format('d M Y') ?? '—' }} · {{ $submission->waktu?->format('H:i') ?? '—' }}</span>
+                <span>{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }} · {{ $submission->waktu?->format('H:i') ?? '—' }}</span>
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -24,7 +24,7 @@
                 <a href="{{ route('seminar-submission.edit', $submission) }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Edit</a>
             @elseif ($isMember && $submission->isEditApproved())
                 <span class="self-center text-xs text-status-info">
-                    Izin edit berlaku sampai {{ $submission->editApprovalExpiresAt()?->format('d M Y') }}.
+                    Izin edit berlaku sampai {{ $submission->editApprovalExpiresAt()?->translatedFormat('d M Y') }}.
                 </span>
             @elseif ($isMember && $submission->isMenungguPersetujuanEdit())
                 <span class="self-center text-xs text-status-pending">
@@ -53,7 +53,7 @@
             <section class="card p-5 sm:p-6" aria-labelledby="seminar-schedule-title">
                 <div class="flex flex-wrap items-start justify-between gap-3 mb-5"><div><h2 id="seminar-schedule-title" class="font-heading font-semibold text-lg text-text-primary">Jadwal {{ $submission->jenisLabel() }}</h2><p class="text-sm text-text-secondary mt-1">Informasi jadwal dan tempat pelaksanaan.</p></div><span class="badge badge-info">{{ $submission->statusLabel() }}</span></div>
                 <div class="seminar-schedule-grid text-sm">
-                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">calendar_month</span><p class="text-xs text-text-secondary mt-2">Tanggal</p><p class="font-semibold text-text-primary mt-1">{{ $submission->tanggal?->format('d M Y') ?? '—' }}</p><p class="text-xs text-text-secondary">{{ $submission->tanggal?->locale('id')->translatedFormat('l') }}</p></div>
+                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">calendar_month</span><p class="text-xs text-text-secondary mt-2">Tanggal</p><p class="font-semibold text-text-primary mt-1">{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }}</p><p class="text-xs text-text-secondary">{{ $submission->tanggal?->locale('id')->translatedFormat('l') }}</p></div>
                     <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">schedule</span><p class="text-xs text-text-secondary mt-2">Waktu</p><p class="font-semibold text-text-primary mt-1">{{ $submission->waktu?->format('H:i') ?? '—' }} WIB</p></div>
                     <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0 detail-workspace-card"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">location_on</span><p class="text-xs text-text-secondary mt-2">Lokasi</p><p class="font-semibold text-text-primary mt-1">{{ $locationText !== '' ? $locationText : ($meetingLink ? 'Pertemuan daring' : '—') }}</p></div>
                     <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">videocam</span><p class="text-xs text-text-secondary mt-2">Video Conference</p><p class="font-semibold text-text-primary mt-1">{{ $meetingLink ? 'Tersedia' : 'Tidak tersedia' }}</p></div>
@@ -190,7 +190,7 @@
                 <h2 class="font-heading font-semibold text-text-primary mb-4">Ringkasan</h2>
                 <dl class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm">
                     <dt class="text-text-secondary">Jenis</dt><dd class="font-medium">{{ $submission->jenisLabel() }}</dd>
-                    <dt class="text-text-secondary">Tanggal</dt><dd class="font-medium">{{ $submission->tanggal?->format('d M Y') ?? '—' }}</dd>
+                    <dt class="text-text-secondary">Tanggal</dt><dd class="font-medium">{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }}</dd>
                     <dt class="text-text-secondary">Waktu</dt><dd class="font-medium">{{ $submission->waktu?->format('H:i') ?? '—' }} WIB</dd>
                     <dt class="text-text-secondary">Lokasi</dt><dd class="font-medium">{{ $locationText !== '' ? $locationText : ($meetingLink ? 'Pertemuan daring' : '—') }}</dd>
                     <dt class="text-text-secondary">Daring</dt><dd class="font-medium">{{ $meetingLink ? 'Tersedia' : 'Tidak tersedia' }}</dd>

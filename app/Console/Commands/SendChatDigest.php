@@ -112,7 +112,7 @@ class SendChatDigest extends Command
                     $text = trim((string) $m->body) !== '' ? $this->plainText($m->body) : '[lampiran file]';
 
                     return [
-                        'time' => $m->created_at->format('d M H:i'),
+                        'time' => $m->created_at->translatedFormat('d M H:i'),
                         'sender' => $m->sender->name,
                         // Sel tabel Markdown rusak oleh | dan baris baru: netralkan.
                         'body' => mb_strimwidth(str_replace('|', '/', preg_replace('/\s+/', ' ', $text)), 0, 300, '…'),

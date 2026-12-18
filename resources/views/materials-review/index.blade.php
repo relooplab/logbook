@@ -68,7 +68,7 @@
                                 <p class="text-xs text-text-secondary">{{ $entry->jenis === 'revisi' ? 'Revisi' : 'Logbook sesi '.$entry->sesi_ke }} · {{ $entry->topik ?: '' }}</p>
                                 <p class="text-[11px] text-text-secondary mt-0.5">
                                     <span class="material-symbols-outlined" style="font-size:12px;vertical-align:-2px">schedule</span>
-                                    Dikirim {{ $dikirim?->format('d M Y H:i') ?? '—' }}
+                                    Dikirim {{ $dikirim?->translatedFormat('d M Y H:i') ?? '—' }}
                                     @if ($dikirim)
                                         <span class="text-text-secondary/70">({{ $dikirim->locale('id')->diffForHumans() }})</span>
                                     @endif
@@ -140,10 +140,10 @@
                         <span class="text-2xl">📄</span>
                         <div class="min-w-0 flex-1">
                             <p class="font-medium text-text-primary">@include('seminar-submission.partials.student-identity', ['submission' => $sub])</p>
-                            <p class="text-xs text-text-secondary">{{ $sub->jenisLabel() }} · jadwal {{ optional($sub->tanggal)->format('d M Y') ?: '—' }}</p>
+                            <p class="text-xs text-text-secondary">{{ $sub->jenisLabel() }} · jadwal {{ optional($sub->tanggal)->translatedFormat('d M Y') ?: '—' }}</p>
                             <p class="text-[11px] text-text-secondary mt-0.5">
                                 <span class="material-symbols-outlined" style="font-size:12px;vertical-align:-2px">schedule</span>
-                                Dikirim {{ $sub->created_at?->format('d M Y H:i') ?? '—' }}
+                                Dikirim {{ $sub->created_at?->translatedFormat('d M Y H:i') ?? '—' }}
                                 @if ($sub->created_at)
                                     <span class="text-text-secondary/70">({{ $sub->created_at->locale('id')->diffForHumans() }})</span>
                                 @endif

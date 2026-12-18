@@ -101,7 +101,7 @@
                                         <p class="mt-1 text-xs text-text-secondary">Penerima: {{ $entry->mahasiswaTa?->dosenRoleLabel($entry->dosen) ?? 'Dosen' }} · {{ $entry->dosen->name }}</p>
                                     @endif
                                 </td>
-                                <td class="text-xs font-mono whitespace-nowrap">{{ $entry->tanggal_tampil?->format('d M Y') ?? '—' }}</td>
+                                <td class="text-xs font-mono whitespace-nowrap">{{ $entry->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</td>
                                 <td>@include('partials.status-badge', ['status' => $entry->status, 'entry' => $entry])</td>
                                 <td><a href="{{ route('logbook.show', $entry) }}" class="history-detail" aria-label="Lihat detail {{ $entry->jenis }} {{ $entry->mahasiswaTa?->mahasiswa?->name }}">Detail <span aria-hidden="true">→</span></a></td>
                             </tr>
@@ -118,7 +118,7 @@
                         </div>
                         <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
                             @include('logbook.partials.entry-type')
-                            <time class="text-xs font-mono text-text-secondary">{{ $entry->tanggal_tampil?->format('d M Y') ?? '—' }}</time>
+                            <time class="text-xs font-mono text-text-secondary">{{ $entry->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</time>
                         </div>
                         <p class="mt-3 text-xs text-text-secondary">Topik</p>
                         <p class="mt-1 text-sm font-medium">{{ $entry->topik ?: 'Revisi' }}</p>

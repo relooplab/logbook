@@ -161,7 +161,7 @@ class SeminarSubmissionEmailTest extends TestCase
         $this->assertStringContainsString('Jenis: Seminar Proposal', $unfolded);
         $this->assertStringContainsString('Mahasiswa: Mhs Ics', $unfolded);
         // Koma di-escape menjadi \, (RFC 5545) — klien kalender menampilkan normal.
-        $this->assertStringContainsString('Tanggal: '.str_replace(',', '\\,', $start->format('l, d F Y')), $unfolded);
+        $this->assertStringContainsString('Tanggal: '.str_replace(',', '\\,', $start->translatedFormat('l, d F Y')), $unfolded);
         $this->assertStringContainsString('Waktu: 09:00 – 10:00 (60 menit)', $unfolded);
         $this->assertStringContainsString('Lokasi: Ruang Sidang A', $unfolded);
         $this->assertStringContainsString('Diundang: Pembimbing 1 — Dosen Ics', $unfolded);

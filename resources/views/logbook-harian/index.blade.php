@@ -8,7 +8,7 @@
             <p class="text-sm text-text-secondary mt-1">
                 {{ $mahasiswaTa->mahasiswa?->name }} — {{ $mahasiswaTa->tempat_kp ?: 'Tempat KP' }}
                 @if ($mahasiswaTa->periode_mulai)
-                    ({{ $mahasiswaTa->periode_mulai->format('d M Y') }} – {{ $mahasiswaTa->periode_selesai?->format('d M Y') ?? 'sekarang' }})
+                    ({{ $mahasiswaTa->periode_mulai->translatedFormat('d M Y') }} – {{ $mahasiswaTa->periode_selesai?->translatedFormat('d M Y') ?? 'sekarang' }})
                 @endif
             </p>
         </div>
@@ -33,7 +33,7 @@
             @foreach ($entries as $entry)
                 <div class="rounded-xl border border-border bg-bg-surface p-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="text-sm font-semibold">{{ $entry->tanggal->format("d M Y") }}</div>
+                        <div class="text-sm font-semibold">{{ $entry->tanggal->translatedFormat("d M Y") }}</div>
                         <div class="flex items-center gap-2">
                             @if ($entry->creator)
                                 <span class="text-xs text-text-secondary">oleh {{ $entry->creator->name }}</span>

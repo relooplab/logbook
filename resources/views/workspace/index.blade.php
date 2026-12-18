@@ -106,7 +106,7 @@
                                             @if ($file->canPreview()) target="_blank" @endif @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif>
                                             {{ $file->original_name }} </a> @include("partials.file-risk-badge", ["file" => $file]) <span
                                             class="text-xs text-text-secondary">{{ $file->sizeHuman() }}</span> <span
-                                            class="text-xs text-text-secondary">{{ $file->created_at->format("d M") }}</span>
+                                            class="text-xs text-text-secondary">{{ $file->created_at->translatedFormat("d M") }}</span>
                                     </div>
                                     @if ($file->description)
                                         <p class="text-xs text-text-secondary mt-0.5">"{{ $file->description }}"</p>

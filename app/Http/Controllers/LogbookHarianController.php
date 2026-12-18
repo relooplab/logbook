@@ -255,7 +255,7 @@ class LogbookHarianController extends Controller
     private function notifyDosen(MahasiswaTa $mahasiswaTa, LogbookHarianKp $entry): void
     {
         $url = route('logbook-harian.index', $mahasiswaTa);
-        $message = 'Mahasiswa '.($mahasiswaTa->mahasiswa?->name ?? '').' menambahkan logbook harian KP ('.$entry->tanggal->format('d M Y').').';
+        $message = 'Mahasiswa '.($mahasiswaTa->mahasiswa?->name ?? '').' menambahkan logbook harian KP ('.$entry->tanggal->translatedFormat('d M Y').').';
 
         foreach ([$mahasiswaTa->pembimbing1, $mahasiswaTa->pembimbing2] as $dosen) {
             if ($dosen) {

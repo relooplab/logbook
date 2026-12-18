@@ -118,8 +118,8 @@ class DosenSeminarJadwalTest extends TestCase
         $r->assertOk();
 
         // Terbaru (H-1) harus muncul sebelum yang lama (H-5).
-        $tanggalBaru = now()->subDays(1)->format('d M Y');
-        $tanggalLama = now()->subDays(5)->format('d M Y');
+        $tanggalBaru = now()->subDays(1)->translatedFormat('d M Y');
+        $tanggalLama = now()->subDays(5)->translatedFormat('d M Y');
         $html = $r->getContent();
         $posBaru = strpos($html, $tanggalBaru);
         $posLama = strpos($html, $tanggalLama);
@@ -138,8 +138,8 @@ class DosenSeminarJadwalTest extends TestCase
         $r->assertOk();
 
         // Terdekat (H+1) harus muncul sebelum yang jauh (H+5).
-        $tanggalDekat = now()->addDays(1)->format('d M Y');
-        $tanggalJauh = now()->addDays(5)->format('d M Y');
+        $tanggalDekat = now()->addDays(1)->translatedFormat('d M Y');
+        $tanggalJauh = now()->addDays(5)->translatedFormat('d M Y');
         $html = $r->getContent();
         $posDekat = strpos($html, $tanggalDekat);
         $posJauh = strpos($html, $tanggalJauh);

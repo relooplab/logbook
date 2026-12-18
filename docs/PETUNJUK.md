@@ -185,6 +185,8 @@ Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** 
 - Unggah dengan **klik** zona unggah atau **tarik & lepas** berkas ke zona tersebut.
 - Kuota penyimpanan mengikuti paket dosen pembimbing. Pemakaian terlihat di bagian bawah halaman Workspace.
 
+![Zona unggah di Workspace: semua jenis file, maks. 50 MB per file](../public/images/petunjuk/m07b-workspace-upload.webp)
+
 #### Keamanan berkas Workspace
 
 - Berkas hanya **disimpan**, tidak pernah dijalankan oleh server, dan hanya bisa dibuka oleh pengguna yang berhak.
@@ -193,7 +195,7 @@ Tekan **Ctrl+K** (Windows/Linux) atau **Cmd+K** (Mac), atau klik kolom **Cari** 
 - Berkas belum dipindai antivirus. Pindai berkas unduhan dengan antivirus di perangkat Anda sebelum dibuka.
 - Materi seminar/sidang yang diambil dari Workspace tetap harus berjenis yang diizinkan institusi (lihat [B10](#b10-mengirim-bahan-seminarsidang)).
 
-![Zona unggah di Workspace](../public/images/petunjuk/m07b-workspace-upload.webp)
+![Berkas program atau skrip di daftar Workspace diberi label Berisiko](../public/images/petunjuk/m07c-workspace-berisiko.webp)
 
 ---
 

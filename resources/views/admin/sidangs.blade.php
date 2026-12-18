@@ -20,7 +20,7 @@
                             <td class="py-3 px-4">{{ $s->mahasiswaTa?->mahasiswa?->name }}</td>
                             <td class="py-3 px-4">{{ $s->penguji?->name }}</td>
                             <td class="py-3 px-4 table-col-jenis">{{ $s->jenisLabel() }}</td>
-                            <td class="py-3 px-4 table-col-tanggal">{{ $s->tanggal?->format("d M Y") }}</td>
+                            <td class="py-3 px-4 table-col-tanggal">{{ $s->tanggal?->translatedFormat("d M Y") }}</td>
                             <td class="py-3 px-4"> <span
                                     class="badge {{ $s->hasil === "lulus" ? "badge-success" : "" }} {{ $s->hasil === "lulus_revisi" ? "badge-pending" : "" }} {{ $s->hasil === "mengulang" ? "badge-danger" : "" }}">
                                     {{ $s->hasilLabel() }} </span> </td>

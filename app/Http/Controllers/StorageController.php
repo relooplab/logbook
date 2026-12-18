@@ -101,7 +101,7 @@ class StorageController extends Controller
 
         if ($ta->mahasiswa) {
             $this->bestEffort(fn () => $ta->mahasiswa->notify(new ActivityNotification(
-                "Dosen Anda menghapus foto logbook harian KP (tanggal {$entry->tanggal->format('d M Y')}) untuk mengelola penyimpanan.",
+                "Dosen Anda menghapus foto logbook harian KP (tanggal {$entry->tanggal->translatedFormat('d M Y')}) untuk mengelola penyimpanan.",
                 route('logbook-harian.index', $ta),
                 'Foto Logbook Harian Dihapus Dosen'
             )));

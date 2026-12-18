@@ -22,7 +22,7 @@
                 <span class="text-text-primary font-medium">{{ $subscription->scopeName() }}</span>
                 <span class="text-xs text-text-secondary">#{{ $subscription->scope_id }}</span>
             </div>
-            <p class="mt-2 text-sm text-text-secondary">Dibuat oleh {{ $subscription->assignedBy?->name ?? '&mdash;' }} pada {{ $subscription->created_at?->format('d M Y H:i') ?? '&mdash;' }}. Scope tidak dapat diubah.</p>
+            <p class="mt-2 text-sm text-text-secondary">Dibuat oleh {{ $subscription->assignedBy?->name ?? '&mdash;' }} pada {{ $subscription->created_at?->translatedFormat('d M Y H:i') ?? '&mdash;' }}. Scope tidak dapat diubah.</p>
         </div>
 
         <form method="POST" action="{{ route('admin.system.directory-subscriptions.update', $subscription) }}" class="space-y-3">

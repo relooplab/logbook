@@ -55,7 +55,7 @@ class SeminarSubmissionNotification extends Notification implements ShouldQueue
                 'penerima' => $notifiable->name,
                 'namaMahasiswa' => $mahasiswa?->name ?? '—',
                 'jenisLabel' => $submission->jenisLabel(),
-                'tanggal' => $submission->tanggal?->format('l, d F Y') ?? '—',
+                'tanggal' => $submission->tanggal?->translatedFormat('l, d F Y') ?? '—',
                 'waktuMulai' => $submission->waktu?->format('H:i') ?? '—',
                 'waktuSelesai' => $submission->end()->format('H:i'),
                 'durasiMenit' => SeminarSubmission::DEFAULT_DURASI_MENIT,
@@ -135,7 +135,7 @@ class SeminarSubmissionNotification extends Notification implements ShouldQueue
         $description = 'Undangan '.$submission->jenisLabel().' atas nama mahasiswa '.$mahasiswaName.'.'."\n"
             .'Jenis: '.$submission->jenisLabel()."\n"
             .'Mahasiswa: '.$mahasiswaName."\n"
-            .'Tanggal: '.$submission->start()->format('l, d F Y')."\n"
+            .'Tanggal: '.$submission->start()->translatedFormat('l, d F Y')."\n"
             .'Waktu: '.$submission->start()->format('H:i').' – '.$submission->end()->format('H:i').' ('.SeminarSubmission::DEFAULT_DURASI_MENIT.' menit)'."\n"
             .'Lokasi: '.($submission->locationText() ?: '—')."\n"
             .($submission->effectiveMeetingLink() ? 'Video Conference: '.$submission->effectiveMeetingLink()."\n" : '')

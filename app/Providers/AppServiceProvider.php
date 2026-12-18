@@ -10,6 +10,7 @@ use App\Policies\LogbookEntryPolicy;
 use App\Policies\MahasiswaTaPolicy;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -29,6 +30,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Tanggal tampil berbahasa Indonesia ("18 Des", "2 jam yang lalu")
+        // walau APP_LOCALE=en. Berjalan setelah provider Carbon yang
+        // menyamakan locale Carbon dengan APP_LOCALE.
+        Date::setLocale(config('app.date_locale', 'id'));
+
         // Daftarkan policy secara eksplisit agar tidak bergantung pada
         // auto-discovery.
         Gate::policy(LogbookEntry::class, LogbookEntryPolicy::class);

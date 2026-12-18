@@ -59,7 +59,7 @@
                             <label for="{{ $formId }}-entry-{{ $entry->id }}" class="min-w-0 flex-1 cursor-pointer">
                                 <span class="block font-medium text-text-primary">{{ $title }} · {{ \Illuminate\Support\Str::limit($entry->topik ?: 'Tanpa topik', 60) }}</span>
                                 <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-secondary">
-                                    <span>{{ $entry->tanggal_tampil?->format('d M Y') ?? '—' }}</span>
+                                    <span>{{ $entry->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</span>
                                     <span aria-hidden="true">·</span>
                                     @include('partials.status-badge', ['status' => $entry->status, 'entry' => $entry])
                                     <span aria-hidden="true">·</span>
