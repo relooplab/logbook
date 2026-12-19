@@ -35,4 +35,20 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Google Drive (backup workspace)
+    |--------------------------------------------------------------------------
+    |
+    | redirect = null berarti memakai route('google-drive.callback').
+    | Fitur tersembunyi total (route 404) bila client_id/client_secret kosong.
+    |
+    */
+
+    'google_drive' => [
+        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_DRIVE_REDIRECT_URI'),
+    ],
+
 ];

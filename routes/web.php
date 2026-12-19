@@ -511,3 +511,17 @@ Route::middleware('signed')->group(function () {
         ->name('seminar-submission.shared-materi');
 });
 
+// ------------------------------------------- backup workspace ke Google Drive
+// Fitur tersembunyi total: 404 bila kredensial OAuth (config services.google_drive)
+// belum diisi. Dicek SEBELUM auth agar keberadaan fitur tidak terungkap.
+Route::middleware([
+    \App\Services\GoogleDrive\EnsureGoogleDriveAccess::class,
+    'ensure.dosen.decision',
+    'ensure.dosen.affiliation',
+    'ensure.email.verified',
+])->group(function () {
+    Route::get('/google-drive/connect', [\App\Http\Controllers\GoogleDriveController::class, 'connect'])->name('google-drive.connect');
+    Route::get('/google-drive/callback', [\App\Http\Controllers\GoogleDriveController::class, 'callback'])->name('google-drive.callback');
+    Route::delete('/google-drive', [\App\Http\Controllers\GoogleDriveController::class, 'disconnect'])->name('google-drive.disconnect');
+});
+

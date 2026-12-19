@@ -163,6 +163,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Koneksi Google Drive milik user (untuk backup workspace).
+     */
+    public function googleDriveConnection(): HasOne
+    {
+        return $this->hasOne(\App\Models\GoogleDriveConnection::class);
+    }
+
+    /**
      * Top-up storage individual (additive di atas base plan/direktori).
      */
     public function storageAddons(): \Illuminate\Database\Eloquent\Relations\HasMany
