@@ -34,6 +34,17 @@ class TermsPageTest extends TestCase
             ->assertSee('hukum Republik Indonesia');
     }
 
+    public function test_terms_page_header_marks_terms_as_current(): void
+    {
+        $html = $this->get(route('terms'))->assertOk()->getContent();
+
+        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
+        $this->assertSame(2, preg_match_all(
+            '#href="'.preg_quote(route('terms'), '#').'"[^>]*aria-current="page"[^>]*>Ketentuan</a>#',
+            $html
+        ));
+    }
+
     public function test_terms_page_links_back_to_privacy(): void
     {
         $this->get(route('terms'))->assertOk()

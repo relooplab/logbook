@@ -1,9 +1,12 @@
 /*
  * Beranda publik: tema, menu ponsel, dan motion.
+ * Tema dan menu ponsel ada di landing-header.js (dipakai juga halaman publik lain).
  * Semua animasi adalah progressive enhancement: tanpa JS konten tampil dalam
  * keadaan akhir (lihat html:not(.landing-js) di landing.css), dan dengan
  * prefers-reduced-motion: reduce animasi langsung lompat ke keadaan akhir.
  */
+import './landing-header';
+
 const root = document.documentElement;
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = () => motionQuery.matches;
@@ -16,43 +19,6 @@ function syncReducedMotion() {
 }
 syncReducedMotion();
 motionQuery.addEventListener('change', syncReducedMotion);
-
-/* ---------- Tema (kunci localStorage sama dengan aplikasi) ---------- */
-const themeButton = $('[data-theme-toggle]');
-const themeMeta = $('meta[name="theme-color"]');
-function syncTheme() {
-    const dark = root.classList.contains('dark');
-    $('[data-icon-dark]')?.classList.toggle('hidden', !dark);
-    $('[data-icon-light]')?.classList.toggle('hidden', dark);
-    if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1626' : '#f2f5fa');
-}
-syncTheme();
-themeButton?.addEventListener('click', () => {
-    root.classList.toggle('dark');
-    try { localStorage.setItem('lbta-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) { /* mode privat */ }
-    syncTheme();
-});
-
-/* ---------- Menu ponsel ---------- */
-const menuButton = $('#landing-menu-toggle');
-const menu = $('#landing-mobile-nav');
-function setMenu(open) {
-    menu.hidden = !open;
-    menu.classList.toggle('hidden', !open);
-    menuButton.setAttribute('aria-expanded', String(open));
-    menuButton.setAttribute('aria-label', open ? 'Tutup navigasi' : 'Buka navigasi');
-    menuButton.firstElementChild.textContent = open ? 'close' : 'menu';
-}
-if (menuButton && menu) {
-    menuButton.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
-    $$('a', menu).forEach((link) => link.addEventListener('click', () => setMenu(false)));
-}
-document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') {
-        setMenu(false);
-        menuButton.focus();
-    }
-});
 
 /* ---------- Segmented control dengan indikator bergeser ---------- */
 function segmented(group, onPick) {

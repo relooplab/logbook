@@ -69,6 +69,17 @@ class PetunjukPublicTest extends TestCase
         $res->assertDontSee('Panduan lengkap tersedia setelah masuk');
     }
 
+    public function test_public_guide_header_marks_panduan_as_current(): void
+    {
+        $html = $this->get('/petunjuk/a1')->assertOk()->getContent();
+
+        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
+        $this->assertSame(2, preg_match_all(
+            '#href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*aria-current="page"[^>]*>Panduan</a>#',
+            $html
+        ));
+    }
+
     public function test_login_page_links_to_guide_after_register(): void
     {
         $html = $this->get(route('login'))->assertOk()->getContent();
