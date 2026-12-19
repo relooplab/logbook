@@ -7,6 +7,7 @@
     $isRevisi = $logbook->jenis === "revisi";
     $statusOptions = \App\Models\LogbookEntry::PERBAIKAN_STATUSES;
     $riwayat = old("riwayat_perbaikan", $logbook->riwayat_perbaikan ?: []);
+    $annotationPages = $logbook->annotationPages(auth()->id());
 @endphp
 <div class="max-w-3xl">
     <div class="flex items-center justify-between mb-5">
@@ -57,10 +58,9 @@
                             <a href="{{ route('logbook.pdf-viewer', $logbook) }}" class="px-3 py-1.5 rounded-xl border border-brand/40 bg-brand/10 text-brand text-xs font-semibold hover:bg-brand/20">Buka PDF</a>
                         @endif
                         <button type="button" id="tarik-anotasi" data-url="{{ route('logbook.annotations.pull', $logbook) }}" class="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-bg-hover disabled:opacity-50 min-h-11">Salin ke Jawaban <span data-isi-count></span></button>
-                        <button type="button" id="tambah-baris" class="px-3 py-1.5 rounded-xl border border-border bg-bg-panel text-xs font-medium hover:bg-bg-hover min-h-11">+ Tambah Baris</button>
                     </div>
                 </div>
-                <p class="text-xs text-text-secondary mb-2">1. Buka PDF dan tandai → 2. klik Salin → 3. lengkapi yang kosong.</p>
+                <p class="text-xs text-text-secondary mb-2">1. Buka PDF dan tandai → 2. klik Salin → 3. lengkapi yang kosong. Kartu jawaban wajib berasal dari anotasi.</p>
                 <p id="tarik-anotasi-msg" class="hidden text-xs mb-2" role="status" aria-live="polite"></p>
                 <p class="text-[11px] text-text-secondary">Yang disalin hanya yang baru. Yang sudah ada tidak berubah.</p>
                 <div class="overflow-x-auto">
@@ -71,13 +71,23 @@
                                 <th class="py-2 px-2 border-b border-border w-[110px]">Halaman</th>
                                 <th class="py-2 px-2 border-b border-border">Perbaikan Anda</th>
                                 <th class="py-2 px-2 border-b border-border w-[15%]">Status</th>
+                                <th class="py-2 px-2 border-b border-border w-[140px]">Sumber</th>
                                 <th class="py-2 px-2 border-b border-border w-[8%]"></th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($riwayat as $i => $row)
+                                @php
+                                    $candA = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
+                                    $linkedA = ($candA && isset($annotationPages[(int) $candA])) ? (int) $candA : null;
+                                    $linkedPage = $linkedA ? ($annotationPages[$linkedA] ?? null) : null;
+                                @endphp
                                 <tr class="border-b border-border">
-                                    <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" value="{{ $row['komentar_dosen'] ?? '' }}" placeholder="mis. Jelaskan dasar pemilihan metode" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
+                                    <td class="py-1.5 px-1">
+                                        <input type="hidden" name="riwayat_perbaikan[{{ $i }}][anotasi_comment_id]" data-anotasi-id data-anotasi-page="{{ $linkedPage ?? '' }}" value="{{ $linkedA ?? '' }}">
+                                        <input type="hidden" name="riwayat_perbaikan[{{ $i }}][komentar_comment_id]" value="{{ $row['komentar_comment_id'] ?? '' }}">
+                                        <input type="text" name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" value="{{ $row['komentar_dosen'] ?? '' }}" placeholder="mis. Jelaskan dasar pemilihan metode" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm">
+                                    </td>
                                     <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[{{ $i }}][halaman]" value="{{ $row['halaman'] ?? '' }}" placeholder="mis. Hal. 5" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
                                     <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[{{ $i }}][perbaikan]" value="{{ $row['perbaikan'] ?? '' }}" placeholder="mis. Menambah penjelasan di Hal. 5" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
                                     <td class="py-1.5 px-1">
@@ -88,22 +98,22 @@
                                             @endforeach
                                         </select>
                                     </td>
+                                    <td class="py-1.5 px-1 text-xs" data-card-source>
+                                        @if ($linkedA)
+                                            @if ($logbook->lampiran_path)
+                                                <a href="{{ route('logbook.pdf-viewer', $logbook) }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">Anotasi hal. {{ $linkedPage ?: '—' }}</a>
+                                            @else
+                                                Anotasi hal. {{ $linkedPage ?: '—' }}
+                                            @endif
+                                        @else
+                                            <span class="badge badge-pending" data-perlu-anotasi>Perlu anotasi</span>
+                                        @endif
+                                    </td>
                                     <td class="py-1.5 px-1 text-center"><button type="button" class="hapus-baris text-status-danger hover:underline text-xs">Hapus</button></td>
                                 </tr>
                             @empty
                                 <tr class="border-b border-border">
-                                    <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][komentar_dosen]" placeholder="mis. Jelaskan dasar pemilihan metode" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
-                                    <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][halaman]" placeholder="mis. Hal. 5" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
-                                    <td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][perbaikan]" placeholder="mis. Menambah penjelasan di Hal. 5" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>
-                                    <td class="py-1.5 px-1">
-                                        <select name="riwayat_perbaikan[0][status]" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm">
-                                            <option value="">—</option>
-                                            @foreach ($statusOptions as $s)
-                                                <option value="{{ $s }}">{{ $s }}</option>
-                                            @endforeach
-                                        </select>
-                                    </td>
-                                    <td class="py-1.5 px-1 text-center"><button type="button" class="hapus-baris text-status-danger hover:underline text-xs">Hapus</button></td>
+                                    <td colspan="6" class="py-3 px-2 text-xs text-text-secondary">Belum ada jawaban — buka PDF, tandai, lalu klik Salin ke Jawaban.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -194,7 +204,6 @@
     // Tabel perbaikan dinamis (revisi).
     var tabel = document.getElementById('tabel-perbaikan');
     var tbody = tabel ? tabel.querySelector('tbody') : null;
-    var tambahBtn = document.getElementById('tambah-baris');
     var statusOptions = @json($statusOptions);
 
     function reindex() {
@@ -205,21 +214,36 @@
         });
     }
 
+    function escapeHtml(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     function addRow(data) {
         data = data || {};
         var tr = document.createElement('tr');
         tr.className = 'border-b border-border';
+        var anotasiId = data.anotasi_comment_id || '';
+        var page = data.anotasi_page || '';
+        if (!page && anotasiId && data.halaman) {
+            var m = String(data.halaman).match(/(\d+)/);
+            if (m) page = m[1];
+        }
+        var source = anotasiId
+            ? '<span class="text-brand">Anotasi hal. ' + escapeHtml(page || '—') + '</span>'
+            : '<span class="badge badge-pending">Perlu anotasi</span>';
         tr.innerHTML =
-            '<td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][komentar_dosen]" value="' + escapeHtml(data.komentar_dosen) + '" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>' +
+            '<td class="py-1.5 px-1">' +
+                '<input type="hidden" name="riwayat_perbaikan[0][anotasi_comment_id]" data-anotasi-id data-anotasi-page="' + escapeHtml(page) + '" value="' + escapeHtml(anotasiId) + '">' +
+                '<input type="hidden" name="riwayat_perbaikan[0][komentar_comment_id]" value="' + escapeHtml(data.komentar_comment_id || '') + '">' +
+                '<input type="text" name="riwayat_perbaikan[0][komentar_dosen]" value="' + escapeHtml(data.komentar_dosen) + '" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>' +
             '<td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][halaman]" value="' + escapeHtml(data.halaman) + '" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>' +
             '<td class="py-1.5 px-1"><input type="text" name="riwayat_perbaikan[0][perbaikan]" value="' + escapeHtml(data.perbaikan) + '" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"></td>' +
             '<td class="py-1.5 px-1"><select name="riwayat_perbaikan[0][status]" class="w-full rounded border border-border bg-bg-surface px-2 py-1.5 text-sm"><option value="">—</option>' + statusOptions.map(function (s) { return '<option value="' + s + '"' + (data.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></td>' +
+            '<td class="py-1.5 px-1 text-xs" data-card-source>' + source + '</td>' +
             '<td class="py-1.5 px-1 text-center"><button type="button" class="hapus-baris text-status-danger hover:underline text-xs">Hapus</button></td>';
         tbody.appendChild(tr);
         reindex();
     }
-
-    if (tambahBtn) tambahBtn.addEventListener('click', function () { addRow(); });
 
     // Tarik anotasi PDF milik mahasiswa menjadi baris tabel (tanpa isi manual).
     var tarikBtn = document.getElementById('tarik-anotasi');
@@ -230,9 +254,6 @@
         tarikMsg.className = 'text-xs mb-2 ' + (ok ? 'text-status-success' : 'text-status-danger');
         tarikMsg.textContent = text;
     }
-    function escapeHtml(v) {
-        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
     if (tarikBtn && tbody) tarikBtn.addEventListener('click', function () {
         tarikBtn.disabled = true;
         fetch(tarikBtn.dataset.url, { method: 'POST', headers: { 'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value, 'Accept': 'application/json' }, credentials: 'same-origin' })
@@ -241,8 +262,20 @@
                 if (!out.ok) throw new Error((out.d && out.d.message) || 'Gagal');
                 var rows = (out.d && out.d.rows) || [];
                 tbody.innerHTML = '';
-                if (!rows.length) addRow();
-                rows.forEach(function (r) { addRow({ halaman: r.halaman || '', komentar_dosen: r.komentar_dosen || '', perbaikan: r.perbaikan || '', status: r.status || '' }); });
+                rows.forEach(function (r) {
+                    addRow({
+                        halaman: r.halaman || '',
+                        komentar_dosen: r.komentar_dosen || '',
+                        perbaikan: r.perbaikan || '',
+                        status: r.status || '',
+                        anotasi_comment_id: r.anotasi_comment_id || r.komentar_comment_id || '',
+                        komentar_comment_id: r.komentar_comment_id || '',
+                        anotasi_page: r.anotasi_page || ''
+                    });
+                });
+                if (!rows.length) {
+                    tbody.innerHTML = '<tr class="border-b border-border"><td colspan="6" class="py-3 px-2 text-xs text-text-secondary">Belum ada jawaban — buka PDF, tandai, lalu klik Salin ke Jawaban.</td></tr>';
+                }
                 var countEl = tarikBtn.querySelector('[data-isi-count]');
                 if (countEl && out.d.pulled > 0) countEl.textContent = '(' + out.d.pulled + ')';
                 var skipM = out.d.skipped_empty || 0;
@@ -259,10 +292,6 @@
     if (tbody) tbody.addEventListener('click', function (e) {
         if (e.target.classList.contains('hapus-baris')) {
             var tr = e.target.closest('tr');
-            if (tbody.querySelectorAll('tr').length <= 1) {
-                showTarikMsg('Minimal 1 baris perbaikan harus ada.', false);
-                return;
-            }
             if (!confirm('Hapus baris perbaikan ini? Tindakan tidak dapat dibatalkan.')) return;
             tr.remove();
             reindex();

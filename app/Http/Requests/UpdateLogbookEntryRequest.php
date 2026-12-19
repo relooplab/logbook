@@ -34,6 +34,7 @@ class UpdateLogbookEntryRequest extends FormRequest
         $rules['riwayat_perbaikan.*.halaman'] = ['nullable', 'string', 'max:255'];
         $rules['riwayat_perbaikan.*.komentar_dosen'] = ['nullable', 'string', 'max:1000'];
         $rules['riwayat_perbaikan.*.komentar_comment_id'] = ['nullable', 'integer', 'min:1'];
+        $rules['riwayat_perbaikan.*.anotasi_comment_id'] = ['nullable', 'integer', 'min:1'];
         $rules['riwayat_perbaikan.*.perbaikan'] = ['nullable', 'string', 'max:2000'];
         $rules['riwayat_perbaikan.*.status'] = ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)];
 
@@ -62,8 +63,8 @@ class UpdateLogbookEntryRequest extends FormRequest
             'tanggal_pengiriman.before_or_equal' => 'Tanggal tidak boleh di masa depan.',
             'topik.required' => 'Topik bimbingan wajib diisi.',
             'progres_kendala.max' => 'Pesan untuk dosen maksimal 500 karakter.',
-            'riwayat_perbaikan.required' => 'Isi kartu jawaban minimal 1 (tandai di PDF lalu salin, atau tulis manual).',
-            'riwayat_perbaikan.min' => 'Isi kartu jawaban minimal 1 (tandai di PDF lalu salin, atau tulis manual).',
+            'riwayat_perbaikan.required' => 'Buat minimal 1 anotasi di PDF lalu klik Salin.',
+            'riwayat_perbaikan.min' => 'Buat minimal 1 anotasi di PDF lalu klik Salin.',
             'riwayat_perbaikan.*.halaman.required' => 'Kolom Halaman/Bagian wajib diisi.',
             'riwayat_perbaikan.*.komentar_dosen.required' => 'Kolom Komentar dosen wajib diisi.',
             'riwayat_perbaikan.*.perbaikan.required' => 'Kolom Perbaikan Anda wajib diisi.',

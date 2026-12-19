@@ -284,7 +284,7 @@ Backup Workspace ke Google Drive milik pengguna bersifat opsional dan dihubungka
 1. Masuk ke **Dashboard** → klik **+ Logbook** (atau menu **Tambah Logbook**).
 2. Nomor **Sesi** terisi otomatis (sesi berikutnya).
 3. Isi **Tanggal Bimbingan**, **Topik Bimbingan**, dan **Ringkasan Perbaikan** (progres & kendala).
-4. (Opsional) Lampirkan file (PDF, dll). Mau tandai langsung di PDF tanpa tulis manual? Isi tanggal + pilih file, klik **Tandai di PDF**, tandai di tab baru, kembali lalu klik **Salin** — poinnya masuk ringkasan sendiri.
+4. (Opsional) Lampirkan file (PDF, dll). Jawaban sesi wajib berasal dari anotasi PDF: isi tanggal + pilih file, klik **Tandai di PDF**, tandai di tab baru, kembali lalu klik **Salin** — poinnya masuk ringkasan sendiri dan terikat ke anotasi. Lengkapi teks kartu bila perlu; **Pesan untuk Dosen** tetap opsional.
 5. Klik **Kirim** untuk mengirim ke dosen. Belum siap? Klik **Simpan dulu, kirim nanti** — tersimpan di akunmu, bisa dilanjutkan dari HP lain.
 6. Ketikan tersimpan otomatis di browser ini tiap 5 detik (tanpa file); kalau tab tertutup, teks pulih saat dibuka lagi.
 
@@ -297,10 +297,10 @@ Backup Workspace ke Google Drive milik pengguna bersifat opsional dan dihubungka
 #### 4.1.3 Menanggapi Review Dosen
 
 1. Saat dosen meminta revisi, status entri menjadi **Revisi**.
-2. Buka detail entri → klik **Buat Revisi dari Feedback Ini**.
-3. Isi tabel **catatan perbaikan** (halaman, komentar dosen, perbaikan yang dilakukan, status) dan unggah **file perbaikan**.
-4. Pada langkah pertama wizard, pilih **Kirim kepada**: dosen **pembimbing** atau dosen **penguji** (default: pembimbing 1 / penerima entri induk).
-5. Kirim → penerima menerima notifikasi (pembimbing ikut diberi tahu) dan mereview kembali.
+3. Buka detail entri → klik **Buat Revisi dari Feedback Ini**.
+4. Unggah **file perbaikan** pada langkah 2, lalu pada langkah 3 buka PDF revisi, tandai bagian yang diperbaiki, dan klik **Salin ke Jawaban**. Pilih **Komentar dosen** dari komentar entri induk atau **Umum / tidak merujuk komentar tertentu**, lalu lengkapi tiap kartu. Kartu jawaban wajib berasal dari anotasi PDF (minimal 1 kartu).
+5. Pada langkah pertama wizard, pilih **Kirim kepada**: dosen **pembimbing** atau dosen **penguji** (default: pembimbing 1 / penerima entri induk).
+6. Kirim → penerima menerima notifikasi (pembimbing ikut diberi tahu) dan mereview kembali.
 
 > 📌 **Revisi selalu menjawab satu entri.** Pada langkah 1 pilih **Entri
 > yang dijawab** — wajib diisi sebelum revisi dikirim ke dosen. Halaman

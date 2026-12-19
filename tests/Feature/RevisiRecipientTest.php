@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
+use App\Models\PdfComment;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -83,9 +84,36 @@ class RevisiRecipientTest extends TestCase
         return $user;
     }
 
+    private function createRevisiDraft(): LogbookEntry
+    {
+        $this->actingAs($this->mahasiswa)->post(route('logbook.store-revisi'), [
+            'parent_entry_id' => $this->parent->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'progres_kendala' => 'Perbaikan sudah dikerjakan sesuai komentar dosen.',
+            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
+        ])->assertRedirect();
+
+        return LogbookEntry::where('parent_entry_id', $this->parent->id)
+            ->where('jenis', LogbookEntry::JENIS_REVISI)
+            ->latest('id')
+            ->firstOrFail();
+    }
+
     private function revisiPayload(int $recipientId, bool $submit = true): array
     {
+        $draft = $this->createRevisiDraft();
+
+        $comment = $draft->comments()->create([
+            'user_id' => $this->mahasiswa->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 3,
+            'comment' => 'Perbaiki metodologi.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
         return [
+            'draft_id' => $draft->id,
             'parent_entry_id' => $this->parent->id,
             'addressed_dosen_id' => $recipientId,
             'submit' => $submit ? 1 : null,
@@ -97,33 +125,61 @@ class RevisiRecipientTest extends TestCase
                     'komentar_dosen' => 'Perbaiki metodologi.',
                     'perbaikan' => 'Metodologi sudah diperbaiki.',
                     'status' => LogbookEntry::PERBAIKAN_SUDAH,
+                    'anotasi_comment_id' => $comment->id,
                 ],
             ],
-            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
         ];
     }
 
     private function logbookPayload(?int $recipientId, bool $submit = true): array
     {
-        $payload = [
-            'addressed_dosen_id' => $recipientId,
+        // Ikuti alur baru: unggah draf dulu, buat anotasi PDF milik mahasiswa
+        // pada draf, lalu kirim kartu yang tertaut ke anotasi tersebut.
+        $this->actingAs($this->mahasiswa)->post(route('logbook.store'), [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Bimbingan dengan penerima pilihan',
             'progres_kendala' => 'Membahas progres dan kendala.',
             'lampiran' => UploadedFile::fake()->create('logbook.pdf', 100, 'application/pdf'),
+            // Setup memakai parent status revisi → gerbang lunak meminta
+            // pernyataan sesi baru agar thread revisi tidak putus diam-diam.
+            'confirm_new_despite_revision' => '1',
+        ])->assertRedirect();
+
+        $draft = LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)
+            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+            ->where('status', LogbookEntry::STATUS_DRAFT)
+            ->latest('id')
+            ->firstOrFail();
+
+        $comment = $draft->comments()->create([
+            'user_id' => $this->mahasiswa->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'Perjelas metode',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        return [
+            'draft_id' => $draft->id,
+            'addressed_dosen_id' => $recipientId,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Bimbingan dengan penerima pilihan',
+            'progres_kendala' => 'Membahas progres dan kendala.',
             'submit' => $submit ? 1 : null,
             // Setup memakai parent status revisi → gerbang lunak meminta
             // pernyataan sesi baru agar thread revisi tidak putus diam-diam.
             'confirm_new_despite_revision' => '1',
+            'riwayat_perbaikan' => [
+                [
+                    'halaman' => 'Hal. 1',
+                    'komentar_dosen' => 'Perjelas metode',
+                    'perbaikan' => 'Menambah penjelasan metode',
+                    'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
+                ],
+            ],
         ];
-        // Step 3 memakai kartu jawaban: kirim wajib minimal 1 kartu lengkap.
-        if ($submit) {
-            $payload['riwayat_perbaikan'] = [
-                ['halaman' => 'Hal. 1', 'komentar_dosen' => 'Perjelas metode', 'perbaikan' => 'Menambah penjelasan metode', 'status' => 'Sudah'],
-            ];
-        }
-
-        return $payload;
     }
 
     private function assertReviewEmail(User $recipient, LogbookEntry $entry, string $description): void
@@ -285,8 +341,14 @@ class RevisiRecipientTest extends TestCase
 
     public function test_logbook_penerima_tidak_sah_ditolak_dan_tanpa_pilihan_default_ke_pembimbing(): void
     {
-        $this->actingAs($this->mahasiswa)->post(route('logbook.store'), $this->logbookPayload($this->dosenLain->id))
-            ->assertSessionHasErrors('addressed_dosen_id');
+        $this->actingAs($this->mahasiswa)->post(route('logbook.store'), [
+            'addressed_dosen_id' => $this->dosenLain->id,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Bimbingan penerima tidak sah',
+            'progres_kendala' => 'Membahas progres dan kendala.',
+            'lampiran' => UploadedFile::fake()->create('logbook.pdf', 100, 'application/pdf'),
+            'submit' => 1,
+        ])->assertSessionHasErrors('addressed_dosen_id');
         $this->assertSame(1, $this->ta->entries()->count());
 
         $payload = $this->logbookPayload(null, false);

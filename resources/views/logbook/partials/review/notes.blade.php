@@ -42,8 +42,10 @@
     }
     $sourceStatusLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Selesai'];
     $rowSource = function ($r) use ($sourceById, $sourceByText) {
-        $id = $r['komentar_comment_id'] ?? null;
-        if ($id && isset($sourceById[$id])) return $sourceById[$id];
+        foreach (['anotasi_comment_id', 'komentar_comment_id'] as $linkKey) {
+            $id = $r[$linkKey] ?? null;
+            if ($id && isset($sourceById[$id])) return $sourceById[$id];
+        }
         $t = trim((string) ($r['komentar_dosen'] ?? ''));
         return ($t !== '' && isset($sourceByText[$t])) ? $sourceByText[$t] : null;
     };

@@ -132,7 +132,15 @@ class PdfCommentController extends Controller
             abort(403);
         }
 
+        $entry = $comment->entry;
+        $commentId = $comment->id;
         $comment->delete();
+
+        // Anotasi mahasiswa dihapus: kartu jawaban yang terikat ikut hilang
+        // dari draf (server-side); entri terkirim tidak diubah.
+        if ($entry) {
+            $entry->removeCardsForAnnotation($commentId);
+        }
 
         return response()->json(['ok' => true]);
     }

@@ -336,16 +336,15 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Langkah 1: info bimbingan](../public/images/petunjuk/m03-logbook-langkah1.webp)
 
-3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib). Lalu pilih:
-   - **Lanjut ke anotasi PDF** untuk menandai langsung di PDF, atau
-   - **Lewati & isi manual**.
+3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib). Lalu klik **Lanjut ke anotasi PDF** untuk menandai langsung di PDF.
 
 ![Langkah 2: unggah berkas](../public/images/petunjuk/m03-logbook-langkah2.webp)
 
-4. **Langkah 3 · Jawaban** (opsional untuk sesi biasa): catat poin masukan dosen dan apa yang sudah Anda kerjakan.
-   - Cara cepat: **Buka PDF & Tandai** → tandai bagian PDF di tab baru → kembali dan klik **Salin ke Jawaban**. Poin yang ditandai masuk otomatis.
-   - Cara manual: klik **Tambah manual**, isi **Komentar dosen**, **Halaman**, **Perbaikan Anda**, dan **Status** (Sudah/Sebagian/Belum).
-   - **Pesan untuk Dosen** (opsional): progres dan kendala singkat.
+4. **Langkah 3 · Jawaban** (wajib minimal 1 jawaban dari anotasi PDF):
+   - **Buka PDF & Tandai** → tandai bagian PDF di tab baru → kembali dan klik **Salin ke Jawaban**. Poin yang ditandai masuk otomatis dan terikat ke anotasinya.
+   - Teks **Halaman**, **Komentar dosen**, **Perbaikan Anda**, dan **Status** (Sudah/Sebagian/Belum) boleh dilengkapi/diedit, tetapi kartu tetap terikat ke anotasinya.
+   - Kartu lama tanpa anotasi bertanda **Perlu anotasi** — hapus kartu itu, lalu salin ulang dari anotasi PDF. Kirim ditolak sampai semua kartu berasal dari anotasi.
+   - **Pesan untuk Dosen** (opsional): progres dan kendala singkat; tidak menggantikan kartu jawaban.
 
 ![Langkah 3: jawaban dan pesan untuk dosen](../public/images/petunjuk/m03-logbook-langkah3.webp)
 
@@ -410,7 +409,7 @@ Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perb
 
 ![Perbaikan langkah 2: unggah berkas revisi](../public/images/petunjuk/m05-perbaikan-langkah2.webp)
 
-4. **Langkah 3 · Salin**: komentar dosen sudah tersalin sebagai baris jawaban. Lengkapi **Perbaikan Anda** dan **Status** setiap baris.
+4. **Langkah 3 · Salin**: tandai bagian PDF revisi Anda (tab viewer) lalu klik **Salin ke Jawaban**. Setiap kartu terikat ke anotasinya; pilih **Komentar dosen** dari komentar entri induk atau pilihan **Umum / tidak merujuk komentar tertentu**, lalu lengkapi **Perbaikan yang Dilakukan** dan **Status** setiap baris. Kartu lama tanpa anotasi bertanda **Perlu anotasi** harus dihapus dan disalin ulang.
 
 ![Perbaikan langkah 3: lengkapi jawaban](../public/images/petunjuk/m05-perbaikan-langkah3.webp)
 
