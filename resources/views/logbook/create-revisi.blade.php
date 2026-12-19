@@ -1401,6 +1401,7 @@
             updateProgress();
             updateUploadGate();
             updateReview();
+            syncSummaryPanel();
         });
 
         kartuContainer.addEventListener('change', function (event) {
@@ -1410,6 +1411,7 @@
             updateProgress();
             updateUploadGate();
             updateReview();
+            syncSummaryPanel();
         });
     }
 
