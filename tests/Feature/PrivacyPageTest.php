@@ -85,6 +85,17 @@ class PrivacyPageTest extends TestCase
             ->assertSee('Ketentuan Layanan');
     }
 
+    public function test_privacy_page_header_marks_privacy_as_current(): void
+    {
+        $html = $this->get(route('privacy'))->assertOk()->getContent();
+
+        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
+        $this->assertSame(2, preg_match_all(
+            '#href="'.preg_quote(route('privacy'), '#').'"[^>]*aria-current="page"[^>]*>Privasi</a>#',
+            $html
+        ));
+    }
+
     public function test_privacy_page_links_to_terms(): void
     {
         $this->get(route('privacy'))->assertOk()

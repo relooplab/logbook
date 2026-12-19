@@ -11,6 +11,8 @@ export default defineConfig({
                 'resources/js/pdf-viewer.jsx',
                 'resources/css/landing.css',
                 'resources/js/landing.js',
+                'resources/css/landing-header.css',
+                'resources/js/landing-header.js',
             ],
             refresh: true,
         }),

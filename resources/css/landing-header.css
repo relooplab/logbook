@@ -1,0 +1,18 @@
+/* Di beranda, landing.css menimpa beberapa token warna pada body.landing.
+   Halaman publik lain memakai kelas body yang sama tetapi tidak memuat landing.css,
+   jadi samakan token visualnya di sini (tanpa efek animasi beranda). */
+body.landing {
+    --bg-base: 242 245 250;
+    --bg-panel: 232 237 245;
+    --text-secondary: 91 98 112;
+    --lp-paper: #fbfcfe;
+    --lp-page: #ffffff;
+}
+html.dark body.landing {
+    --bg-base: 15 22 38;
+    --bg-panel: 20 30 52;
+    --bg-surface: 22 32 56;
+    --bg-hover: 29 41 68;
+    --border: 40 53 82;
+    --text-secondary: 155 163 181;
+}

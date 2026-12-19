@@ -173,10 +173,57 @@ class LandingPageTest extends TestCase
 
     public function test_landing_assets_are_not_loaded_on_other_public_pages(): void
     {
+        $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
+        $landingJs = 'build/'.$manifest['resources/js/landing.js']['file'];
+        $landingCss = 'build/'.$manifest['resources/css/landing.css']['file'];
+        $headerJs = 'build/'.$manifest['resources/js/landing-header.js']['file'];
+
         $this->get(route('petunjuk.public'))
             ->assertOk()
-            ->assertDontSee('build/assets/landing-', false)
+            ->assertDontSee($landingJs, false)
+            ->assertDontSee($landingCss, false)
+            ->assertSee($headerJs, false)
             ->assertSee('landing-header', false);
+    }
+
+    public function test_public_pages_use_same_header_and_landing_anchors(): void
+    {
+        foreach ([route('petunjuk.public'), route('privacy'), route('terms')] as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+
+            $desktop = $this->sectionBetween($html, '<nav aria-label="Navigasi utama"', '</nav>');
+            $this->assertSeeInOrderHtml($desktop, ['>Alur</a>', '>Fitur</a>', '>Peran</a>', '>FAQ</a>', '>Panduan</a>', '>Privasi</a>', '>Ketentuan</a>']);
+            foreach (['alur', 'fitur', 'peran', 'faq'] as $anchor) {
+                $this->assertStringContainsString('href="'.route('landing').'#'.$anchor.'"', $desktop);
+            }
+            $this->assertStringContainsString('id="landing-menu-toggle"', $html);
+            $this->assertStringContainsString('id="landing-mobile-nav"', $html);
+            $this->assertStringContainsString('href="'.route('login').'"', $html);
+            $this->assertStringContainsString('href="'.route('register').'"', $html);
+            $this->assertStringContainsString('Masuk', $html);
+            $this->assertStringContainsString('Daftar gratis', $html);
+        }
+    }
+
+    public function test_logged_in_user_sees_dashboard_action_in_public_headers(): void
+    {
+        $user = new User;
+        $user->id = 999999;
+
+        foreach ([route('privacy'), route('terms')] as $url) {
+            $this->actingAs($user)->get($url)
+                ->assertOk()
+                ->assertSee('Ke Dashboard')
+                ->assertSee('href="'.route('dashboard').'"', false)
+                ->assertDontSee('Daftar gratis');
+        }
+    }
+
+    public function test_landing_header_has_no_current_page_marker(): void
+    {
+        $this->get(route('landing'))
+            ->assertOk()
+            ->assertDontSee('aria-current="page"', false);
     }
 
     public function test_authenticated_user_stays_on_landing_page_and_sees_dashboard_cta(): void
