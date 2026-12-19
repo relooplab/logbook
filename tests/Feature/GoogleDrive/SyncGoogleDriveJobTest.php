@@ -50,7 +50,15 @@ class SyncGoogleDriveJobTest extends TestCase
         $this->assertInstanceOf(ShouldBeUniqueUntilProcessing::class, $job);
         $this->assertSame('42', $job->uniqueId());
         $this->assertSame(600, $job->uniqueFor);
-        $this->assertSame(3, $job->tries);
+        $this->assertSame(0, $job->tries);
+        $this->assertSame(3, $job->maxExceptions);
+        $retryUntil = $job->retryUntil();
+        $this->assertInstanceOf(\DateTimeInterface::class, $retryUntil);
+        $this->assertEqualsWithDelta(
+            now()->addMinutes(30)->getTimestamp(),
+            $retryUntil->getTimestamp(),
+            2
+        );
         $this->assertSame(85, $job->timeout);
         $this->assertFalse($job->full);
         $this->assertSame([30, 60], $job->backoff());

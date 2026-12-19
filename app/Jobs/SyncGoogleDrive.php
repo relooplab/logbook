@@ -29,6 +29,8 @@ use Illuminate\Support\Str;
  *   dirinya lagi (meneruskan flag full) dengan delay 5 dtk selama ada progres.
  * - Rate limit/5xx (`transient`) -> lanjutan dengan delay Retry-After atau
  *   backoff eksponensial 30, 60, 120, ... maks 900 dtk.
+ * - Batas umur job `retryUntil()` 30 menit; `$maxExceptions = 3` hanya menghitung
+ *   exception nyata (release karena overlap tidak membuat job gagal).
  * - GoogleDriveRevokedException -> koneksi `revoked` + notifikasi in-app sekali
  *   (bukan bila status sudah revoked); job selesai tanpa retry.
  */
@@ -43,7 +45,9 @@ class SyncGoogleDrive implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public const MAX_RATE_LIMIT_DELAY_SECONDS = 900;
 
-    public int $tries = 3;
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
 
     public int $timeout = 85;
 
@@ -59,6 +63,16 @@ class SyncGoogleDrive implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function uniqueId(): string
     {
         return (string) $this->userId;
+    }
+
+    /**
+     * Batas waktu total job di antrean (termasuk release karena overlap).
+     * Release karena WithoutOverlapping tidak dihitung sebagai attempt gagal;
+     * hanya exception nyata yang dibatasi $maxExceptions = 3.
+     */
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addMinutes(30);
     }
 
     /**
