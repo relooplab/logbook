@@ -1197,7 +1197,7 @@
             '</div>' +
             '<div class="perbaikan-body">' +
                 '<input type="hidden" name="riwayat_perbaikan[0][anotasi_comment_id]" data-anotasi-id data-anotasi-page="' + escapeAttr(data.anotasi_page || '') + '" value="' + escapeAttr(data.anotasi_comment_id || '') + '">' +
-                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen <span class="text-status-pending">(wajib bila dari salinan)</span></label>' +
+                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen <span class="text-status-pending">(wajib)</span></label>' +
                 '<input type="hidden" name="riwayat_perbaikan[0][komentar_comment_id]" data-komentar-id value="' + escapeAttr(data.komentar_comment_id || '') + '">' +
                 '<input type="text" id="riwayat-komentar-' + seq + '" name="riwayat_perbaikan[0][komentar_dosen]" value="' + escapeAttr(data.komentar_dosen || '') + '" placeholder="mis. Jelaskan dasar pemilihan metode" class="form-control"></div>' +
                 '<div class="flex gap-3">' +

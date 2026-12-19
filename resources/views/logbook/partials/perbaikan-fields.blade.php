@@ -19,7 +19,7 @@
     data-anotasi-page="{{ $rowAnotasiPage ?? '' }}" value="{{ $rowAnotasiId ?? '' }}">
 @if ($komentarSelect)
     <div>
-        <label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-{{ $i }}">Komentar dosen</label>
+        <label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-{{ $i }}">Komentar dosen <span class="text-status-pending">(wajib)</span></label>
         <input type="hidden" name="riwayat_perbaikan[{{ $i }}][komentar_comment_id]" data-komentar-id value="{{ $komentarMatchedId ?? '' }}">
         <select id="riwayat-komentar-{{ $i }}" data-komentar-select name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" class="form-control">
             <option value="">— Pilih komentar —</option>
@@ -37,7 +37,7 @@
     </div>
 @else
 <div>
-    <label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-{{ $i }}">Komentar dosen <span class="text-status-pending">(wajib bila dari salinan)</span></label>
+    <label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-{{ $i }}">Komentar dosen <span class="text-status-pending">(wajib)</span></label>
     <input type="text" id="riwayat-komentar-{{ $i }}" name="riwayat_perbaikan[{{ $i }}][komentar_dosen]"
         value="{{ $row['komentar_dosen'] ?? '' }}" placeholder="mis. Jelaskan dasar pemilihan metode" class="form-control">
     @error("riwayat_perbaikan.{$i}.komentar_dosen")

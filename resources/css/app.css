@@ -487,6 +487,7 @@ select.form-control { padding-right: 34px; }
 .perbaikan-card:not([data-collapsed="1"]) .perbaikan-toggle .material-symbols-outlined { transform: rotate(180deg); }
 .perbaikan-card.perbaikan-needs-attention { border-color: rgb(var(--status-pending) / .55); }
 .perbaikan-needs-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgb(var(--status-pending) / .12); color: rgb(var(--status-pending)); }
+.perbaikan-needs-badge.hidden { display: none; }
 .perbaikan-card.perbaikan-flash { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
 @media (max-width: 639px) {
     [data-anotasi-cta] { position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); z-index: 5; box-shadow: 0 6px 20px rgb(0 0 0 / .08); }

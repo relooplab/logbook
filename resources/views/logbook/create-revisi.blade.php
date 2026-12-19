@@ -1264,7 +1264,7 @@
             '</div>' +
             '<div class="perbaikan-body">' +
                 '<input type="hidden" name="riwayat_perbaikan[0][anotasi_comment_id]" data-anotasi-id data-anotasi-page="' + escapeAttr(data.anotasi_page || '') + '" value="' + escapeAttr(data.anotasi_comment_id || '') + '">' +
-                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen</label>' +
+                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen <span class="text-status-pending">(wajib)</span></label>' +
                 '<input type="hidden" name="riwayat_perbaikan[0][komentar_comment_id]" data-komentar-id value="' + escapeAttr(data.komentar_comment_id || '') + '">' +
                 '<select id="riwayat-komentar-' + seq + '" data-komentar-select name="riwayat_perbaikan[0][komentar_dosen]" class="form-control">' + komentarOptionsHTML() + '</select></div>' +
                 '<div class="flex gap-3">' +

@@ -363,4 +363,35 @@ class AnotasiWajibTest extends AuditSmokeTest
         $this->assertStringNotContainsString('value="__manual"', $revisi);
         $this->assertStringNotContainsString('data-komentar-manual', $revisi);
     }
+
+    public function test_label_komentar_dosen_wajib_di_form_logbook_dan_revisi(): void
+    {
+        $create = $this->actingAs($this->mhs)->get(route('logbook.create'))->assertOk()->getContent();
+        $expected = 'Komentar dosen <span class="text-status-pending">(wajib)</span>';
+        $this->assertStringContainsString($expected, $create);
+        $this->assertStringNotContainsString('wajib bila dari salinan', $create);
+
+        $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
+        $revisi = $this->actingAs($this->mhs)
+            ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString($expected, $revisi);
+        $this->assertStringNotContainsString('wajib bila dari salinan', $revisi);
+    }
+
+    public function test_kartu_terhubung_merender_badge_dengan_class_hidden(): void
+    {
+        $draft = $this->makeLogbookDraft('Sesi badge tersembunyi');
+        $comment = $this->makeComment($draft, 'Anotasi badge.', 2);
+        $draft->update(['riwayat_perbaikan' => [$this->rowFor($comment)]]);
+
+        $create = $this->actingAs($this->mhs)
+            ->get(route('logbook.create', ['draft_id' => $draft->id]))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString(
+            '<span class="perbaikan-needs-badge hidden" data-card-badge>Belum lengkap</span>',
+            $create
+        );
+        $this->assertStringContainsString('Anotasi hal. 2', $create);
+    }
 }
