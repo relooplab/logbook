@@ -341,6 +341,7 @@
     @endif
 </div>
 @endif
+@include('profile.partials.google-drive')
 @endsection @section('scripts')
 <script>
     // Pratinjau lokal saja; foto tetap diunggah melalui form profil yang sudah ada.

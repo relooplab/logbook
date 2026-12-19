@@ -32,6 +32,7 @@ use App\Http\Controllers\QuickReviewController;
 use App\Http\Controllers\ReviewDraftController;
 use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\PetunjukController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SeminarSubmissionController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\WorkspaceController;
@@ -52,6 +53,9 @@ Route::get('/', LandingController::class)->name('landing');
 // pengguna bisa membacanya sebelum punya akun. Didaftarkan sebelum grup auth
 // supaya /petunjuk/a1 tidak tertangkap route /petunjuk/{topic} yang butuh login.
 Route::get('/petunjuk/a1', [PetunjukController::class, 'publicTopic'])->name('petunjuk.public');
+
+// Kebijakan Privasi terbuka untuk publik (tanpa login).
+Route::get('/privasi', [PrivacyController::class, 'index'])->name('privacy');
 
 // SEO: robots.txt & sitemap.xml (juga dilayani web server; route ini menjamin
 // ketersediaan saat static file tidak di-serve oleh server).

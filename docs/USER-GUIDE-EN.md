@@ -245,6 +245,17 @@ In addition to the student workspace, lecturers also have a **personal workspace
 - The **sidebar** shows the user's primary university badge.
 - The **profile** shows the NIDN (lecturer) and university.
 
+### 3.23 Google Drive Backup
+
+Workspace backup to the user's own Google Drive is optional and is connected from the **Backup ke Google Drive** card on the **Profile** page.
+
+- **Connecting**: the **Hubungkan Google Drive** button opens Google consent with the `drive.file` scope (only files created by the app).
+- **What is backed up**: students — their program Workspace files; lecturers — **My Workspace**, supervised/examined students' Workspace, and **approved** Finalization files, arranged per student. Root folder: **Logbook – Backup**.
+- **When it runs**: automatically when files change, daily at **02:30 WIB**, and via the **Backup sekarang** button (at most once per 5 minutes).
+- **Deleted files**: files deleted in Logbook remain in Drive.
+- **Disconnecting**: **Putuskan** (with confirmation) stops backups; files already in Drive are kept. If the connection breaks, the card shows **Koneksi terputus** and a **Hubungkan ulang** button.
+- **Privacy**: tokens are stored encrypted; details are on the **Kebijakan Privasi** page (`/privasi`).
+
 ---
 
 ## 4. Role-based Workflows

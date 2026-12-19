@@ -250,6 +250,17 @@ Selain workspace mahasiswa, dosen juga memiliki **workspace pribadi** melalui me
 - **Sidebar** menampilkan badge universitas utama pengguna.
 - **Profil** menampilkan NIDN (dosen) dan universitas.
 
+### 3.23 Backup ke Google Drive
+
+Backup Workspace ke Google Drive milik pengguna bersifat opsional dan dihubungkan dari kartu **Backup ke Google Drive** di halaman **Profil**.
+
+- **Menghubungkan**: tombol **Hubungkan Google Drive** membuka izin Google dengan scope `drive.file` (hanya berkas yang dibuat aplikasi).
+- **Isi backup**: mahasiswa — berkas Workspace program; dosen — **Workspace Saya**, Workspace mahasiswa bimbingan/uji, dan berkas Finalisasi yang **sudah disetujui**, tersusun per mahasiswa. Folder akar: **Logbook – Backup**.
+- **Kapan berjalan**: otomatis saat berkas berubah, terjadwal harian **02:30 WIB**, dan tombol **Backup sekarang** (maks. sekali per 5 menit).
+- **Berkas dihapus**: berkas yang dihapus di Logbook tetap tersimpan di Drive.
+- **Memutus koneksi**: tombol **Putuskan** (dengan konfirmasi) menghentikan backup; berkas di Drive tidak dihapus. Bila koneksi terputus, kartu menampilkan status **Koneksi terputus** dan tombol **Hubungkan ulang**.
+- **Privasi**: token disimpan terenkripsi; rincian di halaman **Kebijakan Privasi** (`/privasi`).
+
 ---
 
 ## 4. Alur Kerja Per Peran

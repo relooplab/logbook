@@ -8,6 +8,7 @@ use App\Models\StudyProgram;
 use App\Models\University;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
+use App\Services\GoogleDrive\GoogleDriveFeature;
 use App\Services\OrganizationalDirectoryService;
 use App\Support\Feature;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +35,23 @@ class ProfileController extends Controller
         // user → default global dari system admin). Dipakai untuk info bantuan.
         $adminContactEmail = \App\Models\Institution::adminContactEmailFor($user);
 
-        return view('profile.index', compact('user', 'programs', 'universities', 'affiliation', 'adminContactEmail'));
+        // Data kartu "Backup ke Google Drive" (hanya dihitung bila fitur aktif untuk user).
+        $googleDriveEnabled = GoogleDriveFeature::enabled() && GoogleDriveFeature::allowsUser($user);
+        $googleDriveConnection = null;
+        $googleDriveFileCount = 0;
+        if ($googleDriveEnabled) {
+            $googleDriveConnection = $user->googleDriveConnection;
+            if ($googleDriveConnection !== null) {
+                $googleDriveFileCount = $googleDriveConnection->items()
+                    ->where('kind', \App\Models\GoogleDriveItem::KIND_FILE)
+                    ->count();
+            }
+        }
+
+        return view('profile.index', compact(
+            'user', 'programs', 'universities', 'affiliation', 'adminContactEmail',
+            'googleDriveEnabled', 'googleDriveConnection', 'googleDriveFileCount'
+        ));
     }
 
     /**
