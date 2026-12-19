@@ -27,9 +27,42 @@ class BackupPlanTest extends TestCase
 
     // ------------------------------------------------------------------ akar
 
+    public function test_empty_and_missing_files_create_no_tree(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $dosen = $this->makeUser('dosen');
+        $program = $this->makeProgram($mhs, ['pembimbing_1_id' => $dosen->id]);
+        $this->assertSame([], BackupPlan::for($dosen));
+        $file = $this->makeWorkspaceFile($program, ['is_archived' => true]);
+        Storage::disk('local')->delete($file->path);
+        $this->assertSame([], BackupPlan::for($mhs));
+        $this->assertSame([], BackupPlan::for($dosen));
+    }
+
+    public function test_same_student_has_separate_ta_and_kp_under_program_roots(): void
+    {
+        $mhs = $this->makeUser('mahasiswa', 'Ahmad');
+        $dosen = $this->makeUser('dosen');
+        $roles = ['pembimbing_1_id' => $dosen->id];
+        $ta = $this->makeProgram($mhs, $roles);
+        $kp = $this->makeProgram($mhs, $roles, ['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']);
+        $this->makeWorkspaceFile($ta, ['original_name' => 'ta.pdf']);
+        $this->makeWorkspaceFile($kp, ['original_name' => 'kp.pdf']);
+        $plan = $this->planKeyed($dosen);
+        $this->assertArrayNotHasKey('own', $plan);
+        $this->assertArrayNotHasKey('mhs', $plan);
+        foreach ([$ta->id => 'Tugas Akhir', $kp->id => 'Kerja Praktik'] as $id => $label) {
+            $student = $plan['mhs:'.$id];
+            $this->assertSame('Ahmad ('.$mhs->nim.')', $student->name);
+            $this->assertSame($label, $plan[$student->parentKey]->name);
+            $this->assertSame('root', $plan[$student->parentKey]->parentKey);
+        }
+    }
+
     public function test_root_folder_is_first_item_with_exact_name(): void
     {
         $mhs = $this->makeUser('mahasiswa');
+        $this->makeWorkspaceFile($this->makeProgram($mhs));
         $plan = BackupPlan::for($mhs);
 
         $this->assertNotEmpty($plan);
@@ -49,6 +82,8 @@ class BackupPlanTest extends TestCase
         $programA = $this->makeProgram($mhsA);
         $programB = $this->makeProgram($mhsB);
 
+        $this->makeWorkspaceFile($programA);
+        $this->makeWorkspaceFile($programB);
         $plan = $this->planKeyed($mhsA);
 
         $this->assertArrayHasKey('ta:'.$programA->id, $plan);
@@ -63,6 +98,7 @@ class BackupPlanTest extends TestCase
         $member = $this->makeUser('mahasiswa');
         $program = $this->makeProgram($owner);
         $program->members()->attach($member->id);
+        $this->makeWorkspaceFile($program);
 
         $plan = $this->planKeyed($member);
 
@@ -76,6 +112,7 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa');
         $program = $this->makeProgram($mhs, [], ['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']);
 
+        $this->makeWorkspaceFile($program);
         $plan = $this->planKeyed($mhs);
 
         $this->assertArrayHasKey('kp:'.$program->id, $plan);
@@ -166,6 +203,8 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa');
         $first = $this->makeProgram($mhs);
         $second = $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($first);
+        $this->makeWorkspaceFile($second);
 
         $first->forceFill(['created_at' => '2025-05-01 00:00:00'])->save();
         $second->forceFill(['created_at' => '2026-05-01 00:00:00'])->save();
@@ -184,6 +223,8 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa');
         $first = $this->makeProgram($mhs);
         $second = $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($first);
+        $this->makeWorkspaceFile($second);
 
         $first->forceFill(['created_at' => '2026-01-10 00:00:00'])->save();
         $second->forceFill(['created_at' => '2026-08-10 00:00:00'])->save();
@@ -218,6 +259,7 @@ class BackupPlanTest extends TestCase
     {
         $mhs = $this->makeUser('mahasiswa');
         $program = $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($program);
         Storage::disk('local')->put('final/cover.pdf', 'COVER');
         $this->makeFinalization($program, [
             'cover_path' => 'final/cover.pdf',
@@ -239,14 +281,15 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa', 'Budi Santoso');
         $dosen = $this->makeUser('dosen');
         $program = $this->makeProgram($mhs, ['pembimbing_1_id' => $dosen->id]);
+        $this->makeWorkspaceFile($program);
 
         $plan = $this->planKeyed($dosen);
         $folderKey = 'mhs:'.$program->id;
 
-        $this->assertSame('Mahasiswa', $plan['mhs']->name);
-        $this->assertSame('root', $plan['mhs']->parentKey);
-        $this->assertSame('Budi Santoso ('.$mhs->nim.') – TA', $plan[$folderKey]->name);
-        $this->assertSame('mhs', $plan[$folderKey]->parentKey);
+        $this->assertSame('Tugas Akhir', $plan['program:ta']->name);
+        $this->assertSame('root', $plan['program:ta']->parentKey);
+        $this->assertSame('Budi Santoso ('.$mhs->nim.')', $plan[$folderKey]->name);
+        $this->assertSame('program:ta', $plan[$folderKey]->parentKey);
         $this->assertSame('Workspace', $plan[$folderKey.':ws']->name);
         $this->assertSame($folderKey, $plan[$folderKey.':ws']->parentKey);
     }
@@ -256,11 +299,12 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa', 'Rina');
         $penguji = $this->makeUser('dosen');
         $program = $this->makeProgram($mhs, [], ['penguji_2_id' => $penguji->id]);
+        $this->makeWorkspaceFile($program);
 
         $plan = $this->planKeyed($penguji);
 
         $this->assertArrayHasKey('mhs:'.$program->id, $plan);
-        $this->assertStringEndsWith('– TA', $plan['mhs:'.$program->id]->name);
+        $this->assertSame('program:ta', $plan['mhs:'.$program->id]->parentKey);
     }
 
     public function test_dosen_not_related_to_program_gets_no_mahasiswa_folder(): void
@@ -268,11 +312,11 @@ class BackupPlanTest extends TestCase
         $mhs = $this->makeUser('mahasiswa');
         $pembimbing = $this->makeUser('dosen');
         $lain = $this->makeUser('dosen');
-        $this->makeProgram($mhs, ['pembimbing_1_id' => $pembimbing->id]);
+        $this->makeWorkspaceFile($this->makeProgram($mhs, ['pembimbing_1_id' => $pembimbing->id]));
 
         $plan = $this->planKeyed($lain);
 
-        $this->assertSame(['root', 'own'], array_keys($plan));
+        $this->assertSame([], array_keys($plan));
         $this->assertArrayNotHasKey('mhs', $plan);
     }
 
@@ -291,11 +335,13 @@ class BackupPlanTest extends TestCase
             ['status_ta' => MahasiswaTa::STATUS_DITOLAK]
         );
 
+        $this->makeWorkspaceFile($pending);
+        $this->makeWorkspaceFile($rejected);
         $plan = $this->planKeyed($dosen);
 
         $this->assertArrayNotHasKey('mhs:'.$pending->id, $plan);
         $this->assertArrayNotHasKey('mhs:'.$rejected->id, $plan);
-        $this->assertArrayNotHasKey('mhs', $plan);
+        $this->assertSame([], $plan);
     }
 
     public function test_dosen_own_workspace_files_go_to_workspace_saya(): void
@@ -363,6 +409,7 @@ class BackupPlanTest extends TestCase
 
         $plan = $this->planKeyed($dosen);
         $finFolder = 'mhs:'.$program->id.':fin';
+        $this->assertArrayNotHasKey('mhs:'.$program->id.':ws', $plan);
         $coverKey = 'fin:'.$fin->id.':cover';
 
         $this->assertSame('Finalisasi', $plan[$finFolder]->name);

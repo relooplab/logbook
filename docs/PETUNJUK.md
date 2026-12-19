@@ -240,22 +240,25 @@ Fitur opsional untuk menyalin berkas Workspace ke Google Drive milik Anda sendir
 - **Mahasiswa**: berkas Workspace program Anda, disusun per program dan bab.
 - **Dosen**: berkas **Workspace Saya** dan berkas Workspace mahasiswa bimbingan/uji. Berkas **Finalisasi** hanya ikut di-backup setelah **disetujui** dan disusun per mahasiswa.
 
-Contoh susunan folder:
+Contoh folder backup dosen:
 
-```
+```text
 Logbook – Backup/
+├── Workspace Saya/
+│   └── Bab 1/bahan-ajar.pdf
 ├── Tugas Akhir/
-│   └── Workspace/
-│       ├── Bab 1/
-│       │   └── proposal.pdf
-│       └── Arsip/
-└── Workspace Saya/
-    ├── Bab 1/
-    │   └── bahan-ajar.pdf
-    └── Tanpa bab/
+│   └── Ahmad (210407001)/
+│       ├── Workspace/Bab 1/proposal.pdf
+│       └── Finalisasi/Cover.pdf
+└── Kerja Praktik/
+    └── Ahmad (210407001)/
+        ├── Workspace/Bab 1/laporan.pdf
+        └── Finalisasi/Cover.pdf
 ```
 
-Untuk dosen, workspace mahasiswa dan finalisasi berada di bawah `Mahasiswa/<Nama> (<NIM>) – <TA|KP>/Workspace/...` dan `.../Finalisasi/...`.
+Folder baru dibuat jika ada berkas yang bisa dicadangkan. Misalnya, jika hanya ada berkas Finalisasi yang disetujui, folder Workspace tidak dibuat. Untuk KP kelompok, nama folder mengikuti pemilik utama program.
+
+Di Drive mahasiswa, berkas langsung berada di `Tugas Akhir/Workspace/` atau `Kerja Praktik/Workspace/` tanpa folder nama mahasiswa.
 
 **Kapan berjalan**
 
