@@ -130,8 +130,9 @@ class LogbookController extends Controller
             'file_name' => $draftLampiran['name'] ?? null,
             'has_file' => (bool) $draftLampiran,
         ] : null;
+        $draftAnnotationPages = $draft ? $draft->annotationPages($request->user()->id) : [];
 
-        return view('logbook.create', compact('ta', 'nextSesi', 'lastTopik', 'dosenOptions', 'defaultRecipientId', 'deletableEntries', 'pendingRevisions', 'pendingRevisionAction', 'pendingRevisionThreads', 'draft', 'defaultTanggal', 'defaultTopik', 'defaultProgres', 'defaultRecipient', 'draftLampiran', 'draftBoot', 'requestedStep', 'autoPullOnLoad', 'resumeDraft', 'workflowLabel', 'combinedStatus'));
+        return view('logbook.create', compact('ta', 'nextSesi', 'lastTopik', 'dosenOptions', 'defaultRecipientId', 'deletableEntries', 'pendingRevisions', 'pendingRevisionAction', 'pendingRevisionThreads', 'draft', 'defaultTanggal', 'defaultTopik', 'defaultProgres', 'defaultRecipient', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad', 'resumeDraft', 'workflowLabel', 'combinedStatus'));
     }
 
     public function createRevisi(Request $request): View
@@ -253,6 +254,7 @@ class LogbookController extends Controller
             'file_name' => $draftLampiran['name'] ?? null,
             'has_file' => (bool) $draftLampiran,
         ] : null;
+        $draftAnnotationPages = $draft ? $draft->annotationPages($request->user()->id) : [];
 
         // Wizard hanya punya target bila ada draf lanjutan, induk yang bisa
         // dijawab, atau konflik aktif. Tanpa ketiganya, blade menampilkan
@@ -296,7 +298,7 @@ class LogbookController extends Controller
 
         return view('logbook.create-revisi', compact(
             'ta', 'parents', 'selectedParentId', 'parentComments', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
-            'draft', 'defaultTanggal', 'defaultPesan', 'draftLampiran', 'draftBoot', 'requestedStep', 'autoPullOnLoad',
+            'draft', 'defaultTanggal', 'defaultPesan', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad',
             'hasRevisionTarget', 'resumeDraft', 'deletableEntries', 'workflowLabel', 'combinedStatus'
         ));
     }
@@ -323,9 +325,13 @@ class LogbookController extends Controller
                 ->first();
             abort_unless($draftEntry && $request->user()->can('update', $draftEntry), 404);
 
-            $riwayat = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
+            $rawRiwayat = collect($data['riwayat_perbaikan'] ?? [])
                 ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-                ->values()->all(), $draftEntry->riwayat_perbaikan ?? null);
+                ->values()->all();
+            if ($submit) {
+                $this->assertSubmissionCards($draftEntry, $rawRiwayat, $request->user()->id);
+            }
+            $riwayat = $this->sanitizeRiwayatRows($rawRiwayat, $draftEntry->riwayat_perbaikan ?? null);
 
             $entry = null;
             for ($attempt = 0; $attempt < 3 && ! $entry; $attempt++) {
@@ -389,9 +395,13 @@ class LogbookController extends Controller
         // Buat entry dulu agar path unik {entry_id}/{uuid} bisa memakai id.
         // sesi_ke dihitung secara atomik & di-retry bila bentrok (unique index)
         // untuk menghindari race condition pada request paralel (TOCTOU).
-        $riwayatBaru = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
+        $rawRiwayatBaru = collect($data['riwayat_perbaikan'] ?? [])
             ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-            ->values()->all());
+            ->values()->all();
+        if ($submit) {
+            $this->assertSubmissionCards(null, $rawRiwayatBaru, $request->user()->id);
+        }
+        $riwayatBaru = $this->sanitizeRiwayatRows($rawRiwayatBaru);
         $entry = null;
         for ($attempt = 0; $attempt < 3 && ! $entry; $attempt++) {
             try {
@@ -658,6 +668,8 @@ class LogbookController extends Controller
             'riwayat_perbaikan' => ['nullable', 'array'],
             'riwayat_perbaikan.*.halaman' => ['nullable', 'string', 'max:255'],
             'riwayat_perbaikan.*.komentar_dosen' => ['nullable', 'string', 'max:1000'],
+            'riwayat_perbaikan.*.komentar_comment_id' => ['nullable', 'integer', 'min:1'],
+            'riwayat_perbaikan.*.anotasi_comment_id' => ['nullable', 'integer', 'min:1'],
             'riwayat_perbaikan.*.perbaikan' => ['nullable', 'string', 'max:2000'],
             'riwayat_perbaikan.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
             'addressed_dosen_id' => ['nullable', \Illuminate\Validation\Rule::in($ta->allDosenIds())],
@@ -826,6 +838,9 @@ class LogbookController extends Controller
                 }
 
                 $entry = $explicit;
+                if ($submit) {
+                    $this->assertSubmissionCards($explicit, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
+                }
                 $entry->update([
                     'dosen_id' => $data['addressed_dosen_id']
                         ?? ($explicit->dosen_id ?: ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id)),
@@ -885,6 +900,9 @@ class LogbookController extends Controller
             }
 
             // Nilai field sama untuk buat-baru maupun pakai-ulang draf.
+            if ($submit) {
+                $this->assertSubmissionCards($reuse, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
+            }
             $wants = [
                 'dosen_id' => $data['addressed_dosen_id']
                     ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
@@ -1359,6 +1377,10 @@ class LogbookController extends Controller
         $data = $request->validated();
         $resolvedCount = 0;
 
+        if ($request->boolean('submit')) {
+            $this->assertSubmissionCards($logbook, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
+        }
+
         if ($request->hasFile('lampiran')) {
             $oldPath = $logbook->lampiran_path;
             $newPath = $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $logbook->id);
@@ -1562,10 +1584,12 @@ class LogbookController extends Controller
     private function findRowSourceComment(LogbookEntry $logbook, array $row): ?PdfComment
     {
         $pool = $logbook->comments->merge($logbook->parentEntry?->comments ?? collect());
-        if (! empty($row['komentar_comment_id'])) {
-            $found = $pool->firstWhere('id', (int) $row['komentar_comment_id']);
-            if ($found) {
-                return $found;
+        foreach (['anotasi_comment_id', 'komentar_comment_id'] as $linkKey) {
+            if (! empty($row[$linkKey])) {
+                $found = $pool->firstWhere('id', (int) $row[$linkKey]);
+                if ($found) {
+                    return $found;
+                }
             }
         }
         $text = trim((string) ($row['komentar_dosen'] ?? ''));
@@ -1615,6 +1639,22 @@ class LogbookController extends Controller
      * yang identik penuh (penambah client tanpa dedupe antar-sumber bisa
      * menggandakan baris yang sama).
      */
+    /**
+     * Validasi kartu jawaban saat kirim; lempar ValidationException berisi
+     * pesan galat ID pada field riwayat_perbaikan.
+     */
+    private function assertSubmissionCards(?LogbookEntry $entry, array $rows, int $userId): void
+    {
+        $rows = collect($rows)->filter(fn ($row) => is_array($row))->values()->all();
+        $error = $entry
+            ? $entry->cardValidationError($rows, $userId)
+            : (count($rows) === 0 ? LogbookEntry::ANOTASI_MIN_MESSAGE : LogbookEntry::ANOTASI_REQUIRED_MESSAGE);
+
+        if ($error !== null) {
+            throw ValidationException::withMessages(['riwayat_perbaikan' => $error]);
+        }
+    }
+
     private function sanitizeRiwayatRows(array $rows, ?array $oldRows = null): array
     {
         $old = array_values($oldRows ?? []);
@@ -1908,24 +1948,12 @@ class LogbookController extends Controller
             return back()->with('error', 'Kirim perbaikannya dulu sebelum mengirim sesi ini. <a href="'.$link.'" class="underline font-semibold">Kirim Perbaikan →</a>');
         }
 
-        // Alur anotasi-dulu: revisi yang drafnya kosong belum boleh dikirim;
-        // tabel harus diisi dulu (manual atau tarik dari anotasi di halaman Edit).
-        if ($logbook->jenis === LogbookEntry::JENIS_REVISI) {
-            if ($logbook->completePerbaikanRows()->isEmpty()) {
-                return back()->with('error', 'Lengkapi jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.');
-            }
-        }
-
-        // Step 3 logbook memakai kartu jawaban: kirim wajib kartu lengkap.
-        // Kompatibel mundur: draf lama tanpa kartu (hanya ringkasan teks)
-        // tetap bisa dikirim bila ringkasannya terisi.
-        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK) {
-            $semuaKartu = collect($logbook->riwayat_perbaikan ?? [])->filter(fn ($row) => is_array($row))->values();
-            $kartuLengkap = $semuaKartu->isNotEmpty()
-                && $logbook->completePerbaikanRows()->count() === $semuaKartu->count();
-            if (! $kartuLengkap && ! filled($logbook->progres_kendala)) {
-                return back()->with('error', 'Lengkapi kartu jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.');
-            }
+        // Jawaban wajib berasal dari anotasi PDF mahasiswa pada entri ini
+        // (min 1 kartu, lengkap, terhubung & unik). Berlaku untuk logbook
+        // baru maupun revisi.
+        $cardError = $logbook->cardValidationError($logbook->riwayat_perbaikan ?? [], auth()->id());
+        if ($cardError !== null) {
+            return back()->with('error', $cardError);
         }
 
         // Hanya program aktif yang bisa submit.
@@ -2645,80 +2673,39 @@ class LogbookController extends Controller
         $skippedEmpty = 0;
         $skippedAnswered = 0;
 
-        if ($logbook->jenis === LogbookEntry::JENIS_REVISI) {
-            $rows = collect($logbook->riwayat_perbaikan ?? [])->map(fn ($row) => is_array($row) ? $row : [])->values()->all();
-
-            foreach ($comments as $comment) {
-                $payload = is_array($comment->payload) ? $comment->payload : [];
-                if (! empty($payload['pulled_to_riwayat'])) {
-                    continue;
-                }
-                if ($this->commentHasAnswer($comment)) {
-                    $payload['pulled_to_riwayat'] = true;
-                    $payload['pulled_answered'] = true;
-                    $comment->payload = $payload;
-                    $comment->save();
-                    $skippedAnswered++;
-                    continue;
-                }
-                if (! filled($comment->comment)) {
-                    $payload['pulled_to_riwayat'] = true;
-                    $payload['pulled_empty'] = true;
-                    $comment->payload = $payload;
-                    $comment->save();
-                    $skippedEmpty++;
-                    continue;
-                }
-                $existing = null;
-                foreach ($rows as $i => $row) {
-                    $empty = ! filled($row['halaman'] ?? null) && ! filled($row['komentar_dosen'] ?? null) && ! filled($row['perbaikan'] ?? null);
-                    if ($empty) {
-                        $existing = $i;
-                        break;
-                    }
-                }
-                $newRow = [
-                    'halaman' => 'Hal. '.($comment->page_number ?: '—'),
-                    'komentar_dosen' => '',
-                    'komentar_comment_id' => $comment->id,
-                    'perbaikan' => (string) $comment->comment,
-                    'status' => LogbookEntry::PERBAIKAN_DRAF,
-                ];
-                if ($existing === null) {
-                    $rows[] = $newRow;
-                } else {
-                    $rows[$existing] = array_merge($newRow, ['status' => $rows[$existing]['status'] ?? LogbookEntry::PERBAIKAN_DRAF]);
-                }
-                $payload['pulled_to_riwayat'] = true;
-                $comment->payload = $payload;
-                $comment->save();
-                $pulled++;
-            }
-
-            if ($pulled > 0) {
-                $logbook->update(['riwayat_perbaikan' => array_values($rows)]);
-                $this->generateCatatanPerbaikanPdf($logbook);
-            }
-
-            return response()->json([
-                'ok' => true,
-                'pulled' => $pulled,
-                'skipped_resolved' => $skippedResolved,
-                'skipped_empty' => $skippedEmpty,
-                'skipped_answered' => $skippedAnswered,
-                'rows' => array_values($logbook->fresh()->riwayat_perbaikan ?? []),
-            ]);
-        }
-
-        // Entri logbook induk: anotasi menjadi baris kartu riwayat_perbaikan
-        // (sama seperti revisi; komentar ditulis manual karena tanpa induk).
-        $rows = collect($logbook->riwayat_perbaikan ?? [])->map(fn ($row) => is_array($row) ? $row : [])->values()->all();
+        $rows = collect($logbook->riwayat_perbaikan ?? [])
+            ->map(fn ($row) => is_array($row) ? $row : [])
+            ->values()->all();
 
         foreach ($comments as $comment) {
             $payload = is_array($comment->payload) ? $comment->payload : [];
+            $hasCard = false;
+            foreach ($rows as $existingRow) {
+                if ($logbook->rowAnotasiCommentId($existingRow) === (int) $comment->id) {
+                    $hasCard = true;
+                    break;
+                }
+            }
+
             if (! empty($payload['pulled_to_riwayat'])) {
+                if ($hasCard || ! empty($payload['pulled_empty']) || ! empty($payload['pulled_answered'])) {
+                    continue;
+                }
+                // Kartu sudah dihapus mahasiswa / ikut terhapus: reset penanda
+                // agar anotasi yang masih ada bisa disalin lagi.
+                unset($payload['pulled_to_riwayat']);
+                $comment->payload = $payload;
+                $comment->save();
+            }
+
+            if ($hasCard) {
+                // Kompatibel data lama: kartu ada tetapi penanda payload hilang.
+                $payload['pulled_to_riwayat'] = true;
+                $comment->payload = $payload;
+                $comment->save();
                 continue;
             }
+
             if ($this->commentHasAnswer($comment)) {
                 $payload['pulled_to_riwayat'] = true;
                 $payload['pulled_answered'] = true;
@@ -2735,9 +2722,13 @@ class LogbookController extends Controller
                 $skippedEmpty++;
                 continue;
             }
+
             $existing = null;
             foreach ($rows as $i => $row) {
-                $empty = ! filled($row['halaman'] ?? null) && ! filled($row['komentar_dosen'] ?? null) && ! filled($row['perbaikan'] ?? null);
+                $empty = ! filled($row['halaman'] ?? null)
+                    && ! filled($row['komentar_dosen'] ?? null)
+                    && ! filled($row['perbaikan'] ?? null)
+                    && empty($row['anotasi_comment_id']);
                 if ($empty) {
                     $existing = $i;
                     break;
@@ -2746,14 +2737,16 @@ class LogbookController extends Controller
             $newRow = [
                 'halaman' => 'Hal. '.($comment->page_number ?: '—'),
                 'komentar_dosen' => '',
-                'komentar_comment_id' => $comment->id,
+                'anotasi_comment_id' => $comment->id,
                 'perbaikan' => (string) $comment->comment,
                 'status' => LogbookEntry::PERBAIKAN_DRAF,
             ];
             if ($existing === null) {
                 $rows[] = $newRow;
             } else {
-                $rows[$existing] = array_merge($newRow, ['status' => $rows[$existing]['status'] ?? LogbookEntry::PERBAIKAN_DRAF]);
+                $rows[$existing] = array_merge($newRow, [
+                    'status' => $rows[$existing]['status'] ?? LogbookEntry::PERBAIKAN_DRAF,
+                ]);
             }
             $payload['pulled_to_riwayat'] = true;
             $comment->payload = $payload;

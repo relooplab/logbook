@@ -11,6 +11,30 @@ class RevisionWorkflowTest extends AuditSmokeTest
 {
     use DatabaseTransactions;
 
+    private function makeAnnotation(LogbookEntry $entry, string $text = 'Catatan perbaikan.', int $page = 2): PdfComment
+    {
+        return $entry->comments()->create([
+            'user_id' => $this->mhs->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => $page,
+            'comment' => $text,
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+    }
+
+    /** Buat anotasi pada draf lalu tarik: kembalikan [comment, row lengkap siap kirim]. */
+    private function annotateDraftAndRow(LogbookEntry $draft, string $text = 'Catatan perbaikan.', int $page = 2, array $overrides = []): array
+    {
+        $comment = $this->makeAnnotation($draft, $text, $page);
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))->assertOk();
+        $row = ($draft->fresh()->riwayat_perbaikan ?? [])[0] ?? ['anotasi_comment_id' => $comment->id];
+        $row['komentar_dosen'] = $overrides['komentar_dosen'] ?? 'Perbaiki bagian ini.';
+        $row['perbaikan'] = $overrides['perbaikan'] ?? $row['perbaikan'];
+        $row['status'] = $overrides['status'] ?? 'Sudah';
+        return [$comment, $row];
+    }
+
     public function test_create_workspaces_render_with_one_file_input_each(): void
     {
         $logbook = $this->actingAs($this->mhs)->get(route('logbook.create'));
@@ -19,7 +43,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertSee('Ringkasan Entri')
             ->assertSee('Info Bimbingan')
             ->assertSee('3. Jawaban')
-            ->assertSee('lanjut-tanpa-anotasi', false)
+            ->assertDontSee('lanjut-tanpa-anotasi', false)
+            ->assertDontSee('Tambah manual', false)
             // Autosave browser senyap: kartu status tidak lagi dirender.
             ->assertDontSee('Hanya di perangkat ini', false);
 
@@ -108,16 +133,19 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertStringNotContainsString('Disimpan di server', $freshHtml);
 
         // Kirim tanpa upload ulang: file draf dipakai, tanpa baris baru.
-        // Step 3 memakai kartu jawaban: kirim wajib minimal 1 kartu lengkap.
+        // Step 3 memakai kartu jawaban: kirim wajib minimal 1 kartu dari anotasi.
         $before = LogbookEntry::where('mahasiswa_ta_id', LogbookEntry::findOrFail($draftId)->mahasiswa_ta_id)->count();
+        $draftModel = LogbookEntry::findOrFail($draftId);
+        [$comment, $row] = $this->annotateDraftAndRow($draftModel, 'Perjelas metode', 1, [
+            'komentar_dosen' => 'Perjelas metode',
+            'perbaikan' => 'Menambah penjelasan metode',
+        ]);
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
             'draft_id' => $draftId,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Topik draf wizard',
             'progres_kendala' => 'Ringkasan final.',
-            'riwayat_perbaikan' => [
-                ['halaman' => 'Hal. 1', 'komentar_dosen' => 'Perjelas metode', 'perbaikan' => 'Menambah penjelasan metode', 'status' => 'Sudah'],
-            ],
+            'riwayat_perbaikan' => [$row],
             'confirm_new_despite_revision' => '1',
             'submit' => '1',
         ])->assertRedirect(route('logbook.index'));
@@ -224,19 +252,17 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $draftId = $draftResponse->json('entry_id');
         $draftFile = LogbookEntry::findOrFail($draftId)->lampiran_path;
         $this->assertNotNull($draftFile);
+        $draftModel = LogbookEntry::findOrFail($draftId);
+        [$comment, $row] = $this->annotateDraftAndRow($draftModel, 'Metodologi sudah diperbaiki.', 3, [
+            'komentar_dosen' => 'Perbaiki metodologi.',
+            'perbaikan' => 'Metodologi sudah diperbaiki.',
+        ]);
 
         // Kirim tanpa upload ulang (simulasi refresh wizard): file draf dipakai.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
-            'riwayat_perbaikan' => [
-                [
-                    'halaman' => 'Bab 3',
-                    'komentar_dosen' => 'Perbaiki metodologi.',
-                    'perbaikan' => 'Metodologi sudah diperbaiki.',
-                    'status' => 'Sudah',
-                ],
-            ],
+            'riwayat_perbaikan' => [$row],
             'submit' => '1',
         ])->assertRedirect(route('logbook.show', $draftId));
 
@@ -317,8 +343,9 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
         ])->assertRedirect();
         $draft = LogbookEntry::where('parent_entry_id', $this->entrySubmitted->id)->latest('id')->firstOrFail();
+        $comment = $this->makeAnnotation($draft, 'pas mantap', 1);
         $draft->update(['riwayat_perbaikan' => [
-            ['halaman' => 'Hal. 1', 'komentar_dosen' => 'pas mantap', 'perbaikan' => null, 'status' => 'Draf'],
+            ['halaman' => 'Hal. 1', 'komentar_dosen' => 'pas mantap', 'perbaikan' => null, 'status' => 'Draf', 'anotasi_comment_id' => $comment->id],
         ]]);
 
         // Wizard menampilkan tabel draf + penanda belum lengkap.
@@ -331,7 +358,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->actingAs($this->mhs)->put(route('logbook.update', $draft), [
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [
-                ['halaman' => 'Hal. 1', 'komentar_dosen' => 'pas mantap', 'perbaikan' => 'Sudah ditambahkan.', 'status' => 'Sudah'],
+                ['halaman' => 'Hal. 1', 'komentar_dosen' => 'pas mantap', 'perbaikan' => 'Sudah ditambahkan.', 'status' => 'Sudah', 'anotasi_comment_id' => $comment->id],
             ],
         ])->assertRedirect(route('logbook.show', $draft));
         $this->assertSame(1, $draft->fresh()->completePerbaikanRows()->count());
@@ -423,7 +450,16 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'is_resolved' => false,
         ]);
 
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $draftComment = $this->makeAnnotation($draft, 'Rumusan masalah diperjelas.', 1);
+
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'addressed_comment_status' => [$comment->id => 'Sebagian'],
             'tanggal_pengiriman' => now()->toDateString(),
@@ -433,9 +469,9 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'komentar_dosen' => 'Perjelas rumusan masalah.',
                     'perbaikan' => 'Rumusan masalah diperjelas.',
                     'status' => 'Sebagian',
+                    'anotasi_comment_id' => $draftComment->id,
                 ],
             ],
-            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
             'submit' => '1',
         ])->assertRedirect();
 
@@ -469,8 +505,17 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'is_resolved' => false,
         ]);
 
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $this->makeAnnotation($draft, 'Tambahkan sitasi primer.', 3);
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))->assertOk();
+
         $html = $this->actingAs($this->mhs)
-            ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
+            ->get(route('logbook.create-revisi', ['draft_id' => $draft->id]))
             ->assertOk()
             ->getContent();
 
@@ -549,6 +594,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $draftFile = LogbookEntry::findOrFail($draftId)->lampiran_path;
         $taId = LogbookEntry::findOrFail($draftId)->mahasiswa_ta_id;
         $before = LogbookEntry::where('mahasiswa_ta_id', $taId)->count();
+        $draft = LogbookEntry::findOrFail($draftId);
+        $comment = $this->makeAnnotation($draft, 'Latar diperbaiki.', 1);
 
         // Kirim tanpa induk tetap ditolak: revisi wajib menempel ke satu entri.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
@@ -560,6 +607,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'komentar_dosen' => 'Perbaiki latar.',
                     'perbaikan' => 'Latar diperbaiki.',
                     'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
                 ],
             ],
             'submit' => '1',
@@ -578,6 +626,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'komentar_dosen' => 'Perbaiki latar.',
                     'perbaikan' => 'Latar diperbaiki.',
                     'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
                 ],
             ],
             'submit' => '1',
@@ -629,8 +678,17 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertSame(0, $xpath->query('//option[@data-comment-id]')->length);
 
         // Induk A terpilih: hanya komentar A di select kartu.
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $this->makeAnnotation($draft, 'Anotasi draf untuk kartu.', 1);
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))->assertOk();
+
         $scoped = $this->actingAs($this->mhs)
-            ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
+            ->get(route('logbook.create-revisi', ['draft_id' => $draft->id]))
             ->assertOk()->getContent();
         $doc2 = new \DOMDocument;
         @$doc2->loadHTML($scoped);
@@ -658,14 +716,14 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertDontSee('<option value="'.$draft->id.'" data-dosen-id', false);
     }
 
-    public function test_step_two_offers_skip_annotation_button(): void
+    public function test_step_two_no_longer_offers_manual_skip_anotasi(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
         $this->actingAs($this->mhs)
             ->get(route('logbook.create-revisi'))
             ->assertOk()
-            ->assertSee('id="lanjut-tanpa-anotasi"', false)
-            ->assertSee('Lewati &amp; isi manual', false);
+            ->assertDontSee('id="lanjut-tanpa-anotasi"', false)
+            ->assertDontSee('Lewati &amp; isi manual', false);
     }
 
     public function test_show_places_feedback_card_above_compact_revision_notes(): void
@@ -1002,6 +1060,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->whereNull('parent_entry_id')->latest('id')->firstOrFail();
 
         // Kirim draf yatim tanpa induk: ditolak dengan pesan pemilihan induk.
+        $comment = $this->makeAnnotation($orphan, 'Metodologi sudah diperbaiki.', 3);
+        $row[0]['anotasi_comment_id'] = $comment->id;
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
             'draft_id' => $orphan->id,
             'tanggal_pengiriman' => now()->toDateString(),
@@ -1041,7 +1101,16 @@ class RevisionWorkflowTest extends AuditSmokeTest
     public function test_approving_child_closes_parent_chain(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draftId = $draftResp->json('entry_id');
+        $draft = LogbookEntry::findOrFail($draftId);
+        $comment = $this->makeAnnotation($draft, 'Metodologi sudah diperbaiki.', 3);
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            'draft_id' => $draftId,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
             'progres_kendala' => 'Perbaikan sudah dikerjakan dengan ringkasan yang jelas.',
@@ -1051,12 +1120,12 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'komentar_dosen' => 'Perbaiki metodologi.',
                     'perbaikan' => 'Metodologi sudah diperbaiki.',
                     'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
                 ],
             ],
-            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
             'submit' => '1',
         ])->assertRedirect();
-        $child = LogbookEntry::where('parent_entry_id', $this->entrySubmitted->id)->latest('id')->firstOrFail();
+        $child = LogbookEntry::findOrFail($draftId);
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $child->status);
 
         $this->actingAs($this->dosen)->post(route('logbook.approve', $child), [
@@ -1125,15 +1194,15 @@ class RevisionWorkflowTest extends AuditSmokeTest
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
 
-        // Langkah 2 wizard: simpan draf anotasi-dulu (tanpa tabel).
-        $draftResponse = $this->actingAs($this->mhs)->post(route('logbook.store-revisi-draft'), [
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
             'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
-        ]);
-        $draftResponse->assertStatus(201);
-        $draftId = $draftResponse->json('entry_id');
+        ])->assertCreated();
+        $draftId = $draftResp->json('entry_id');
         $this->assertNotNull($draftId);
+        $draft = LogbookEntry::findOrFail($draftId);
+        $comment = $this->makeAnnotation($draft, 'Metodologi sudah diperbaiki.', 3);
 
         // Langkah 4: kirim dengan induk yang sama → draf dipakai ulang, bukan error.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
@@ -1146,6 +1215,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'komentar_dosen' => 'Perbaiki metodologi.',
                     'perbaikan' => 'Metodologi sudah diperbaiki.',
                     'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
                 ],
             ],
             'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
@@ -1197,6 +1267,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), $payload)->assertRedirect();
         $draft = LogbookEntry::where('parent_entry_id', $this->entrySubmitted->id)->latest('id')->firstOrFail();
+        $comment = $this->makeAnnotation($draft, 'Metodologi sudah diperbaiki.', 3);
+        $payload['riwayat_perbaikan'][0]['anotasi_comment_id'] = $comment->id;
 
         // Induk terkunci: halaman create-revisi langsung menawarkan "Lanjutkan draf".
         $this->actingAs($this->mhs)
@@ -1517,8 +1589,16 @@ class RevisionWorkflowTest extends AuditSmokeTest
     public function test_review_round3_field_order_copy_and_readiness(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $this->makeAnnotation($draft, 'Catatan urutan kolom.', 2);
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))->assertOk();
         $html = $this->actingAs($this->mhs)
-            ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
+            ->get(route('logbook.create-revisi', ['draft_id' => $draft->id]))
             ->assertOk()->getContent();
 
         // F1+F2: urutan Komentar -> Halaman + Perbaikan sebaris -> Status (status terakhir).
@@ -1539,17 +1619,16 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         // R5: label tanggal jujur + R12/R13 kesiapan + R8 live-region + F5 tombol bawah.
         $this->assertStringContainsString('Tanggal revisi', $html);
-        $this->assertStringContainsString('belum lengkap', $html);
+        $this->assertStringContainsString('Belum lengkap', $html);
         $this->assertStringContainsString('aria-live="polite"', $html);
         $this->assertStringContainsString('data-isi-otomatis-bawah', $html);
         $this->assertStringContainsString('badge-draft', $html);
 
         // R11: placeholder kontekstual (bukan generik).
         $this->assertStringContainsString('mis. Hal. 5', $html);
-        $this->assertStringContainsString('mis. Jelaskan dasar pemilihan metode', $html);
+        $this->assertStringContainsString('Anotasi hal.', $html);
 
-        // F4: hapus minimal 1 kartu + konfirmasi (create) — dijaga di JS.
-        $this->assertStringContainsString('Minimal 1 jawaban harus ada.', $html);
+        // F4: hapus kartu diizinkan (termasuk kartu terakhir agar legacy bisa dibersihkan).
         $this->assertStringContainsString('Hapus jawaban ini', $html);
 
         // R1: kunci draf ganda + R9: guard nomor langkah.
@@ -1637,7 +1716,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         $rows = $draft->fresh()->riwayat_perbaikan;
         $this->assertCount(1, $rows);
-        $this->assertSame($comment['id'], $rows[0]['komentar_comment_id']);
+        $this->assertSame($comment['id'], $rows[0]['anotasi_comment_id']);
         $this->assertSame('Satu anotasi.', $rows[0]['perbaikan']);
     }
 
@@ -1815,19 +1894,27 @@ class RevisionWorkflowTest extends AuditSmokeTest
         ]);
 
         // "Pesan untuk Dosen" (progres_kendala) opsional — dikosongkan.
+        $draftResp = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            'parent_entry_id' => $this->entrySubmitted->id,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $comment = $this->makeAnnotation($draft, 'Sudah.', 3);
         $response = $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
             'progres_kendala' => '',
             'riwayat_perbaikan' => [
-                ['halaman' => 'Hal. 3', 'komentar_dosen' => 'Perbaiki diagram.', 'perbaikan' => 'Sudah.', 'status' => 'Sudah'],
+                ['halaman' => 'Hal. 3', 'komentar_dosen' => 'Perbaiki diagram.', 'perbaikan' => 'Sudah.', 'status' => 'Sudah', 'anotasi_comment_id' => $comment->id],
             ],
-            'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
             'submit' => '1',
         ]);
 
         $response->assertRedirect();
         $this->assertDatabaseHas('logbook_entries', [
+            'id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'jenis' => LogbookEntry::JENIS_REVISI,
             'progres_kendala' => null,

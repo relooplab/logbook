@@ -1,26 +1,36 @@
-{{-- Isian satu kartu perbaikan (dipakai loop statis di step 2 revisi). --}}
+{{-- Isian satu kartu perbaikan (dipakai loop statis di step 3 revisi/logbook). --}}
 {{-- Variabel: $i (indeks baris), $row (nilai lama/prefill), $statusOptions. --}}
-{{-- Opsional (wizard create-revisi): $statusList (subset status), $commentOptions
-    ([['id','text','label']]) untuk select komentar + prefill status otomatis. --}}
-{{-- Urutan: komentar yang dijawab -> lokasi + perbaikan sebaris -> keputusan status. --}}
-@if (! empty($commentOptions ?? []))
-    @php
-        $komentarText = $row['komentar_dosen'] ?? '';
-        $komentarManual = $komentarText !== '' && ! collect($commentOptions)->contains('text', $komentarText);
-        $komentarMatchedId = $komentarManual ? null : (collect($commentOptions)->firstWhere('text', $komentarText)['id'] ?? ($row['komentar_comment_id'] ?? null));
-    @endphp
+{{-- Opsional: $statusList (subset status), $commentOptions ([['id','text','label']])
+    + $komentarSelect (revisi: komentar dosen dipilih dari daftar, tanpa teks
+    bebas) untuk select komentar + prefill status otomatis. --}}
+{{-- $rowAnotasiId / $rowAnotasiPage: anotasi mahasiswa sumber kartu (null = legacy). --}}
+@php
+    $komentarSelect = $komentarSelect ?? false;
+    $komentarText = (string) ($row['komentar_dosen'] ?? '');
+    $commentList = collect($commentOptions ?? []);
+    $komentarMatched = $commentList->firstWhere('text', $komentarText);
+    $komentarMatchedId = $komentarMatched['id'] ?? ($row['komentar_comment_id'] ?? null);
+    $umumLabel = 'Umum / tidak merujuk komentar tertentu';
+    $statusList = $statusList ?? $statusOptions;
+    $rowAnotasiId = $rowAnotasiId ?? null;
+    $rowAnotasiPage = $rowAnotasiPage ?? null;
+@endphp
+<input type="hidden" name="riwayat_perbaikan[{{ $i }}][anotasi_comment_id]" data-anotasi-id
+    data-anotasi-page="{{ $rowAnotasiPage ?? '' }}" value="{{ $rowAnotasiId ?? '' }}">
+@if ($komentarSelect)
     <div>
         <label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-{{ $i }}">Komentar dosen</label>
         <input type="hidden" name="riwayat_perbaikan[{{ $i }}][komentar_comment_id]" data-komentar-id value="{{ $komentarMatchedId ?? '' }}">
-        <select id="riwayat-komentar-{{ $i }}" data-komentar-select @if (! $komentarManual) name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" @endif class="form-control">
+        <select id="riwayat-komentar-{{ $i }}" data-komentar-select name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" class="form-control">
             <option value="">— Pilih komentar —</option>
-            @foreach ($commentOptions as $c)
+            @foreach ($commentList as $c)
                 <option value="{{ $c['text'] }}" data-comment-id="{{ $c['id'] }}" @selected($komentarText === $c['text'])>{{ $c['label'] }}</option>
             @endforeach
-            <option value="__manual" @selected($komentarManual)>Tulis manual…</option>
+            <option value="{{ $umumLabel }}" @selected($komentarText === $umumLabel)>{{ $umumLabel }}</option>
+            @if ($komentarText !== '' && $komentarText !== $umumLabel && ! $komentarMatched)
+                <option value="{{ $komentarText }}" selected>{{ $komentarText }} (lama)</option>
+            @endif
         </select>
-        <input type="text" data-komentar-manual @if ($komentarManual) name="riwayat_perbaikan[{{ $i }}][komentar_dosen]" value="{{ $komentarText }}" @endif
-            placeholder="Tulis komentar dosen (dari PDF, tatap muka, atau pesan)…" class="form-control mt-2 @if (! $komentarManual) hidden @endif">
         @error("riwayat_perbaikan.{$i}.komentar_dosen")
             <p class="form-field-error">{{ $message }}</p>
         @enderror
@@ -56,7 +66,6 @@
 <div>
     <label class="mb-1 block text-xs text-text-secondary" for="riwayat-status-{{ $i }}">Status</label>
     <select id="riwayat-status-{{ $i }}" name="riwayat_perbaikan[{{ $i }}][status]" data-card-status class="form-control">
-        @php $statusList = $statusList ?? $statusOptions; @endphp
         <option value="">— Pilih —</option>
         @foreach ($statusList as $s)
             <option value="{{ $s }}" @selected(($row['status'] ?? '') === $s)>{{ $s }}</option>

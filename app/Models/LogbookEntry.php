@@ -45,6 +45,13 @@ class LogbookEntry extends Model
 
     public const PERBAIKAN_DRAF_LABEL = 'Draf (dari anotasi, perlu dilengkapi)';
 
+    /** Pesan galat wajib anotasi (ID) saat kirim. */
+    public const ANOTASI_REQUIRED_MESSAGE = 'Setiap jawaban harus berasal dari anotasi di PDF. Tandai di PDF lalu klik Salin.';
+
+    public const ANOTASI_MIN_MESSAGE = 'Buat minimal 1 anotasi di PDF lalu klik Salin.';
+
+    public const KARTU_BELUM_LENGKAP_MESSAGE = 'Lengkapi kartu jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.';
+
     public const MAX_REVISION_ROUND = 3;
 
     public const JENISES = [self::JENIS_LOGBOOK, self::JENIS_REVISI];
@@ -549,6 +556,117 @@ class LogbookEntry extends Model
     public function completePerbaikanRows(): \Illuminate\Support\Collection
     {
         return collect($this->riwayat_perbaikan ?? [])->filter(fn ($row) => self::isPerbaikanRowComplete($row));
+    }
+
+    /**
+     * ID anotasi efektif satu kartu: field baru anotasi_comment_id; fallback
+     * komentar_comment_id untuk kartu pull lama (hanya sah bila ID itu
+     * memang PdfComment mahasiswa pada entri ini — dicek pemanggil).
+     */
+    public function rowAnotasiCommentId(array $row): ?int
+    {
+        foreach (['anotasi_comment_id', 'komentar_comment_id'] as $key) {
+            $value = $row[$key] ?? null;
+            if ($value !== null && $value !== '' && (int) $value > 0) {
+                return (int) $value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * ID anotasi mahasiswa pada entri ini yang sah untuk baris kartu.
+     *
+     * @param  array<int,int>  $allowedIds
+     */
+    public function resolveRowAnotasiId(array $row, array $allowedIds): ?int
+    {
+        $id = $this->rowAnotasiCommentId($row);
+
+        return ($id && in_array($id, array_map('intval', $allowedIds), true)) ? $id : null;
+    }
+
+    /**
+     * Peta id => page_number anotasi mahasiswa (file_type draft) pada entri ini.
+     *
+     * @return array<int,int>
+     */
+    public function annotationPages(?int $userId = null): array
+    {
+        $query = $this->comments()->where('file_type', PdfComment::FILE_TYPE_DRAFT);
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        return $query->pluck('page_number', 'id')
+            ->mapWithKeys(fn ($page, $id) => [(int) $id => (int) ($page ?? 0)])
+            ->all();
+    }
+
+    /**
+     * Validasi server kartu jawaban saat kirim: min 1, lengkap (aturan lama),
+     * setiap kartu terhubung ke anotasi mahasiswa pengirim pada entri ini,
+     * dan tidak ada anotasi yang dipakai dua kartu.
+     *
+     * @return string|null pesan galat pertama, atau null bila valid
+     */
+    public function cardValidationError(array $rows, ?int $userId = null): ?string
+    {
+        $rows = collect($rows)->filter(fn ($row) => is_array($row))->values()->all();
+        if (count($rows) === 0) {
+            return self::ANOTASI_MIN_MESSAGE;
+        }
+
+        $userId ??= $this->mahasiswaTa?->user_id;
+        $allowedIds = $this->comments()
+            ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
+            ->where('user_id', $userId)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $seen = [];
+        $incomplete = false;
+        foreach ($rows as $row) {
+            if (! self::isPerbaikanRowComplete($row)) {
+                $incomplete = true;
+            }
+            $id = $this->rowAnotasiCommentId($row);
+            if (! $id || ! in_array($id, $allowedIds, true) || isset($seen[$id])) {
+                return self::ANOTASI_REQUIRED_MESSAGE;
+            }
+            $seen[$id] = true;
+        }
+
+        return $incomplete ? self::KARTU_BELUM_LENGKAP_MESSAGE : null;
+    }
+
+    /**
+     * Hapus kartu yang merujuk anotasi tertentu dari draf ini (dipakai saat
+     * anotasi mahasiswa dihapus). Entri terkirim tidak disentuh.
+     */
+    public function removeCardsForAnnotation(int $commentId): bool
+    {
+        if (! $this->isEditable()) {
+            return false;
+        }
+
+        $rows = collect($this->riwayat_perbaikan ?? [])
+            ->filter(fn ($row) => is_array($row))
+            ->values();
+        $filtered = $rows->reject(function ($row) use ($commentId) {
+            return (int) ($row['anotasi_comment_id'] ?? 0) === $commentId
+                || (int) ($row['komentar_comment_id'] ?? 0) === $commentId;
+        })->values()->all();
+
+        if (count($filtered) === $rows->count()) {
+            return false;
+        }
+
+        $this->update(['riwayat_perbaikan' => $filtered ?: null]);
+
+        return true;
     }
 
     public function incompletePerbaikanCount(): int

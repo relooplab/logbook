@@ -279,7 +279,7 @@ Workspace backup to the user's own Google Drive is optional and is connected fro
 1. Go to **Dashboard** → click **+ Logbook** (or the **Add Logbook** menu).
 2. The **session** number is filled automatically (next session).
 3. Fill in **Supervision Date**, **Supervision Topic**, and **Summary of Improvements** (progress & obstacles).
-4. (Optional) Attach a file (PDF, etc.).
+4. (Optional) Attach a file (PDF, etc.). Answers must come from PDF annotations: fill in the date + choose the file, click **Tandai di PDF**, annotate in the new tab, then return and click **Salin** — the points become answer cards bound to their annotations. Card text may be edited; **Pesan untuk Dosen** remains optional.
 5. Choose:
    - **Save Draft** — saves as a draft; can be edited and submitted later.
    - **Send to lecturer** — sends directly to the lecturer for review.
@@ -289,7 +289,7 @@ Workspace backup to the user's own Google Drive is optional and is connected fro
 
 1. When the lecturer requests a revision, the entry status becomes **Revision**.
 2. Open the entry details → click **Create Revision from This Feedback**.
-3. Fill in the improvement summary and upload the revision (you can upload a **Correction Notes** file).
+3. Upload the revision file, annotate the revision PDF, then click **Salin** to copy the annotations into answer cards. Pick the lecturer comment from the parent entry or **Umum / tidak merujuk komentar tertentu**, and complete each card. At least one answer card must come from a PDF annotation.
 4. Send to the lecturer → the lecturer will review again.
 
 #### 4.1.4 Managing the Workspace

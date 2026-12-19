@@ -75,18 +75,41 @@ class PendingStudentWorkflowTest extends AuditSmokeTest
     {
         [$mhs, $ta] = $this->pendingStudentWithProgram('pend-logbook@test.com');
 
+        $draftResp = $this->actingAs($mhs)->postJson(route('logbook.store-draft'), [
+            'tanggal_bimbingan' => now()->format('Y-m-d'),
+            'topik' => 'Topik bimbingan',
+            'progres_kendala' => 'Progres & kendala',
+            'lampiran' => \Illuminate\Http\UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $draft = LogbookEntry::findOrFail($draftResp->json('entry_id'));
+        $comment = $draft->comments()->create([
+            'user_id' => $mhs->id,
+            'file_type' => \App\Models\PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'Menambah penjelasan metode',
+            'resolution_status' => \App\Models\PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
         $this->actingAs($mhs)->post(route('logbook.store'), [
+            'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->format('Y-m-d'),
             'topik' => 'Topik bimbingan',
             'progres_kendala' => 'Progres & kendala',
             'riwayat_perbaikan' => [
-                ['halaman' => 'Hal. 1', 'komentar_dosen' => 'Perjelas metode', 'perbaikan' => 'Menambah penjelasan metode', 'status' => 'Sudah'],
+                [
+                    'halaman' => 'Hal. 1',
+                    'komentar_dosen' => 'Perjelas metode',
+                    'perbaikan' => 'Menambah penjelasan metode',
+                    'status' => 'Sudah',
+                    'anotasi_comment_id' => $comment->id,
+                ],
             ],
-            'lampiran' => \Illuminate\Http\UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
             'submit' => '1',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('logbook_entries', [
+            'id' => $draft->id,
             'mahasiswa_ta_id' => $ta->id,
             'status' => LogbookEntry::STATUS_SUBMITTED,
         ]);

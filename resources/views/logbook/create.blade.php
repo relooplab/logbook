@@ -13,13 +13,14 @@
     $userId = auth()->id();
     $programId = $ta->id ?? 0;
     $hasPendingRevision = ($pendingRevisions ?? collect())->isNotEmpty();
-    // Step 3 memakai kartu jawaban seperti revisi (tanpa induk = tulis
-    // manual): old() → draf → satu kartu kosong.
+    // Step 3 memakai kartu jawaban yang wajib berasal dari anotasi PDF:
+    // old() → draf → tanpa kartu kosong.
     $statusOptions = \App\Models\LogbookEntry::PERBAIKAN_STATUSES;
     $statusOptions3 = array_values(array_filter($statusOptions, fn ($s) => $s !== \App\Models\LogbookEntry::PERBAIKAN_DRAF));
     $oldRiwayat = old('riwayat_perbaikan', []);
     $initialRows = $oldRiwayat ?: ($draft?->riwayat_perbaikan ?: []);
-    $cardRows = array_values($initialRows ?: [[]]);
+    $cardRows = array_values($initialRows ?: []);
+    $annotationPages = $draftAnnotationPages ?? [];
     $commentOptions = [];
     $riwayatErrors = collect($errors->getMessages())
         ->filter(fn ($messages, $key) => str_starts_with($key, 'riwayat_perbaikan'))
@@ -207,7 +208,7 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
-                        <p class="text-caption text-text-secondary">File wajib diunggah. Lanjut untuk menandai di PDF, atau lewati anotasi.</p>
+                        <p class="text-caption text-text-secondary">File wajib diunggah. Lanjut untuk menandai di PDF.</p>
                     </div>
                 </div>
 
@@ -242,12 +243,6 @@
                             Unggah file terlebih dahulu sebelum lanjut.
                         </p>
                         <p id="draft-hint" class="hidden w-full text-right text-xs text-status-danger" role="status"></p>
-                        <button type="button" id="lanjut-tanpa-anotasi"
-                            class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium"
-                            title="Lewati anotasi PDF, langsung isi kartu jawaban manual">
-                            Lewati &amp; isi manual
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">skip_next</span>
-                        </button>
                         <button type="button" id="lanjut-anotasi"
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
                             data-draft-url="{{ route('logbook.store-draft') }}">
@@ -266,7 +261,7 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">3. Jawaban</h2>
-                        <p class="text-caption text-text-secondary">Opsional untuk sesi biasa — boleh kosong. Tandai di PDF lalu salin otomatis, atau tulis ringkasan manual.</p>
+                        <p class="text-caption text-text-secondary">Wajib berasal dari anotasi PDF. Tandai di PDF, lalu salin dan lengkapi.</p>
                     </div>
                 </div>
 
@@ -293,14 +288,31 @@
 
                 <div id="kartu-perbaikan" class="mt-4 space-y-4">
                     @foreach ($cardRows as $i => $row)
+                        @php
+                            $candAnotasi = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
+                            $linkedAnotasi = ($candAnotasi && isset($annotationPages[(int) $candAnotasi])) ? (int) $candAnotasi : null;
+                            $linkedPage = $linkedAnotasi ? ($annotationPages[$linkedAnotasi] ?? null) : null;
+                        @endphp
                         <div class="perbaikan-card" data-collapsed="0">
                             <div class="perbaikan-head">
                                 <span class="icon-chip h-9 w-9" aria-hidden="true">
                                     <span class="material-symbols-outlined icon-md text-brand">build</span>
                                 </span>
                                 <div class="perbaikan-head-text">
-                                    <span class="perbaikan-number" data-card-number>Jawaban #{{ $i + 1 }}</span><span class="perbaikan-needs-badge hidden" data-card-badge>Belum lengkap</span>
+                                    <span class="perbaikan-number" data-card-number>Jawaban #{{ $i + 1 }}</span>
+                                    <span class="perbaikan-needs-badge {{ $linkedAnotasi ? 'hidden' : '' }}" data-card-badge>{{ $linkedAnotasi ? 'Belum lengkap' : 'Perlu anotasi' }}</span>
                                     <span class="perbaikan-summary" data-card-summary></span>
+                                    <span class="block text-[11px] text-text-secondary" data-card-source>
+                                        @if ($linkedAnotasi)
+                                            @if ($draft)
+                                                <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">Anotasi hal. {{ $linkedPage ?: '—' }}</a>
+                                            @else
+                                                Anotasi hal. {{ $linkedPage ?: '—' }}
+                                            @endif
+                                        @else
+                                            Perlu anotasi
+                                        @endif
+                                    </span>
                                 </div>
                                 <button type="button" class="perbaikan-toggle" data-card-toggle aria-expanded="true">
                                     <span class="material-symbols-outlined icon-sm" aria-hidden="true">expand_more</span>
@@ -308,7 +320,7 @@
                                 </button>
                             </div>
                             <div class="perbaikan-body">
-                                @include('logbook.partials.perbaikan-fields', ['i' => $i, 'row' => $row, 'statusOptions' => $statusOptions, 'statusList' => $statusOptions3, 'commentOptions' => $commentOptions])
+                                @include('logbook.partials.perbaikan-fields', ['i' => $i, 'row' => $row, 'statusOptions' => $statusOptions, 'statusList' => $statusOptions3, 'commentOptions' => $commentOptions, 'komentarSelect' => false, 'rowAnotasiId' => $linkedAnotasi, 'rowAnotasiPage' => $linkedPage])
                                 <div class="flex items-center justify-between gap-2 pt-1">
                                     <p class="text-[11px] text-text-secondary">Isi status paling akhir.</p>
                                     <button type="button"
@@ -322,15 +334,11 @@
                 </div>
 
                 <div class="mt-4 flex flex-wrap items-center gap-2">
-                    <button type="button" id="tambah-kartu"
-                        class="btn-ghost inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span> Tambah manual
-                    </button>
                     <button type="button" class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium" data-isi-otomatis-bawah disabled>
                         <span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span> Salin ke Jawaban <span data-isi-count-bawah></span>
                     </button>
                 </div>
-                <p class="mt-2 text-xs text-text-secondary">Alur utama: tandai di PDF → salin → lengkapi. Tulis sendiri bila perlu.</p>
+                <p class="mt-2 text-xs text-text-secondary">Alur: tandai di PDF → salin → lengkapi. Kartu tanpa anotasi bertanda “Perlu anotasi” harus dihapus.</p>
 
                 <div class="mt-4 border-t border-border pt-5">
                     <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Pesan untuk Dosen</p>
@@ -359,7 +367,7 @@
                     <button type="button" class="wizard-prev btn-ghost px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
                         <p id="kartu-hint" class="hidden text-xs text-status-pending" role="status">
-                            <span data-kartu-count></span> atau tulis sendiri: halaman, komentar dosen, dan perbaikan Anda.
+                            <span data-kartu-count></span>
                         </p>
                         <p class="mt-2 text-xs text-text-secondary">Tips: unggah file di langkah 2, tandai di PDF, lalu salin.</p>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
@@ -409,7 +417,7 @@
                         <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Jawaban</p>
                         <p class="mt-2 text-sm text-text-primary" id="review-jumlah">0 jawaban</p>
                         <ul class="mt-2 space-y-2" id="review-kartu-list"></ul>
-                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada jawaban — tandai di PDF lalu salin, atau tulis manual.</p>
+                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada jawaban — tandai di PDF lalu salin.</p>
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
@@ -508,7 +516,6 @@
     var pesanCounter = document.getElementById('pesan-counter');
     var recipientSelect = document.getElementById('addressed_dosen_id');
     var kartuContainer = document.getElementById('kartu-perbaikan');
-    var tambahBtn = document.getElementById('tambah-kartu');
     var statusOptions = @json($statusOptions);
     var cardStatusOptions = statusOptions.filter(function (s) { return s !== 'Draf'; });
     var cardSeq = 0;
@@ -546,10 +553,23 @@
     }
 
     // ===== Kartu jawaban: baca nilai form yang sama (tanpa state duplikat) =====
-    // Tanpa induk = tulis manual (tidak ada select komentar dosen).
     function cardField(card, field) {
         var el = card.querySelector('[name^="riwayat_perbaikan"][name$="[' + field + ']"]');
         return el ? el.value : '';
+    }
+
+    function cardAnotasiId(card) {
+        var el = card.querySelector('[data-anotasi-id]');
+        return (el && el.value) ? String(el.value) : null;
+    }
+
+    function cardAnotasiPage(card) {
+        var el = card.querySelector('[data-anotasi-id]');
+        return (el && el.dataset.anotasiPage) ? String(el.dataset.anotasiPage) : '';
+    }
+
+    function cardHasAnotasi(card) {
+        return !!cardAnotasiId(card);
     }
 
     function cardData(card) {
@@ -567,7 +587,7 @@
     }
 
     function cardNeedsAttention(card) {
-        return !cardComplete(card);
+        return !cardComplete(card) || !cardHasAnotasi(card);
     }
 
     function incompleteCount() {
@@ -577,6 +597,7 @@
     function cardMissingFields(card) {
         var d = cardData(card);
         var missing = [];
+        if (!cardHasAnotasi(card)) missing.push('Anotasi');
         if (!d.halaman.trim()) missing.push('Halaman');
         if (!d.komentar_dosen.trim()) missing.push('Komentar dosen');
         if (!d.perbaikan.trim()) missing.push('Perbaikan Anda');
@@ -588,11 +609,10 @@
         return kartuContainer ? Array.prototype.slice.call(kartuContainer.querySelectorAll('.perbaikan-card')) : [];
     }
 
-    // Kartu yang sepenuhnya kosong dianggap tidak ada (mode ringan: sesi
-    // biasa boleh dikirim tanpa jawaban; kartu setengah isi tetap digate).
+    // Kartu tanpa anotasi tetap dihitung (legacy/manual) agar tidak lolos diam-diam.
     function cardIsEmpty(card) {
         var d = cardData(card);
-        return !d.halaman.trim() && !d.komentar_dosen.trim() && !d.perbaikan.trim() && (!d.status || d.status === 'Draf');
+        return !cardHasAnotasi(card) && !d.halaman.trim() && !d.komentar_dosen.trim() && !d.perbaikan.trim() && (!d.status || d.status === 'Draf');
     }
 
     function activeCards() {
@@ -601,20 +621,37 @@
 
     function allCardsComplete() {
         var list = activeCards();
-        return list.length === 0 || list.every(cardComplete);
+        return list.length > 0 && list.every(function (card) { return cardComplete(card) && cardHasAnotasi(card); });
     }
 
     function updateCardSummary(card) {
+        var hasAnotasi = cardHasAnotasi(card);
         var summaryEl = card.querySelector('[data-card-summary]');
-        if (!summaryEl) return;
-        var d = cardData(card);
-        var parts = [d.halaman.trim() || 'Halaman belum diisi'];
-        parts.push(d.status ? 'Status: ' + d.status : 'Status belum dipilih');
-        if (cardNeedsAttention(card)) parts.push('Belum lengkap');
-        summaryEl.textContent = parts.join(' • ');
+        if (summaryEl) {
+            var d = cardData(card);
+            var parts = [d.halaman.trim() || 'Halaman belum diisi'];
+            parts.push(d.status ? 'Status: ' + d.status : 'Status belum dipilih');
+            if (cardNeedsAttention(card)) parts.push(hasAnotasi ? 'Belum lengkap' : 'Perlu anotasi');
+            summaryEl.textContent = parts.join(' • ');
+        }
         card.classList.toggle('perbaikan-needs-attention', cardNeedsAttention(card));
         var badge = card.querySelector('[data-card-badge]');
-        if (badge) badge.classList.toggle('hidden', !cardNeedsAttention(card));
+        if (badge) {
+            badge.textContent = hasAnotasi ? 'Belum lengkap' : 'Perlu anotasi';
+            badge.classList.toggle('hidden', !cardNeedsAttention(card));
+        }
+        var sourceEl = card.querySelector('[data-card-source]');
+        if (sourceEl) {
+            if (hasAnotasi) {
+                var pg = cardAnotasiPage(card) || '—';
+                var label = 'Anotasi hal. ' + pg;
+                sourceEl.innerHTML = draftViewerUrl
+                    ? '<a href="' + escapeAttr(withFrom(draftViewerUrl)) + '" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">' + escapeHtml(label) + '</a>'
+                    : escapeHtml(label);
+            } else {
+                sourceEl.textContent = 'Perlu anotasi';
+            }
+        }
     }
 
     function highlightNewCards(count) {
@@ -653,9 +690,9 @@
         if (!fileOk) {
             msg = 'Unggah file bimbingan pada langkah 2 — tanpa file, PDF tidak bisa ditandai.';
         } else if (total === 0) {
-            msg = 'Belum ada isian — boleh dikosongkan untuk sesi biasa, atau tandai di PDF lalu salin.';
+            msg = 'Belum ada jawaban — tandai di PDF lalu klik Salin.';
         } else if (missing > 0) {
-            msg = missing + ' dari ' + total + ' jawaban belum lengkap';
+            msg = missing + ' dari ' + total + ' jawaban belum siap (perlu anotasi/lengkap)';
         } else {
             msg = total + ' jawaban siap dikirim';
         }
@@ -761,16 +798,19 @@
         if (hasPendingRevision && !(confirmBox && confirmBox.checked)) reasons.push('centang "Ini topik baru" di langkah 1');
         if (!fileOk) reasons.push('unggah file bimbingan');
         if (!cardsOk) {
+            var active = activeCards();
             var missing = incompleteCount();
-            if (missing > 0) {
+            if (active.length === 0) {
+                reasons.push('tandai di PDF lalu klik Salin');
+            } else if (missing > 0) {
                 var need = {};
-                activeCards().filter(cardNeedsAttention).forEach(function (card) {
+                active.filter(cardNeedsAttention).forEach(function (card) {
                     cardMissingFields(card).forEach(function (f) { need[f] = true; });
                 });
                 var needList = Object.keys(need).join(', ');
                 reasons.push('lengkapi ' + missing + ' kartu' + (needList ? ' (' + needList + ')' : ''));
             } else {
-                reasons.push('isi kartu jawaban');
+                reasons.push('tandai di PDF lalu klik Salin');
             }
         }
         if (kirim) {
@@ -849,7 +889,6 @@
 
     // ===== Lanjut ke anotasi: simpan draf di background, buka PDF tab baru =====
     var lanjutBtn = document.querySelector('#lanjut-anotasi');
-    var lewatiBtn = document.getElementById('lanjut-tanpa-anotasi');
     var draftHint = document.getElementById('draft-hint');
     var draftEntryId = null;
     var draftViewerUrl = null;
@@ -952,17 +991,6 @@
             });
     }
     if (lanjutBtn) lanjutBtn.addEventListener('click', saveDraftAndOpenPdf);
-    if (lewatiBtn) lewatiBtn.addEventListener('click', function () {
-        if (!fileValid()) {
-            if (uploadHintEl) {
-                uploadHintEl.classList.remove('hidden');
-                setTimeout(function () { uploadHintEl.classList.add('hidden'); }, 4000);
-            }
-            if (fileInputEl) fileInputEl.focus();
-            return;
-        }
-        showStep(3);
-    });
     // Mode lanjutkan draf: URL anotasi milik draf langsung aktif.
     if (draftBoot && draftBoot.entry_id) {
         activateAnnotationStep(draftBoot);
@@ -1028,13 +1056,14 @@
             }
             return merged;
         }
-        function rowCommentId(r) {
-            var v = r.komentar_comment_id;
+        function rowAnotasiId(r) {
+            var v = (r.anotasi_comment_id !== null && r.anotasi_comment_id !== undefined && r.anotasi_comment_id !== '')
+                ? r.anotasi_comment_id : r.komentar_comment_id;
             return (v === null || v === undefined || v === '') ? null : String(v);
         }
-        function cardCommentId(card) {
-            var el = card.querySelector('[data-komentar-id]');
-            return (el && el.value) ? String(el.value) : null;
+        function pageFromRow(r) {
+            var m = String(r.halaman || '').match(/(\d+)/);
+            return m ? m[1] : '';
         }
         // Isi field kosong kartu dari baris tanpa menimpa isian pengguna.
         function fillCardGaps(card, r) {
@@ -1044,56 +1073,38 @@
             if (halEl && !d.halaman.trim() && r.halaman) { halEl.value = r.halaman; touched = true; }
             var perEl = card.querySelector('textarea[name$="[perbaikan]"]');
             if (perEl && !cardData(card).perbaikan.trim() && r.perbaikan) { perEl.value = r.perbaikan; touched = true; }
-            var idEl = card.querySelector('[data-komentar-id]');
-            if (idEl && !idEl.value && rowCommentId(r)) { idEl.value = rowCommentId(r); touched = true; }
+            var anEl = card.querySelector('[data-anotasi-id]');
+            var rid = rowAnotasiId(r);
+            if (anEl && !anEl.value && rid) {
+                anEl.value = rid;
+                anEl.dataset.anotasiPage = pageFromRow(r);
+                touched = true;
+            }
             if (touched) updateCardSummary(card);
             return touched;
         }
         mergePulledRows = function (rows) {
             var added = 0;
             rows.forEach(function (r) {
-                // 1) Tautan ID anotasi: kartu yang sudah menautkan komentar
-                // yang sama dianggap menyerap baris — cukup isi yang kosong.
-                var rid = rowCommentId(r);
-                if (rid) {
-                    var linked = null;
-                    cards().forEach(function (card) {
-                        if (!linked && cardCommentId(card) === rid) linked = card;
-                    });
-                    if (linked) {
-                        fillCardGaps(linked, r);
-                        return;
-                    }
-                }
-                var exists = cards().some(function (card) {
-                    var d = cardData(card);
-                    // Baris tarikan selalu berkomentar kosong (isi anotasi
-                    // ada di perbaikan): cukup cocokkan halaman + perbaikan.
-                    // Kalau baris bawa komentar (prefill induk), cocok penuh.
-                    if ([(d.halaman || '').trim(), (d.perbaikan || '').trim()].join('￨') !==
-                        [(r.halaman || '').trim(), (r.perbaikan || '').trim()].join('￨')) return false;
-                    if ((r.komentar_dosen || '').trim()) {
-                        return (d.komentar_dosen || '').trim() === r.komentar_dosen.trim();
-                    }
-                    return true;
-                });
-                if (exists) return;
-                var target = null;
-                var samePage = null;
+                var rid = rowAnotasiId(r);
+                if (!rid) return;
+                var linked = null;
                 cards().forEach(function (card) {
-                    var d = cardData(card);
-                    if (d.perbaikan.trim()) return;
-                    if (!target) target = card;
-                    if (!samePage && r.halaman && d.halaman.trim() === r.halaman.trim()) samePage = card;
+                    if (!linked && cardAnotasiId(card) === rid) linked = card;
                 });
-                target = samePage || target;
-                if (target) {
-                    fillCardGaps(target, r);
-                    added++;
-                } else {
-                    addKartu({ halaman: r.halaman || '', komentar_dosen: r.komentar_dosen || '', komentar_comment_id: rowCommentId(r), perbaikan: r.perbaikan || '', status: '' }, { silentFocus: true });
-                    added++;
+                if (linked) {
+                    fillCardGaps(linked, r);
+                    return;
                 }
+                addKartu({
+                    halaman: r.halaman || '',
+                    komentar_dosen: r.komentar_dosen || '',
+                    perbaikan: r.perbaikan || '',
+                    status: '',
+                    anotasi_comment_id: rid,
+                    anotasi_page: pageFromRow(r)
+                }, { silentFocus: true });
+                added++;
             });
             consolidateComplementaryCards();
             updateProgress();
@@ -1113,7 +1124,6 @@
                     if (!out.ok) throw new Error('pull gagal');
                     var rows = (out.d && out.d.rows) || [];
                     var merged = mergePulledRows(rows);
-                    if (!rows.length && cards().length === 0) addKartu();
                     if (merged > 0) highlightNewCards(merged);
                     var countEl = document.querySelector('[data-isi-count]');
                     if (countEl && out.d.pulled > 0) countEl.textContent = '(' + out.d.pulled + ')';
@@ -1153,7 +1163,7 @@
         maybeAutoPull(true);
     });
 
-    // ===== Kartu jawaban dinamis (tanpa induk: komentar tulis manual) =====
+    // ===== Kartu jawaban dinamis (selalu hasil Salin dari anotasi PDF) =====
     function reindex() {
         Array.prototype.forEach.call(kartuContainer.querySelectorAll('.perbaikan-card'), function (card, i) {
             card.querySelectorAll('input, select, textarea').forEach(function (el) {
@@ -1178,6 +1188,7 @@
                 '<div class="perbaikan-head-text">' +
                     '<span class="perbaikan-number" data-card-number>Jawaban</span><span class="perbaikan-needs-badge hidden" data-card-badge>Belum lengkap</span>' +
                     '<span class="perbaikan-summary" data-card-summary></span>' +
+                    '<span class="block text-[11px] text-text-secondary" data-card-source></span>' +
                 '</div>' +
                 '<button type="button" class="perbaikan-toggle" data-card-toggle aria-expanded="true">' +
                     '<span class="material-symbols-outlined icon-sm" aria-hidden="true">expand_more</span>' +
@@ -1185,6 +1196,7 @@
                 '</button>' +
             '</div>' +
             '<div class="perbaikan-body">' +
+                '<input type="hidden" name="riwayat_perbaikan[0][anotasi_comment_id]" data-anotasi-id data-anotasi-page="' + escapeAttr(data.anotasi_page || '') + '" value="' + escapeAttr(data.anotasi_comment_id || '') + '">' +
                 '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen <span class="text-status-pending">(wajib bila dari salinan)</span></label>' +
                 '<input type="hidden" name="riwayat_perbaikan[0][komentar_comment_id]" data-komentar-id value="' + escapeAttr(data.komentar_comment_id || '') + '">' +
                 '<input type="text" id="riwayat-komentar-' + seq + '" name="riwayat_perbaikan[0][komentar_dosen]" value="' + escapeAttr(data.komentar_dosen || '') + '" placeholder="mis. Jelaskan dasar pemilihan metode" class="form-control"></div>' +
@@ -1228,10 +1240,6 @@
             if (firstInput) firstInput.focus();
         }
         renderSteps();
-    }
-
-    if (tambahBtn) {
-        tambahBtn.addEventListener('click', function () { addKartu(); });
     }
 
     if (kartuContainer) {
@@ -1320,9 +1328,10 @@
         var d = cardData(card);
         var halaman = d.halaman.trim() || 'Halaman belum diisi';
         var status = d.status || 'Status belum dipilih';
+        var note = !cardHasAnotasi(card) ? 'Perlu anotasi' : (cardNeedsAttention(card) ? 'Belum lengkap' : '');
         return '<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
                 '<span class="min-w-0 text-sm">' +
-                    '<span class="font-medium text-text-primary">Jawaban #' + (index + 1) + '</span>' +
+                    '<span class="font-medium text-text-primary">Jawaban #' + (index + 1) + (note ? ' · ' + escapeHtml(note) : '') + '</span>' +
                     '<span class="block text-xs text-text-secondary">' + escapeHtml(halaman) + '</span>' +
                 '</span>' +
                 '<span class="badge ' + statusBadgeClass(d.status) + '">' + escapeHtml(status) + '</span>' +
@@ -1335,8 +1344,8 @@
         var list = cards();
         var missingR = list.filter(cardNeedsAttention).length;
         var readyR = list.length - missingR;
-        setText('#review-jumlah', list.length === 0 ? '0 jawaban' : readyR + ' siap · ' + missingR + ' belum lengkap');
-        setText('#review-kartu-empty', list.length === 0 ? 'Belum ada jawaban — tandai di PDF lalu salin, atau tulis manual.' : '');
+        setText('#review-jumlah', list.length === 0 ? '0 jawaban — minimal 1 dari anotasi PDF' : readyR + ' siap · ' + missingR + ' belum siap');
+        setText('#review-kartu-empty', list.length === 0 ? 'Belum ada jawaban — tandai di PDF lalu salin.' : '');
         var listEl = document.getElementById('review-kartu-list');
         if (listEl) listEl.innerHTML = list.map(reviewCardRow).join('');
         var emptyEl = document.getElementById('review-kartu-empty');

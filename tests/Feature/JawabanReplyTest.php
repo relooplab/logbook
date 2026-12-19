@@ -260,14 +260,14 @@ class JawabanReplyTest extends AuditSmokeTest
             ->assertSessionHas('error');
     }
 
-    public function test_logbook_submit_without_jawaban_rows_succeeds(): void
+    public function test_logbook_submit_without_jawaban_rows_is_rejected(): void
     {
         $mhs2 = \App\Models\User::create([
             'name' => 'Mhs Ringan', 'email' => 'ringan@test.com',
             'password' => bcrypt('password'), 'nim' => 'RINGAN001',
         ]);
         $mhs2->assignRole('mahasiswa');
-        \App\Models\MahasiswaTa::create([
+        $ta2 = \App\Models\MahasiswaTa::create([
             'user_id' => $mhs2->id,
             'pembimbing_1_id' => $this->dosen->id,
             'judul_ta' => 'Ringan',
@@ -275,16 +275,17 @@ class JawabanReplyTest extends AuditSmokeTest
             'status_ta' => \App\Models\MahasiswaTa::STATUS_AKTIF,
         ]);
 
+        // Pesan untuk dosen tidak lagi menggantikan kartu jawaban dari anotasi.
         $this->actingAs($mhs2)->post(route('logbook.store'), [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi tanpa jawaban',
+            'progres_kendala' => 'Pesan saja tidak cukup.',
             'lampiran' => \Illuminate\Http\UploadedFile::fake()->create('sesi.pdf', 100, 'application/pdf'),
             'submit' => '1',
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('riwayat_perbaikan');
 
-        $entry = LogbookEntry::where('jenis', LogbookEntry::JENIS_LOGBOOK)
-            ->where('status', LogbookEntry::STATUS_SUBMITTED)->latest('id')->firstOrFail();
-        $this->assertNull($entry->riwayat_perbaikan);
+        $this->assertSame(0, LogbookEntry::where('mahasiswa_ta_id', $ta2->id)
+            ->where('status', LogbookEntry::STATUS_SUBMITTED)->count());
     }
 
     public function test_identical_rows_collapse_on_save(): void
@@ -305,16 +306,16 @@ class JawabanReplyTest extends AuditSmokeTest
         ]);
         $row = ['halaman' => 'Hal. 1', 'komentar_dosen' => 'Rapikan', 'perbaikan' => 'Sudah dirapikan', 'status' => 'Sudah'];
 
+        // Simpan draf (bukan kirim) tetap longgar; baris ber-KONTEN sama runtuh.
         $this->actingAs($mhs3)->post(route('logbook.store'), [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Dobel baris',
             'lampiran' => \Illuminate\Http\UploadedFile::fake()->create('sesi.pdf', 100, 'application/pdf'),
             'riwayat_perbaikan' => [$row, $row, $row],
-            'submit' => '1',
         ])->assertRedirect();
 
         $entry = LogbookEntry::where('jenis', LogbookEntry::JENIS_LOGBOOK)
-            ->where('status', LogbookEntry::STATUS_SUBMITTED)->latest('id')->firstOrFail();
+            ->where('status', LogbookEntry::STATUS_DRAFT)->latest('id')->firstOrFail();
         $this->assertCount(1, $entry->riwayat_perbaikan);
         $this->assertSame('Sudah', $entry->riwayat_perbaikan[0]['status']);
     }
