@@ -4,11 +4,13 @@ namespace Tests\Feature\GoogleDrive;
 
 use App\Models\GoogleDriveConnection;
 use App\Models\User;
+use App\Services\GoogleDrive\GoogleDriveBudgetExceededException;
 use App\Services\GoogleDrive\GoogleDriveClient;
 use App\Services\GoogleDrive\GoogleDriveException;
 use App\Services\GoogleDrive\GoogleDriveOAuth;
 use App\Services\GoogleDrive\GoogleDriveRevokedException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -413,5 +415,189 @@ class GoogleDriveClientTest extends TestCase
         $this->expectExceptionMessageMatches('/hubungkan ulang/i');
 
         $this->client->createFolder('Gagal');
+    }
+
+    // ------------------------------------------------------------------ idempoten & rate limit & budget
+
+    public function test_create_folder_and_upload_send_app_properties(): void
+    {
+        Http::fake([
+            'https://www.googleapis.com/drive/v3/files*' => Http::response(['id' => 'folder-1'], 200),
+        ]);
+
+        $this->client->createFolder('Folder', null, ['logbook_key' => 'kunci-1']);
+
+        Http::assertSent(fn (ClientRequest $r) => $r->method() === 'POST'
+            && ($r['appProperties']['logbook_key'] ?? null) === 'kunci-1');
+
+        Storage::fake('local');
+        Storage::disk('local')->put('docs/a.txt', 'isi');
+        Http::fake([
+            'https://www.googleapis.com/upload/drive/v3/files*' => Http::response(['id' => 'file-1'], 200),
+        ]);
+
+        $this->client->upload('a.txt', 'folder-1', 'local', 'docs/a.txt', 'text/plain', ['logbook_key' => 'kunci-2']);
+
+        Http::assertSent(function (ClientRequest $r) {
+            if ($r->method() !== 'POST' || ! str_contains($r->url(), 'uploadType=multipart')) {
+                return false;
+            }
+
+            $parts = collect($r->data())->keyBy('name');
+            $meta = json_decode($parts['metadata']['contents'] ?? '{}', true);
+
+            return ($meta['appProperties']['logbook_key'] ?? null) === 'kunci-2';
+        });
+    }
+
+    public function test_find_by_logbook_key_queries_app_properties_and_returns_id(): void
+    {
+        Http::fake([
+            'https://www.googleapis.com/drive/v3/files*' => Http::response([
+                'files' => [['id' => 'file-adopsi']],
+            ], 200),
+        ]);
+
+        $id = $this->client->findByLogbookKey('abc123');
+
+        $this->assertSame('file-adopsi', $id);
+
+        Http::assertSent(function (ClientRequest $r) {
+            if ($r->method() !== 'GET') {
+                return false;
+            }
+
+            parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+
+            return ($q['q'] ?? null) === "appProperties has { key='logbook_key' and value='abc123' } and trashed=false"
+                && ($q['fields'] ?? null) === 'files(id)';
+        });
+    }
+
+    public function test_429_parses_retry_after_and_is_rate_limited_transient(): void
+    {
+        Http::fake([
+            'https://www.googleapis.com/drive/v3/files*' => Http::response([
+                'error' => [
+                    'code' => 429,
+                    'status' => 'RESOURCE_EXHAUSTED',
+                    'errors' => [['reason' => 'rateLimitExceeded']],
+                ],
+            ], 429, ['Retry-After' => '120']),
+        ]);
+
+        try {
+            $this->client->rename('f1', 'Nama');
+            $this->fail('GoogleDriveException tidak dilempar.');
+        } catch (GoogleDriveException $e) {
+            $this->assertTrue($e->isRateLimited());
+            $this->assertTrue($e->isTransient());
+            $this->assertSame(120, $e->retryAfter());
+            $this->assertStringNotContainsString('access-RAHASIA-1', $e->getMessage());
+        }
+    }
+
+    public function test_403_user_rate_limit_reason_is_transient_but_other_403_is_terminal(): void
+    {
+        Http::fake([
+            'https://www.googleapis.com/drive/v3/files*' => Http::sequence()
+                ->push([
+                    'error' => [
+                        'code' => 403,
+                        'status' => 'PERMISSION_DENIED',
+                        'errors' => [['reason' => 'userRateLimitExceeded']],
+                    ],
+                ], 403)
+                ->push([
+                    'error' => [
+                        'code' => 403,
+                        'status' => 'PERMISSION_DENIED',
+                        'errors' => [['reason' => 'forbidden']],
+                    ],
+                ], 403),
+        ]);
+
+        try {
+            $this->client->rename('f1', 'Nama');
+            $this->fail('GoogleDriveException tidak dilempar.');
+        } catch (GoogleDriveException $e) {
+            $this->assertTrue($e->isRateLimited());
+            $this->assertTrue($e->isTransient());
+            $this->assertSame('userRateLimitExceeded', $e->reason());
+        }
+
+        try {
+            $this->client->rename('f1', 'Nama');
+            $this->fail('GoogleDriveException tidak dilempar.');
+        } catch (GoogleDriveException $e) {
+            $this->assertFalse($e->isRateLimited());
+            $this->assertFalse($e->isTransient());
+            $this->assertFalse($e->isNotFound());
+        }
+    }
+
+    public function test_connection_exception_is_wrapped_as_sanitized_google_drive_exception(): void
+    {
+        Http::fake(function () {
+            throw new ConnectionException('putus dengan access-RAHASIA-1');
+        });
+
+        try {
+            $this->client->exists('f1');
+            $this->fail('GoogleDriveException tidak dilempar.');
+        } catch (GoogleDriveException $e) {
+            $this->assertStringContainsString('koneksi ke Google Drive', $e->getMessage());
+            $this->assertStringNotContainsString('access-RAHASIA-1', $e->getMessage());
+            $this->assertFalse($e->isNotFound());
+        }
+    }
+
+    public function test_resumable_upload_9mb_uses_two_chunks_with_content_range_and_308(): void
+    {
+        Storage::fake('local');
+        $size = 9 * 1024 * 1024;
+        $chunk = 8 * 1024 * 1024;
+        Storage::disk('local')->put('docs/nine.bin', str_repeat('d', $size));
+
+        Http::fake([
+            'https://www.googleapis.com/upload/drive/v3/files*' => Http::response('', 200, [
+                'Location' => 'https://upload.example.test/session/nine',
+            ]),
+            'https://upload.example.test/session/nine' => Http::sequence()
+                ->push('', 308, ['Range' => 'bytes=0-'.($chunk - 1)])
+                ->push(['id' => 'file-nine'], 200),
+        ]);
+
+        $id = $this->client->upload('nine.bin', null, 'local', 'docs/nine.bin', 'application/octet-stream');
+
+        $this->assertSame('file-nine', $id);
+
+        $puts = collect(Http::recorded())
+            ->filter(fn ($pair) => $pair[0]->method() === 'PUT')
+            ->values();
+
+        $this->assertCount(2, $puts);
+        $this->assertTrue($puts[0][0]->hasHeader('Content-Range', 'bytes 0-'.($chunk - 1).'/'.$size));
+        $this->assertTrue($puts[1][0]->hasHeader('Content-Range', 'bytes '.$chunk.'-'.($size - 1).'/'.$size));
+    }
+
+    public function test_budget_deadline_prevents_request_when_remaining_below_five_seconds(): void
+    {
+        $client = new GoogleDriveClient(
+            $this->connection,
+            app(GoogleDriveOAuth::class),
+            microtime(true) + 4
+        );
+
+        Http::fake();
+
+        try {
+            $client->exists('f1');
+            $this->fail('GoogleDriveBudgetExceededException tidak dilempar.');
+        } catch (GoogleDriveBudgetExceededException $e) {
+            $this->assertStringContainsString('anggaran waktu', $e->getMessage());
+        }
+
+        Http::assertNothingSent();
     }
 }

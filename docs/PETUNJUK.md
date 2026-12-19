@@ -233,7 +233,7 @@ Entri itu sudah dijawab lewat revisi. Perbaikan berikutnya dilakukan dengan revi
 
 ### A9. Backup ke Google Drive
 
-Fitur opsional untuk menyalin berkas Workspace ke Google Drive milik Anda sendiri. Buka **Profil** → kartu **Backup ke Google Drive** → **Hubungkan Google Drive**, lalu setujui izin di halaman akun Google. Aplikasi hanya meminta izin `drive.file`, yaitu membuat dan memperbarui berkas buatan aplikasi sendiri di folder **Logbook – Backup**.
+Fitur opsional untuk menyalin berkas Workspace ke Google Drive milik Anda sendiri. Buka **Profil** → kartu **Backup ke Google Drive** → **Hubungkan Google Drive**, lalu setujui izin di halaman akun Google. Aplikasi meminta izin `drive.file` untuk membuat dan memperbarui berkas backup di folder **Logbook – Backup**, serta `openid email` hanya untuk membaca alamat email akun Google Anda.
 
 **Yang di-backup**
 

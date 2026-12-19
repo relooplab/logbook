@@ -9,6 +9,7 @@ use App\Services\GoogleDrive\BackupPlan;
 use App\Services\GoogleDrive\GoogleDriveRevokedException;
 use App\Services\GoogleDrive\GoogleDriveSyncer;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -475,7 +476,10 @@ class GoogleDriveSyncerTest extends TestCase
     public function test_one_file_failure_does_not_stop_other_files_and_records_short_error(): void
     {
         $fake = new FakeGoogleDrive();
-        $fake->failUploadNames = ['gagal.pdf'];
+        $fake->uploadFailures = ['gagal.pdf' => [
+            'status' => 400,
+            'body' => ['error' => ['code' => 400, 'status' => 'BAD_REQUEST']],
+        ]];
         $fake->install();
 
         $mhs = $this->makeUser('mahasiswa');
@@ -497,7 +501,7 @@ class GoogleDriveSyncerTest extends TestCase
 
         $connection->refresh();
         $this->assertNotNull($connection->last_error);
-        $this->assertStringContainsString('500', $connection->last_error);
+        $this->assertStringContainsString('400', $connection->last_error);
         $this->assertStringNotContainsString($access, $connection->last_error);
         $this->assertStringNotContainsString($refresh, $connection->last_error);
         $this->assertNull($connection->last_synced_at);
@@ -535,5 +539,128 @@ class GoogleDriveSyncerTest extends TestCase
         $this->assertSame(3, $result['created']);
         $this->assertSame(1, $result['uploaded']);
         $this->assertSame('root-lama', $this->record('ta:'.$program->id)->parent_id);
+    }
+
+    // ------------------------------------------------------------------ perbaikan review G5
+
+    public function test_connection_exception_on_one_item_keeps_processing_other_items(): void
+    {
+        $fake = new FakeGoogleDrive();
+        $fake->failConnectionNames = ['putus.pdf'];
+        $fake->install();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $putus = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'putus.pdf']);
+        $aman = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'aman.pdf']);
+        $connection = $this->makeConnection($mhs);
+        $access = $connection->access_token;
+
+        $result = $this->sync($connection);
+
+        $this->assertSame(1, $result['uploaded']);
+        $this->assertFalse($result['transient']);
+        $this->assertNull($this->record('wf:'.$putus->id));
+        $this->assertNotNull($this->record('wf:'.$aman->id));
+
+        $connection->refresh();
+        $this->assertNotNull($connection->last_error);
+        $this->assertLessThanOrEqual(255, strlen($connection->last_error));
+        $this->assertStringContainsString('koneksi ke Google Drive', $connection->last_error);
+        $this->assertStringNotContainsString($access, $connection->last_error);
+    }
+
+    public function test_existing_drive_file_is_adopted_by_app_properties_without_upload(): void
+    {
+        $fake = (new FakeGoogleDrive())->install();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $file = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'adopsi.pdf']);
+        $connection = $this->makeConnection($mhs);
+
+        $key = 'wf:'.$file->id;
+        $logbookKey = GoogleDriveSyncer::logbookKey($connection->id, $key);
+        $fake->items['file-adopsi'] = [
+            'name' => 'adopsi.pdf',
+            'parents' => ['fld-lain'],
+            'kind' => 'file',
+            'appProperties' => ['logbook_key' => $logbookKey],
+        ];
+
+        $result = $this->sync($connection);
+
+        $this->assertSame(0, $result['uploaded']);
+        $this->assertSame(0, $fake->countOf('upload'));
+
+        $record = $this->record($key);
+        $this->assertNotNull($record);
+        $this->assertSame('file-adopsi', $record->drive_id);
+        $this->assertSame($file->path.'|'.$file->size, $record->version);
+    }
+
+    public function test_full_scan_continuation_skips_items_already_verified(): void
+    {
+        $fake = (new FakeGoogleDrive())->install();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $file = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'cek.pdf']);
+        $connection = $this->makeConnection($mhs);
+        $planCount = count(BackupPlan::for($mhs));
+
+        $this->sync($connection);
+
+        DB::table('google_drive_connections')->where('id', $connection->id)->update([
+            'full_sync_started_at' => now()->subMinute(),
+        ]);
+        DB::table('google_drive_items')->where('connection_id', $connection->id)->update([
+            'verified_at' => now(),
+        ]);
+
+        // Satu item belum terverifikasi pada full scan ini -> hanya itu yang dicek exists().
+        DB::table('google_drive_items')
+            ->where('connection_id', $connection->id)
+            ->where('source_key', 'wf:'.$file->id)
+            ->update(['verified_at' => null]);
+
+        $connection->refresh();
+        $fake->resetLog();
+
+        $result = $this->sync($connection, true);
+
+        $this->assertSame(1, $fake->countOf('exists'));
+        $this->assertSame($planCount, $result['skipped']);
+        $this->assertSame([], $fake->writes());
+
+        $this->assertNull($connection->fresh()->full_sync_started_at);
+        $this->assertNotNull(DB::table('google_drive_items')
+            ->where('connection_id', $connection->id)
+            ->where('source_key', 'wf:'.$file->id)
+            ->value('verified_at'));
+    }
+
+    public function test_full_scan_sets_verified_at_and_clears_cursor_on_completion(): void
+    {
+        $fake = (new FakeGoogleDrive())->install();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($program, ['bab' => 'Bab 1']);
+        $connection = $this->makeConnection($mhs);
+
+        $result = $this->sync($connection, true);
+
+        $this->assertFalse($result['remaining']);
+        $this->assertNull($connection->fresh()->full_sync_started_at);
+
+        $verified = DB::table('google_drive_items')
+            ->where('connection_id', $connection->id)
+            ->pluck('verified_at');
+
+        $this->assertNotEmpty($verified);
+        foreach ($verified as $value) {
+            $this->assertNotNull($value);
+        }
     }
 }

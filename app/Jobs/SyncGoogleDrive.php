@@ -8,24 +8,31 @@ use App\Services\GoogleDrive\GoogleDriveFeature;
 use App\Services\GoogleDrive\GoogleDriveRevokedException;
 use App\Services\GoogleDrive\GoogleDriveSyncer;
 use Illuminate\Bus\Queueable;
-use Illuminate\Bus\UniqueLock;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Sinkronisasi backup satu user ke Google Drive.
  *
- * - Unik per user (ShouldBeUnique, uniqueFor 600) agar tidak dobel.
- * - Anggaran waktu syncer 60 dtk; bila tersisa (`remaining`) job menjadwalkan
- *   dirinya lagi (full=false) dengan delay 5 dtk.
+ * - Unik per user (ShouldBeUniqueUntilProcessing, uniqueFor 600): lock unik
+ *   dilepas saat job mulai diproses sehingga perubahan selama job berjalan
+ *   tetap terantre. Tanpa dua job aktif per user lewat middleware
+ *   WithoutOverlapping("gdrive-sync:{user}").
+ * - Anggaran waktu syncer 55 dtk; bila tersisa (`remaining`) job menjadwalkan
+ *   dirinya lagi (meneruskan flag full) dengan delay 5 dtk selama ada progres.
+ * - Rate limit/5xx (`transient`) -> lanjutan dengan delay Retry-After atau
+ *   backoff eksponensial 30, 60, 120, ... maks 900 dtk.
  * - GoogleDriveRevokedException -> koneksi `revoked` + notifikasi in-app sekali
  *   (bukan bila status sudah revoked); job selesai tanpa retry.
  */
-class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
+class SyncGoogleDrive implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -33,6 +40,8 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
     use SerializesModels;
 
     public const CONTINUATION_DELAY_SECONDS = 5;
+
+    public const MAX_RATE_LIMIT_DELAY_SECONDS = 900;
 
     public int $tries = 3;
 
@@ -43,12 +52,28 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
     public function __construct(
         public int $userId,
         public bool $full = false,
+        public int $rateLimitAttempt = 0,
     ) {
     }
 
     public function uniqueId(): string
     {
         return (string) $this->userId;
+    }
+
+    /**
+     * Satu job aktif per user: job yang muncul saat job lain berjalan
+     * dilepas kembali ke antrean (30 dtk) selama lock overlap belum kedaluwarsa.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [
+            (new WithoutOverlapping('gdrive-sync:'.$this->userId))
+                ->releaseAfter(30)
+                ->expireAfter(180),
+        ];
     }
 
     /**
@@ -81,9 +106,57 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        if (! empty($result['remaining'])) {
-            $this->dispatchContinuation();
+        if (! empty($result['transient'])) {
+            $retryAfter = $result['retry_after'] ?? null;
+            $delay = is_numeric($retryAfter)
+                ? max(0, (int) $retryAfter)
+                : $this->rateLimitDelay($this->rateLimitAttempt);
+
+            $this->dispatchContinuation($delay, $this->rateLimitAttempt + 1);
+
+            return;
         }
+
+        if (! empty($result['remaining'])) {
+            if (! $this->madeProgress($result)) {
+                // Jangan lanjutan tanpa progres (mencegah loop tiap 5 dtk saat
+                // API lambat). Catat error; jadwal harian mencoba lagi.
+                $connection->refresh();
+
+                if (blank($connection->last_error)) {
+                    $connection->last_error = Str::limit(
+                        'Sinkronisasi Google Drive dihentikan karena tidak ada progres dalam batas waktu.',
+                        250
+                    );
+                    $connection->save();
+                }
+
+                return;
+            }
+
+            $this->dispatchContinuation(self::CONTINUATION_DELAY_SECONDS, 0);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    private function madeProgress(array $result): bool
+    {
+        foreach (['created', 'renamed', 'moved', 'uploaded', 'updated', 'skipped'] as $key) {
+            if ((int) ($result[$key] ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function rateLimitDelay(int $attempt): int
+    {
+        $power = min(max(0, $attempt), 10);
+
+        return (int) min(self::MAX_RATE_LIMIT_DELAY_SECONDS, 30 * (2 ** $power));
     }
 
     /**
@@ -114,9 +187,11 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
             ->values();
 
         foreach ($activeUserIds as $userId) {
-            static::dispatch($userId, false)
-                ->delay(now()->addSeconds(max(0, $delaySeconds)))
-                ->afterCommit();
+            DB::afterCommit(function () use ($userId, $delaySeconds) {
+                static::dispatch($userId, false)
+                    ->delay(now()->addSeconds(max(0, $delaySeconds)))
+                    ->afterCommit();
+            });
         }
 
         return $activeUserIds->count();
@@ -127,7 +202,7 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
         $alreadyRevoked = $connection->status === GoogleDriveConnection::STATUS_REVOKED;
 
         $connection->status = GoogleDriveConnection::STATUS_REVOKED;
-        $connection->last_error = $e->getMessage();
+        $connection->last_error = Str::limit($e->getMessage(), 250);
         $connection->save();
 
         if ($alreadyRevoked) {
@@ -142,18 +217,12 @@ class SyncGoogleDrive implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Lanjutkan sisa sinkronisasi di job baru. Lock unik job yang sedang
-     * berjalan dilepas lebih dulu agar job lanjutan tidak dianggap duplikat.
+     * Lanjutkan sinkronisasi di job baru, meneruskan flag full dan mencoba
+     * lagi dari posisi awal (cursor verifikasi full disimpan di koneksi).
      */
-    private function dispatchContinuation(): void
+    private function dispatchContinuation(int $delaySeconds, int $attempt): void
     {
-        try {
-            (new UniqueLock(app('cache')->store()))->release($this);
-        } catch (\Throwable) {
-            // Best-effort; kegagalan di sini tidak boleh menggagalkan job.
-        }
-
-        static::dispatch($this->userId, false)
-            ->delay(now()->addSeconds(self::CONTINUATION_DELAY_SECONDS));
+        static::dispatch($this->userId, $this->full, $attempt)
+            ->delay(now()->addSeconds(max(0, $delaySeconds)));
     }
 }

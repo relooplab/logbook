@@ -280,6 +280,10 @@ class BackupPlan
             return;
         }
 
+        $disk = Storage::disk('local');
+        $exists = fn (WorkspaceFile $file) => (string) $file->path !== ''
+            && $disk->exists((string) $file->path);
+
         $active = $files->filter(fn (WorkspaceFile $file) => ! $file->is_archived);
         $archived = $files->filter(fn (WorkspaceFile $file) => $file->is_archived);
 
@@ -301,6 +305,9 @@ class BackupPlan
             $items[] = self::folder($folderKey, $workspaceKey, $folderName);
 
             foreach ($group->sortBy('id') as $file) {
+                if (! $exists($file)) {
+                    continue;
+                }
                 $items[] = self::workspaceFileItem($file, $folderKey);
             }
         }
@@ -310,6 +317,9 @@ class BackupPlan
             $items[] = self::folder($arsipKey, $workspaceKey, self::ARSIP_NAME);
 
             foreach ($archived->sortBy('id') as $file) {
+                if (! $exists($file)) {
+                    continue;
+                }
                 $items[] = self::workspaceFileItem($file, $arsipKey);
             }
         }

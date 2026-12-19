@@ -103,6 +103,7 @@ class OAuthFlowTest extends TestCase
         $payload = $this->tokenResponse($overrides);
         Http::fake([
             'https://oauth2.googleapis.com/token' => Http::response($payload, 200),
+            'https://oauth2.googleapis.com/revoke' => Http::response('', 200),
         ]);
 
         return $payload;
@@ -168,7 +169,7 @@ class OAuthFlowTest extends TestCase
         $this->assertSame('https://www.googleapis.com/auth/drive.file openid email', $q['scope']);
         $this->assertSame('offline', $q['access_type']);
         $this->assertSame('consent', $q['prompt']);
-        $this->assertSame('true', $q['include_granted_scopes']);
+        $this->assertArrayNotHasKey('include_granted_scopes', $q);
         $this->assertSame('S256', $q['code_challenge_method']);
         $this->assertNotEmpty($q['state']);
         $this->assertNotEmpty($q['code_challenge']);
@@ -482,6 +483,88 @@ class OAuthFlowTest extends TestCase
         $this->assertSame('refresh-SAMA', $fresh->refresh_token);
         $this->assertSame(GoogleDriveConnection::STATUS_ACTIVE, $fresh->status);
         $this->assertNull($fresh->last_error);
+    }
+
+    public function test_reconnect_with_different_account_revokes_old_token_and_deletes_items(): void
+    {
+        $existing = GoogleDriveConnection::create([
+            'user_id' => $this->mhs->id,
+            'google_email' => 'lama@gmail.com',
+            'refresh_token' => 'refresh-LAMA-REVOKE',
+            'access_token' => 'access-LAMA',
+            'access_token_expires_at' => now()->addHour(),
+            'root_folder_id' => 'root-lama',
+            'status' => GoogleDriveConnection::STATUS_ACTIVE,
+            'last_synced_at' => now()->subDay(),
+        ]);
+        DB::table('google_drive_connections')->where('id', $existing->id)->update([
+            'full_sync_started_at' => now()->subHour(),
+        ]);
+        GoogleDriveItem::create([
+            'connection_id' => $existing->id,
+            'source_key' => 'wf:10',
+            'kind' => GoogleDriveItem::KIND_FILE,
+            'drive_id' => 'drive-lama',
+            'version' => 'v1',
+            'synced_at' => now(),
+        ]);
+
+        Queue::fake();
+        $this->fakeTokenEndpoint(['id_token' => $this->idToken('baru@gmail.com'), 'refresh_token' => 'refresh-BARU']);
+
+        $state = $this->startConnect($this->mhs);
+        $this->actingAs($this->mhs)->get(route('google-drive.callback', [
+            'state' => $state,
+            'code' => 'auth-code',
+        ]))->assertRedirect(route('profile.index'))->assertSessionHas('success');
+
+        $fresh = $existing->fresh();
+        $this->assertSame('baru@gmail.com', $fresh->google_email);
+        $this->assertNull($fresh->root_folder_id);
+        $this->assertNull($fresh->last_synced_at);
+        $this->assertNull($fresh->full_sync_started_at);
+        $this->assertSame(0, GoogleDriveItem::where('connection_id', $existing->id)->count());
+
+        Http::assertSent(fn (ClientRequest $request) => $request->url() === 'https://oauth2.googleapis.com/revoke'
+            && ($request['token'] ?? null) === 'refresh-LAMA-REVOKE');
+    }
+
+    public function test_reconnect_with_same_account_keeps_items(): void
+    {
+        $existing = GoogleDriveConnection::create([
+            'user_id' => $this->mhs->id,
+            'google_email' => 'sama@gmail.com',
+            'refresh_token' => 'refresh-LAMA-SAMA',
+            'access_token' => 'access-LAMA',
+            'access_token_expires_at' => now()->addHour(),
+            'root_folder_id' => 'root-sama',
+            'status' => GoogleDriveConnection::STATUS_ACTIVE,
+        ]);
+        GoogleDriveItem::create([
+            'connection_id' => $existing->id,
+            'source_key' => 'wf:11',
+            'kind' => GoogleDriveItem::KIND_FILE,
+            'drive_id' => 'drive-sama',
+            'version' => 'v1',
+            'synced_at' => now(),
+        ]);
+
+        Queue::fake();
+        $this->fakeTokenEndpoint(['id_token' => $this->idToken('sama@gmail.com'), 'refresh_token' => 'refresh-SAMA-2']);
+
+        $state = $this->startConnect($this->mhs);
+        $this->actingAs($this->mhs)->get(route('google-drive.callback', [
+            'state' => $state,
+            'code' => 'auth-code',
+        ]))->assertRedirect(route('profile.index'))->assertSessionHas('success');
+
+        $fresh = $existing->fresh();
+        $this->assertSame('refresh-SAMA-2', $fresh->refresh_token);
+        $this->assertSame('root-sama', $fresh->root_folder_id);
+        $this->assertSame(1, GoogleDriveItem::where('connection_id', $existing->id)->count());
+
+        Http::assertSent(fn (ClientRequest $request) => $request->url() === 'https://oauth2.googleapis.com/revoke'
+            && ($request['token'] ?? null) === 'refresh-LAMA-SAMA');
     }
 
     // ------------------------------------------------------------------ disconnect

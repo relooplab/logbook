@@ -6,10 +6,14 @@ use App\Jobs\SyncGoogleDrive;
 use App\Models\GoogleDriveConnection;
 use App\Models\GoogleDriveItem;
 use App\Notifications\GoogleDriveDisconnectedNotification;
+use App\Services\GoogleDrive\GoogleDriveRevokedException;
 use App\Services\GoogleDrive\GoogleDriveSyncer;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -43,6 +47,7 @@ class SyncGoogleDriveJobTest extends TestCase
 
         $this->assertInstanceOf(ShouldQueue::class, $job);
         $this->assertInstanceOf(ShouldBeUnique::class, $job);
+        $this->assertInstanceOf(ShouldBeUniqueUntilProcessing::class, $job);
         $this->assertSame('42', $job->uniqueId());
         $this->assertSame(600, $job->uniqueFor);
         $this->assertSame(3, $job->tries);
@@ -303,5 +308,223 @@ class SyncGoogleDriveJobTest extends TestCase
         $this->assertSame(0, SyncGoogleDrive::dispatchForUsers([]));
         $this->assertSame(0, SyncGoogleDrive::dispatchForUsers([null, 0, '']));
         Bus::assertNotDispatched(SyncGoogleDrive::class);
+    }
+
+    // ------------------------------------------------------------------ perbaikan review G5
+
+    public function test_dispatch_while_job_waiting_is_rejected_but_accepted_after_processing_starts(): void
+    {
+        Bus::fake();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $this->makeConnection($mhs);
+
+        $job = new SyncGoogleDrive($mhs->id);
+        $lock = new UniqueLock(app('cache')->store());
+        $this->assertTrue($lock->acquire($job));
+
+        // Masih menunggu di antrean -> dispatch baru ditolak lock unik.
+        SyncGoogleDrive::dispatch($mhs->id);
+        Bus::assertNotDispatched(SyncGoogleDrive::class);
+
+        // UniqueUntilProcessing melepas lock saat job mulai diproses ->
+        // perubahan selama job berjalan tetap terantre (menunggu middleware).
+        $lock->release($job);
+        SyncGoogleDrive::dispatch($mhs->id);
+        Bus::assertDispatchedTimes(SyncGoogleDrive::class, 1);
+    }
+
+    public function test_job_middleware_uses_without_overlapping_per_user(): void
+    {
+        $job = new SyncGoogleDrive(42);
+        $middleware = $job->middleware();
+
+        $this->assertCount(1, $middleware);
+        $this->assertInstanceOf(WithoutOverlapping::class, $middleware[0]);
+        $this->assertSame('gdrive-sync:42', $middleware[0]->key);
+        $this->assertSame(30, $middleware[0]->releaseAfter);
+        $this->assertSame(180, $middleware[0]->expiresAfter);
+    }
+
+    public function test_remaining_continuation_preserves_full_flag_when_there_is_progress(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $this->makeConnection($mhs);
+
+        $this->mock(GoogleDriveSyncer::class, function ($mock) {
+            $mock->shouldReceive('sync')->once()->andReturn([
+                'created' => 1,
+                'renamed' => 0,
+                'moved' => 0,
+                'uploaded' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'remaining' => true,
+                'transient' => false,
+                'retry_after' => null,
+            ]);
+        });
+
+        Bus::fake();
+        $this->runJob($mhs->id, true);
+
+        Bus::assertDispatched(SyncGoogleDrive::class, function (SyncGoogleDrive $job) use ($mhs) {
+            return $job->userId === $mhs->id
+                && $job->full === true
+                && $job->delay !== null
+                && abs($job->delay->getTimestamp() - now()->addSeconds(5)->getTimestamp()) <= 2;
+        });
+        Bus::assertDispatchedTimes(SyncGoogleDrive::class, 1);
+    }
+
+    public function test_zero_progress_remaining_does_not_dispatch_continuation_and_records_error(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $connection = $this->makeConnection($mhs);
+
+        $this->mock(GoogleDriveSyncer::class, function ($mock) {
+            $mock->shouldReceive('sync')->once()->andReturn([
+                'created' => 0,
+                'renamed' => 0,
+                'moved' => 0,
+                'uploaded' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'remaining' => true,
+                'transient' => false,
+                'retry_after' => null,
+            ]);
+        });
+
+        Bus::fake();
+        $this->runJob($mhs->id);
+
+        Bus::assertNotDispatched(SyncGoogleDrive::class);
+
+        $connection->refresh();
+        $this->assertNotNull($connection->last_error);
+        $this->assertLessThanOrEqual(255, strlen($connection->last_error));
+    }
+
+    public function test_transient_result_dispatches_continuation_with_retry_after_delay(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $this->makeConnection($mhs);
+
+        $this->mock(GoogleDriveSyncer::class, function ($mock) {
+            $mock->shouldReceive('sync')->once()->andReturn([
+                'created' => 0,
+                'renamed' => 0,
+                'moved' => 0,
+                'uploaded' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'remaining' => true,
+                'transient' => true,
+                'retry_after' => 120,
+            ]);
+        });
+
+        Bus::fake();
+        $this->runJob($mhs->id, true);
+
+        Bus::assertDispatched(SyncGoogleDrive::class, function (SyncGoogleDrive $job) use ($mhs) {
+            return $job->userId === $mhs->id
+                && $job->full === true
+                && $job->rateLimitAttempt === 1
+                && $job->delay !== null
+                && abs($job->delay->getTimestamp() - now()->addSeconds(120)->getTimestamp()) <= 2;
+        });
+        Bus::assertDispatchedTimes(SyncGoogleDrive::class, 1);
+    }
+
+    public function test_transient_without_retry_after_uses_exponential_backoff(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $this->makeConnection($mhs);
+
+        $this->mock(GoogleDriveSyncer::class, function ($mock) {
+            $mock->shouldReceive('sync')->once()->andReturn([
+                'created' => 0,
+                'renamed' => 0,
+                'moved' => 0,
+                'uploaded' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'remaining' => true,
+                'transient' => true,
+                'retry_after' => null,
+            ]);
+        });
+
+        Bus::fake();
+        $this->runJob($mhs->id);
+
+        Bus::assertDispatched(SyncGoogleDrive::class, function (SyncGoogleDrive $job) use ($mhs) {
+            return $job->userId === $mhs->id
+                && $job->rateLimitAttempt === 1
+                && abs($job->delay->getTimestamp() - now()->addSeconds(30)->getTimestamp()) <= 2;
+        });
+    }
+
+    public function test_429_with_retry_after_stops_run_and_schedules_continuation_120_seconds(): void
+    {
+        $fake = new FakeGoogleDrive();
+        $fake->uploadFailures = ['kena.pdf' => [
+            'status' => 429,
+            'headers' => ['Retry-After' => '120'],
+            'body' => ['error' => [
+                'code' => 429,
+                'status' => 'RESOURCE_EXHAUSTED',
+                'errors' => [['reason' => 'rateLimitExceeded']],
+            ]],
+        ]];
+        $fake->install();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'kena.pdf']);
+        $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'belum-diproses.pdf']);
+        $connection = $this->makeConnection($mhs);
+
+        Bus::fake();
+        $this->runJob($mhs->id);
+
+        Bus::assertDispatched(SyncGoogleDrive::class, function (SyncGoogleDrive $job) use ($mhs) {
+            return $job->userId === $mhs->id
+                && $job->full === false
+                && $job->delay !== null
+                && abs($job->delay->getTimestamp() - now()->addSeconds(120)->getTimestamp()) <= 2;
+        });
+        Bus::assertDispatchedTimes(SyncGoogleDrive::class, 1);
+
+        $this->assertSame(1, $fake->countOf('uploadFailed'));
+        $this->assertSame(0, $fake->countOf('upload'));
+        $this->assertSame(0, $fake->countOf('uploadConnectionError'));
+        $this->assertSame(0, collect($fake->requests)->where('name', 'belum-diproses.pdf')->count());
+
+        $connection->refresh();
+        $this->assertNotNull($connection->last_error);
+        $this->assertLessThanOrEqual(255, strlen($connection->last_error));
+    }
+
+    public function test_revoked_exception_last_error_is_limited_to_250_chars(): void
+    {
+        Notification::fake();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $connection = $this->makeConnection($mhs);
+
+        $this->mock(GoogleDriveSyncer::class, function ($mock) {
+            $mock->shouldReceive('sync')->once()->andThrow(
+                new GoogleDriveRevokedException(str_repeat('E', 500))
+            );
+        });
+
+        $this->runJob($mhs->id);
+
+        $connection->refresh();
+        $this->assertSame(GoogleDriveConnection::STATUS_REVOKED, $connection->status);
+        $this->assertLessThanOrEqual(255, strlen($connection->last_error));
     }
 }

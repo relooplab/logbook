@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\SyncGoogleDrive;
 use App\Models\GoogleDriveConnection;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Antrekan sinkronisasi backup workspace & finalisasi ke Google Drive untuk
@@ -38,7 +39,9 @@ class GoogleDriveSyncCommand extends Command
         $full = (bool) $this->option('full');
 
         foreach ($userIds as $id) {
-            SyncGoogleDrive::dispatch((int) $id, $full);
+            DB::afterCommit(function () use ($id, $full) {
+                SyncGoogleDrive::dispatch((int) $id, $full);
+            });
         }
 
         if ($userIds->isEmpty() && $userId !== null && $userId !== '') {

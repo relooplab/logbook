@@ -249,7 +249,7 @@ In addition to the student workspace, lecturers also have a **personal workspace
 
 Workspace backup to the user's own Google Drive is optional and is connected from the **Backup ke Google Drive** card on the **Profile** page.
 
-- **Connecting**: the **Hubungkan Google Drive** button opens Google consent with the `drive.file` scope (only files created by the app).
+- **Connecting**: the **Hubungkan Google Drive** button opens Google consent with the `drive.file` scope (to create and update files created by the app) and `openid email` only to read the Google account's email address.
 - **What is backed up**: students — their program Workspace files; lecturers — **My Workspace**, supervised/examined students' Workspace, and **approved** Finalization files, arranged per student. Root folder: **Logbook – Backup**.
 - **When it runs**: automatically when files change, daily at **02:30 WIB**, and via the **Backup sekarang** button (at most once per 5 minutes).
 - **Deleted files**: files deleted in Logbook remain in Drive.

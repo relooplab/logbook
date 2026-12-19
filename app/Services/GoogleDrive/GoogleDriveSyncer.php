@@ -4,6 +4,7 @@ namespace App\Services\GoogleDrive;
 
 use App\Models\GoogleDriveConnection;
 use App\Models\GoogleDriveItem;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -12,22 +13,26 @@ use Illuminate\Support\Str;
  *
  * Alur: BackupPlan::for(user) dibandingkan dengan peta google_drive_items
  * (unique connection_id + source_key). Per item:
- *  - folder baru -> createFolder; nama berubah -> rename; parent berubah -> move;
- *  - berkas baru -> upload; version berubah -> updateContent (ID Drive sama);
+ *  - folder baru -> adopsi bila ada item Drive ber-appProperties sama, atau createFolder;
+ *  - nama berubah -> rename; parent berubah -> move;
+ *  - berkas baru -> adopsi bila ada, atau upload (metadata membawa appProperties);
+ *  - version berubah -> updateContent (ID Drive sama);
  *  - berkas diarsipkan (parent berubah) -> move ke folder Arsip;
  *  - item yang tidak lagi ada di rencana tidak disentuh (record boleh tetap).
  *
- * `full=true`: tiap item tercatat dicek exists(); hilang -> record dihapus lalu
- * dibuat ulang. `full=false`: tanpa exists(); 404 saat operasi -> item (atau
- * folder induknya) dibuat ulang lalu operasi diulang.
+ * `full=true`: tiap item tercatat dicek exists() kecuali yang sudah diverifikasi
+ * pada full scan yang sama (verified_at >= full_sync_started_at). `full=false`:
+ * tanpa exists(); 404 saat operasi -> item (atau folder induknya) dibuat ulang
+ * lalu operasi diulang.
  *
  * Anggaran waktu habis -> `remaining=true` (pemanggil menjadwalkan lanjutan).
- * Kegagalan satu berkas (selain revoked) dicatat ke `last_error` dan tidak
- * menghentikan berkas lain.
+ * Rate limit / 5xx -> `transient=true` + `retry_after`; pemanggil menjadwalkan
+ * lanjutan dengan delay. Kegagalan satu berkas (selain revoked/transient/budget)
+ * dicatat ke `last_error` dan tidak menghentikan berkas lain.
  */
 class GoogleDriveSyncer
 {
-    public const DEFAULT_BUDGET_SECONDS = 60;
+    public const DEFAULT_BUDGET_SECONDS = 55;
 
     public const MAX_ATTEMPTS = 3;
 
@@ -63,8 +68,12 @@ class GoogleDriveSyncer
     /** Folder yang dibuat ulang di luar alur normal (dihitung ke `created`). */
     private int $recreatedFolders = 0;
 
+    private bool $full = false;
+
+    private ?Carbon $fullStartedAt = null;
+
     /**
-     * @return array{created:int,renamed:int,moved:int,uploaded:int,updated:int,skipped:int,remaining:bool}
+     * @return array{created:int,renamed:int,moved:int,uploaded:int,updated:int,skipped:int,remaining:bool,transient:bool,retry_after:?int}
      */
     public function sync(GoogleDriveConnection $connection, bool $full = false, int $budgetSeconds = self::DEFAULT_BUDGET_SECONDS): array
     {
@@ -72,7 +81,7 @@ class GoogleDriveSyncer
     }
 
     /**
-     * @return array{created:int,renamed:int,moved:int,uploaded:int,updated:int,skipped:int,remaining:bool}
+     * @return array{created:int,renamed:int,moved:int,uploaded:int,updated:int,skipped:int,remaining:bool,transient:bool,retry_after:?int}
      */
     private function run(GoogleDriveConnection $connection, bool $full, int $budgetSeconds): array
     {
@@ -84,15 +93,35 @@ class GoogleDriveSyncer
             'updated' => 0,
             'skipped' => 0,
             'remaining' => false,
+            'transient' => false,
+            'retry_after' => null,
         ];
 
         $started = microtime(true);
 
         $this->connection = $connection;
-        $this->client = new GoogleDriveClient($connection, app(GoogleDriveOAuth::class));
+        $this->client = new GoogleDriveClient(
+            $connection,
+            app(GoogleDriveOAuth::class),
+            $started + $budgetSeconds
+        );
         $this->errors = [];
         $this->recreate = [];
         $this->recreatedFolders = 0;
+        $this->full = $full;
+        $this->fullStartedAt = null;
+
+        if ($full) {
+            $existingStart = $connection->getAttribute('full_sync_started_at');
+
+            if ($existingStart === null || $existingStart === '') {
+                $this->fullStartedAt = now();
+                $connection->full_sync_started_at = $this->fullStartedAt;
+                $connection->save();
+            } else {
+                $this->fullStartedAt = Carbon::parse($existingStart);
+            }
+        }
 
         $plan = BackupPlan::for($connection->user);
 
@@ -133,6 +162,9 @@ class GoogleDriveSyncer
                 'parent_id' => null,
                 'synced_at' => now(),
             ]);
+            if ($this->fullStartedAt !== null) {
+                $root->verified_at = now();
+            }
             $root->save();
             $this->records->put(BackupPlan::ROOT_KEY, $root);
             $this->folderIds[BackupPlan::ROOT_KEY] = $root->drive_id;
@@ -152,7 +184,24 @@ class GoogleDriveSyncer
             $this->position = $index;
             $this->rewindTo = null;
 
-            $this->syncItem($this->plan[$index], $full, $result);
+            try {
+                $this->syncItem($this->plan[$index], $full, $result);
+            } catch (GoogleDriveRevokedException $e) {
+                throw $e;
+            } catch (GoogleDriveBudgetExceededException $e) {
+                $result['remaining'] = true;
+                break;
+            } catch (GoogleDriveException $e) {
+                if ($e->isTransient()) {
+                    $this->errors[] = $e->getMessage();
+                    $result['transient'] = true;
+                    $result['retry_after'] = $e->retryAfter();
+                    $result['remaining'] = true;
+                    break;
+                }
+
+                throw $e;
+            }
 
             if ($this->rewindTo !== null && $rewinds < 20) {
                 // Folder induk dibuat ulang -> ulang dari anak pertamanya agar
@@ -178,8 +227,12 @@ class GoogleDriveSyncer
         if ($result['remaining'] === false && $this->errors === []) {
             $connection->last_synced_at = now();
             $connection->last_error = null;
+
+            if ($full) {
+                $connection->full_sync_started_at = null;
+            }
         } elseif ($this->errors !== []) {
-            $connection->last_error = Str::limit($this->errors[0], 480);
+            $connection->last_error = Str::limit($this->errors[0], 250);
         }
 
         $connection->save();
@@ -204,10 +257,15 @@ class GoogleDriveSyncer
 
             try {
                 if ($full && $record !== null && ! isset($this->recreate[$key])) {
-                    if (! $this->client->exists($record->drive_id)) {
-                        $this->dropRecord($key);
-                        $this->recreate[$key] = true;
-                        $record = null;
+                    if (! $this->alreadyVerified($record)) {
+                        if (! $this->client->exists($record->drive_id)) {
+                            $this->dropRecord($key);
+                            $this->recreate[$key] = true;
+                            $record = null;
+                        } else {
+                            $record->verified_at = now();
+                            $record->save();
+                        }
                     }
                 }
 
@@ -235,9 +293,15 @@ class GoogleDriveSyncer
                 return;
             } catch (GoogleDriveRevokedException $e) {
                 throw $e;
+            } catch (GoogleDriveBudgetExceededException $e) {
+                throw $e;
             } catch (GoogleDriveException $e) {
+                if ($e->isTransient()) {
+                    throw $e;
+                }
+
                 if (! $e->isNotFound() || $attempt >= self::MAX_ATTEMPTS) {
-                    $this->errors[] = $e->getMessage();
+                    $this->errors[] = Str::limit($e->getMessage(), 250);
 
                     return;
                 }
@@ -257,11 +321,34 @@ class GoogleDriveSyncer
                     return;
                 }
 
-                $this->errors[] = $e->getMessage();
+                $this->errors[] = Str::limit($e->getMessage(), 250);
+
+                return;
+            } catch (\Throwable $e) {
+                $message = $e->getMessage();
+                if (! is_string($message) || $message === '') {
+                    $message = get_class($e);
+                }
+
+                $this->errors[] = Str::limit('Gagal memproses "'.$item->name.'": '.$message, 250);
 
                 return;
             }
         }
+    }
+
+    private function alreadyVerified(GoogleDriveItem $record): bool
+    {
+        if ($this->fullStartedAt === null) {
+            return false;
+        }
+
+        $verifiedAt = $record->getAttribute('verified_at');
+        if ($verifiedAt === null || $verifiedAt === '') {
+            return false;
+        }
+
+        return Carbon::parse($verifiedAt)->greaterThanOrEqualTo($this->fullStartedAt);
     }
 
     /**
@@ -275,7 +362,18 @@ class GoogleDriveSyncer
             throw new GoogleDriveException('Folder induk untuk "'.$item->name.'" belum tersedia di Google Drive.');
         }
 
-        $driveId = $this->client->createFolder($item->name, $parentId);
+        $logbookKey = self::logbookKey($this->connection->id, $item->key);
+        $adopted = $this->client->findByLogbookKey($logbookKey);
+
+        if ($adopted !== null) {
+            $this->saveRecord($item, $adopted, GoogleDriveItem::KIND_FOLDER, $parentId);
+            $this->folderIds[$item->key] = $adopted;
+            $result['skipped']++;
+
+            return;
+        }
+
+        $driveId = $this->client->createFolder($item->name, $parentId, ['logbook_key' => $logbookKey]);
 
         $this->saveRecord($item, $driveId, GoogleDriveItem::KIND_FOLDER, $parentId);
         $this->folderIds[$item->key] = $driveId;
@@ -294,12 +392,25 @@ class GoogleDriveSyncer
             throw new GoogleDriveException('Folder induk untuk "'.$item->name.'" belum tersedia di Google Drive.');
         }
 
+        $logbookKey = self::logbookKey($this->connection->id, $item->key);
+        $adopted = $this->client->findByLogbookKey($logbookKey);
+
+        if ($adopted !== null) {
+            // Sudah pernah dibuat di Drive (mis. proses mati sebelum record
+            // tersimpan): adopsi ID dan tandai version dari rencana.
+            $this->saveRecord($item, $adopted, GoogleDriveItem::KIND_FILE, $parentId);
+            $result['skipped']++;
+
+            return;
+        }
+
         $driveId = $this->client->upload(
             $item->name,
             $parentId,
             (string) $item->disk,
             (string) $item->path,
             (string) ($item->mime ?: 'application/octet-stream'),
+            ['logbook_key' => $logbookKey],
         );
 
         $this->saveRecord($item, $driveId, GoogleDriveItem::KIND_FILE, $parentId);
@@ -410,14 +521,20 @@ class GoogleDriveSyncer
 
         // Kolom `name`/`parent_id` ditambahkan lewat migrasi G2; forceFill agar
         // model GoogleDriveItem (di luar scope G2) tidak perlu diubah.
-        $record->forceFill([
+        $attributes = [
             'kind' => $kind,
             'drive_id' => $driveId,
             'version' => $item->version,
             'name' => $item->name,
             'parent_id' => $parentId,
             'synced_at' => now(),
-        ]);
+        ];
+
+        if ($this->fullStartedAt !== null) {
+            $attributes['verified_at'] = now();
+        }
+
+        $record->forceFill($attributes);
         $record->save();
 
         $this->records->put($item->key, $record);
@@ -433,6 +550,14 @@ class GoogleDriveSyncer
         }
 
         unset($this->folderIds[$key]);
+    }
+
+    /**
+     * Kunci idempoten unggah: sha1(connection_id|source_key).
+     */
+    public static function logbookKey(int $connectionId, string $sourceKey): string
+    {
+        return sha1($connectionId.'|'.$sourceKey);
     }
 
     /**
@@ -481,7 +606,9 @@ class GoogleDriveSyncer
         $this->recreate[$key] = true;
 
         try {
-            $driveId = $this->client->createFolder($folder->name, $parentId);
+            $driveId = $this->client->createFolder($folder->name, $parentId, [
+                'logbook_key' => self::logbookKey($this->connection->id, $key),
+            ]);
         } catch (GoogleDriveRevokedException $e) {
             throw $e;
         } catch (GoogleDriveException $e) {

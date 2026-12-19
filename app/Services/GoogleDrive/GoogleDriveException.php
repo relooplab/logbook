@@ -18,6 +18,8 @@ class GoogleDriveException extends RuntimeException
         string $message,
         protected ?int $status = null,
         protected ?string $errorCode = null,
+        protected ?string $reason = null,
+        protected ?int $retryAfter = null,
     ) {
         parent::__construct($message);
     }
@@ -29,6 +31,7 @@ class GoogleDriveException extends RuntimeException
     {
         $status = $response->status();
         $errorCode = null;
+        $reason = null;
 
         try {
             $error = $response->json('error');
@@ -38,6 +41,11 @@ class GoogleDriveException extends RuntimeException
                 $candidate = $error['status'] ?? $error['code'] ?? null;
                 if (is_scalar($candidate)) {
                     $errorCode = (string) $candidate;
+                }
+
+                $reasonCandidate = $error['errors'][0]['reason'] ?? $error['reason'] ?? null;
+                if (is_scalar($reasonCandidate)) {
+                    $reason = (string) $reasonCandidate;
                 }
             }
         } catch (\Throwable) {
@@ -49,14 +57,35 @@ class GoogleDriveException extends RuntimeException
             $errorCode = substr((string) $errorCode, 0, 60);
         }
 
+        if ($reason !== null) {
+            $reason = preg_replace('/[^A-Za-z0-9_]/', '', $reason) ?: null;
+            $reason = substr((string) $reason, 0, 60);
+        }
+
+        $retryAfter = null;
+        $header = $response->header('Retry-After');
+        if (is_string($header) && trim($header) !== '') {
+            $header = trim($header);
+            if (ctype_digit($header)) {
+                $retryAfter = max(0, (int) $header);
+            } else {
+                $timestamp = strtotime($header);
+                if ($timestamp !== false) {
+                    $retryAfter = max(0, $timestamp - time());
+                }
+            }
+        }
+
+        $detail = $errorCode ?? $reason;
+
         $message = sprintf(
             '%s gagal (HTTP %d%s).',
             $context,
             $status,
-            $errorCode ? ', '.$errorCode : ''
+            $detail ? ', '.$detail : ''
         );
 
-        return new static($message, $status, $errorCode);
+        return new static($message, $status, $errorCode, $reason, $retryAfter);
     }
 
     /**
@@ -76,10 +105,48 @@ class GoogleDriveException extends RuntimeException
     }
 
     /**
+     * Alasan error Google (mis. userRateLimitExceeded) bila ada.
+     */
+    public function reason(): ?string
+    {
+        return $this->reason;
+    }
+
+    /**
+     * Detik dari header Retry-After bila ada.
+     */
+    public function retryAfter(): ?int
+    {
+        return $this->retryAfter;
+    }
+
+    /**
      * Apakah kegagalan adalah 404 (berkas/folder tidak ditemukan).
      */
     public function isNotFound(): bool
     {
         return $this->status === 404;
+    }
+
+    /**
+     * 429 atau 403 dengan alasan kuota/rate limit.
+     */
+    public function isRateLimited(): bool
+    {
+        if ($this->status === 429) {
+            return true;
+        }
+
+        return $this->status === 403
+            && in_array($this->reason, ['userRateLimitExceeded', 'rateLimitExceeded'], true);
+    }
+
+    /**
+     * Kegagalan sementara yang sebaiknya diulang dengan jeda.
+     */
+    public function isTransient(): bool
+    {
+        return $this->isRateLimited()
+            || ($this->status !== null && $this->status >= 500 && $this->status <= 599);
     }
 }

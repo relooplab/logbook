@@ -48,8 +48,13 @@ class PrivacyPageTest extends TestCase
 
         $res->assertSee('Kebijakan Privasi')
             ->assertSee('Tanggal berlaku: 19 Desember 2026')
-            ->assertSee('drive.file')
-            ->assertSee('Limited Use')
+        ->assertSee('drive.file')
+        ->assertSee('openid email')
+        ->assertDontSee('berkala')
+        ->assertSee('pengelola melakukan backup data secara manual/operasional')
+        ->assertSee('masih menunggu persetujuan dosen lebih dari 1 bulan')
+        ->assertSee('tidak memiliki program aktif lain')
+        ->assertSee('Limited Use')
             ->assertSee('https://developers.google.com/terms/api-services-user-data-policy', false)
             ->assertSee('https://myaccount.google.com/permissions', false)
             ->assertSee('privasi@logbook.test')
@@ -74,6 +79,13 @@ class PrivacyPageTest extends TestCase
     public function test_login_page_footer_links_to_privacy(): void
     {
         $this->get(route('login'))->assertOk()
+            ->assertSee(route('privacy'), false)
+            ->assertSee('Kebijakan Privasi');
+    }
+
+    public function test_landing_page_footer_links_to_privacy(): void
+    {
+        $this->get(route('landing'))->assertOk()
             ->assertSee(route('privacy'), false)
             ->assertSee('Kebijakan Privasi');
     }

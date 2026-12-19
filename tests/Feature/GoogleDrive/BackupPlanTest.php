@@ -461,4 +461,19 @@ class BackupPlanTest extends TestCase
             }
         }
     }
+
+    public function test_workspace_file_missing_from_disk_is_skipped_from_plan(): void
+    {
+        $mhs = $this->makeUser('mahasiswa');
+        $program = $this->makeProgram($mhs);
+        $ada = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'ada.pdf']);
+        $hilang = $this->makeWorkspaceFile($program, ['bab' => 'Bab 1', 'original_name' => 'hilang.pdf']);
+
+        Storage::disk('local')->delete($hilang->path);
+
+        $plan = $this->planKeyed($mhs);
+
+        $this->assertArrayHasKey('wf:'.$ada->id, $plan);
+        $this->assertArrayNotHasKey('wf:'.$hilang->id, $plan);
+    }
 }

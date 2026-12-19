@@ -254,7 +254,7 @@ Selain workspace mahasiswa, dosen juga memiliki **workspace pribadi** melalui me
 
 Backup Workspace ke Google Drive milik pengguna bersifat opsional dan dihubungkan dari kartu **Backup ke Google Drive** di halaman **Profil**.
 
-- **Menghubungkan**: tombol **Hubungkan Google Drive** membuka izin Google dengan scope `drive.file` (hanya berkas yang dibuat aplikasi).
+- **Menghubungkan**: tombol **Hubungkan Google Drive** membuka izin Google dengan scope `drive.file` (membuat dan memperbarui berkas buatan aplikasi) dan `openid email` hanya untuk membaca alamat email akun Google.
 - **Isi backup**: mahasiswa — berkas Workspace program; dosen — **Workspace Saya**, Workspace mahasiswa bimbingan/uji, dan berkas Finalisasi yang **sudah disetujui**, tersusun per mahasiswa. Folder akar: **Logbook – Backup**.
 - **Kapan berjalan**: otomatis saat berkas berubah, terjadwal harian **02:30 WIB**, dan tombol **Backup sekarang** (maks. sekali per 5 menit).
 - **Berkas dihapus**: berkas yang dihapus di Logbook tetap tersimpan di Drive.

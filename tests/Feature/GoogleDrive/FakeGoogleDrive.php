@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\GoogleDrive;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -24,6 +25,12 @@ class FakeGoogleDrive
 
     /** @var list<string> nama berkas yang unggahannya dibuat gagal 500 */
     public array $failUploadNames = [];
+
+    /** @var list<string> nama berkas yang unggahannya melempar ConnectionException */
+    public array $failConnectionNames = [];
+
+    /** @var array<string, array{status:int, headers?:array<string,string>, body?:array<string,mixed>}> */
+    public array $uploadFailures = [];
 
     public function install(): self
     {
@@ -88,6 +95,7 @@ class FakeGoogleDrive
         if ($method === 'POST') {
             $parents = array_values((array) ($request['parents'] ?? []));
             $name = (string) ($request['name'] ?? '');
+            $appProperties = (array) ($request['appProperties'] ?? []);
 
             if ($parents !== [] && ! isset($this->items[$parents[0]])) {
                 $this->requests[] = ['method' => 'createFolder', 'id' => null, 'name' => $name, 'parents' => $parents];
@@ -96,13 +104,31 @@ class FakeGoogleDrive
             }
 
             $newId = 'fld-'.(++$this->sequence);
-            $this->items[$newId] = ['name' => $name, 'parents' => $parents, 'kind' => 'folder'];
-            $this->requests[] = ['method' => 'createFolder', 'id' => $newId, 'name' => $name, 'parents' => $parents];
+            $this->items[$newId] = ['name' => $name, 'parents' => $parents, 'kind' => 'folder', 'appProperties' => $appProperties];
+            $this->requests[] = ['method' => 'createFolder', 'id' => $newId, 'name' => $name, 'parents' => $parents, 'appProperties' => $appProperties];
 
             return Http::response(['id' => $newId], 200);
         }
 
         if ($method === 'GET') {
+            if ($id === null && isset($query['q'])) {
+                $this->requests[] = ['method' => 'list', 'q' => (string) $query['q']];
+                $value = null;
+                if (preg_match("/value='([^']+)'/", (string) $query['q'], $m)) {
+                    $value = $m[1];
+                }
+                $files = [];
+                if ($value !== null) {
+                    foreach ($this->items as $itemId => $item) {
+                        if (($item['appProperties']['logbook_key'] ?? null) === $value) {
+                            $files[] = ['id' => $itemId];
+                        }
+                    }
+                }
+
+                return Http::response(['files' => $files], 200);
+            }
+
             $this->requests[] = ['method' => 'exists', 'id' => $id];
 
             if ($id === null || ! isset($this->items[$id])) {
@@ -168,6 +194,24 @@ class FakeGoogleDrive
             $metadata = json_decode((string) ($parts['metadata']['contents'] ?? '{}'), true) ?: [];
             $name = (string) ($metadata['name'] ?? '');
             $parents = array_values((array) ($metadata['parents'] ?? []));
+            $appProperties = (array) ($metadata['appProperties'] ?? []);
+
+            if (in_array($name, $this->failConnectionNames, true)) {
+                $this->requests[] = ['method' => 'uploadConnectionError', 'id' => null, 'name' => $name, 'parents' => $parents];
+
+                throw new ConnectionException('simulasi koneksi terputus saat unggah '.$name);
+            }
+
+            if (isset($this->uploadFailures[$name])) {
+                $failure = $this->uploadFailures[$name];
+                $this->requests[] = ['method' => 'uploadFailed', 'id' => null, 'name' => $name, 'parents' => $parents, 'status' => $failure['status']];
+
+                return Http::response(
+                    $failure['body'] ?? ['error' => ['code' => $failure['status'], 'status' => 'ERROR']],
+                    $failure['status'],
+                    $failure['headers'] ?? []
+                );
+            }
 
             if (in_array($name, $this->failUploadNames, true)) {
                 $this->requests[] = ['method' => 'uploadFailed', 'id' => null, 'name' => $name, 'parents' => $parents, 'status' => 500];
@@ -182,8 +226,8 @@ class FakeGoogleDrive
             }
 
             $newId = 'file-'.(++$this->sequence);
-            $this->items[$newId] = ['name' => $name, 'parents' => $parents, 'kind' => 'file'];
-            $this->requests[] = ['method' => 'upload', 'id' => $newId, 'name' => $name, 'parents' => $parents];
+            $this->items[$newId] = ['name' => $name, 'parents' => $parents, 'kind' => 'file', 'appProperties' => $appProperties];
+            $this->requests[] = ['method' => 'upload', 'id' => $newId, 'name' => $name, 'parents' => $parents, 'appProperties' => $appProperties];
 
             return Http::response(['id' => $newId], 200);
         }

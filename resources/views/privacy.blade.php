@@ -49,7 +49,7 @@
             <p>Data hanya dapat diakses oleh pihak dalam program — mahasiswa, pembimbing, penguji, dan admin institusi — sesuai hak aksesnya, serta oleh penyedia infrastruktur server yang menjalankan aplikasi.</p>
 
             <h2>4. Google Drive (opsional)</h2>
-            <p>Backup ke Google Drive hanya aktif bila Anda menghubungkannya sendiri dari halaman Profil. Aplikasi meminta scope <code>drive.file</code> saja:</p>
+            <p>Backup ke Google Drive hanya aktif bila Anda menghubungkannya sendiri dari halaman Profil. Aplikasi meminta scope <code>drive.file</code> untuk berkas backup dan <code>openid email</code> hanya untuk membaca alamat email akun Google Anda:</p>
             <ul>
                 <li>Aplikasi hanya membuat dan memperbarui berkas backup di folder <strong>Logbook – Backup</strong> pada Google Drive Anda.</li>
                 <li>Aplikasi tidak membaca, mengubah, atau menghapus berkas lain di Drive Anda.</li>
@@ -60,11 +60,11 @@
             <p>Penggunaan dan pemindahan informasi yang diterima dari Google API oleh Logbook mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan Limited Use.</p>
 
             <h2>5. Penyimpanan &amp; keamanan</h2>
-            <p>Aplikasi diakses melalui HTTPS, token layanan pihak ketiga disimpan terenkripsi, dan server di-backup secara berkala.</p>
+            <p>Aplikasi diakses melalui HTTPS, token layanan pihak ketiga disimpan terenkripsi, dan pengelola melakukan backup data secara manual/operasional.</p>
             <p>Masa simpan data mengikuti perintah terjadwal yang berjalan di server:</p>
             <ul>
                 <li>Akun yang tidak memverifikasi email dihapus otomatis setelah 7 hari.</li>
-                <li>Mahasiswa yang programnya tidak disetujui dosen dalam 1 bulan dihapus otomatis.</li>
+                <li>Mahasiswa yang permintaan programnya masih menunggu persetujuan dosen lebih dari 1 bulan (dan tidak memiliki program aktif lain) dihapus otomatis.</li>
                 <li>Data lain disimpan selama akun aktif atau selama diperlukan institusi.</li>
             </ul>
 

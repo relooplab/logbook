@@ -4,6 +4,7 @@ namespace Tests\Feature\GoogleDrive;
 
 use App\Jobs\SyncGoogleDrive;
 use App\Models\GoogleDriveConnection;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
@@ -99,6 +100,26 @@ class GoogleDriveSyncEntrypointsTest extends TestCase
         $second->assertSessionHas('error');
         $this->assertStringContainsString('Coba lagi', (string) session('error'));
         Queue::assertPushed(SyncGoogleDrive::class, 1);
+    }
+
+    public function test_sync_now_when_job_already_queued_reports_already_in_queue_without_dispatch(): void
+    {
+        Queue::fake();
+
+        $mhs = $this->makeUser('mahasiswa');
+        $this->makeConnection($mhs);
+
+        $job = new SyncGoogleDrive($mhs->id, true);
+        $lock = new UniqueLock(app('cache')->store());
+        $this->assertTrue($lock->acquire($job));
+
+        $response = $this->actingAs($mhs)->post(route('google-drive.sync'));
+
+        $response->assertStatus(302);
+        $response->assertSessionHas('success', 'Backup sudah dalam antrean.');
+        Queue::assertNotPushed(SyncGoogleDrive::class);
+
+        $lock->release($job);
     }
 
     public function test_sync_now_without_connection_flashes_error_and_dispatches_nothing(): void

@@ -8,8 +8,11 @@ use App\Models\User;
 use App\Services\GoogleDrive\GoogleDriveException;
 use App\Services\GoogleDrive\GoogleDriveFeature;
 use App\Services\GoogleDrive\GoogleDriveOAuth;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Bus\Dispatcher as BusDispatcher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -79,6 +82,15 @@ class GoogleDriveController extends Controller
 
         $existing = $user->googleDriveConnection;
         $previousEmail = $existing?->google_email;
+        $previousRefreshToken = null;
+
+        if ($existing !== null) {
+            try {
+                $previousRefreshToken = $existing->refresh_token;
+            } catch (\Throwable) {
+                // Token lama tidak bisa didekripsi — tetap lanjut.
+            }
+        }
 
         $connection = $existing ?? new GoogleDriveConnection(['user_id' => $user->id]);
         $connection->fill([
@@ -90,9 +102,17 @@ class GoogleDriveController extends Controller
             'last_error' => null,
         ]);
 
-        // Ganti akun Google -> folder akar lama tidak berlaku lagi.
+        // Reconnect: cabut refresh token lama (best-effort), lalu bila akun
+        // Google berbeda bersihkan peta item + posisi sinkronisasi akun lama.
+        if ($existing !== null) {
+            $oauth->revoke($previousRefreshToken);
+        }
+
         if ($existing !== null && $previousEmail !== $tokens['google_email']) {
+            $connection->items()->delete();
             $connection->root_folder_id = null;
+            $connection->last_synced_at = null;
+            $connection->full_sync_started_at = null;
         }
 
         $connection->save();
@@ -160,9 +180,24 @@ class GoogleDriveController extends Controller
 
         RateLimiter::hit($key, 5 * 60);
 
-        SyncGoogleDrive::dispatch($user->id, true);
+        $queuedNew = false;
 
-        return redirect()->back()->with('success', 'Backup sedang diproses…');
+        DB::afterCommit(function () use ($user, &$queuedNew) {
+            $job = new SyncGoogleDrive($user->id, true);
+            $lock = new UniqueLock(app('cache')->store());
+
+            if (! $lock->acquire($job)) {
+                return;
+            }
+
+            app(BusDispatcher::class)->dispatch($job);
+            $queuedNew = true;
+        });
+
+        return redirect()->back()->with(
+            'success',
+            $queuedNew ? 'Backup sedang diproses…' : 'Backup sudah dalam antrean.'
+        );
     }
 
     /**
@@ -170,7 +205,7 @@ class GoogleDriveController extends Controller
      */
     protected function afterConnected(GoogleDriveConnection $connection): void
     {
-        SyncGoogleDrive::dispatch($connection->user_id, true);
+        DB::afterCommit(fn () => SyncGoogleDrive::dispatch($connection->user_id, true));
     }
 
     /**
