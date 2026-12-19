@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SyncGoogleDrive;
 use App\Models\GoogleDriveConnection;
 use App\Models\User;
 use App\Services\GoogleDrive\GoogleDriveException;
@@ -10,6 +11,7 @@ use App\Services\GoogleDrive\GoogleDriveOAuth;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * OAuth Google Drive: Hubungkan, callback, Putuskan.
@@ -132,12 +134,43 @@ class GoogleDriveController extends Controller
     }
 
     /**
-     * Titik ekstensi G2: dipanggil setelah koneksi tersimpan (mis. untuk
-     * memicu sinkronisasi penuh / dispatch job). Sengaja kosong di G1.
+     * Tombol "Backup sekarang": antrekan sinkronisasi penuh (full=true).
+     * Dibatasi 1 permintaan per 5 menit per user.
+     */
+    public function syncNow(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorizeUser($user);
+
+        $connection = $user->googleDriveConnection;
+
+        if ($connection === null || $connection->status !== GoogleDriveConnection::STATUS_ACTIVE) {
+            return redirect()->back()
+                ->with('error', 'Google Drive belum terhubung atau koneksi tidak aktif. Hubungkan ulang di Profil.');
+        }
+
+        $key = 'google-drive-sync:'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($key, 1)) {
+            $minutes = (int) ceil(max(1, RateLimiter::availableIn($key)) / 60);
+
+            return redirect()->back()
+                ->with('error', 'Permintaan backup baru saja dikirim. Coba lagi dalam '.$minutes.' menit.');
+        }
+
+        RateLimiter::hit($key, 5 * 60);
+
+        SyncGoogleDrive::dispatch($user->id, true);
+
+        return redirect()->back()->with('success', 'Backup sedang diproses…');
+    }
+
+    /**
+     * Setelah koneksi tersimpan: antrekan sinkronisasi penuh pertama.
      */
     protected function afterConnected(GoogleDriveConnection $connection): void
     {
-        // G2: dispatch SyncGoogleDrive / event GoogleDriveConnected di sini.
+        SyncGoogleDrive::dispatch($connection->user_id, true);
     }
 
     /**

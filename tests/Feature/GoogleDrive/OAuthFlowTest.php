@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -230,6 +231,7 @@ class OAuthFlowTest extends TestCase
 
     public function test_callback_state_is_single_use(): void
     {
+        Queue::fake();
         $this->fakeTokenEndpoint();
 
         $state = $this->startConnect($this->mhs);
@@ -343,6 +345,7 @@ class OAuthFlowTest extends TestCase
 
     public function test_callback_stores_connection_with_encrypted_tokens_and_raw_db_differs(): void
     {
+        Queue::fake();
         $payload = $this->fakeTokenEndpoint();
         $refresh = $payload['refresh_token'];
         $access = $payload['access_token'];
@@ -394,6 +397,7 @@ class OAuthFlowTest extends TestCase
 
     public function test_callback_reads_email_from_userinfo_when_id_token_missing(): void
     {
+        Queue::fake();
         $payload = $this->tokenResponse(['id_token' => null]);
         Http::fake([
             'https://oauth2.googleapis.com/token' => Http::response($payload, 200),
@@ -433,6 +437,7 @@ class OAuthFlowTest extends TestCase
             'status' => GoogleDriveConnection::STATUS_ACTIVE,
         ]);
 
+        Queue::fake();
         $payload = $this->fakeTokenEndpoint(['id_token' => $this->idToken('baru@gmail.com'), 'refresh_token' => 'refresh-BARU']);
 
         $state = $this->startConnect($this->mhs);
@@ -463,6 +468,7 @@ class OAuthFlowTest extends TestCase
             'last_error' => 'error lama',
         ]);
 
+        Queue::fake();
         $this->fakeTokenEndpoint(['id_token' => $this->idToken('sama@gmail.com'), 'refresh_token' => 'refresh-SAMA']);
 
         $state = $this->startConnect($this->mhs);

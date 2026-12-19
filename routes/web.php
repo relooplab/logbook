@@ -522,6 +522,7 @@ Route::middleware([
 ])->group(function () {
     Route::get('/google-drive/connect', [\App\Http\Controllers\GoogleDriveController::class, 'connect'])->name('google-drive.connect');
     Route::get('/google-drive/callback', [\App\Http\Controllers\GoogleDriveController::class, 'callback'])->name('google-drive.callback');
+    Route::post('/google-drive/sync', [\App\Http\Controllers\GoogleDriveController::class, 'syncNow'])->name('google-drive.sync');
     Route::delete('/google-drive', [\App\Http\Controllers\GoogleDriveController::class, 'disconnect'])->name('google-drive.disconnect');
 });
 

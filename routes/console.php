@@ -79,3 +79,9 @@ Schedule::command('finalization:remind')
     ->hourly()
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
+
+// Backup Workspace & Finalisasi ke Google Drive (harian 02:30 WIB).
+Schedule::command('google-drive:sync')
+    ->dailyAt('02:30')
+    ->timezone('Asia/Jakarta')
+    ->withoutOverlapping();
