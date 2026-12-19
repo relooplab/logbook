@@ -231,6 +231,48 @@ Entri itu sudah dijawab lewat revisi. Perbaikan berikutnya dilakukan dengan revi
 
 ---
 
+### A9. Backup ke Google Drive
+
+Fitur opsional untuk menyalin berkas Workspace ke Google Drive milik Anda sendiri. Buka **Profil** → kartu **Backup ke Google Drive** → **Hubungkan Google Drive**, lalu setujui izin di halaman akun Google. Aplikasi meminta izin `drive.file` untuk membuat dan memperbarui berkas backup di folder **Logbook – Backup**, serta `openid email` hanya untuk membaca alamat email akun Google Anda.
+
+**Yang di-backup**
+
+- **Mahasiswa**: berkas Workspace program Anda, disusun per program dan bab.
+- **Dosen**: berkas **Workspace Saya** dan berkas Workspace mahasiswa bimbingan/uji. Berkas **Finalisasi** hanya ikut di-backup setelah **disetujui** dan disusun per mahasiswa.
+
+Contoh susunan folder:
+
+```
+Logbook – Backup/
+├── Tugas Akhir/
+│   └── Workspace/
+│       ├── Bab 1/
+│       │   └── proposal.pdf
+│       └── Arsip/
+└── Workspace Saya/
+    ├── Bab 1/
+    │   └── bahan-ajar.pdf
+    └── Tanpa bab/
+```
+
+Untuk dosen, workspace mahasiswa dan finalisasi berada di bawah `Mahasiswa/<Nama> (<NIM>) – <TA|KP>/Workspace/...` dan `.../Finalisasi/...`.
+
+**Kapan berjalan**
+
+- Otomatis setelah berkas Workspace atau Finalisasi berubah (sekitar 30 detik kemudian), dan untuk koneksi baru langsung disinkronkan penuh.
+- Terjadwal setiap hari pukul **02:30 WIB** untuk semua koneksi aktif.
+- Kapan saja lewat tombol **Backup sekarang** di kartu Profil (dibatasi sekali per 5 menit).
+
+**Catatan penting**
+
+- Berkas yang dihapus atau diarsipkan di Logbook **tetap ada di Drive**; aplikasi tidak menghapus berkas di Drive. Berkas yang diarsipkan dipindahkan ke folder **Arsip**.
+- Berkas Finalisasi yang belum disetujui tidak dikirim. Berkas yang diganti dan disetujui ulang menimpa berkas Drive yang sama.
+- Tombol **Putuskan** menghentikan backup dan menghapus koneksi; berkas yang sudah ada di Drive tetap tersimpan. Konfirmasi ditampilkan sebelum memutus.
+- Bila koneksi terputus (misalnya izin dicabut dari akun Google), kartu menampilkan badge **Koneksi terputus** dan tombol **Hubungkan ulang**. Pesan galat terakhir juga ditampilkan bila ada.
+- Aplikasi hanya dapat mengakses berkas yang dibuatnya sendiri; berkas lain di Drive tidak dibaca, diubah, atau dihapus. Lihat juga [Kebijakan Privasi](/privasi).
+
+---
+
 ## B. Mahasiswa
 
 Urutan yang disarankan untuk mahasiswa baru: **B1 → B2 → B3**. Bagian lain dipakai sesuai tahap bimbingan.

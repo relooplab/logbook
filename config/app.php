@@ -197,6 +197,9 @@ return [
     // Terpisah dari 'locale' karena produksi memakai APP_LOCALE=en.
     'date_locale' => env('APP_DATE_LOCALE', 'id'),
 
+    // Email kontak pengelola untuk halaman Kebijakan Privasi.
+    'privacy_contact' => env('PRIVACY_CONTACT_EMAIL', env('MAIL_FROM_ADDRESS')),
+
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
     /*

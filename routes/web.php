@@ -32,7 +32,9 @@ use App\Http\Controllers\QuickReviewController;
 use App\Http\Controllers\ReviewDraftController;
 use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\PetunjukController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SeminarSubmissionController;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\InstitutionWorkspaceController;
@@ -52,6 +54,12 @@ Route::get('/', LandingController::class)->name('landing');
 // pengguna bisa membacanya sebelum punya akun. Didaftarkan sebelum grup auth
 // supaya /petunjuk/a1 tidak tertangkap route /petunjuk/{topic} yang butuh login.
 Route::get('/petunjuk/a1', [PetunjukController::class, 'publicTopic'])->name('petunjuk.public');
+
+// Kebijakan Privasi terbuka untuk publik (tanpa login).
+Route::get('/privasi', [PrivacyController::class, 'index'])->name('privacy');
+
+// Ketentuan Layanan terbuka untuk publik (tanpa login).
+Route::get('/ketentuan', [TermsController::class, 'index'])->name('terms');
 
 // SEO: robots.txt & sitemap.xml (juga dilayani web server; route ini menjamin
 // ketersediaan saat static file tidak di-serve oleh server).
@@ -509,5 +517,20 @@ Route::middleware('signed')->group(function () {
         ->name('seminar-submission.shared-undangan');
     Route::get('/shared/seminar-submission/{submission}/materi', [SeminarSubmissionController::class, 'sharedDownloadMateri'])
         ->name('seminar-submission.shared-materi');
+});
+
+// ------------------------------------------- backup workspace ke Google Drive
+// Fitur tersembunyi total: 404 bila kredensial OAuth (config services.google_drive)
+// belum diisi. Dicek SEBELUM auth agar keberadaan fitur tidak terungkap.
+Route::middleware([
+    \App\Services\GoogleDrive\EnsureGoogleDriveAccess::class,
+    'ensure.dosen.decision',
+    'ensure.dosen.affiliation',
+    'ensure.email.verified',
+])->group(function () {
+    Route::get('/google-drive/connect', [\App\Http\Controllers\GoogleDriveController::class, 'connect'])->name('google-drive.connect');
+    Route::get('/google-drive/callback', [\App\Http\Controllers\GoogleDriveController::class, 'callback'])->name('google-drive.callback');
+    Route::post('/google-drive/sync', [\App\Http\Controllers\GoogleDriveController::class, 'syncNow'])->name('google-drive.sync');
+    Route::delete('/google-drive', [\App\Http\Controllers\GoogleDriveController::class, 'disconnect'])->name('google-drive.disconnect');
 });
 

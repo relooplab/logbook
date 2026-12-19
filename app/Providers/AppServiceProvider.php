@@ -5,7 +5,11 @@ namespace App\Providers;
 use App\Models\Institution;
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
+use App\Models\ThesisFinalization;
+use App\Models\WorkspaceFile;
 use App\Observers\LogbookEntryObserver;
+use App\Observers\ThesisFinalizationDriveObserver;
+use App\Observers\WorkspaceFileDriveObserver;
 use App\Policies\LogbookEntryPolicy;
 use App\Policies\MahasiswaTaPolicy;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -42,6 +46,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Invalidate cache health indicator saat entry berubah.
         LogbookEntry::observe(LogbookEntryObserver::class);
+
+        // Pemicu sinkronisasi backup Google Drive (workspace & finalisasi).
+        WorkspaceFile::observe(WorkspaceFileDriveObserver::class);
+        ThesisFinalization::observe(ThesisFinalizationDriveObserver::class);
 
         // Paksa skema https bila diakses via reverse-proxy HTTPS.
         if (config('app.force_https')) {
