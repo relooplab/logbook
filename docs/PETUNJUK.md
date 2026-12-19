@@ -409,7 +409,7 @@ Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perb
 
 ![Perbaikan langkah 2: unggah berkas revisi](../public/images/petunjuk/m05-perbaikan-langkah2.webp)
 
-4. **Langkah 3 · Salin**: tandai bagian PDF revisi Anda (tab viewer) lalu klik **Salin ke Jawaban**. Setiap kartu terikat ke anotasinya; pilih **Komentar dosen** dari komentar entri induk atau pilihan **Umum / tidak merujuk komentar tertentu**, lalu lengkapi **Perbaikan Anda** dan **Status** setiap baris. Kartu lama tanpa anotasi bertanda **Perlu anotasi** harus dihapus dan disalin ulang.
+4. **Langkah 3 · Salin**: tandai bagian PDF revisi Anda (tab viewer) lalu klik **Salin ke Jawaban**. Setiap kartu terikat ke anotasinya; pilih **Komentar dosen** dari komentar entri induk atau pilihan **Umum / tidak merujuk komentar tertentu**, lalu lengkapi **Perbaikan yang Dilakukan** dan **Status** setiap baris. Kartu lama tanpa anotasi bertanda **Perlu anotasi** harus dihapus dan disalin ulang.
 
 ![Perbaikan langkah 3: lengkapi jawaban](../public/images/petunjuk/m05-perbaikan-langkah3.webp)
 
