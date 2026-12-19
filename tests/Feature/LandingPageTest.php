@@ -272,6 +272,23 @@ class LandingPageTest extends TestCase
             ->assertDontSee('Kirim Masukan');
     }
 
+    public function test_header_links_to_privacy_and_terms_after_panduan(): void
+    {
+        $html = $this->get(route('landing'))->assertOk()->getContent();
+
+        $desktop = $this->sectionBetween($html, '<nav aria-label="Navigasi utama"', '</nav>');
+        $this->assertStringContainsString('href="'.route('privacy').'"', $desktop);
+        $this->assertStringContainsString('href="'.route('terms').'"', $desktop);
+        $this->assertStringContainsString('title="Kebijakan Privasi" aria-label="Kebijakan Privasi">Privasi</a>', $desktop);
+        $this->assertStringContainsString('title="Ketentuan Layanan" aria-label="Ketentuan Layanan">Ketentuan</a>', $desktop);
+        $this->assertSeeInOrderHtml($desktop, ['Panduan', 'Privasi', 'Ketentuan']);
+
+        $mobile = $this->sectionBetween($html, 'id="landing-mobile-nav"', '</nav>');
+        $this->assertStringContainsString('href="'.route('privacy').'"', $mobile);
+        $this->assertStringContainsString('href="'.route('terms').'"', $mobile);
+        $this->assertSeeInOrderHtml($mobile, ['Panduan', 'Privasi', 'Ketentuan']);
+    }
+
     public function test_landing_page_has_metadata_for_public_sharing(): void
     {
         $this->get(route('landing'))
@@ -352,6 +369,16 @@ class LandingPageTest extends TestCase
             $this->assertNotFalse($found, 'Tidak ditemukan berurutan: '.$needle);
             $position = $found + strlen($needle);
         }
+    }
+
+    private function sectionBetween(string $html, string $startNeedle, string $endNeedle): string
+    {
+        $start = strpos($html, $startNeedle);
+        $this->assertNotFalse($start, 'Tidak ditemukan: '.$startNeedle);
+        $end = strpos($html, $endNeedle, $start);
+        $this->assertNotFalse($end, 'Tidak ditemukan: '.$endNeedle);
+
+        return substr($html, $start, $end - $start + strlen($endNeedle));
     }
 
     public function test_robots_and_sitemap_are_served_for_search_engines(): void

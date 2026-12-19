@@ -76,18 +76,29 @@ class PrivacyPageTest extends TestCase
             ->assertSee('termasuk persyaratan Limited Use');
     }
 
-    public function test_login_page_footer_links_to_privacy(): void
+    public function test_login_page_footer_links_to_privacy_and_terms(): void
     {
         $this->get(route('login'))->assertOk()
             ->assertSee(route('privacy'), false)
-            ->assertSee('Kebijakan Privasi');
+            ->assertSee('Kebijakan Privasi')
+            ->assertSee(route('terms'), false)
+            ->assertSee('Ketentuan Layanan');
     }
 
-    public function test_landing_page_footer_links_to_privacy(): void
+    public function test_privacy_page_links_to_terms(): void
+    {
+        $this->get(route('privacy'))->assertOk()
+            ->assertSee('href="'.route('terms').'"', false)
+            ->assertSee('Ketentuan Layanan');
+    }
+
+    public function test_landing_page_footer_links_to_privacy_and_terms(): void
     {
         $this->get(route('landing'))->assertOk()
             ->assertSee(route('privacy'), false)
-            ->assertSee('Kebijakan Privasi');
+            ->assertSee('Kebijakan Privasi')
+            ->assertSee(route('terms'), false)
+            ->assertSee('Ketentuan Layanan');
     }
 
     public function test_petunjuk_topic_a9_renders_for_student_and_lecturer(): void

@@ -51,6 +51,8 @@
             <a href="#peran" class="hover:text-text-primary transition-colors">Peran</a>
             <a href="#faq" class="hover:text-text-primary transition-colors">FAQ</a>
             <a href="{{ $guide }}" class="hover:text-text-primary transition-colors">Panduan</a>
+            <a href="{{ route('privacy') }}" class="hover:text-text-primary transition-colors" title="Kebijakan Privasi" aria-label="Kebijakan Privasi">Privasi</a>
+            <a href="{{ route('terms') }}" class="hover:text-text-primary transition-colors" title="Ketentuan Layanan" aria-label="Ketentuan Layanan">Ketentuan</a>
         </nav>
         <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-theme-toggle class="landing-icon-button" aria-label="Ganti mode gelap atau terang" title="Mode gelap/terang">
@@ -70,7 +72,7 @@
     </div>
     <nav id="landing-mobile-nav" aria-label="Navigasi seluler" class="landing-mobile-nav hidden lg:hidden" hidden>
         <div class="landing-container flex flex-col gap-1 pb-4 text-sm font-medium">
-            <a href="#alur">Alur</a><a href="#fitur">Fitur</a><a href="#peran">Peran</a><a href="#faq">FAQ</a><a href="{{ $guide }}">Panduan</a>
+            <a href="#alur">Alur</a><a href="#fitur">Fitur</a><a href="#peran">Peran</a><a href="#faq">FAQ</a><a href="{{ $guide }}">Panduan</a><a href="{{ route('privacy') }}" title="Kebijakan Privasi" aria-label="Kebijakan Privasi">Privasi</a><a href="{{ route('terms') }}" title="Ketentuan Layanan" aria-label="Ketentuan Layanan">Ketentuan</a>
             @auth
                 <a href="{{ route('dashboard') }}" class="sm:hidden landing-accent-blue">Ke Dashboard</a>
             @else

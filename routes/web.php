@@ -34,6 +34,7 @@ use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SeminarSubmissionController;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\InstitutionWorkspaceController;
@@ -56,6 +57,9 @@ Route::get('/petunjuk/a1', [PetunjukController::class, 'publicTopic'])->name('pe
 
 // Kebijakan Privasi terbuka untuk publik (tanpa login).
 Route::get('/privasi', [PrivacyController::class, 'index'])->name('privacy');
+
+// Ketentuan Layanan terbuka untuk publik (tanpa login).
+Route::get('/ketentuan', [TermsController::class, 'index'])->name('terms');
 
 // SEO: robots.txt & sitemap.xml (juga dilayani web server; route ini menjamin
 // ketersediaan saat static file tidak di-serve oleh server).
