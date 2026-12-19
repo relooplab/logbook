@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Storage;
  * - Dosen: `Workspace Saya/<bab|Tanpa bab>` (+ `Arsip`) untuk berkas pribadi
  *   (workspace_files.user_id = dosen, mahasiswa_ta_id null); dan untuk program
  *   yang dosennya terkait + sudah diberi akses ->
- *   `Mahasiswa/<Nama> (<NIM>) – <TA|KP>/Workspace/...` + `/Finalisasi/...`.
+ *   `<Tugas Akhir|Kerja Praktik>/<Nama> (<NIM>)/Workspace/...` + `/Finalisasi/...`.
  * - Admin / role lain: rencana kosong.
  *
  * Key item berbasis ID (bukan nama), sehingga rename = ganti nama item Drive
@@ -36,8 +36,6 @@ class BackupPlan
     public const OWN_NAME = 'Workspace Saya';
 
     public const MHS_KEY = 'mhs';
-
-    public const MHS_NAME = 'Mahasiswa';
 
     public const WS_NAME = 'Workspace';
 
@@ -78,7 +76,20 @@ class BackupPlan
             self::appendDosenPrograms($items, $user);
         }
 
-        return $items;
+        // Urutan induk → anak: telusuri terbalik agar hanya rantai induk
+        // berkas fisik yang lolos seleksi ikut dibuat, termasuk root.
+        $needed = [];
+        foreach (array_reverse($items) as $item) {
+            if ($item->isFolder() && ! isset($needed[$item->key])) {
+                continue;
+            }
+            $needed[$item->key] = true;
+            if ($item->parentKey !== null) {
+                $needed[$item->parentKey] = true;
+            }
+        }
+
+        return array_values(array_filter($items, fn (BackupItem $item) => isset($needed[$item->key])));
     }
 
     /**
@@ -198,7 +209,8 @@ class BackupPlan
             return;
         }
 
-        $items[] = self::folder(self::MHS_KEY, self::ROOT_KEY, self::MHS_NAME);
+        $items[] = self::folder('program:ta', self::ROOT_KEY, 'Tugas Akhir');
+        $items[] = self::folder('program:kp', self::ROOT_KEY, 'Kerja Praktik');
 
         $files = self::workspaceFilesOfPrograms($programs->pluck('id')->all());
         $finalizations = ThesisFinalization::whereIn('mahasiswa_ta_id', $programs->pluck('id')->all())
@@ -207,7 +219,7 @@ class BackupPlan
 
         foreach ($programs as $program) {
             $prefix = self::MHS_KEY.':'.$program->id;
-            $items[] = self::folder($prefix, self::MHS_KEY, self::safeName(self::dosenProgramName($program)));
+            $items[] = self::folder($prefix, $program->isKp() ? 'program:kp' : 'program:ta', self::safeName(self::dosenProgramName($program)));
             $items[] = self::folder($prefix.':ws', $prefix, self::WS_NAME);
 
             self::appendWorkspaceFiles($items, $prefix.':ws', $files->get($program->id) ?? collect());
@@ -216,20 +228,19 @@ class BackupPlan
     }
 
     /**
-     * `Nama (NIM) – TA` (bagian NIM dilewati bila kosong).
+     * `Nama (NIM)` (bagian NIM dilewati bila kosong).
      */
     private static function dosenProgramName(MahasiswaTa $program): string
     {
         $name = trim((string) ($program->mahasiswa?->name ?? ''));
         $nim = trim((string) ($program->mahasiswa?->nim ?? ''));
-        $label = $program->isKp() ? 'KP' : 'TA';
 
         $who = $name === '' ? self::EMPTY_NAME : $name;
         if ($nim !== '') {
             $who .= ' ('.$nim.')';
         }
 
-        return $who.' – '.$label;
+        return $who;
     }
 
     // ------------------------------------------------------------------ dosen

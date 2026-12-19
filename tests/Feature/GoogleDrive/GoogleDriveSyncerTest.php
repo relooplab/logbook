@@ -48,6 +48,26 @@ class GoogleDriveSyncerTest extends TestCase
 
     // ------------------------------------------------------------------ dasar
 
+    public function test_first_backup_waits_for_a_real_file_and_does_not_repeat_writes(): void
+    {
+        $fake = (new FakeGoogleDrive())->install();
+        $dosen = $this->makeUser('dosen');
+        $program = $this->makeProgram($this->makeUser('mahasiswa'), ['pembimbing_1_id' => $dosen->id]);
+        $connection = $this->makeConnection($dosen);
+        $this->sync($connection);
+        $this->assertSame([], $fake->requests);
+        $this->assertNull($connection->fresh()->root_folder_id);
+
+        $this->makeWorkspaceFile($program, ['bab' => 'Bab 1']);
+        $result = $this->sync($connection->fresh());
+        $this->assertSame(5, $result['created']);
+        $this->assertSame(1, $result['uploaded']);
+        $this->assertSame('Tugas Akhir', $this->record('program:ta')->name);
+        $fake->resetLog();
+        $this->sync($connection->fresh());
+        $this->assertSame([], $fake->writes());
+    }
+
     public function test_first_run_creates_folders_and_uploads_files(): void
     {
         $fake = (new FakeGoogleDrive())->install();
@@ -286,7 +306,7 @@ class GoogleDriveSyncerTest extends TestCase
 
         $first = $this->sync($connection);
 
-        $this->assertSame(6, $first['created']);
+        $this->assertSame(4, $first['created']); // Root, program, mahasiswa, Finalisasi.
         $this->assertSame(1, $first['uploaded']);
 
         $coverKey = 'fin:'.$fin->id.':cover';
@@ -512,7 +532,7 @@ class GoogleDriveSyncerTest extends TestCase
         (new FakeGoogleDrive())->install();
 
         $mhs = $this->makeUser('mahasiswa');
-        $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($this->makeProgram($mhs));
         $connection = $this->makeConnection($mhs, ['access_token_expires_at' => now()->subMinute()]);
 
         $this->expectException(GoogleDriveRevokedException::class);

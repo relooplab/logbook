@@ -117,7 +117,7 @@ class SyncGoogleDriveJobTest extends TestCase
         (new FakeGoogleDrive())->install();
 
         $mhs = $this->makeUser('mahasiswa');
-        $this->makeProgram($mhs);
+        $this->makeWorkspaceFile($this->makeProgram($mhs));
         $connection = $this->makeConnection($mhs, ['access_token_expires_at' => now()->subMinute()]);
 
         $this->runJob($mhs->id);
