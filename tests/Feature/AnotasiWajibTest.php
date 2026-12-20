@@ -172,15 +172,6 @@ class AnotasiWajibTest extends AuditSmokeTest
         $draft = $this->makeRevisiDraft($this->entrySubmitted);
         $comment = $this->makeComment($draft, 'Metodologi sudah diperbaiki.', 3);
 
-        // Komentar dosen kosong -> ditolak validasi request.
-        $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
-            'draft_id' => $draft->id,
-            'parent_entry_id' => $this->entrySubmitted->id,
-            'tanggal_pengiriman' => now()->toDateString(),
-            'riwayat_perbaikan' => [$this->rowFor($comment, ['komentar_dosen' => ''])],
-            'submit' => '1',
-        ])->assertSessionHasErrors('riwayat_perbaikan.0.komentar_dosen');
-
         // Kartu tanpa anotasi -> ditolak server.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
             'draft_id' => $draft->id,
@@ -195,16 +186,18 @@ class AnotasiWajibTest extends AuditSmokeTest
             'submit' => '1',
         ])->assertSessionHasErrors(['riwayat_perbaikan' => LogbookEntry::ANOTASI_REQUIRED_MESSAGE]);
 
-        // Anotasi valid + komentar dosen -> sukses.
+        // Aturan baru: pesan dosen tidak perlu diketik ulang (komentar_dosen
+        // kosong sah) — yang wajib adalah anotasi bukti + tanggapan.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
             'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
-            'riwayat_perbaikan' => [$this->rowFor($comment, ['komentar_dosen' => 'Perbaiki metodologi.'])],
+            'riwayat_perbaikan' => [$this->rowFor($comment, ['komentar_dosen' => ''])],
             'submit' => '1',
         ])->assertRedirect(route('logbook.show', $draft));
 
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
+        $this->assertSame('', $draft->fresh()->riwayat_perbaikan[0]['komentar_dosen']);
     }
 
     public function test_edit_teks_kartu_tersalin_tetap_terikat_anotasi_dan_tersimpan(): void
@@ -242,7 +235,9 @@ class AnotasiWajibTest extends AuditSmokeTest
 
         $final = $draft->fresh();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $final->status);
-        $this->assertSame('Hal. 7 (diedit)', $final->riwayat_perbaikan[0]['halaman']);
+        // Halaman diturunkan server dari anotasi sumber (halaman 2), bukan
+        // dari string halaman yang diketik klien.
+        $this->assertSame('Hal. 2', $final->riwayat_perbaikan[0]['halaman']);
         $this->assertSame($comment->id, $final->riwayat_perbaikan[0]['anotasi_comment_id']);
     }
 
@@ -292,9 +287,11 @@ class AnotasiWajibTest extends AuditSmokeTest
         $row = $this->rowFor($comment);
         $entry->update(['riwayat_perbaikan' => [$row]]);
 
-        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment))->assertOk();
+        // Bukti yang sudah terkirim tidak boleh dihapus (spesifikasi G1a).
+        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment))->assertForbidden();
 
         $this->assertCount(1, $entry->fresh()->riwayat_perbaikan);
+        $this->assertNotNull($comment->fresh());
         $this->assertSame($comment->id, $entry->fresh()->riwayat_perbaikan[0]['anotasi_comment_id']);
     }
 

@@ -27,16 +27,20 @@ class UpdateLogbookEntryRequest extends FormRequest
 
         $rules = ['progres_kendala' => ['nullable', 'string', 'max:500']];
 
-        // Alur anotasi-dulu: edit boleh menyimpan tabel kosong; tabel wajib
-        // lengkap hanya saat kirim ke dosen (dijaga submit()). Berlaku untuk
-        // revisi maupun logbook induk yang step 3-nya memakai kartu jawaban.
+        // Alur anotasi-dulu: edit boleh menyimpan tabel kosong; validasi
+        // kelengkapan saat kirim dijaga LogbookEvidenceService.
         $rules['riwayat_perbaikan'] = ['nullable', 'array'];
+        $rules['riwayat_perbaikan.*.row_id'] = ['nullable', 'string', 'max:64'];
         $rules['riwayat_perbaikan.*.halaman'] = ['nullable', 'string', 'max:255'];
         $rules['riwayat_perbaikan.*.komentar_dosen'] = ['nullable', 'string', 'max:1000'];
         $rules['riwayat_perbaikan.*.komentar_comment_id'] = ['nullable', 'integer', 'min:1'];
         $rules['riwayat_perbaikan.*.anotasi_comment_id'] = ['nullable', 'integer', 'min:1'];
         $rules['riwayat_perbaikan.*.perbaikan'] = ['nullable', 'string', 'max:2000'];
         $rules['riwayat_perbaikan.*.status'] = ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)];
+        $rules['riwayat_perbaikan.*.kategori'] = ['nullable', 'in:Progres,Pertanyaan,Kendala'];
+        $rules['content_version'] = ['nullable', 'integer', 'min:1'];
+        $rules['file_version'] = ['nullable', 'integer', 'min:1'];
+        $rules['operation_id'] = ['nullable', 'string', 'max:100'];
 
         if ($isRevisi) {
             $rules['tanggal_pengiriman'] = ['required', 'date', 'before_or_equal:today'];

@@ -34,6 +34,8 @@ class PdfComment extends Model
         'is_resolved',
         'resolution_status',
         'payload',
+        'file_version',
+        'operation_id',
     ];
 
     protected function casts(): array
@@ -45,6 +47,7 @@ class PdfComment extends Model
             'y2' => 'float',
             'is_resolved' => 'boolean',
             'payload' => 'array',
+            'file_version' => 'integer',
         ];
     }
 
@@ -68,6 +71,31 @@ class PdfComment extends Model
             $payload['body'][0]['resolved'] = $this->is_resolved;
             $payload['body'][0]['resolution_status'] = $status;
             $this->payload = $payload;
+        }
+    }
+
+    /**
+     * Ubah teks anotasi tanpa menyentuh geometri, target, atau sumber
+     * masukan dosen. `comment` dan payload W3C body[0].value selalu satu isi.
+     */
+    public function syncText(string $text): void
+    {
+        $this->comment = $text;
+        $payload = $this->payload;
+        if (is_array($payload)) {
+            if (isset($payload['body'][0]) && is_array($payload['body'][0])) {
+                $payload['body'][0]['value'] = $text;
+                $this->payload = $payload;
+            } elseif (array_key_exists('comment', $payload) || array_key_exists('text', $payload)) {
+                // Payload flat legacy: jaga bentuk lama tetap satu isi.
+                if (array_key_exists('comment', $payload)) {
+                    $payload['comment'] = $text;
+                }
+                if (array_key_exists('text', $payload)) {
+                    $payload['text'] = $text;
+                }
+                $this->payload = $payload;
+            }
         }
     }
 

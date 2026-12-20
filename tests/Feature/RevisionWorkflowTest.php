@@ -1320,10 +1320,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'y2' => 0.2,
         ])->assertCreated();
 
-        // 3) Tarik anotasi menjadi tabel tanpa isi manual.
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
-            ->assertOk()->assertJsonPath('pulled', 1);
-
+        // 3) Anotasi endpoint otomatis membuat kartu; pull tetap idempoten.
         $rows = $draft->fresh()->riwayat_perbaikan;
         $this->assertCount(1, $rows);
         $this->assertSame('Hal. 3', $rows[0]['halaman']);
@@ -1679,8 +1676,9 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'pos_x' => 0.1, 'pos_y' => 0.1, 'x2' => 0.3, 'y2' => 0.2,
         ])->assertCreated();
 
+        // Anotasi endpoint draf langsung membuat kartu; pull tidak menggandakan.
         $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
-            ->assertOk()->assertJsonPath('pulled', 1);
+            ->assertOk()->assertJsonPath('pulled', 0);
 
         $rows = $draft->fresh()->riwayat_perbaikan;
         $this->assertSame(LogbookEntry::PERBAIKAN_DRAF, $rows[0]['status']);
@@ -1710,7 +1708,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         // Tarikan ganda (auto-pull + klik Salin) tidak boleh menggandakan baris.
         $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
-            ->assertOk()->assertJsonPath('pulled', 1);
+            ->assertOk()->assertJsonPath('pulled', 0);
         $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
             ->assertOk()->assertJsonPath('pulled', 0);
 

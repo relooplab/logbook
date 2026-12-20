@@ -47,8 +47,13 @@ class LogbookEntry extends Model
 
     /** Pesan galat wajib anotasi (ID) saat kirim. */
     public const ANOTASI_REQUIRED_MESSAGE = 'Setiap jawaban harus berasal dari anotasi di PDF. Tandai di PDF lalu klik Salin.';
-
     public const ANOTASI_MIN_MESSAGE = 'Buat minimal 1 anotasi di PDF lalu klik Salin.';
+    public const REVISI_STATUS_REQUIRED_MESSAGE = 'Pilih status Sudah, Sebagian, atau Belum untuk setiap tanggapan.';
+    public const REVISI_REASON_REQUIRED_MESSAGE = 'Tuliskan tanggapan atau alasan untuk status Sebagian/Belum.';
+    public const ANOTASI_EMPTY_MESSAGE = 'Catatan anotasi tidak boleh kosong. Tulis catatan pada PDF lalu kirim ulang.';
+    public const KATEGORI_INVALID_MESSAGE = 'Kategori hanya boleh Progres, Pertanyaan, atau Kendala.';
+    public const STALE_VERSION_MESSAGE = 'Data sudah berubah di tab lain. Muat ulang lalu coba lagi.';
+    public const FILE_VERSION_CONFLICT_MESSAGE = 'Berkas PDF sudah berubah versi. Muat ulang halaman lalu tandai ulang.';
 
     public const KARTU_BELUM_LENGKAP_MESSAGE = 'Lengkapi kartu jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.';
 
@@ -118,6 +123,9 @@ class LogbookEntry extends Model
         'reviewed_at',
         'review_opened_at',
         'review_opened_by',
+        'content_version',
+        'file_version',
+        'operation_id',
     ];
 
     protected function casts(): array
@@ -132,6 +140,8 @@ class LogbookEntry extends Model
             'reviewed_at' => 'datetime',
             'archived_at' => 'datetime',
             'review_opened_at' => 'datetime',
+            'content_version' => 'integer',
+            'file_version' => 'integer',
         ];
     }
 

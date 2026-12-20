@@ -52,18 +52,20 @@ class StoreLogbookEntryRequest extends FormRequest
             'addressed_dosen_id' => ['nullable', Rule::in($ta?->allDosenIds() ?? [])],
             'tanggal_bimbingan' => ['required', 'date', 'before_or_equal:today'],
             'topik' => ['required', 'string', 'max:255'],
-            // Step 3 kartu jawaban opsional untuk sesi biasa: draf boleh
-            // kosong, kirim pun boleh tanpa kartu (mode ringan). Revisi
-            // tetap wajib lewat StoreRevisiRequest. Pesan untuk dosen
-            // opsional (maks 500).
+            // Pesan untuk dosen opsional dan bukan pengganti anotasi.
             'progres_kendala' => ['nullable', 'string', 'max:500'],
             'riwayat_perbaikan' => ['nullable', 'array'],
-            'riwayat_perbaikan.*.halaman' => [$submit ? 'required' : 'nullable', 'string', 'max:255'],
-            'riwayat_perbaikan.*.komentar_dosen' => [$submit ? 'required' : 'nullable', 'string', 'max:1000'],
+            'riwayat_perbaikan.*.row_id' => ['nullable', 'string', 'max:64'],
+            'riwayat_perbaikan.*.halaman' => ['nullable', 'string', 'max:255'],
+            'riwayat_perbaikan.*.komentar_dosen' => ['nullable', 'string', 'max:1000'],
             'riwayat_perbaikan.*.komentar_comment_id' => ['nullable', 'integer', 'min:1'],
             'riwayat_perbaikan.*.anotasi_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.perbaikan' => [$submit ? 'required' : 'nullable', 'string', 'max:2000'],
-            'riwayat_perbaikan.*.status' => [$submit ? 'required' : 'nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
+            'riwayat_perbaikan.*.perbaikan' => ['nullable', 'string', 'max:2000'],
+            'riwayat_perbaikan.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
+            'riwayat_perbaikan.*.kategori' => ['nullable', 'in:Progres,Pertanyaan,Kendala'],
+            'content_version' => ['nullable', 'integer', 'min:1'],
+            'file_version' => ['nullable', 'integer', 'min:1'],
+            'operation_id' => ['nullable', 'string', 'max:100'],
             'lampiran' => [$hasDraftFile ? 'nullable' : 'required', 'file', 'mimes:'.$mimes, 'max:'.$maxKb],
         ];
 
