@@ -107,7 +107,9 @@ class QuickReviewWorkspaceTest extends AuditSmokeTest
 
         // Antrean berisi entrySubmitted (logbook) + revisi baru → buka item revisi langsung.
         $this->actingAs($this->dosen)->get(route('quick-review.index', ['item' => $revision->id]))->assertOk()
-            ->assertSee('1 dari 2 diperbaiki')->assertSee('50%')->assertSee('Hal. 54')
+            ->assertSee('data-review-domain-summary', false)
+            ->assertSee('ditanggapi')
+            ->assertDontSee('1 dari 2 diperbaiki')->assertDontSee('50%')->assertSee('Hal. 54')
             ->assertSee('Komentar halaman asli')->assertSee('Perbaiki bab hasil terlebih dahulu.')
             ->assertSee('Template saya')->assertDontSee('Template dosen lain');
 

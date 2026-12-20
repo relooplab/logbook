@@ -74,7 +74,7 @@
         @include('logbook.partials.review.thread', ['logbook' => $logbook])
         @include('logbook.partials.review.feedback', ['logbook' => $logbook])
         @include('logbook.partials.review.notes', ['logbook' => $logbook])
-        @include('logbook.partials.review.context', ['logbook' => $logbook, 'useFeedbackButtons' => empty($reviewWorkspace), 'lastFeedback' => $lastFeedback ?? null])
+        @include('logbook.partials.review.context', ['logbook' => $logbook, 'useFeedbackButtons' => $canReview && $logbook->status === 'submitted' && empty($reviewWorkspace), 'lastFeedback' => $lastFeedback ?? null])
 
     </div>
     </div>

@@ -28,7 +28,7 @@
             @endif
         </div>
         @if (collect($logbook->riwayat_perbaikan ?? [])->isNotEmpty())
-            <p class="text-sm text-text-secondary mt-1">{{ $logbook->completePerbaikanRows()->count() }} dari {{ count($logbook->riwayat_perbaikan ?? []) }} jawaban ditandai sudah oleh mahasiswa.</p>
+            <p class="text-sm text-text-secondary mt-1" data-review-domain-summary>{{ \App\Support\Logbook\ReviewSummaryPresenter::text($reviewSummary ?? [], $reviewMatrix ?? null, (bool) ($reviewIsReviewer ?? false)) }}</p>
         @endif
         <p class="mt-1 text-xs text-text-secondary" data-review-draft-status role="status" aria-live="polite">
             @if ($reviewDraft)

@@ -86,7 +86,18 @@ class QuickReviewController extends Controller
             ]);
         }
 
-        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry', 'reviewWorkspace'));
+        $reviewSummary = [];
+        $reviewMatrix = null;
+        $reviewIsReviewer = false;
+        if ($entry) {
+            $projection = $reviewWorkspace['projection'] ?? app(\App\Services\Logbook\ReviewRoundService::class)
+                ->projection($entry, $request->user());
+            $reviewSummary = $projection['summary'] ?? [];
+            $reviewMatrix = $projection['review'] ?? null;
+            $reviewIsReviewer = $request->user()->can('review', $entry);
+        }
+
+        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer'));
     }
 
     /**

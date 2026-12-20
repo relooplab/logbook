@@ -39,7 +39,7 @@
             @include('logbook.partials.review.thread', ['logbook' => $entry])
             @include('logbook.partials.review.feedback', ['logbook' => $entry])
             @include('logbook.partials.review.notes', ['logbook' => $entry])
-            @include('logbook.partials.review.context', ['logbook' => $entry, 'useFeedbackButtons' => empty($reviewWorkspace), 'lastFeedback' => $lastFeedback])
+            @include('logbook.partials.review.context', ['logbook' => $entry, 'useFeedbackButtons' => auth()->user()->can('review', $entry) && $entry->status === 'submitted' && empty($reviewWorkspace), 'lastFeedback' => $lastFeedback])
         </div>
         <aside class="detail-workspace-panel space-y-4" aria-label="Dokumen dan tindakan">
             @include('logbook.partials.review.mini', ['logbook' => $entry])

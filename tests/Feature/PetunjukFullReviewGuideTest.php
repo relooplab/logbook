@@ -41,7 +41,7 @@ class PetunjukFullReviewGuideTest extends TestCase
         $m = $this->userWithRole('mahasiswa');
 
         $b3 = $this->actingAs($m)->get('/petunjuk/b3')->assertOk();
-        foreach (['Kategori catatan baru (opsional)', 'Pakai teks kartu', 'Perlu anotasi', 'Review Ringkasan', 'Ini topik baru, bukan jawaban revisi'] as $label) {
+        foreach (['Kategori catatan baru (opsional)', 'Pakai teks kartu', 'Perlu anotasi', 'Tandai untuk baris ini', 'Review Ringkasan', 'Ini topik baru, bukan jawaban revisi', 'Tersimpan'] as $label) {
             $b3->assertSee($label);
         }
         $b3->assertSee(asset('images/petunjuk/m03-logbook-langkah3.webp'), false)
@@ -80,7 +80,7 @@ class PetunjukFullReviewGuideTest extends TestCase
             ->assertSee(asset('images/petunjuk/d05d-blokir-persetujuan.webp'), false);
 
         $c6 = $this->actingAs($d)->get('/petunjuk/c6')->assertOk();
-        foreach (['Simpan & Berikutnya', 'Berikutnya dalam antrean', 'Template', 'Sebelumnya'] as $label) {
+        foreach (['Simpan & Berikutnya', 'Berikutnya dalam antrean', 'Template', 'Sebelumnya', 'Draf Belum Tersimpan', 'Lanjut tanpa menyimpan'] as $label) {
             $c6->assertSee($label);
         }
         $c6->assertSee(asset('images/petunjuk/d07b-quick-revisi-dialog.webp'), false);

@@ -106,7 +106,8 @@ class DetailWorkspaceTest extends AuditSmokeTest
 
         $response->assertOk()
             ->assertSee('>Jawaban Mahasiswa</h2>', false)
-            ->assertSee('1 dari 2 diperbaiki')
+            ->assertSee('data-review-domain-summary', false)
+            ->assertDontSee('1 dari 2 diperbaiki')
             ->assertSee('>Masukan Anda</p>', false)
             ->assertSee('>Perbaikan mahasiswa</p>', false)
             ->assertSee('Perbaiki data tabel.')

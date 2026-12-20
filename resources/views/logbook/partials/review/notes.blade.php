@@ -2,15 +2,34 @@
     // Kartu catatan perbaikan compact (dipakai show & quick-review).
     $notesUser = auth()->user();
     $notesOwner = $notesUser->isMahasiswa() && $logbook->mahasiswaTa?->isMember($notesUser);
+    $notesIsRevision = $logbook->jenis === 'revisi';
+    $notesReviewer = $notesUser->isDosen();
     $revisionRows = collect($logbook->riwayat_perbaikan ?? []);
+    // Baris terstruktur baru (beranotasi/poin/permintaan) pada logbook progres
+    // adalah catatan mahasiswa, bukan komentar dosen; mahasiswa cukup melihat
+    // jumlah catatan. Baris kartu lama tetap ditampilkan agar diskusi/balasan
+    // dan data legacy tidak hilang. Reviewer selalu melihat baris.
+    $notesHasModernStudentRows = $revisionRows->contains(fn ($row) => is_array($row) && (
+        ! empty($row['anotasi_comment_id'])
+        || ! empty($row['review_request_id'])
+        || ! empty($row['point_id'])
+    ));
+    $notesShowRows = $notesIsRevision || $notesReviewer || ! $notesHasModernStudentRows;
     $readyRevisions = $logbook->completePerbaikanRows()->count();
     $needsAttentionRevisions = $revisionRows->count() - $readyRevisions;
-    $completedRevisions = $revisionRows->filter(fn ($row) => ($row['status'] ?? null) === 'Sudah')->count();
-    $revisionPercent = $revisionRows->count() ? (int) round($completedRevisions / $revisionRows->count() * 100) : 0;
+    // Satu ringkasan domain untuk semua peran (tidak menghitung persen atau
+    // "diperbaiki" dari baris Sudah saja).
+    $notesSummaryText = \App\Support\Logbook\ReviewSummaryPresenter::text(
+        $reviewSummary ?? [],
+        $reviewMatrix ?? null,
+        (bool) ($reviewIsReviewer ?? false),
+    );
+    $notesSummaryPercent = \App\Support\Logbook\ReviewSummaryPresenter::progressPercent($reviewSummary ?? []);
+    $notesRequiredTotal = (int) ($reviewSummary['required'] ?? 0);
+    $notesAnsweredTotal = (int) ($reviewSummary['answered'] ?? 0);
     // Label sadar-peran (berbasis role, bukan ability): dosen membaca
     // transkrip masukannya sendiri + perbaikan mahasiswa; mahasiswa membaca
     // komentar dosen + perbaikannya.
-    $notesReviewer = $notesUser->isDosen();
     $notesKomentarLabel = $notesReviewer ? 'Masukan Anda' : 'Komentar dosen';
     $notesPerbaikanLabel = $notesReviewer ? 'Perbaikan mahasiswa' : 'Perbaikan Anda';
     $notesTitle = $notesReviewer ? 'Jawaban Mahasiswa' : 'Jawaban';
@@ -31,23 +50,23 @@
             return '';
         }
     };
-    // Taut ke anotasi sumber (id tersimpan, fallback cocok teks) untuk chip
-    // status + aksi tandai selesai. Relasi sudah eager-load di controller.
+    // Sumber dosen hanya dari ID eksplisit (komentar_comment_id) yang sah
+    // untuk entri thread ini dan ditulis dosen. Anotasi mahasiswa
+    // (anotasi_comment_id) adalah bukti, bukan sumber; tidak ada pencocokan teks.
     $sourcePool = collect([$logbook->comments ?? collect(), $logbook->parentEntry?->comments ?? collect()])->flatten();
     $sourceById = $sourcePool->keyBy('id');
-    $sourceByText = [];
-    foreach ($sourcePool as $sc) {
-        $st = trim((string) ($sc->comment ?? ''));
-        if ($st !== '' && ! isset($sourceByText[$st])) $sourceByText[$st] = $sc;
-    }
     $sourceStatusLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Selesai'];
-    $rowSource = function ($r) use ($sourceById, $sourceByText) {
-        foreach (['anotasi_comment_id', 'komentar_comment_id'] as $linkKey) {
-            $id = $r[$linkKey] ?? null;
-            if ($id && isset($sourceById[$id])) return $sourceById[$id];
+    $validSourceIds = $sourcePool->filter(function ($sc) use ($logbook) {
+        $authorOk = $sc->user?->isDosen() ?? false;
+        $entryOk = in_array((int) $sc->logbook_entry_id, array_filter([(int) $logbook->id, (int) $logbook->parent_entry_id]), true);
+        return $authorOk && $entryOk && ($sc->file_type ?? \App\Models\PdfComment::FILE_TYPE_DRAFT) === \App\Models\PdfComment::FILE_TYPE_DRAFT;
+    })->pluck('id')->map(fn ($id) => (int) $id)->all();
+    $rowSource = function ($r) use ($sourceById, $validSourceIds) {
+        $id = ! empty($r['komentar_comment_id']) ? (int) $r['komentar_comment_id'] : 0;
+        if ($id > 0 && in_array($id, $validSourceIds, true)) {
+            return $sourceById->get($id);
         }
-        $t = trim((string) ($r['komentar_dosen'] ?? ''));
-        return ($t !== '' && isset($sourceByText[$t])) ? $sourceByText[$t] : null;
+        return null;
     };
     $ackLabel = function ($r) {
         if (empty($r['dosen_reply_ack'])) return null;
@@ -59,24 +78,29 @@
         }
     };
 @endphp
-@if ($revisionRows->isNotEmpty())
+@if ($revisionRows->isNotEmpty() || ! $notesIsRevision)
     <section class="card p-4 sm:p-5" aria-labelledby="revision-list-title">
         <div class="mb-3">
             <h2 id="revision-list-title" class="font-heading font-semibold text-lg text-text-primary">{{ $notesTitle }}</h2>
             <p class="text-sm text-text-secondary mt-1">{{ $notesDesc }}</p>
         </div>
-        @if ($needsAttentionRevisions > 0 && $notesOwner && $logbook->isEditable())
+        @if ($notesIsRevision && $needsAttentionRevisions > 0 && $notesOwner && $logbook->isEditable())
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
                 <span class="font-medium">{{ $needsAttentionRevisions }} dari {{ $revisionRows->count() }} baris belum lengkap</span>
                 <a href="{{ route('logbook.edit', $logbook) }}" class="font-semibold text-brand hover:underline">Lengkapi →</a>
             </div>
-        @elseif ($needsAttentionRevisions > 0 && $notesUser->can('review', $logbook))
+        @elseif ($notesIsRevision && $needsAttentionRevisions > 0 && $notesUser->can('review', $logbook))
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
                 <span class="font-medium">{{ $needsAttentionRevisions }} dari {{ $revisionRows->count() }} jawaban belum lengkap</span>
             </div>
         @endif
-        <div class="flex items-center gap-3 mb-3 text-sm"><span>{{ $completedRevisions }} dari {{ $revisionRows->count() }} diperbaiki</span><div class="h-2 flex-1 rounded-full bg-bg-hover overflow-hidden" role="progressbar" aria-label="Progres perbaikan" aria-valuenow="{{ $completedRevisions }}" aria-valuemin="0" aria-valuemax="{{ $revisionRows->count() }}"><div class="h-full bg-status-success rounded-full" style="width: {{ $revisionPercent }}%"></div></div><span>{{ $revisionPercent }}%</span></div>
+        <div class="flex flex-wrap items-center gap-3 mb-3 text-sm" data-review-domain-summary><span>{{ $notesSummaryText }}</span>
+            @if ($notesIsRevision && $notesRequiredTotal > 0)
+                <div class="h-2 flex-1 rounded-full bg-bg-hover overflow-hidden" role="progressbar" aria-label="Kewajiban tanggapan terjawab" aria-valuenow="{{ $notesAnsweredTotal }}" aria-valuemin="0" aria-valuemax="{{ $notesRequiredTotal }}"><div class="h-full bg-status-success rounded-full" style="width: {{ $notesSummaryPercent }}%"></div></div>
+            @endif
+        </div>
         <div class="sr-only">{{ $notesReviewer ? 'Transkrip masukan Anda dan perbaikan mahasiswa' : 'Komentar dosen dan perbaikan Anda' }}</div>
+        @if ($notesShowRows)
         <div class="space-y-3" data-jawaban-table data-save-url="{{ $canReplyRows ? route('logbook.jawaban-reply', $logbook) : '' }}" data-ack-url="{{ $isRowOwner ? route('logbook.jawaban-ack', $logbook) : '' }}" data-entry-id="{{ $logbook->id }}">
             @forelse ($revisionRows as $r)
                 @php $revisionStatus = $r['status'] ?? '—'; $rowSrc = $rowSource($r); @endphp
@@ -147,7 +171,8 @@
                 <p class="py-2 text-sm text-text-secondary">Belum ada catatan perbaikan.</p>
             @endempty
         </div>
-        @if ($canReplyRows)
+        @endif
+        @if ($canReplyRows && $notesShowRows)
             <script>
                 (function () {
                     var table = document.querySelector('[data-jawaban-table]');
@@ -221,7 +246,7 @@
                 })();
             </script>
         @endif
-        @if ($isRowOwner)
+        @if ($isRowOwner && $notesShowRows)
             <script>
                 (function () {
                     var table = document.querySelector('[data-jawaban-table]');

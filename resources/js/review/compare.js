@@ -42,18 +42,30 @@ function unavailable(reason, text, extra = {}) {
  */
 export function compareTargets(point, documents, currentEntryId) {
   const requests = Array.isArray(point?.requests) ? point.requests : [];
-  const req = requests.length ? requests[requests.length - 1] : null;
   const list = Array.isArray(documents) ? documents : [];
+  // Panel "Versi lama" hanya untuk dokumen versi sebelumnya yang benar-benar
+  // ditampilkan (induk langsung). Sumber bukti dari versi lain tidak dipinjam.
+  const oldDoc = list.find((doc) => Number(doc?.entry_id) !== Number(currentEntryId)) || null;
+  const oldDocId = oldDoc ? Number(oldDoc.entry_id) : null;
+  const matching = requests.filter((r) => r && oldDocId != null && Number(r.source_entry_id ?? r.entry_id ?? null) === oldDocId);
+  const req = matching.length ? matching[matching.length - 1] : null;
+  const latestAny = requests.length ? requests[requests.length - 1] : null;
 
   let oldTarget;
-  if (!req) {
+  if (!requests.length) {
     oldTarget = unavailable('Tidak ada permintaan tertulis untuk versi sebelumnya.', point?.text);
+  } else if (!req) {
+    oldTarget = unavailable('Bukti permintaan ini berada di versi lain, bukan di dokumen pembanding — menampilkan teks tersimpan.', latestAny?.text || point?.text, {
+      entryId: latestAny?.source_entry_id ?? point?.origin_entry_id ?? null,
+      doc: findDocument(list, latestAny?.source_entry_id ?? point?.origin_entry_id),
+    });
   } else {
-    const sourceEntryId = req.source_entry_id ?? point?.origin_entry_id ?? null;
+    const sourceEntryId = Number(req.source_entry_id ?? oldDocId);
     const doc = findDocument(list, sourceEntryId);
     const text = req.text || point?.text || '';
     const hasDoc = doc !== null && doc.has_file !== false;
-    const hasPlace = req.page_number != null || req.location != null;
+    const page = req.page_number != null ? req.page_number : (req.location?.page ?? null);
+    const hasPlace = page != null;
     const linkOk = req.source_link_valid !== false && req.source_file_available !== false && req.location_available !== false;
     if (!linkOk || !hasDoc || !hasPlace) {
       oldTarget = unavailable('Bukti lama tidak tersedia — menampilkan teks tersimpan.', text, {
@@ -65,7 +77,7 @@ export function compareTargets(point, documents, currentEntryId) {
         reason: null,
         entryId: sourceEntryId,
         doc,
-        page: req.page_number != null ? Number(req.page_number) : null,
+        page: Number(page),
         location: req.location || null,
         text,
       };
@@ -73,7 +85,7 @@ export function compareTargets(point, documents, currentEntryId) {
   }
 
   const responses = (Array.isArray(point?.responses) ? point.responses : []).filter(
-    (r) => r && (r.is_current_entry === true || Number(r.entry_id) === Number(currentEntryId)),
+    (r) => r && Number(r.entry_id) === Number(currentEntryId),
   );
   const resp = responses.length ? responses[responses.length - 1] : null;
   const newText = resp?.reason || point?.text || '';

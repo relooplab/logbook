@@ -663,7 +663,15 @@ class LogbookController extends Controller
                 ->config($logbook, $request->user(), 'detail');
         }
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace'));
+        // Satu ringkasan domain untuk semua peran; angka tidak dihitung ulang
+        // di tampilan dan data privat reviewer tidak ikut untuk non-reviewer.
+        $projection = $reviewWorkspace['projection'] ?? app(\App\Services\Logbook\ReviewRoundService::class)
+            ->projection($logbook, $request->user());
+        $reviewSummary = $projection['summary'] ?? [];
+        $reviewMatrix = $projection['review'] ?? null;
+        $reviewIsReviewer = $request->user()->can('review', $logbook);
+
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer'));
     }
 
     // ---------------------------------------------------------------- edit
