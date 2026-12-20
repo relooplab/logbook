@@ -397,16 +397,22 @@ class AnotasiWajibTest extends AuditSmokeTest
 
     public function test_label_komentar_dosen_wajib_di_form_logbook_dan_revisi(): void
     {
+        // Desain G2a: tidak ada kolom manual "Komentar dosen (wajib)"; kewajiban
+        // berasal dari permintaan dosen pada ruang kerja yang sama.
         $create = $this->actingAs($this->mhs)->get(route('logbook.create'))->assertOk()->getContent();
-        $expected = 'Komentar dosen <span class="text-status-pending">(wajib)</span>';
-        $this->assertStringContainsString($expected, $create);
+        $this->assertStringNotContainsString('Komentar dosen <span class="text-status-pending">(wajib)</span>', $create);
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][komentar_dosen]"', $create);
+        $this->assertStringContainsString('id="student-workspace-root"', $create);
+        $this->assertStringContainsString('3. Jawaban', $create);
         $this->assertStringNotContainsString('wajib bila dari salinan', $create);
 
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
         $revisi = $this->actingAs($this->mhs)
             ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
             ->assertOk()->getContent();
-        $this->assertStringContainsString($expected, $revisi);
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][komentar_dosen]"', $revisi);
+        $this->assertStringContainsString('id="student-workspace-root"', $revisi);
+        $this->assertStringContainsString('Permintaan Wajib', $revisi);
         $this->assertStringNotContainsString('wajib bila dari salinan', $revisi);
     }
 
@@ -419,10 +425,9 @@ class AnotasiWajibTest extends AuditSmokeTest
         $create = $this->actingAs($this->mhs)
             ->get(route('logbook.create', ['draft_id' => $draft->id]))
             ->assertOk()->getContent();
-        $this->assertStringContainsString(
-            '<span class="perbaikan-needs-badge hidden" data-card-badge>Belum lengkap</span>',
-            $create
-        );
+        // Desain G2a: kartu terhubung memakai badge sah dan menautkan halaman anotasi,
+        // bukan badge "Belum lengkap" manual.
+        $this->assertStringContainsString('<span class="badge badge-success">', $create);
         $this->assertStringContainsString('Anotasi hal. 2', $create);
     }
 }

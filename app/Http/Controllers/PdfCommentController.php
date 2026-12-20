@@ -243,13 +243,16 @@ class PdfCommentController extends Controller
                     }
                 }
 
-                return ['comment' => $fresh->fresh(), 'entry' => $entry->fresh(), 'row' => $row];
+                return ['comment' => $fresh->fresh(), 'entry' => $entry->fresh(), 'row' => $row, 'student_evidence' => $isStudentEvidence];
             });
         } catch (LogbookConflictException $e) {
             $this->conflict(LogbookEntry::findOrFail($comment->logbook_entry_id), $e->getMessage());
         }
 
         $freshComment = $result['comment'];
+        if (($result['student_evidence'] ?? false) && $result['entry']->submitted_at === null) {
+            app(\App\Services\Logbook\CatatanPerbaikanExporter::class)->generate($result['entry']->fresh());
+        }
 
         return response()->json(array_merge([
             'ok' => true,
@@ -361,10 +364,14 @@ class PdfCommentController extends Controller
                     ]);
                 }
 
-                return ['entry' => $entry->fresh(), 'deleted' => true, 'changed' => $changed];
+                return ['entry' => $entry->fresh(), 'deleted' => true, 'changed' => $changed, 'student_evidence' => $isStudentAnnotation];
             });
         } catch (LogbookConflictException $e) {
             $this->conflict(LogbookEntry::findOrFail($comment->logbook_entry_id), $e->getMessage());
+        }
+
+        if (($result['student_evidence'] ?? false) && $result['entry']->submitted_at === null) {
+            app(\App\Services\Logbook\CatatanPerbaikanExporter::class)->generate($result['entry']->fresh());
         }
 
         return response()->json([

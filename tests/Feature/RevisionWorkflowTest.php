@@ -257,12 +257,12 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
     public function test_new_manual_card_defaults_to_draft_status(): void
     {
-        $this->actingAs($this->mhs)
-            ->get(route('logbook.create-revisi'))
-            ->assertOk()
-            ->assertSee('<option value="">— Pilih —</option>', false)
-            ->assertDontSee('<option value="Sudah" selected', false)
-            ->assertDontSee('<option value="Draf"', false);
+        // Desain G2a: tidak ada select status manual kartu; status tanggapan
+        // dipilih pada panel workspace (bukan default "Draf").
+        $html = $this->actingAs($this->mhs)->get(route('logbook.create-revisi'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('<option value="Draf"', $html);
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][status]"', $html);
+        $this->assertStringContainsString('Tidak ada yang perlu direvisi', $html);
     }
 
     public function test_submit_without_reupload_keeps_draft_file(): void
@@ -549,15 +549,16 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertOk()
             ->getContent();
 
-        foreach (['Sudah', 'Sebagian', 'Belum'] as $s) {
-            $this->assertStringContainsString('name="addressed_comment_status['.$comment->id.']" value="'.$s.'"', $html);
-        }
-        $this->assertStringContainsString('data-komentar-select', $html);
+        // Desain G2a: radio status komentar manual diganti panel tanggapan
+        // workspace dengan tiga status (Sudah/Sebagian/Belum) dan anotasi PDF baru.
+        $this->assertStringNotContainsString('name="addressed_comment_status[', $html);
+        $this->assertStringContainsString('id="student-workspace-root"', $html);
+        $this->assertStringContainsString('Sudah', $html);
+        $this->assertStringContainsString('Sebagian', $html);
+        $this->assertStringContainsString('Belum', $html);
         $this->assertStringContainsString('Tambahkan sitasi primer', $html);
-        $this->assertStringNotContainsString('<option value="Sudah" selected', $html);
-        // Urutan kartu: komentar dulu, lalu halaman+perbaikan sebaris.
-        $this->assertTrue(strpos($html, 'riwayat-komentar-0') < strpos($html, 'riwayat-halaman-0'));
-        $this->assertTrue(strpos($html, 'riwayat-halaman-0') < strpos($html, 'riwayat-perbaikan-0'));
+        $this->assertStringNotContainsString('<option value="Draf"', $html);
+        $this->assertStringContainsString('Anotasi hal. 3', $html);
     }
 
     public function test_edit_redirects_both_draft_kinds_to_wizard(): void
@@ -725,11 +726,11 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $doc2 = new \DOMDocument;
         @$doc2->loadHTML($scoped);
         $xpath2 = new \DOMXPath($doc2);
-        $options = $xpath2->query('//select[@data-komentar-select]//option[@data-comment-id]');
-        $this->assertGreaterThan(0, $options->length);
-        foreach ($options as $opt) {
-            $this->assertSame((string) $commentA->id, $opt->getAttribute('data-comment-id'));
-        }
+        // Desain G2a: konteks induk terpilih menampilkan komentar induk itu saja.
+        $this->assertStringContainsString('data-parent-feedback="'.$this->entrySubmitted->id.'"', $scoped);
+        $this->assertStringContainsString('Komentar induk A unik.', $scoped);
+        $this->assertStringNotContainsString('Komentar induk B unik.', $scoped);
+        $this->assertSame(0, $xpath2->query('//option[@data-comment-id]')->length);
     }
 
     public function test_open_draft_is_excluded_from_parent_dropdown(): void
@@ -1614,7 +1615,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $html = $this->actingAs($this->mhs)
             ->get(route('logbook.create-revisi', ['parent_entry_id' => $this->entrySubmitted->id]))
             ->assertOk()->getContent();
-        $this->assertStringContainsString('data-anotasi-open', $html);
+        $this->assertStringContainsString('id="student-workspace-root"', $html);
         $this->assertStringContainsString('Draf tersimpan sendiri', $html);
 
         // FIX 5: gate kirim nonaktif sejak muat (bukan menunggu ketikan).
@@ -1642,35 +1643,28 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->get(route('logbook.create-revisi', ['draft_id' => $draft->id]))
             ->assertOk()->getContent();
 
-        // F1+F2: urutan Komentar -> Halaman + Perbaikan sebaris -> Status (status terakhir).
-        $posHalaman = strpos($html, 'name="riwayat_perbaikan[0][halaman]"');
-        $posKomentar = strpos($html, 'name="riwayat_perbaikan[0][komentar_dosen]"');
-        $posPerbaikan = strpos($html, 'name="riwayat_perbaikan[0][perbaikan]"');
-        $posStatus = strpos($html, 'name="riwayat_perbaikan[0][status]"');
-        $this->assertNotFalse($posHalaman);
-        $this->assertTrue($posKomentar < $posHalaman && $posHalaman < $posPerbaikan && $posPerbaikan < $posStatus);
+        // Desain G2a: tidak ada input manual kartu; ruang kerja workspace menggantinya.
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][komentar_dosen]"', $html);
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][perbaikan]"', $html);
+        $this->assertStringNotContainsString('name="riwayat_perbaikan[0][status]"', $html);
+        $this->assertStringContainsString('id="student-workspace-root"', $html);
+        $this->assertStringContainsString('data-server-fallback', $html);
 
-        // F3: panel review read-only + tombol Ubah kembali ke langkah 2.
+        // F3: panel review read-only + tombol Ubah kembali ke langkah 3.
         $this->assertStringContainsString('Pesan untuk Dosen', $html);
         $this->assertStringContainsString('data-ubah-pesan', $html);
 
         // R3+R4: heading hasil + anchor kartu.
         $this->assertStringContainsString('3. Salin</h2>', $html);
         $this->assertStringContainsString('id="kartu-perbaikan"', $html);
+        $this->assertStringContainsString('id="workspace-request-list"', $html);
 
-        // R5: label tanggal jujur + R12/R13 kesiapan + R8 live-region + F5 tombol bawah.
+        // R5: label tanggal jujur + R8 live-region + F5 gerbang kirim.
         $this->assertStringContainsString('Tanggal revisi', $html);
         $this->assertStringContainsString('Belum lengkap', $html);
         $this->assertStringContainsString('aria-live="polite"', $html);
-        $this->assertStringContainsString('data-isi-otomatis-bawah', $html);
-        $this->assertStringContainsString('badge-draft', $html);
-
-        // R11: placeholder kontekstual (bukan generik).
-        $this->assertStringContainsString('mis. Hal. 5', $html);
+        $this->assertStringContainsString('badge-pending', $html);
         $this->assertStringContainsString('Anotasi hal.', $html);
-
-        // F4: hapus kartu diizinkan (termasuk kartu terakhir agar legacy bisa dibersihkan).
-        $this->assertStringContainsString('Hapus jawaban ini', $html);
 
         // R1: kunci draf ganda + R9: guard nomor langkah.
         $this->assertStringContainsString('savingDraft', $html);

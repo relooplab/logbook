@@ -135,8 +135,9 @@ class LogbookController extends Controller
             'has_file' => (bool) $draftLampiran,
         ] : null;
         $draftAnnotationPages = $draft ? $draft->annotationPages($request->user()->id) : [];
+        $workspace = $draft ? app(\App\Support\Logbook\StudentWorkspacePresenter::class)->configFor($draft, $request->user()) : null;
 
-        return view('logbook.create', compact('ta', 'nextSesi', 'lastTopik', 'dosenOptions', 'defaultRecipientId', 'deletableEntries', 'pendingRevisions', 'pendingRevisionAction', 'pendingRevisionThreads', 'draft', 'defaultTanggal', 'defaultTopik', 'defaultProgres', 'defaultRecipient', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad', 'resumeDraft', 'workflowLabel', 'combinedStatus'));
+        return view('logbook.create', compact('ta', 'nextSesi', 'lastTopik', 'dosenOptions', 'defaultRecipientId', 'deletableEntries', 'pendingRevisions', 'pendingRevisionAction', 'pendingRevisionThreads', 'draft', 'defaultTanggal', 'defaultTopik', 'defaultProgres', 'defaultRecipient', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad', 'resumeDraft', 'workflowLabel', 'combinedStatus', 'workspace'));
     }
 
     public function createRevisi(Request $request): View
@@ -259,6 +260,7 @@ class LogbookController extends Controller
             'has_file' => (bool) $draftLampiran,
         ] : null;
         $draftAnnotationPages = $draft ? $draft->annotationPages($request->user()->id) : [];
+        $workspace = $draft ? app(\App\Support\Logbook\StudentWorkspacePresenter::class)->configFor($draft, $request->user()) : null;
 
         // Wizard hanya punya target bila ada draf lanjutan, induk yang bisa
         // dijawab, atau konflik aktif. Tanpa ketiganya, blade menampilkan
@@ -301,9 +303,9 @@ class LogbookController extends Controller
             ->values();
 
         return view('logbook.create-revisi', compact(
-            'ta', 'parents', 'selectedParentId', 'parentComments', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
+            'ta', 'parents', 'selectedParentId', 'selectedParent', 'parentComments', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
             'draft', 'defaultTanggal', 'defaultPesan', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad',
-            'hasRevisionTarget', 'resumeDraft', 'deletableEntries', 'workflowLabel', 'combinedStatus'
+            'hasRevisionTarget', 'resumeDraft', 'deletableEntries', 'workflowLabel', 'combinedStatus', 'workspace'
         ));
     }
 
@@ -1047,25 +1049,7 @@ class LogbookController extends Controller
             return;
         }
 
-        try {
-            $pdf = Pdf::loadView('exports.catatan-perbaikan', [
-                'logbook' => $logbook,
-                'riwayat' => $logbook->riwayat_perbaikan,
-                'pesan' => $logbook->progres_kendala,
-            ]);
-
-            $output = $pdf->output();
-            $path = 'catatan/'.$logbook->id.'/'.(string) Str::uuid().'.pdf';
-            Storage::disk('local')->put($path, $output);
-
-            $logbook->update([
-                'catatan_perbaikan_path' => $path,
-                'catatan_original_name' => 'catatan-perbaikan-'.$logbook->id.'.pdf',
-                'catatan_perbaikan_size' => strlen($output),
-            ]);
-        } catch (\Throwable $e) {
-            report($e);
-        }
+        app(\App\Services\Logbook\CatatanPerbaikanExporter::class)->generate($logbook);
     }
 
     /**
@@ -1512,6 +1496,13 @@ class LogbookController extends Controller
     }
 
     // ---------------------------------------------------------------- viewer + comments
+
+    public function workspaceData(Request $request, LogbookEntry $logbook): JsonResponse
+    {
+        $this->authorize('view', $logbook);
+
+        return response()->json(app(\App\Support\Logbook\StudentWorkspacePresenter::class)->configFor($logbook, $request->user()));
+    }
 
     public function viewer(Request $request, LogbookEntry $logbook): View
     {
@@ -3010,19 +3001,39 @@ class LogbookController extends Controller
             'file_version' => ['sometimes', 'integer', 'min:1'],
             'parent_entry_id' => ['nullable', 'integer', 'min:1'],
             'confirm_new_despite_revision' => ['nullable', 'boolean'],
+            'operation_id' => ['nullable', 'string', 'max:100', 'not_in:0'],
         ]);
 
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
         $explicitParent = isset($validated['parent_entry_id']) ? (int) $validated['parent_entry_id'] : null;
+        $opId = filled($validated['operation_id'] ?? null) ? trim((string) $validated['operation_id']) : null;
+        $reused = false;
 
         try {
-            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $validated, $explicitParent) {
+            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $validated, $explicitParent, $opId, &$reused) {
                 // Urutan kunci konsisten: program -> entri -> induk/putaran.
                 $entryPreview = LogbookEntry::findOrFail($logbook->id);
                 $ta = MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
                 $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
                 $fresh->setRelation('mahasiswaTa', $ta);
+
+                // Replay kirim dengan operation_id yang sama setelah sukses:
+                // kembalikan keadaan yang sama tanpa mutasi, versi, atau notifikasi baru.
+                if ($opId !== null && $fresh->submitted_at !== null && $fresh->status === LogbookEntry::STATUS_SUBMITTED) {
+                    $fp = $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_SUBMIT, [
+                        'entry_id' => (int) $fresh->id,
+                        'parent_entry_id' => $explicitParent,
+                    ]);
+                    if ((int) ($fresh->operation_actor_id ?? 0) === $userId
+                        && is_string($fresh->operation_id) && hash_equals($fresh->operation_id, $opId)
+                        && $this->lbOperationMatches($fresh, $fp)) {
+                        $reused = true;
+
+                        return $fresh;
+                    }
+                }
+
                 abort_unless($request->user()->can('submit', $fresh), 403);
                 abort_unless($fresh->isEditable() && $fresh->submitted_at === null, 403);
                 $this->lbRequireVersions($request, $fresh, $validated);
@@ -3063,13 +3074,22 @@ class LogbookController extends Controller
                 ]);
                 $service->validateSubmission($fresh, $rows, $userId);
 
-                $fresh->update([
+                $update = [
                     'status' => LogbookEntry::STATUS_SUBMITTED,
                     'submitted_at' => now(),
                     'sesi_ke' => $fresh->sesi_ke,
                     'riwayat_perbaikan' => $rows ?: null,
                     'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
-                ]);
+                ];
+                if ($opId !== null) {
+                    $update['operation_id'] = $opId;
+                    $update['operation_actor_id'] = $userId;
+                    $update['operation_hash'] = $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_SUBMIT, [
+                        'entry_id' => (int) $fresh->id,
+                        'parent_entry_id' => $explicitParent,
+                    ]);
+                }
+                $fresh->update($update);
 
                 if ($fresh->jenis === LogbookEntry::JENIS_REVISI && $parent) {
                     $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
@@ -3087,11 +3107,14 @@ class LogbookController extends Controller
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
-        $this->lbNotifySubmitted($entry);
+        if (! $reused) {
+            $this->lbNotifySubmitted($entry);
+        }
 
         if ($request->expectsJson()) {
             return response()->json($this->lbState($entry, array_merge([
                 'draft' => false,
+                'reused' => $reused,
             ], $this->lbUrls($entry))));
         }
 
@@ -3270,6 +3293,13 @@ class LogbookController extends Controller
 
         $comment = $result['comment'];
         $entry = $result['entry'];
+        if (! $result['existing'] && $entry->submitted_at === null
+            && $comment->file_type === PdfComment::FILE_TYPE_DRAFT
+            && $result['row'] !== null
+            && ! $comment->user?->isDosen()) {
+            // Ekspor catatan ikut memuat kartu/anotasi baru (sumber teks benar).
+            $this->generateCatatanPerbaikanPdf($entry->fresh());
+        }
         if (! $result['existing']) {
             if ($entry->submitted_at !== null) {
                 $this->bestEffort(fn () => PdfCommentCreated::dispatch($comment));

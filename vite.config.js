@@ -9,6 +9,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/js/pdf-viewer.jsx',
+                'resources/js/student-workspace.jsx',
                 'resources/css/landing.css',
                 'resources/js/landing.js',
                 'resources/css/landing-header.css',

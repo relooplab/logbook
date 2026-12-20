@@ -22,6 +22,8 @@ class OperationFingerprint
 
     public const ACTION_ANNOTATION_CREATE = 'annotation.create';
 
+    public const ACTION_LOGBOOK_SUBMIT = 'logbook.submit';
+
     public static function hash(array $parts): string
     {
         return hash('sha256', (string) json_encode(

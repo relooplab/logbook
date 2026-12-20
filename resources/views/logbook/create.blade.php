@@ -13,29 +13,18 @@
     $userId = auth()->id();
     $programId = $ta->id ?? 0;
     $hasPendingRevision = ($pendingRevisions ?? collect())->isNotEmpty();
-    // Step 3 memakai kartu jawaban yang wajib berasal dari anotasi PDF:
-    // old() → draf → tanpa kartu kosong.
-    $statusOptions = \App\Models\LogbookEntry::PERBAIKAN_STATUSES;
-    $statusOptions3 = array_values(array_filter($statusOptions, fn ($s) => $s !== \App\Models\LogbookEntry::PERBAIKAN_DRAF));
-    $oldRiwayat = old('riwayat_perbaikan', []);
-    $initialRows = $oldRiwayat ?: ($draft?->riwayat_perbaikan ?: []);
-    $cardRows = array_values($initialRows ?: []);
-    $annotationPages = $draftAnnotationPages ?? [];
-    $commentOptions = [];
-    $riwayatErrors = collect($errors->getMessages())
-        ->filter(fn ($messages, $key) => str_starts_with($key, 'riwayat_perbaikan'))
-        ->flatten();
+    $ws = $workspace ?? null;
+    $annotationById = collect($ws['annotations'] ?? [])->keyBy('id');
+    $fallbackRows = $ws['rows'] ?? [];
+    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile']] : null;
 
-    // Langkah yang perlu dibuka ulang saat validasi gagal (kesalahan tetap terlihat).
     $errorStep = 1;
     if ($errors->has('lampiran')) {
         $errorStep = 2;
     }
-    if ($riwayatErrors->isNotEmpty() || $errors->has('progres_kendala')) {
+    if ($errors->has('progres_kendala') || collect($errors->getMessages())->keys()->contains(fn ($k) => str_starts_with($k, 'riwayat_perbaikan'))) {
         $errorStep = 3;
     }
-    // Kembali dari viewer (?step=3&autopull=1): buka langsung langkah yang
-    // diminta; validasi gagal tetap menang agar kesalahan terlihat.
     $initialStep = $errorStep;
     if (!empty($requestedStep) && !$errors->any()) {
         $initialStep = $requestedStep;
@@ -44,7 +33,7 @@
     $steps = [
         1 => ['Info Bimbingan', 'forum', 'Penerima, tanggal & topik'],
         2 => ['Upload File', 'upload_file', 'Unggah file bimbingan'],
-        3 => ['Jawaban', 'build', 'Tandaan jadi jawaban'],
+        3 => ['Jawaban', 'build', 'Tandai & tulis catatan di PDF'],
         4 => ['Review & Kirim', 'send', 'Periksa lalu kirim'],
     ];
 @endphp
@@ -101,8 +90,6 @@
         </div>
     @endif
 
-    {{-- Kartu Kelola Draf hanya bila ada yang dikelola: ≥2 draf, atau sedang
-        melanjutkan (tandai "Sedang dibuka"). Satu draf cukup lewat banner. --}}
     @if (($deletableEntries ?? collect())->count() > 1 || !empty($draft))
         <div class="mb-5">
             @include('logbook.partials.wizard.draft-manager', ['entries' => $deletableEntries ?? collect(), 'wizard' => 'logbook', 'currentDraftId' => $draft?->id, 'programJenis' => $ta?->jenis, 'formId' => 'bulk-delete-form-create'])
@@ -112,15 +99,10 @@
     @include('logbook.partials.wizard.stepper', ['steps' => $steps, 'ariaLabel' => 'Langkah pengisian entri logbook'])
 
     <form method="POST" action="{{ route('logbook.store') }}" enctype="multipart/form-data" id="logbook-form"
-        class="form-workspace-grid">
+        class="form-workspace-grid" data-workspace-form="logbook">
         @csrf
-
         <input type="hidden" name="program" value="{{ $ta?->jenis }}">
-        @if (!empty($draft))
-            <input type="hidden" name="draft_id" value="{{ $draft->id }}" data-draft-id>
-        @else
-            <input type="hidden" name="draft_id" value="" data-draft-id>
-        @endif
+        <input type="hidden" name="draft_id" value="{{ $draft->id ?? '' }}" data-draft-id>
 
         <div class="form-workspace-column">
             {{-- ===== STEP 1: Info Bimbingan ===== --}}
@@ -191,7 +173,7 @@
 
                 <div class="form-actions">
                     <div class="form-actions-end">
-                        <p id="step1-hint" class="hidden w-full text-right text-xs text-status-danger" role="alert">Lengkapi penerima, tanggal, dan topik untuk melanjutkan.</p>
+                        <p id="step1-hint" class="hidden w-full text-right text-xs text-status-danger" role="alert" aria-live="polite">Lengkapi penerima, tanggal, dan topik untuk melanjutkan.</p>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
                             <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
@@ -208,7 +190,7 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
-                        <p class="text-caption text-text-secondary">File wajib diunggah. Lanjut untuk menandai di PDF.</p>
+                        <p class="text-caption text-text-secondary">File wajib diunggah. Lanjut untuk menandai di PDF pada halaman yang sama.</p>
                     </div>
                 </div>
 
@@ -253,92 +235,65 @@
                 </div>
             </section>
 
-            {{-- ===== STEP 3: Hasil Tandaan ===== --}}
-            <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="3">
+            {{-- ===== STEP 3: Ruang kerja anotasi PDF (satu halaman) ===== --}}
+            <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="3" id="workspace-panel">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
                         <span class="material-symbols-outlined icon-md text-brand">build</span>
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">3. Jawaban</h2>
-                        <p class="text-caption text-text-secondary">Wajib berasal dari anotasi PDF. Tandai di PDF, lalu salin dan lengkapi.</p>
+                        <p class="text-caption text-text-secondary">Tandai bagian PDF atau sorot teks — kartu catatan dibuat otomatis di panel samping. Kategori Progres, Pertanyaan, Kendala opsional.</p>
                     </div>
                 </div>
 
-                @include('logbook.partials.wizard.annotation-cta', [
-                    'openLabel' => 'Buka PDF & Tandai',
-                    'copyLabel' => 'Salin ke Jawaban',
-                    'hint' => 'Draf tersimpan otomatis saat klik Lanjut — PDF terbuka di tab baru.',
-                    'copyAttr' => 'data-isi-otomatis',
-                    'countAttr' => 'data-isi-count',
-                    'msgAttr' => 'data-isi-msg',
-                    'guide' => ['Tandai di PDF', '<a href="#kartu-perbaikan" class="text-brand hover:underline">Salin ke bawah ↓</a>', '<a href="#kartu-perbaikan" class="text-brand hover:underline">Lengkapi ↓</a>'],
-                ])
-
-                @if ($riwayatErrors->isNotEmpty())
-                    <div class="mt-4 rounded-xl border border-status-danger/40 bg-status-danger/10 p-3" role="alert">
-                        <p class="text-sm font-medium text-status-danger">Sebagian jawaban belum lengkap.</p>
-                        <ul class="mt-1 list-disc pl-5 text-xs text-status-danger">
-                            @foreach ($riwayatErrors as $message)
-                                <li>{{ $message }}</li>
-                            @endforeach
-                        </ul>
+                @if ($ws)
+                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}">
+                        <div id="kartu-perbaikan" data-server-fallback>
+                            @forelse ($fallbackRows as $row)
+                                @php
+                                    $candId = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
+                                    $linked = $candId && isset($annotationById[(int) $candId]) && empty($annotationById[(int) $candId]['is_dosen']) ? $annotationById[(int) $candId] : null;
+                                    $pageNum = 0;
+                                    if ($linked) {
+                                        $selector = $linked['payload']['target']['selector']['value'] ?? '';
+                                        if (preg_match('/page=(\d+)/', (string) $selector, $m)) { $pageNum = (int) $m[1]; }
+                                        elseif (preg_match('/(\d+)/', (string) ($row['halaman'] ?? ''), $m)) { $pageNum = (int) $m[1]; }
+                                    }
+                                @endphp
+                                <div class="perbaikan-card" data-row-id="{{ $row['row_id'] ?? '' }}">
+                                    <span class="badge {{ $linked ? 'badge-success' : 'badge-pending' }}">
+                                        {{ $linked ? 'Anotasi hal. ' . ($pageNum ?: '—') : 'Perlu anotasi' }}
+                                    </span>
+                                    <span class="text-sm text-text-primary">{{ $row['perbaikan'] ?? '' }}</span>
+                                    @if (!empty($row['konflik_teks']) && isset($row['anotasi_text']))
+                                        <div class="mt-1 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" data-text-conflict>
+                                            <p>Teks kartu: {{ $row['perbaikan'] }}</p>
+                                            <p>Teks anotasi: {{ $row['anotasi_text'] }}</p>
+                                            <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="card">Pakai teks kartu</button>
+                                            <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="annotation">Pakai teks anotasi</button>
+                                        </div>
+                                    @endif
+                                    @if (!empty($row['kategori']))
+                                        <span class="badge badge-neutral">{{ $row['kategori'] }}</span>
+                                    @endif
+                                </div>
+                            @empty
+                                <p class="text-sm text-text-secondary">Belum ada catatan — tandai PDF untuk membuat kartu beranotasi.</p>
+                            @endforelse
+                        </div>
+                    </div>
+                    <script type="application/json" id="student-workspace-config">{!! json_encode($ws, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
+                @else
+                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-pending="1">
+                        <div class="rounded-xl border border-dashed border-border bg-bg-panel p-6 text-center">
+                            <p class="text-sm font-medium text-text-primary">Unggah PDF di langkah 2 untuk membuka ruang kerja anotasi.</p>
+                            <p class="mt-1 text-xs text-text-secondary">PDF dan catatan ditampilkan di halaman ini — tanpa tab baru dan tanpa menyalin manual.</p>
+                        </div>
                     </div>
                 @endif
 
-                <div id="kartu-perbaikan" class="mt-4 space-y-4">
-                    @foreach ($cardRows as $i => $row)
-                        @php
-                            $candAnotasi = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
-                            $linkedAnotasi = ($candAnotasi && isset($annotationPages[(int) $candAnotasi])) ? (int) $candAnotasi : null;
-                            $linkedPage = $linkedAnotasi ? ($annotationPages[$linkedAnotasi] ?? null) : null;
-                        @endphp
-                        <div class="perbaikan-card" data-collapsed="0">
-                            <div class="perbaikan-head">
-                                <span class="icon-chip h-9 w-9" aria-hidden="true">
-                                    <span class="material-symbols-outlined icon-md text-brand">build</span>
-                                </span>
-                                <div class="perbaikan-head-text">
-                                    <span class="perbaikan-number" data-card-number>Jawaban #{{ $i + 1 }}</span>
-                                    <span class="perbaikan-needs-badge {{ $linkedAnotasi ? 'hidden' : '' }}" data-card-badge>{{ $linkedAnotasi ? 'Belum lengkap' : 'Perlu anotasi' }}</span>
-                                    <span class="perbaikan-summary" data-card-summary></span>
-                                    <span class="block text-[11px] text-text-secondary" data-card-source>
-                                        @if ($linkedAnotasi)
-                                            @if ($draft)
-                                                <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">Anotasi hal. {{ $linkedPage ?: '—' }}</a>
-                                            @else
-                                                Anotasi hal. {{ $linkedPage ?: '—' }}
-                                            @endif
-                                        @else
-                                            Perlu anotasi
-                                        @endif
-                                    </span>
-                                </div>
-                                <button type="button" class="perbaikan-toggle" data-card-toggle aria-expanded="true">
-                                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">expand_more</span>
-                                    <span class="sr-only">Buka atau tutup jawaban #{{ $i + 1 }}</span>
-                                </button>
-                            </div>
-                            <div class="perbaikan-body">
-                                @include('logbook.partials.perbaikan-fields', ['i' => $i, 'row' => $row, 'statusOptions' => $statusOptions, 'statusList' => $statusOptions3, 'commentOptions' => $commentOptions, 'komentarSelect' => false, 'rowAnotasiId' => $linkedAnotasi, 'rowAnotasiPage' => $linkedPage])
-                                <div class="flex items-center justify-between gap-2 pt-1">
-                                    <p class="text-[11px] text-text-secondary">Isi status paling akhir.</p>
-                                    <button type="button"
-                                        class="hapus-kartu inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger/10">
-                                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">delete</span> Hapus jawaban ini
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-
-                <div class="mt-4 flex flex-wrap items-center gap-2">
-                    <button type="button" class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium" data-isi-otomatis-bawah disabled>
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span> Salin ke Jawaban <span data-isi-count-bawah></span>
-                    </button>
-                </div>
-                <p class="mt-2 text-xs text-text-secondary">Alur: tandai di PDF → salin → lengkapi. Kartu tanpa anotasi bertanda “Perlu anotasi” harus dihapus.</p>
+                <p id="kartu-hint" class="mt-3 text-xs text-status-pending" role="status" aria-live="polite"></p>
 
                 <div class="mt-4 border-t border-border pt-5">
                     <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Pesan untuk Dosen</p>
@@ -352,7 +307,7 @@
                                     placeholder="Tambahkan konteks untuk dosen, misalnya kendala atau pertanyaan tertentu..."
                                     class="form-control">{{ $defaultProgres }}</textarea>
                                 <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
-                                    <p class="text-xs text-text-secondary">Tambahan bila perlu.</p>
+                                    <p class="text-xs text-text-secondary">Pesan pengantar opsional — bukan pengganti anotasi.</p>
                                     <span class="text-xs text-text-secondary" id="pesan-counter">0/500</span>
                                 </div>
                                 @error('progres_kendala')
@@ -366,10 +321,10 @@
                 <div class="form-actions">
                     <button type="button" class="wizard-prev btn-ghost px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
-                        <p id="kartu-hint" class="hidden text-xs text-status-pending" role="status">
-                            <span data-kartu-count></span>
-                        </p>
-                        <p class="mt-2 text-xs text-text-secondary">Tips: unggah file di langkah 2, tandai di PDF, lalu salin.</p>
+                        @if ($draft)
+                            <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
+                                class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
+                        @endif
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
                             <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
@@ -414,20 +369,20 @@
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
-                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Jawaban</p>
-                        <p class="mt-2 text-sm text-text-primary" id="review-jumlah">0 jawaban</p>
-                        <ul class="mt-2 space-y-2" id="review-kartu-list"></ul>
-                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada jawaban — tandai di PDF lalu salin.</p>
+                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Catatan</p>
+                        <p class="mt-2 text-sm text-text-primary" id="review-jumlah">{{ count($fallbackRows) }} catatan</p>
+                        <ul class="mt-2 space-y-2" id="review-kartu-list" data-review-list></ul>
+                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada catatan — tandai PDF untuk menambahkan.</p>
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
                         <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Pesan untuk Dosen</p>
-                        <p class="mt-2 whitespace-pre-wrap text-sm text-text-primary" id="review-pesan">Tidak ada pesan tambahan</p>
+                        <p class="mt-2 whitespace-pre-wrap text-sm text-text-primary" id="review-pesan">{{ filled($defaultProgres) ? $defaultProgres : 'Tidak ada pesan tambahan' }}</p>
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
                         <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">File Lampiran</p>
-                        <p class="mt-2 break-all text-sm text-text-primary" id="review-file">Belum dipilih</p>
+                        <p class="mt-2 break-all text-sm text-text-primary" id="review-file">{{ $draftLampiran['name'] ?? 'Belum dipilih' }}</p>
                     </div>
                 </div>
 
@@ -442,25 +397,21 @@
                         </button>
                     </div>
                 </div>
-                <p id="kirim-hint" class="mt-2 hidden text-right text-xs text-status-danger" role="status"></p>
+                <p id="kirim-hint" class="mt-2 hidden text-right text-xs text-status-danger" role="status" aria-live="polite"></p>
+                <p class="mt-1 text-right"><button type="button" class="text-xs font-semibold text-brand hover:underline" data-goto-step="3">Periksa catatan di langkah 3 →</button></p>
                 @if ($hasPendingRevision)
                     <p class="mt-2 text-right text-xs text-text-secondary">Centang "Ini topik baru" di langkah 1 untuk mengaktifkan tombol kirim.</p>
                 @endif
             </section>
         </div>
 
-        {{-- Panel konteks: tetap tampil di semua langkah (cangkang bersama, isi induk). --}}
         @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Entri', 'panelDesc' => 'Tinjau informasi sebelum dikirim.', 'panelIcon' => 'description', 'ariaLabel' => 'Ringkasan entri logbook', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Draf'])
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">tag</span> Sesi
-                </span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">tag</span> Sesi</span>
                 <span class="summary-value">Sesi {{ $nextSesi }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">event</span> Tanggal Bimbingan
-                </span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">event</span> Tanggal Bimbingan</span>
                 <span class="summary-value" data-summary-tanggal>—</span>
             </div>
             <div class="summary-row">
@@ -468,27 +419,19 @@
                 <span class="summary-value" data-summary-penerima>—</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">sell</span> Topik Bimbingan
-                </span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">sell</span> Topik Bimbingan</span>
                 <span class="summary-value" data-summary-topik>Belum diisi</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">build</span> Jawaban
-                </span>
-                <span class="summary-value" data-summary-kartu>0 jawaban</span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">build</span> Catatan</span>
+                <span class="summary-value" data-summary-kartu>{{ count($fallbackRows) }} catatan</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> File
-                </span>
-                <span class="summary-value" data-summary-file>Belum diunggah</span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> File</span>
+                <span class="summary-value" data-summary-file>{{ $draftLampiran['name'] ?? 'Belum diunggah' }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">flag</span> Status
-                </span>
+                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">flag</span> Status</span>
                 <span class="summary-value">
                     @include('partials.status-badge', ['status' => $draft?->status ?? 'draft', 'entry' => $draft ?? null])
                 </span>
@@ -501,10 +444,11 @@
 @section('scripts')
 @include('partials.form-workspace-script')
 @include('partials.draft-autosave-script')
+@vite(['resources/js/student-workspace.jsx'])
 <script>
-    // ===== Wizard entri logbook (4 langkah, pola create-revisi) =====
+    // ===== Wizard logbook 4 langkah; anotasi dilakukan di ruang kerja yang sama =====
     var form = document.getElementById('logbook-form');
-    var currentStep = 1;
+    var currentStep = {{ $initialStep ?? 1 }};
     var totalSteps = 4;
     var stepButtons = document.querySelectorAll('.wizard-step');
     var panels = document.querySelectorAll('.wizard-panel');
@@ -515,205 +459,99 @@
     var pesanInput = document.getElementById('progres_kendala');
     var pesanCounter = document.getElementById('pesan-counter');
     var recipientSelect = document.getElementById('addressed_dosen_id');
-    var kartuContainer = document.getElementById('kartu-perbaikan');
-    var statusOptions = @json($statusOptions);
-    var cardStatusOptions = statusOptions.filter(function (s) { return s !== 'Draf'; });
-    var cardSeq = 0;
-
-    function escapeHtml(value) {
-        return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
-    function escapeAttr(value) {
-        return escapeHtml(value).replace(/"/g, '&quot;');
-    }
+    var draftHint = document.getElementById('draft-hint');
     var confirmBox = document.querySelector('[data-revision-confirm]');
     var hasPendingRevision = @json($hasPendingRevision);
-    var draftBoot = @json($draftBoot ?? null);
-    var hasExistingFile = !!(draftBoot && draftBoot.has_file);
-    var initialStep = {{ $initialStep ?? 1 }};
-    var autoPullOnLoad = @json(!empty($autoPullOnLoad));
+    var draftEntryId = @json($draft->id ?? null);
+    var hasExistingFile = @json(!empty($draftLampiran));
+    var workspaceState = @json($workspaceStateJs);
+    var savingDraft = false;
 
+    function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
     function hasFile() {
         return !!(fileInputEl && fileInputEl.files && fileInputEl.files.length > 0);
     }
-
     function fileValid() {
         if (hasFile()) return window.LbUpload ? window.LbUpload.isValid('lampiran') : true;
         return hasExistingFile;
     }
-
     function formatDate(value) {
         if (!value) return '—';
         var d = new Date(value + 'T00:00:00');
         if (isNaN(d.getTime())) return value;
-        try {
-            return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-        } catch (e) { return value; }
+        try { return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); } catch (e) { return value; }
     }
-
-    // ===== Kartu jawaban: baca nilai form yang sama (tanpa state duplikat) =====
-    function cardField(card, field) {
-        var el = card.querySelector('[name^="riwayat_perbaikan"][name$="[' + field + ']"]');
-        return el ? el.value : '';
-    }
-
-    function cardAnotasiId(card) {
-        var el = card.querySelector('[data-anotasi-id]');
-        return (el && el.value) ? String(el.value) : null;
-    }
-
-    function cardAnotasiPage(card) {
-        var el = card.querySelector('[data-anotasi-id]');
-        return (el && el.dataset.anotasiPage) ? String(el.dataset.anotasiPage) : '';
-    }
-
-    function cardHasAnotasi(card) {
-        return !!cardAnotasiId(card);
-    }
-
-    function cardData(card) {
-        return {
-            halaman: cardField(card, 'halaman'),
-            status: cardField(card, 'status'),
-            komentar_dosen: cardField(card, 'komentar_dosen'),
-            perbaikan: cardField(card, 'perbaikan')
-        };
-    }
-
-    function cardComplete(card) {
-        var d = cardData(card);
-        return !!(d.halaman.trim() && d.komentar_dosen.trim() && d.perbaikan.trim() && d.status && d.status !== 'Draf');
-    }
-
-    function cardNeedsAttention(card) {
-        return !cardComplete(card) || !cardHasAnotasi(card);
-    }
-
-    function incompleteCount() {
-        return activeCards().filter(cardNeedsAttention).length;
-    }
-
-    function cardMissingFields(card) {
-        var d = cardData(card);
-        var missing = [];
-        if (!cardHasAnotasi(card)) missing.push('Anotasi');
-        if (!d.halaman.trim()) missing.push('Halaman');
-        if (!d.komentar_dosen.trim()) missing.push('Komentar dosen');
-        if (!d.perbaikan.trim()) missing.push('Perbaikan Anda');
-        if (!d.status || d.status === 'Draf') missing.push('Status');
-        return missing;
-    }
-
-    function cards() {
-        return kartuContainer ? Array.prototype.slice.call(kartuContainer.querySelectorAll('.perbaikan-card')) : [];
-    }
-
-    // Kartu tanpa anotasi tetap dihitung (legacy/manual) agar tidak lolos diam-diam.
-    function cardIsEmpty(card) {
-        var d = cardData(card);
-        return !cardHasAnotasi(card) && !d.halaman.trim() && !d.komentar_dosen.trim() && !d.perbaikan.trim() && (!d.status || d.status === 'Draf');
-    }
-
-    function activeCards() {
-        return cards().filter(function (card) { return !cardIsEmpty(card); });
-    }
-
-    function allCardsComplete() {
-        var list = activeCards();
-        return list.length > 0 && list.every(function (card) { return cardComplete(card) && cardHasAnotasi(card); });
-    }
-
-    function updateCardSummary(card) {
-        var hasAnotasi = cardHasAnotasi(card);
-        var summaryEl = card.querySelector('[data-card-summary]');
-        if (summaryEl) {
-            var d = cardData(card);
-            var parts = [d.halaman.trim() || 'Halaman belum diisi'];
-            parts.push(d.status ? 'Status: ' + d.status : 'Status belum dipilih');
-            if (cardNeedsAttention(card)) parts.push(hasAnotasi ? 'Belum lengkap' : 'Perlu anotasi');
-            summaryEl.textContent = parts.join(' • ');
-        }
-        card.classList.toggle('perbaikan-needs-attention', cardNeedsAttention(card));
-        var badge = card.querySelector('[data-card-badge]');
-        if (badge) {
-            badge.textContent = hasAnotasi ? 'Belum lengkap' : 'Perlu anotasi';
-            badge.classList.toggle('hidden', !cardNeedsAttention(card));
-        }
-        var sourceEl = card.querySelector('[data-card-source]');
-        if (sourceEl) {
-            if (hasAnotasi) {
-                var pg = cardAnotasiPage(card) || '—';
-                var label = 'Anotasi hal. ' + pg;
-                sourceEl.innerHTML = draftViewerUrl
-                    ? '<a href="' + escapeAttr(withFrom(draftViewerUrl)) + '" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">' + escapeHtml(label) + '</a>'
-                    : escapeHtml(label);
-            } else {
-                sourceEl.textContent = 'Perlu anotasi';
-            }
-        }
-    }
-
-    function highlightNewCards(count) {
-        var list = cards().slice(-Math.max(count, 0));
-        list.forEach(function (card) {
-            card.classList.add('perbaikan-flash');
-            setTimeout(function () { card.classList.remove('perbaikan-flash'); }, 2400);
-        });
-        var first = list[0];
-        if (first) {
-            first.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            var input = first.querySelector('input, textarea, select');
-            if (input) input.focus({ preventScroll: true });
-        }
-    }
-
     function stepComplete(n) {
         if (n === 1) {
             var base = !!(recipientSelect && recipientSelect.value && topikEl && topikEl.value.trim() && tanggalEl && tanggalEl.value);
-            if (hasPendingRevision) return base && !!(confirmBox && confirmBox.checked);
-            return base;
+            return hasPendingRevision ? base && !!(confirmBox && confirmBox.checked) : base;
         }
         if (n === 2) return fileValid();
-        if (n === 3) return allCardsComplete();
+        if (n === 3) return !!draftEntryId && fileValid();
         return false;
     }
-
-    function updateStepHint() {
+    function syncSummaryPanel() {
+        var setText = function (sel, val) { var el = document.querySelector(sel); if (el) el.textContent = val; };
+        var recipientLabel = recipientSelect && recipientSelect.value && recipientSelect.selectedOptions[0]
+            ? recipientSelect.selectedOptions[0].textContent.trim() : '—';
+        setText('[data-summary-tanggal]', formatDate(tanggalEl ? tanggalEl.value : ''));
+        setText('[data-summary-topik]', topikEl && topikEl.value.trim() ? topikEl.value.trim() : 'Belum diisi');
+        setText('[data-summary-penerima]', recipientLabel);
+        var fileName = hasFile() ? fileInputEl.files[0].name : (hasExistingFile ? @json($draftLampiran['name'] ?? 'File draf') + ' (sudah diunggah)' : 'Belum diunggah');
+        setText('[data-summary-file]', fileName);
+        var count = workspaceState && workspaceState.rows ? workspaceState.rows.length : 0;
+        setText('[data-summary-kartu]', count + ' catatan');
+        setText('#review-penerima', recipientLabel);
+        setText('#review-tanggal', formatDate(tanggalEl ? tanggalEl.value : ''));
+        setText('#review-topik', topikEl && topikEl.value.trim() ? topikEl.value.trim() : '—');
+        setText('#review-file', fileName);
+        var pesan = pesanInput ? pesanInput.value.trim() : '';
+        setText('#review-pesan', pesan || 'Tidak ada pesan tambahan');
+        renderReviewList();
+    }
+    function renderReviewList() {
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var list = document.getElementById('review-kartu-list');
+        if (list) {
+            list.innerHTML = rows.map(function (row, i) {
+                var linked = row.tautan_valid && row.anotasi_comment_id;
+                var label = linked ? 'Anotasi hal. ' + ((row.halaman || '').replace(/[^0-9]/g, '') || '—') : 'Perlu anotasi';
+                var text = row.perbaikan || row.anotasi_text || '';
+                return '<li class="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
+                    '<span class="min-w-0 text-sm"><span class="font-medium">Catatan #' + (i + 1) + '</span> · ' + escapeHtml(text) + '</span>' +
+                    '<span class="badge ' + (linked ? 'badge-success' : 'badge-pending') + '">' + escapeHtml(label) + '</span></li>';
+            }).join('');
+        }
+        var emptyEl = document.getElementById('review-kartu-empty');
+        if (emptyEl) emptyEl.classList.toggle('hidden', rows.length > 0);
+        var jumlah = document.getElementById('review-jumlah');
+        if (jumlah) jumlah.textContent = rows.length + ' catatan';
         var hint = document.getElementById('kartu-hint');
-        if (!hint) return;
-        var fileOk = fileValid();
-        var missing = incompleteCount();
-        var total = activeCards().length;
-        var countEl = hint.querySelector('[data-kartu-count]');
-        var msg;
-        if (!fileOk) {
-            msg = 'Unggah file bimbingan pada langkah 2 — tanpa file, PDF tidak bisa ditandai.';
-        } else if (total === 0) {
-            msg = 'Belum ada jawaban — tandai di PDF lalu klik Salin.';
-        } else if (missing > 0) {
-            msg = missing + ' dari ' + total + ' jawaban belum siap (perlu anotasi/lengkap)';
-        } else {
-            msg = total + ' jawaban siap dikirim';
+        if (hint) {
+            if (!draftEntryId) hint.textContent = 'Unggah file di langkah 2 untuk membuka ruang kerja anotasi.';
+            else if (rows.length === 0) hint.textContent = 'Belum ada catatan — tandai PDF untuk membuat kartu beranotasi.';
+            else hint.textContent = rows.length + ' catatan siap diperiksa.';
         }
-        if (countEl) countEl.textContent = msg;
-        else hint.textContent = msg;
+        updateUploadGate();
     }
-
-    function updateProgress() {
-        var done = 0;
-        for (var n = 1; n <= totalSteps; n++) {
-            if (n !== currentStep && stepComplete(n)) done++;
+    function updateUploadGate() {
+        var reasons = [];
+        if (hasPendingRevision && !(confirmBox && confirmBox.checked)) reasons.push('centang "Ini topik baru" di langkah 1');
+        if (!fileValid()) reasons.push('unggah file bimbingan di langkah 2');
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var hasNote = rows.some(function (r) { return (r.perbaikan || r.anotasi_text || '').trim() !== '' && r.tautan_valid !== false; });
+        if (!hasNote) reasons.push('tandai PDF dan tulis sedikitnya satu catatan');
+        if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) reasons.push('tunggu perubahan terakhir tersimpan');
+        var kirim = document.getElementById('btn-kirim');
+        if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
+        var hint = document.getElementById('kirim-hint');
+        if (hint) {
+            if (reasons.length) { hint.textContent = 'Belum bisa dikirim — ' + reasons.join(' + ') + '.'; hint.classList.remove('hidden'); }
+            else { hint.textContent = ''; hint.classList.add('hidden'); }
         }
-        var label = document.querySelector('[data-progress-label]');
-        if (label) label.textContent = done + ' dari ' + totalSteps + ' langkah';
-        document.querySelectorAll('[data-progress-segment]').forEach(function (seg) {
-            var n = parseInt(seg.dataset.progressSegment);
-            seg.dataset.state = (n === currentStep) ? 'active' : (stepComplete(n) ? 'completed' : 'upcoming');
-        });
-        updateStepHint();
     }
-
     function renderSteps() {
         panels.forEach(function (p) { p.classList.toggle('hidden', parseInt(p.dataset.panel) !== currentStep); });
         stepButtons.forEach(function (b) {
@@ -722,762 +560,161 @@
             b.dataset.state = state;
             if (state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
         });
-        document.querySelectorAll('[data-stepper-line]').forEach(function (line) {
-            var n = parseInt(line.dataset.stepperLine);
-            line.dataset.state = stepComplete(n) ? 'completed' : 'upcoming';
-        });
-        var announcement = document.querySelector('[data-step-announcement]');
-        if (announcement && announcement.dataset.last !== String(currentStep)) {
-            var activeLabel = document.querySelector('.wizard-step[data-step="' + currentStep + '"] .stepper-label');
-            announcement.textContent = 'Langkah ' + currentStep + ' dari ' + totalSteps + ': ' + (activeLabel ? activeLabel.textContent.trim() : '');
-            announcement.dataset.last = String(currentStep);
-        }
         document.querySelectorAll('[data-step-status]').forEach(function (el) {
             var n = parseInt(el.dataset.stepStatus);
-            el.textContent = (n === currentStep) ? '(sedang dibuka)'
-                : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
+            el.textContent = (n === currentStep) ? '(sedang dibuka)' : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
         });
-        updateProgress();
-        updateReview();
         syncSummaryPanel();
     }
-
     function showStep(n, options) {
         if (typeof n !== 'number' || n < 1 || n > totalSteps) n = 1;
-        options = options || {};
-        var focusUpload = false;
-        if (n === 4 && !fileValid()) {
-            n = 2;
-            focusUpload = true;
-            if (uploadHintEl) {
-                uploadHintEl.classList.remove('hidden');
-                setTimeout(function () { uploadHintEl.classList.add('hidden'); }, 4000);
-            }
-        }
-        currentStep = Math.max(1, Math.min(totalSteps, n));
+        if (n === 4 && !fileValid()) n = 2;
+        if (n === 3 && !draftEntryId) n = 2;
+        currentStep = n;
         renderSteps();
-        if (currentStep === 3) maybeAutoPull();
-        if (focusUpload && fileInputEl) fileInputEl.focus();
-        // Mobile: pastikan step aktif terlihat di dalam stepper yang bisa scroll horizontal.
-        var activeStepBtn = document.querySelector('.wizard-step[data-step="' + currentStep + '"]');
-        if (activeStepBtn && activeStepBtn.scrollIntoView) {
-            try { activeStepBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
-        }
-        if (!options.silent) window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!options || !options.silent) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-
-    function holdAtStepThree() {
-        updateUploadGate();
-        var hint = document.getElementById('kartu-hint');
-        if (hint) hint.classList.remove('hidden');
-        var bad = activeCards().filter(cardNeedsAttention)[0];
-        if (bad) {
-            bad.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            var focusEl = null;
-            bad.querySelectorAll('input, select, textarea').forEach(function (el) {
-                if (focusEl || !el.offsetParent) return;
-                var v = el.value || '';
-                if (!v.trim() || v === 'Draf') focusEl = el;
-            });
-            if (focusEl) setTimeout(function () { focusEl.focus({ preventScroll: true }); }, 400);
-        }
-    }
-
-    // Gerbang kirim: file valid + semua kartu lengkap (+ konfirmasi topik
-    // baru bila ada revisi pending). Simpan Draf tidak digate.
-    var mergePulledRows = null;
-    var isiOtomatisFrom = null;
-    function updateUploadGate() {
-        var fileOk = fileValid();
-        var cardsOk = allCardsComplete();
-        var lanjut = document.getElementById('lanjut-anotasi');
-        if (lanjut) lanjut.classList.toggle('opacity-60', !fileOk);
-        var kirim = document.getElementById('btn-kirim');
-        var hint = document.getElementById('kirim-hint');
-        var reasons = [];
-        if (hasPendingRevision && !(confirmBox && confirmBox.checked)) reasons.push('centang "Ini topik baru" di langkah 1');
-        if (!fileOk) reasons.push('unggah file bimbingan');
-        if (!cardsOk) {
-            var active = activeCards();
-            var missing = incompleteCount();
-            if (active.length === 0) {
-                reasons.push('tandai di PDF lalu klik Salin');
-            } else if (missing > 0) {
-                var need = {};
-                active.filter(cardNeedsAttention).forEach(function (card) {
-                    cardMissingFields(card).forEach(function (f) { need[f] = true; });
-                });
-                var needList = Object.keys(need).join(', ');
-                reasons.push('lengkapi ' + missing + ' kartu' + (needList ? ' (' + needList + ')' : ''));
-            } else {
-                reasons.push('tandai di PDF lalu klik Salin');
-            }
-        }
-        if (kirim) {
-            kirim.disabled = reasons.length > 0;
-            kirim.classList.toggle('opacity-60', reasons.length > 0);
-        }
-        if (hint) {
-            if (reasons.length) {
-                hint.textContent = 'Belum bisa dikirim — ' + reasons.join(' + ') + '.';
-                hint.classList.remove('hidden');
-            } else {
-                hint.textContent = '';
-                hint.classList.add('hidden');
-            }
-        }
-    }
-
     function tryAdvance() {
         if (currentStep === 1 && !stepComplete(1)) {
             var warn = document.getElementById('step1-hint');
             if (warn) warn.classList.remove('hidden');
-            var first = recipientSelect;
-            if (first) first.focus();
+            if (recipientSelect) recipientSelect.focus();
             return;
         }
         if (currentStep === 2 && !fileValid()) {
-            if (uploadHintEl) {
-                uploadHintEl.classList.remove('hidden');
-                setTimeout(function () { uploadHintEl.classList.add('hidden'); }, 4000);
-            }
+            if (uploadHintEl) uploadHintEl.classList.remove('hidden');
             if (fileInputEl) fileInputEl.focus();
             return;
         }
-        if (currentStep === 3 && !stepComplete(3)) {
-            holdAtStepThree();
-            return;
-        }
+        if (currentStep === 2 && !draftEntryId) { saveDraftAndOpenWorkspace(); return; }
         showStep(currentStep + 1);
     }
-    document.querySelectorAll('.wizard-next').forEach(function (btn) {
-        btn.addEventListener('click', function () { tryAdvance(); });
+    document.querySelectorAll('.wizard-next').forEach(function (btn) { btn.addEventListener('click', tryAdvance); });
+    document.querySelectorAll('[data-goto-step]').forEach(function (btn) {
+        btn.addEventListener('click', function () { showStep(parseInt(btn.dataset.gotoStep)); });
     });
-    document.querySelectorAll('.wizard-prev').forEach(function (btn) {
-        btn.addEventListener('click', function () { showStep(currentStep - 1); });
-    });
+    document.querySelectorAll('.wizard-prev').forEach(function (btn) { btn.addEventListener('click', function () { showStep(currentStep - 1); }); });
     stepButtons.forEach(function (btn) {
         btn.addEventListener('click', function () {
             var target = parseInt(btn.dataset.step);
-            if (target > 1 && !stepComplete(1)) {
-                showStep(1);
-                var warn = document.getElementById('step1-hint');
-                if (warn) warn.classList.remove('hidden');
-                return;
-            }
-            if (target > 2 && !stepComplete(2)) {
-                showStep(2);
-                return;
-            }
-            if (target > 3 && !stepComplete(3)) {
-                showStep(3);
-                holdAtStepThree();
-                return;
-            }
+            if (target > 1 && !stepComplete(1)) { showStep(1); return; }
+            if (target > 2 && !stepComplete(2)) { showStep(2); return; }
+            if (target > 3 && !stepComplete(3)) { showStep(3); return; }
             showStep(target);
         });
     });
-    if (recipientSelect) recipientSelect.addEventListener('change', function () {
-        var warn = document.getElementById('step1-hint');
-        if (warn) warn.classList.add('hidden');
+    if (recipientSelect) recipientSelect.addEventListener('change', function () { var w = document.getElementById('step1-hint'); if (w) w.classList.add('hidden'); renderSteps(); });
+    if (confirmBox) confirmBox.addEventListener('change', function () { renderSteps(); });
+    if (pesanInput) pesanInput.addEventListener('input', function () {
+        if (pesanCounter) pesanCounter.textContent = pesanInput.value.length + '/500';
+        syncSummaryPanel();
+    });
+    if (fileInputEl) fileInputEl.addEventListener('change', function () {
+        if (uploadHintEl) uploadHintEl.classList.add('hidden');
         renderSteps();
     });
-    if (confirmBox) confirmBox.addEventListener('change', function () {
-        renderSteps();
-        updateUploadGate();
-    });
+    if (tanggalEl) tanggalEl.addEventListener('change', syncSummaryPanel);
+    if (topikEl) topikEl.addEventListener('input', function () { renderSteps(); });
 
-    // ===== Lanjut ke anotasi: simpan draf di background, buka PDF tab baru =====
-    var lanjutBtn = document.querySelector('#lanjut-anotasi');
-    var draftHint = document.getElementById('draft-hint');
-    var draftEntryId = null;
-    var draftViewerUrl = null;
-    var draftPullUrl = null;
-    var savingDraft = false;
     function setDraftHint(text) {
         if (!draftHint) return;
         if (!text) { draftHint.textContent = ''; draftHint.classList.add('hidden'); return; }
         draftHint.textContent = text;
         draftHint.classList.remove('hidden');
     }
-    function withFrom(url) {
-        try {
-            var u = new URL(url, window.location.origin);
-            u.searchParams.set('from', 'create-logbook');
-            return u.toString();
-        } catch (e) { return url; }
-    }
-    function activateAnnotationStep(entry) {
-        draftEntryId = entry.entry_id;
-        draftViewerUrl = entry.viewer_url;
-        draftPullUrl = entry.pull_url;
-        var draftIdEl = form.querySelector('[data-draft-id]');
-        if (draftIdEl) draftIdEl.value = draftEntryId;
-        var openBtn = document.querySelector('[data-anotasi-open]');
-        var isiBtn = document.querySelector('[data-isi-otomatis]');
-        if (openBtn) openBtn.disabled = false;
-        if (isiBtn) { isiBtn.disabled = false; isiBtn.dataset.pullUrl = draftPullUrl; }
-        syncIsiButtons();
-        var hint = document.querySelector('[data-anotasi-hint]');
-        if (hint) hint.textContent = 'Draf #' + draftEntryId + ' tersimpan — PDF terbuka di tab baru. Selesai menandai? Klik Salin.';
-    }
-
-    function syncIsiButtons() {
-        var hasUrl = !!draftPullUrl;
-        document.querySelectorAll('[data-isi-otomatis], [data-isi-otomatis-bawah]').forEach(function (b) {
-            b.disabled = !hasUrl;
-            if (hasUrl && !b.dataset.pullUrl) b.dataset.pullUrl = draftPullUrl;
-        });
-    }
-
-    function cardsPristine() {
-        return cards().length > 0 && cards().every(function (card) {
-            var d = cardData(card);
-            return !d.halaman.trim() && !d.komentar_dosen.trim() && !d.perbaikan.trim() && !d.status;
-        });
-    }
-    function maybeAutoPull(force) {
-        if (!draftPullUrl) return;
-        if (!force && !cardsPristine()) return;
-        isiOtomatisFrom(draftPullUrl, null);
-    }
-    function saveDraftAndOpenPdf() {
+    function saveDraftAndOpenWorkspace() {
         setDraftHint('');
         if (!fileValid()) {
-            if (uploadHintEl) {
-                uploadHintEl.classList.remove('hidden');
-                setTimeout(function () { uploadHintEl.classList.add('hidden'); }, 4000);
-            }
+            if (uploadHintEl) uploadHintEl.classList.remove('hidden');
             if (fileInputEl) fileInputEl.focus();
             return;
         }
-        if (draftEntryId && draftViewerUrl) {
-            window.open(withFrom(draftViewerUrl), '_blank');
-            showStep(3);
-            return;
-        }
-        if (!lanjutBtn || lanjutBtn.disabled || savingDraft) return;
+        if (savingDraft) return;
         savingDraft = true;
-        lanjutBtn.disabled = true;
-        lanjutBtn.setAttribute('aria-busy', 'true');
-        var label = lanjutBtn.querySelector('[data-lanjut-label]');
-        if (label) label.textContent = 'Menyimpan draf…';
+        var btn = document.getElementById('lanjut-anotasi');
+        var label = btn ? btn.querySelector('[data-lanjut-label]') : null;
+        if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+        if (label) label.textContent = 'Menyimpan…';
         var fd = new FormData(form);
-        fetch(lanjutBtn.dataset.draftUrl, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        fd.set('operation_id', 'lb-logbook-draft-' + (draftEntryId || 'new'));
+        fetch(btn.dataset.draftUrl, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, status: res.status, d: d }; }); })
             .then(function (out) {
                 if (!out.ok) {
-                    var msg = (out.d && out.d.message) || 'Gagal menyimpan draf (kode ' + out.status + '). Periksa file lalu coba lagi.';
-                    if (out.d && out.d.errors) {
-                        var first = Object.values(out.d.errors)[0];
-                        if (first && first[0]) msg = first[0];
-                    }
+                    var msg = (out.d && out.d.message) || 'Gagal menyimpan draf (kode ' + out.status + ').';
+                    if (out.d && out.d.errors) { var first = Object.values(out.d.errors)[0]; if (first && first[0]) msg = first[0]; }
                     throw new Error(msg);
                 }
-                activateAnnotationStep(out.d);
-                var savedAtEl = document.querySelector('[data-draf-saved-at]');
-                if (savedAtEl) { savedAtEl.textContent = 'Terakhir disimpan baru saja'; savedAtEl.classList.remove('hidden'); }
-                var combinedEl = document.querySelector('[data-status-combined]');
-                if (combinedEl) { combinedEl.textContent = (combinedEl.dataset.workflow || 'Draf') + ' · tersimpan baru saja · belum dikirim'; }
-                window.open(withFrom(out.d.viewer_url), '_blank');
-                showStep(3);
+                var id = out.d.entry_id || draftEntryId;
+                var url = new URL(window.location.href);
+                url.searchParams.set('draft_id', id);
+                url.searchParams.set('step', '3');
+                url.hash = '';
+                window.location.href = url.toString();
             })
             .catch(function (e) { setDraftHint(e.message || 'Gagal menyimpan draf. Coba lagi.'); })
             .finally(function () {
                 savingDraft = false;
-                lanjutBtn.disabled = false;
-                lanjutBtn.removeAttribute('aria-busy');
+                if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
                 if (label) label.textContent = 'Lanjut ke anotasi PDF';
             });
     }
-    if (lanjutBtn) lanjutBtn.addEventListener('click', saveDraftAndOpenPdf);
-    // Mode lanjutkan draf: URL anotasi milik draf langsung aktif.
-    if (draftBoot && draftBoot.entry_id) {
-        activateAnnotationStep(draftBoot);
-        var draftHintEl = document.querySelector('[data-anotasi-hint]');
-        if (draftHintEl) draftHintEl.textContent = 'Melanjutkan draf #' + draftBoot.entry_id + ' — PDF bisa dibuka & ditandai, lalu Salin.';
-    }
-
-    // ===== Salin: gabungkan baris pull ke kartu (tak menimpa isian) =====
-    (function () {
-        var isiBtn = document.querySelector('[data-isi-otomatis]');
-        var isiBawah = document.querySelector('[data-isi-otomatis-bawah]');
-        var openBtn = document.querySelector('[data-anotasi-open]');
-        var isiMsg = document.querySelector('[data-isi-msg]');
-        function setMsg(text, ok) {
-            if (!isiMsg) return;
-            isiMsg.classList.remove('hidden');
-            isiMsg.className = 'mt-2 text-xs ' + (ok ? 'text-status-success' : 'text-status-danger');
-            isiMsg.textContent = text;
-        }
-        if (openBtn) openBtn.addEventListener('click', function () {
-            if (draftViewerUrl) window.open(withFrom(draftViewerUrl), '_blank');
-        });
-        if (isiBtn) isiBtn.addEventListener('click', function () { isiOtomatisFrom(isiBtn.dataset.pullUrl, isiBtn); });
-        if (isiBawah) isiBawah.addEventListener('click', function () { isiOtomatisFrom(isiBawah.dataset.pullUrl || draftPullUrl, isiBawah); });
-        // Gabungkan baris komplementer: kartu hanya-komentar + kartu
-        // hanya-perbaikan pada halaman yang sama digabung ke kartu komentar
-        // (status ikut bila kosong). Cegah pecahan "satu anotasi dua kartu".
-        function consolidateComplementaryCards() {
-            var merged = 0;
-            var list = cards();
-            var used = {};
-            list.forEach(function (card, i) {
-                if (used[i]) return;
-                var d = cardData(card);
-                var hal = (d.halaman || '').trim();
-                if (!hal || !d.komentar_dosen.trim() || d.perbaikan.trim()) return;
-                for (var j = 0; j < list.length; j++) {
-                    if (j === i || used[j]) continue;
-                    var e = cardData(list[j]);
-                    if ((e.halaman || '').trim() !== hal) continue;
-                    if ((e.komentar_dosen || '').trim() || !(e.perbaikan || '').trim()) continue;
-                    var perEl = card.querySelector('textarea[name$="[perbaikan]"]');
-                    if (perEl) perEl.value = e.perbaikan;
-                    var stEl = card.querySelector('[data-card-status]');
-                    var curSt = cardData(card).status;
-                    if (stEl && !curSt && e.status) {
-                        var hasOpt = Array.prototype.some.call(stEl.options, function (o) { return o.value === e.status; });
-                        if (hasOpt) stEl.value = e.status;
-                    }
-                    list[j].remove();
-                    used[j] = true;
-                    merged++;
-                    updateCardSummary(card);
-                    break;
-                }
-            });
-            if (merged > 0) {
-                reindex();
-                updateProgress();
-                updateUploadGate();
-                updateReview();
-                syncSummaryPanel();
-            }
-            return merged;
-        }
-        function rowAnotasiId(r) {
-            var v = (r.anotasi_comment_id !== null && r.anotasi_comment_id !== undefined && r.anotasi_comment_id !== '')
-                ? r.anotasi_comment_id : r.komentar_comment_id;
-            return (v === null || v === undefined || v === '') ? null : String(v);
-        }
-        function pageFromRow(r) {
-            var m = String(r.halaman || '').match(/(\d+)/);
-            return m ? m[1] : '';
-        }
-        // Isi field kosong kartu dari baris tanpa menimpa isian pengguna.
-        function fillCardGaps(card, r) {
-            var d = cardData(card);
-            var touched = false;
-            var halEl = card.querySelector('[name$="[halaman]"]');
-            if (halEl && !d.halaman.trim() && r.halaman) { halEl.value = r.halaman; touched = true; }
-            var perEl = card.querySelector('textarea[name$="[perbaikan]"]');
-            if (perEl && !cardData(card).perbaikan.trim() && r.perbaikan) { perEl.value = r.perbaikan; touched = true; }
-            var anEl = card.querySelector('[data-anotasi-id]');
-            var rid = rowAnotasiId(r);
-            if (anEl && !anEl.value && rid) {
-                anEl.value = rid;
-                anEl.dataset.anotasiPage = pageFromRow(r);
-                touched = true;
-            }
-            if (touched) updateCardSummary(card);
-            return touched;
-        }
-        mergePulledRows = function (rows) {
-            var added = 0;
-            rows.forEach(function (r) {
-                var rid = rowAnotasiId(r);
-                if (!rid) return;
-                var linked = null;
-                cards().forEach(function (card) {
-                    if (!linked && cardAnotasiId(card) === rid) linked = card;
-                });
-                if (linked) {
-                    fillCardGaps(linked, r);
-                    return;
-                }
-                addKartu({
-                    halaman: r.halaman || '',
-                    komentar_dosen: r.komentar_dosen || '',
-                    perbaikan: r.perbaikan || '',
-                    status: '',
-                    anotasi_comment_id: rid,
-                    anotasi_page: pageFromRow(r)
-                }, { silentFocus: true });
-                added++;
-            });
-            consolidateComplementaryCards();
-            updateProgress();
-            updateUploadGate();
-            updateReview();
-            syncSummaryPanel();
-            return added;
-        };
-        isiOtomatisFrom = function (url, btn) {
-            if (!url) return;
-            if (typeof mergePulledRows !== 'function') return;
-            if (btn && btn.disabled) return;
-            if (btn) btn.disabled = true;
-            fetch(url, { method: 'POST', headers: { 'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value, 'Accept': 'application/json' }, credentials: 'same-origin' })
-                .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
-                .then(function (out) {
-                    if (!out.ok) throw new Error('pull gagal');
-                    var rows = (out.d && out.d.rows) || [];
-                    var merged = mergePulledRows(rows);
-                    if (merged > 0) highlightNewCards(merged);
-                    var countEl = document.querySelector('[data-isi-count]');
-                    if (countEl && out.d.pulled > 0) countEl.textContent = '(' + out.d.pulled + ')';
-                    var countBawah = document.querySelector('[data-isi-count-bawah]');
-                    if (countBawah && out.d.pulled > 0) countBawah.textContent = '(' + out.d.pulled + ')';
-                    var parts = [];
-                    if (out.d.pulled > 0) parts.push(out.d.pulled + ' jawaban tersalin. Lengkapi yang kurang');
-                    if (out.d.skipped_empty > 0) parts.push(out.d.skipped_empty + ' tandaan kosong dilewati');
-                    if (out.d.skipped_answered > 0) parts.push(out.d.skipped_answered + ' sudah dijawab di viewer, dilewati');
-                    setMsg(parts.length ? parts.join('. ') + '.' : 'Belum ada yang baru — tandai dulu di PDF, lalu klik lagi.', true);
-                    updateUploadGate();
-                })
-                .catch(function () { setMsg('Gagal menyalin. Coba lagi.', false); })
-                .finally(function () {
-                    if (btn) btn.disabled = false;
-                    syncIsiButtons();
-                });
-        };
-        window.__lbSalin = isiOtomatisFrom;
-    })();
-
-    // Kembali dari tab viewer: lompat ke langkah 3 dan gabungkan yang ditandai.
-    window.addEventListener('storage', function (e) {
-        if (!draftEntryId || !e.key) return;
-        var match = false;
-        if (e.key === 'lbta-revisi-autopull:' + draftEntryId) {
-            match = true;
-        } else if (e.key === 'lbta-revisi-autopull') {
-            try {
-                var payload = JSON.parse(e.newValue || localStorage.getItem('lbta-revisi-autopull') || '{}');
-                if (payload && String(payload.entryId) === String(draftEntryId)) match = true;
-            } catch (err) {}
-        }
-        if (!match) return;
-        try { localStorage.removeItem(e.key); } catch (err2) {}
-        showStep(3);
-        maybeAutoPull(true);
+    var lanjutBtn = document.getElementById('lanjut-anotasi');
+    if (lanjutBtn) lanjutBtn.addEventListener('click', function () {
+        if (draftEntryId && fileValid()) { showStep(3); return; }
+        saveDraftAndOpenWorkspace();
     });
 
-    // ===== Kartu jawaban dinamis (selalu hasil Salin dari anotasi PDF) =====
-    function reindex() {
-        Array.prototype.forEach.call(kartuContainer.querySelectorAll('.perbaikan-card'), function (card, i) {
-            card.querySelectorAll('input, select, textarea').forEach(function (el) {
-                el.name = el.name.replace(/riwayat_perbaikan\[\d+\]/, 'riwayat_perbaikan[' + i + ']');
-            });
-            var numberEl = card.querySelector('[data-card-number]');
-            if (numberEl) numberEl.textContent = 'Jawaban #' + (i + 1);
-            updateCardSummary(card);
-        });
-    }
-
-    function cardMarkup(data, seq) {
-        var options = '<option value="">— Pilih —</option>' + cardStatusOptions.map(function (s) {
-            return '<option value="' + escapeAttr(s) + '">' + escapeHtml(s) + '</option>';
-        }).join('');
-        if (data.status && cardStatusOptions.indexOf(data.status) === -1) {
-            options += '<option value="' + escapeAttr(data.status) + '" selected>' + escapeHtml(data.status) + ' (pilih ulang)</option>';
-        }
-
-        return '<div class="perbaikan-head">' +
-                '<span class="icon-chip h-9 w-9" aria-hidden="true"><span class="material-symbols-outlined icon-md text-brand">build</span></span>' +
-                '<div class="perbaikan-head-text">' +
-                    '<span class="perbaikan-number" data-card-number>Jawaban</span><span class="perbaikan-needs-badge hidden" data-card-badge>Belum lengkap</span>' +
-                    '<span class="perbaikan-summary" data-card-summary></span>' +
-                    '<span class="block text-[11px] text-text-secondary" data-card-source></span>' +
-                '</div>' +
-                '<button type="button" class="perbaikan-toggle" data-card-toggle aria-expanded="true">' +
-                    '<span class="material-symbols-outlined icon-sm" aria-hidden="true">expand_more</span>' +
-                    '<span class="sr-only">Buka atau tutup jawaban</span>' +
-                '</button>' +
-            '</div>' +
-            '<div class="perbaikan-body">' +
-                '<input type="hidden" name="riwayat_perbaikan[0][anotasi_comment_id]" data-anotasi-id data-anotasi-page="' + escapeAttr(data.anotasi_page || '') + '" value="' + escapeAttr(data.anotasi_comment_id || '') + '">' +
-                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-komentar-' + seq + '">Komentar dosen <span class="text-status-pending">(wajib)</span></label>' +
-                '<input type="hidden" name="riwayat_perbaikan[0][komentar_comment_id]" data-komentar-id value="' + escapeAttr(data.komentar_comment_id || '') + '">' +
-                '<input type="text" id="riwayat-komentar-' + seq + '" name="riwayat_perbaikan[0][komentar_dosen]" value="' + escapeAttr(data.komentar_dosen || '') + '" placeholder="mis. Jelaskan dasar pemilihan metode" class="form-control"></div>' +
-                '<div class="flex gap-3">' +
-                '<div class="w-[110px] shrink-0"><label class="mb-1 block text-xs text-text-secondary" for="riwayat-halaman-' + seq + '">Halaman</label>' +
-                '<input type="text" id="riwayat-halaman-' + seq + '" name="riwayat_perbaikan[0][halaman]" value="' + escapeAttr(data.halaman || '') + '" placeholder="mis. Hal. 5" class="form-control"></div>' +
-                '<div class="min-w-0 flex-1"><label class="mb-1 block text-xs text-text-secondary" for="riwayat-perbaikan-' + seq + '">Perbaikan Anda</label>' +
-                '<textarea id="riwayat-perbaikan-' + seq + '" name="riwayat_perbaikan[0][perbaikan]" rows="3" placeholder="mis. Menambah penjelasan metode di Hal. 5 paragraf 2" class="form-control">' + escapeHtml(data.perbaikan || '') + '</textarea></div>' +
-                '</div>' +
-                '<div class="flex items-center justify-between gap-2 pt-1">' +
-                    '<p class="text-[11px] text-text-secondary">Status diisi terakhir setelah perbaikan jelas.</p>' +
-                    '<button type="button" class="hapus-kartu inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger/10">' +
-                        '<span class="material-symbols-outlined icon-sm" aria-hidden="true">delete</span> Hapus jawaban ini' +
-                    '</button>' +
-                '</div>' +
-                '<div><label class="mb-1 block text-xs text-text-secondary" for="riwayat-status-' + seq + '">Status</label>' +
-                '<select id="riwayat-status-' + seq + '" name="riwayat_perbaikan[0][status]" data-card-status class="form-control">' + options + '</select></div>' +
-            '</div>';
-    }
-
-    function addKartu(data, options) {
-        data = data || {};
-        options = options || {};
-        var card = document.createElement('div');
-        card.className = 'perbaikan-card';
-        card.dataset.collapsed = '0';
-        card.innerHTML = cardMarkup(data, ++cardSeq);
-        kartuContainer.appendChild(card);
-        if (data.status && cardStatusOptions.indexOf(data.status) !== -1) {
-            var statusEl = card.querySelector('[data-card-status]');
-            if (statusEl) statusEl.value = data.status;
-        }
-        reindex();
-        updateCardSummary(card);
-        updateProgress();
-        updateUploadGate();
-        updateReview();
+    // Status ruang kerja (React) → ringkasan & gerbang kirim.
+    window.addEventListener('lb-workspace-state', function (event) {
+        var detail = event.detail || {};
+        workspaceState = Object.assign({}, workspaceState || {}, detail);
+        renderReviewList();
         syncSummaryPanel();
-        if (!options.silentFocus) {
-            var firstInput = card.querySelector('input');
-            if (firstInput) firstInput.focus();
-        }
-        renderSteps();
-    }
-
-    if (kartuContainer) {
-        kartuContainer.addEventListener('click', function (event) {
-            var toggle = event.target.closest('[data-card-toggle]');
-            if (toggle) {
-                var card = toggle.closest('.perbaikan-card');
-                var collapsed = card.dataset.collapsed === '1';
-                card.dataset.collapsed = collapsed ? '0' : '1';
-                toggle.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
-                return;
-            }
-            var hapus = event.target.closest('.hapus-kartu');
-            if (hapus) {
-                var num = hapus.closest('.perbaikan-card').querySelector('[data-card-number]');
-                if (!confirm('Hapus ' + (num ? num.textContent : 'kartu') + '? Tindakan tidak dapat dibatalkan.')) return;
-                hapus.closest('.perbaikan-card').remove();
-                reindex();
-                renderSteps();
-            }
-        });
-
-        kartuContainer.addEventListener('input', function (event) {
-            var card = event.target.closest('.perbaikan-card');
-            if (!card) return;
-            updateCardSummary(card);
-            updateProgress();
-            updateUploadGate();
-            updateReview();
-        });
-
-        kartuContainer.addEventListener('change', function (event) {
-            var card = event.target.closest('.perbaikan-card');
-            if (!card) return;
-            updateCardSummary(card);
-            updateProgress();
-            updateUploadGate();
-            updateReview();
-        });
-    }
-
-    // ===== Counter pesan =====
-    function updateCounter() {
-        if (!pesanInput || !pesanCounter) return;
-        pesanCounter.textContent = pesanInput.value.length + '/500';
-    }
-    if (pesanInput) pesanInput.addEventListener('input', function () {
-        updateCounter();
-        renderSteps();
     });
 
-    // ===== Ringkasan entri + review (satu sumber: nilai form) =====
-    function setText(selector, value) {
-        var el = document.querySelector(selector);
-        if (el) el.textContent = value;
-    }
-    function recipientLabel() {
-        if (recipientSelect && recipientSelect.value && recipientSelect.selectedOptions[0]) {
-            return recipientSelect.selectedOptions[0].textContent.trim();
-        }
-        return '—';
-    }
-    function fileLabel() {
-        if (hasFile()) return window.LbUpload && !window.LbUpload.isValid('lampiran') ? 'File tidak valid: ' + fileInputEl.files[0].name : fileInputEl.files[0].name;
-        if (hasExistingFile) return (draftBoot.file_name || 'File draf') + ' (sudah diunggah)';
-        return 'Belum diunggah';
-    }
-    function statusBadgeClass(status) {
-        if (status === 'Draf') return 'badge-draft';
-        var idx = statusOptions.indexOf(status);
-        if (idx === 0) return 'badge-success';
-        if (idx === 1) return 'badge-pending';
-        return 'badge-neutral';
-    }
-    function syncSummaryPanel() {
-        setText('[data-summary-tanggal]', formatDate(tanggalEl ? tanggalEl.value : ''));
-        setText('[data-summary-topik]', topikEl && topikEl.value.trim() ? topikEl.value.trim() : 'Belum diisi');
-        setText('[data-summary-penerima]', recipientLabel());
-        setText('[data-summary-file]', fileLabel());
-        var total = cards().length;
-        var missing = incompleteCount();
-        var ready = total - missing;
-        setText('[data-summary-kartu]', total === 0 ? '0 jawaban' : ready + ' siap · ' + missing + ' belum lengkap');
-    }
-    function reviewCardRow(card, index) {
-        var d = cardData(card);
-        var halaman = d.halaman.trim() || 'Halaman belum diisi';
-        var status = d.status || 'Status belum dipilih';
-        var note = !cardHasAnotasi(card) ? 'Perlu anotasi' : (cardNeedsAttention(card) ? 'Belum lengkap' : '');
-        return '<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
-                '<span class="min-w-0 text-sm">' +
-                    '<span class="font-medium text-text-primary">Jawaban #' + (index + 1) + (note ? ' · ' + escapeHtml(note) : '') + '</span>' +
-                    '<span class="block text-xs text-text-secondary">' + escapeHtml(halaman) + '</span>' +
-                '</span>' +
-                '<span class="badge ' + statusBadgeClass(d.status) + '">' + escapeHtml(status) + '</span>' +
-            '</li>';
-    }
-    function updateReview() {
-        setText('#review-penerima', recipientLabel());
-        setText('#review-tanggal', formatDate(tanggalEl ? tanggalEl.value : ''));
-        setText('#review-topik', topikEl && topikEl.value.trim() ? topikEl.value.trim() : '—');
-        var list = cards();
-        var missingR = list.filter(cardNeedsAttention).length;
-        var readyR = list.length - missingR;
-        setText('#review-jumlah', list.length === 0 ? '0 jawaban — minimal 1 dari anotasi PDF' : readyR + ' siap · ' + missingR + ' belum siap');
-        setText('#review-kartu-empty', list.length === 0 ? 'Belum ada jawaban — tandai di PDF lalu salin.' : '');
-        var listEl = document.getElementById('review-kartu-list');
-        if (listEl) listEl.innerHTML = list.map(reviewCardRow).join('');
-        var emptyEl = document.getElementById('review-kartu-empty');
-        if (emptyEl) emptyEl.classList.toggle('hidden', list.length > 0);
-        setText('#review-file', fileLabel());
-        var pesan = pesanInput ? pesanInput.value.trim() : '';
-        setText('#review-pesan', pesan || 'Tidak ada pesan tambahan');
-    }
-    if (fileInputEl) {
-        fileInputEl.addEventListener('change', function () {
-            updateUploadGate();
-            if (uploadHintEl) uploadHintEl.classList.add('hidden');
-            renderSteps();
-        });
-    }
-</script>
-
-<script>
-    // Auto-save draft ke localStorage (tiap 5 detik) + restore.
-    // Key per-user & per-program agar draft TA/KP atau akun berbeda tidak tertukar.
-    // Bentuk lama {topik,progres,...} tetap dipulihkan ke pesan (kompatibel mundur).
-    (function () {
-        var PANEL = 'lb-create';
-        var KEY = 'lbta-draft-{{ $userId }}-{{ $programId }}-logbook';
-        var topik = document.getElementById('topik');
-        var pesan = document.getElementById('progres_kendala');
-        var tanggal = document.getElementById('tanggal_bimbingan');
-        var penerima = document.getElementById('addressed_dosen_id');
-
-        function timeLabel(ts) {
-            return new Date(ts || Date.now()).toLocaleTimeString();
-        }
-
-        function collect() {
-            var data = {
-                topik: topik ? topik.value : '',
-                progres_kendala: pesan ? pesan.value : '',
-                tanggal_bimbingan: tanggal ? tanggal.value : '',
-                addressed_dosen_id: penerima ? penerima.value : '',
-                riwayat: []
-            };
-            cards().forEach(function (card) {
-                var row = {};
-                card.querySelectorAll('input, select, textarea').forEach(function (el) {
-                    var m = el.name.match(/riwayat_perbaikan\[\d+\]\[(\w+)\]/);
-                    if (m) row[m[1]] = el.value;
-                });
-                data.riwayat.push(row);
-            });
-            return data;
-        }
-
-        function applyDraft(saved) {
-            if (saved.topik && topik) topik.value = saved.topik;
-            if (saved.tanggal_bimbingan && tanggal) tanggal.value = saved.tanggal_bimbingan;
-            else if (saved.tanggal && tanggal) tanggal.value = saved.tanggal;
-            if (saved.addressed_dosen_id && penerima) penerima.value = saved.addressed_dosen_id;
-            else if (saved.penerima && penerima && Array.from(penerima.options).some(function (option) { return option.value === saved.penerima; })) penerima.value = saved.penerima;
-            if (pesan) pesan.value = saved.progres_kendala || saved.progres || '';
-            if (saved.riwayat && saved.riwayat.length && kartuContainer) {
-                kartuContainer.innerHTML = '';
-                saved.riwayat.forEach(function (r) { addKartu(r, { silentFocus: true }); });
-            }
-            updateCounter();
-            updateUploadGate();
-            if (typeof syncSummaryPanel === 'function') syncSummaryPanel();
-            if (typeof renderSteps === 'function') renderSteps();
-        }
-
-        function save() {
-            try {
-                var data = collect();
-                data.ts = Date.now();
-                localStorage.setItem(KEY, JSON.stringify(data));
-            } catch (e) {
-                window.LbAutosave.set(PANEL, 'error');
-                return;
-            }
-            window.LbAutosave.set(PANEL, 'saved', { time: 'Terakhir disimpan ' + timeLabel() });
-        }
-
-        // Mode senyap: draf tersimpan dipulihkan otomatis (hanya bila field
-        // server kosong), tanpa tombol/pesan. Buang otomatis saat submit.
-        try {
-            var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-            if (saved && (saved.progres_kendala || saved.progres) && pesan && !pesan.value) {
-                applyDraft(saved);
-            } else if (saved && saved.riwayat && saved.riwayat.length && cards().length <= 1 && cardsPristine()) {
-                applyDraft(saved);
-            } else if (saved && saved.topik && topik && !topik.value) {
-                applyDraft(saved);
-            }
-        } catch (e) {}
-
-        form.addEventListener('input', function () {
-            window.LbAutosave.set(PANEL, 'pending');
-            if (typeof syncSummaryPanel === 'function') syncSummaryPanel();
-        });
-        form.addEventListener('change', function () {
-            if (typeof syncSummaryPanel === 'function') syncSummaryPanel();
-        });
-
-        setInterval(save, 5000);
-        // Hapus draf saat berhasil submit.
-        form.addEventListener('submit', function () {
-            try { localStorage.removeItem(KEY); } catch (e) {}
-        });
-    })();
-</script>
-<script>
-    // ===== Inisialisasi =====
-    cards().forEach(updateCardSummary);
-    updateCounter();
-    updateUploadGate();
-    renderSteps();
-    showStep(initialStep, { silent: true });
-    // Kembali dari viewer tab-sama (?step=3&autopull=1): gabungkan yang ditandai.
-    if (autoPullOnLoad && initialStep === 3 && draftPullUrl) {
-        maybeAutoPull(true);
-    }
-    // Simpan Draf ke server + autosave 2 menit setelah klik pertama.
+    // Simpan Draf dari panel ringkasan tetap lewat AJAX server.
     if (window.LbDraft) {
         window.LbDraft.init({
             form: form,
             button: document.querySelector('[data-draft-save]'),
             statusEl: document.querySelector('[data-draft-status]'),
             entryInput: form.querySelector('[data-draft-id]'),
-            url: form.getAttribute('action'),
-            minFields: function () {
-                return !!(topikEl && topikEl.value.trim() && tanggalEl && tanggalEl.value);
-            }
+            url: @json(route('logbook.store-draft')),
+            minFields: function () { return !!(topikEl && topikEl.value.trim() && tanggalEl && tanggalEl.value); }
         });
     }
+
+    // Kirim: pakai endpoint submit dengan versi segar bila draf sudah ada.
+    form.addEventListener('submit', function (event) {
+        if (!draftEntryId || !workspaceState) return;
+        event.preventDefault();
+        updateUploadGate();
+        var kirim = document.getElementById('btn-kirim');
+        if (kirim && kirim.disabled) return;
+        var entry = workspaceState.entry || {};
+        var payload = {
+            content_version: entry.content_version,
+            file_version: entry.file_version,
+            confirm_new_despite_revision: confirmBox && confirmBox.checked ? 1 : 0,
+            operation_id: 'lb-logbook-submit-' + draftEntryId
+        };
+        fetch(@json($ws['viewer']['urls']['submit'] ?? ''), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload)
+        }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, status: res.status, d: d }; }); })
+          .then(function (out) {
+              if (out.ok) { window.location.href = @json($ws['viewer']['urls']['show'] ?? route('logbook.index')); return; }
+              var hint = document.getElementById('kirim-hint');
+              if (hint) { hint.textContent = (out.d && out.d.message) || 'Gagal mengirim.'; hint.classList.remove('hidden'); }
+              if (out.status === 409) window.dispatchEvent(new CustomEvent('lb-workspace-reload'));
+          });
+    });
+
+    renderSteps();
+    showStep(currentStep, { silent: true });
+    if (window.LbUpload && window.LbUpload.refreshAll) window.LbUpload.refreshAll();
 </script>
 @endsection

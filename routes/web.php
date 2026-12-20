@@ -367,6 +367,7 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::post('/logbook/{logbook}/reopen', [LogbookController::class, 'reopen'])->name('logbook.reopen');
     Route::post('/logbook/{logbook}/reopen-revisi', [LogbookController::class, 'reopenRevisi'])->name('logbook.reopen-revisi');
     Route::get('/logbook/{logbook}/review-data', [LogbookReviewController::class, 'data'])->name('logbook.review-data');
+    Route::get('/logbook/{logbook}/workspace-data', [LogbookController::class, 'workspaceData'])->name('logbook.workspace-data');
     Route::post('/logbook/{logbook}/review-assessments', [LogbookReviewController::class, 'storeAssessment'])->name('logbook.review-assessments.store');
 
     Route::get('/logbook/{logbook}/pdf', [LogbookController::class, 'pdf'])->name('logbook.pdf');
