@@ -43,7 +43,7 @@ class StoreLogbookEntryRequest extends FormRequest
 
         $submit = $this->boolean('submit');
 
-        $rules = [
+        $rules = array_merge([
             'draft_id' => ['nullable', 'integer', Rule::exists('logbook_entries', 'id')->where(function ($query) use ($ta) {
                 $query->where('mahasiswa_ta_id', $ta?->id)
                     ->where('jenis', \App\Models\LogbookEntry::JENIS_LOGBOOK)
@@ -54,20 +54,8 @@ class StoreLogbookEntryRequest extends FormRequest
             'topik' => ['required', 'string', 'max:255'],
             // Pesan untuk dosen opsional dan bukan pengganti anotasi.
             'progres_kendala' => ['nullable', 'string', 'max:500'],
-            'riwayat_perbaikan' => ['nullable', 'array'],
-            'riwayat_perbaikan.*.row_id' => ['nullable', 'string', 'max:64'],
-            'riwayat_perbaikan.*.halaman' => ['nullable', 'string', 'max:255'],
-            'riwayat_perbaikan.*.komentar_dosen' => ['nullable', 'string', 'max:1000'],
-            'riwayat_perbaikan.*.komentar_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.anotasi_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.perbaikan' => ['nullable', 'string', 'max:2000'],
-            'riwayat_perbaikan.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
-            'riwayat_perbaikan.*.kategori' => ['nullable', 'in:Progres,Pertanyaan,Kendala'],
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
-            'operation_id' => ['nullable', 'string', 'max:100'],
             'lampiran' => [$hasDraftFile ? 'nullable' : 'required', 'file', 'mimes:'.$mimes, 'max:'.$maxKb],
-        ];
+        ], \App\Support\Logbook\ReviewEvidenceRules::rowRules(), \App\Support\Logbook\ReviewEvidenceRules::versionRules());
 
         if (\App\Models\LogbookEntry::pendingRevisionsFor($ta)->isNotEmpty()) {
             $rules['confirm_new_despite_revision'] = ['required', 'accepted'];

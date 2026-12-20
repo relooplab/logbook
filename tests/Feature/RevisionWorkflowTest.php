@@ -260,6 +260,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         // Kirim tanpa upload ulang (simulasi refresh wizard): file draf dipakai.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            'draft_id' => $draftId,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [$row],
@@ -1204,8 +1205,9 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $draft = LogbookEntry::findOrFail($draftId);
         $comment = $this->makeAnnotation($draft, 'Metodologi sudah diperbaiki.', 3);
 
-        // Langkah 4: kirim dengan induk yang sama → draf dipakai ulang, bukan error.
+        // Langkah 4: kirim dengan induk yang sama → draf eksplisit dipakai ulang, bukan error.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            'draft_id' => $draftId,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
             'progres_kendala' => 'Perbaikan sudah dikerjakan dengan ringkasan yang jelas.',
@@ -1218,7 +1220,6 @@ class RevisionWorkflowTest extends AuditSmokeTest
                     'anotasi_comment_id' => $comment->id,
                 ],
             ],
-            'lampiran' => UploadedFile::fake()->create('revisi.pdf', 100, 'application/pdf'),
             'submit' => '1',
         ])->assertRedirect(route('logbook.show', $draftId));
 
@@ -1276,9 +1277,11 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertOk()
             ->assertSee('Lanjutkan draf #'.$draft->id, false);
 
-        // Setelah draf dikirim, submit baru ditolak dengan pesan menyebut draf.
+        // Setelah draf dikirim eksplisit, submit baru ditolak dengan pesan menyebut draf.
         $payload['submit'] = '1';
-        $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), $payload)->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), array_merge($payload, [
+            'draft_id' => $draft->id,
+        ]))->assertRedirect();
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), $payload)
             ->assertSessionHasErrors('parent_entry_id');
         $this->assertStringContainsString(
@@ -1326,7 +1329,9 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertSame('Hal. 3', $rows[0]['halaman']);
         $this->assertSame('Bagian metode sudah dilengkapi.', $rows[0]['perbaikan']);
 
-        // 4) Idempoten: tarik ulang tidak menggandakan baris.
+        // 4) Idempoten: pull pertama dan kedua sama-sama tidak menggandakan baris.
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+            ->assertOk()->assertJsonPath('pulled', 0);
         $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
             ->assertOk()->assertJsonPath('pulled', 0);
         $this->assertCount(1, $draft->fresh()->riwayat_perbaikan);
@@ -1401,6 +1406,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $payload = [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi bertanda',
+            'operation_id' => 'op-draft-sesi-bertanda',
             'lampiran' => UploadedFile::fake()->create('sesi.pdf', 100, 'application/pdf'),
         ];
         $this->actingAs($freshMhs)->postJson(route('logbook.store-draft'), [
@@ -1524,6 +1530,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $payload = [
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
+            'operation_id' => 'op-rev-double-tab-1',
             'lampiran' => UploadedFile::fake()->create('draft.pdf', 100, 'application/pdf'),
         ];
 

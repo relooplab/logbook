@@ -166,7 +166,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         ])->assertSessionHasErrors(['riwayat_perbaikan' => LogbookEntry::ANOTASI_REQUIRED_MESSAGE]);
     }
 
-    public function test_revisi_wajib_kartu_dari_anotasi_dan_komentar_dosen_tetap_wajib(): void
+    public function test_revisi_wajib_kartu_dari_anotasi_tanpa_komentar_dosen_ketik(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
         $draft = $this->makeRevisiDraft($this->entrySubmitted);

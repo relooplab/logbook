@@ -54,6 +54,10 @@ class LogbookEntry extends Model
     public const KATEGORI_INVALID_MESSAGE = 'Kategori hanya boleh Progres, Pertanyaan, atau Kendala.';
     public const STALE_VERSION_MESSAGE = 'Data sudah berubah di tab lain. Muat ulang lalu coba lagi.';
     public const FILE_VERSION_CONFLICT_MESSAGE = 'Berkas PDF sudah berubah versi. Muat ulang halaman lalu tandai ulang.';
+    public const TEXT_CONFLICT_MESSAGE = 'Teks kartu dan teks anotasi berbeda. Pilih salah satu teks sebelum mengirim.';
+    public const INVALID_ANNOTATION_MESSAGE = 'Anotasi tidak valid untuk entri, program, atau versi berkas ini.';
+    public const INVALID_PLACEMENT_MESSAGE = 'Tandai lokasi di PDF yang valid (halaman dan area) sebelum menyimpan anotasi.';
+    public const INVALID_SOURCE_MESSAGE = 'Komentar dosen sumber tidak sah untuk entri dan versi ini.';
 
     public const KARTU_BELUM_LENGKAP_MESSAGE = 'Lengkapi kartu jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.';
 
@@ -126,6 +130,7 @@ class LogbookEntry extends Model
         'content_version',
         'file_version',
         'operation_id',
+        'operation_actor_id',
     ];
 
     protected function casts(): array

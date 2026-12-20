@@ -125,6 +125,7 @@ class FullReviewG1aTest extends TestCase
             'pos_y' => 0.2,
             'x2' => 0.3,
             'y2' => 0.4,
+            'file_version' => (int) ($entry->fresh()->file_version ?? 1),
         ], $extra))->assertCreated()->json();
     }
 
@@ -378,10 +379,13 @@ class FullReviewG1aTest extends TestCase
         $oldAnnotationId = $created['id'];
         $oldRowId = $created['row']['row_id'];
 
-        // Ganti PDF pada draf.
+        // Ganti PDF pada draf (target eksplisit + versi cocok).
+        $before = $draft->fresh();
         $this->actingAs($this->mhs)->put(route('logbook.update', $draft), [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Ganti PDF',
+            'content_version' => (int) $before->content_version,
+            'file_version' => (int) $before->file_version,
             'lampiran' => $this->pdf('pengganti.pdf'),
         ])->assertRedirect();
 
@@ -403,8 +407,8 @@ class FullReviewG1aTest extends TestCase
             ->assertRedirect()->assertSessionHas('error');
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft->fresh()->status);
 
-        // Menandai ulang teks yang sama menautkan ulang baris lama, bukan salinan.
-        $new = $this->annotate($draft, 'Teks bukti lama.', 2);
+        // Menandai ulang teks yang sama dengan row_id eksplisit menautkan ulang baris lama, bukan salinan.
+        $new = $this->annotate($draft, 'Teks bukti lama.', 2, ['row_id' => $oldRowId]);
         $this->assertNotSame($oldAnnotationId, $new['id']);
         $rowAfter = $draft->fresh()->riwayat_perbaikan;
         $this->assertCount(1, $rowAfter);
@@ -418,7 +422,11 @@ class FullReviewG1aTest extends TestCase
         // Hapus PDF pada draf lain: teks tetap, bukti invalid, kirim ditolak.
         $draft2 = $this->createLogbookDraft(['topik' => 'Hapus PDF']);
         $this->annotate($draft2, 'Tetap disimpan.', 1);
-        $this->actingAs($this->mhs)->delete(route('logbook.remove-lampiran', $draft2))->assertRedirect();
+        $beforeDelete = $draft2->fresh();
+        $this->actingAs($this->mhs)->delete(route('logbook.remove-lampiran', $draft2), [
+            'content_version' => (int) $beforeDelete->content_version,
+            'file_version' => (int) $beforeDelete->file_version,
+        ])->assertRedirect();
         $fresh2 = $draft2->fresh();
         $this->assertNull($fresh2->lampiran_path);
         $this->assertSame(2, $fresh2->file_version);

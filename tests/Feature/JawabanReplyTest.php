@@ -288,10 +288,10 @@ class JawabanReplyTest extends AuditSmokeTest
             ->where('status', LogbookEntry::STATUS_SUBMITTED)->count());
     }
 
-    public function test_identical_rows_collapse_on_save(): void
+    public function test_identical_rows_are_not_silently_collapsed_on_save(): void
     {
-        // Tiga baris ber-KONTEN sama (beda status) runtuh jadi satu;
-        // status terisi dipertahankan.
+        // Spesifikasi G1a-R1: baris ber-ID berbeda tidak boleh disatukan hanya
+        // karena isinya sama; duplikasi identitas ditolak, bukan digabung diam-diam.
         $mhs3 = \App\Models\User::create([
             'name' => 'Mhs Dobel', 'email' => 'dobel@test.com',
             'password' => bcrypt('password'), 'nim' => 'DOBEL001',
@@ -306,7 +306,6 @@ class JawabanReplyTest extends AuditSmokeTest
         ]);
         $row = ['halaman' => 'Hal. 1', 'komentar_dosen' => 'Rapikan', 'perbaikan' => 'Sudah dirapikan', 'status' => 'Sudah'];
 
-        // Simpan draf (bukan kirim) tetap longgar; baris ber-KONTEN sama runtuh.
         $this->actingAs($mhs3)->post(route('logbook.store'), [
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Dobel baris',
@@ -316,7 +315,7 @@ class JawabanReplyTest extends AuditSmokeTest
 
         $entry = LogbookEntry::where('jenis', LogbookEntry::JENIS_LOGBOOK)
             ->where('status', LogbookEntry::STATUS_DRAFT)->latest('id')->firstOrFail();
-        $this->assertCount(1, $entry->riwayat_perbaikan);
+        $this->assertCount(3, $entry->riwayat_perbaikan);
         $this->assertSame('Sudah', $entry->riwayat_perbaikan[0]['status']);
     }
 

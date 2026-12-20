@@ -51,11 +51,14 @@ class DraftAutosaveTest extends AuditSmokeTest
 
         $before = LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)->count();
 
-        // Autosave berikutnya membawa draft_id → memperbarui baris yang sama.
+        // Autosave berikutnya membawa draft_id + versi → memperbarui baris yang sama.
+        $beforeDraft = LogbookEntry::findOrFail($first);
         $this->actingAs($this->mhs)
             ->postJson(route('logbook.store'), $this->logbookPayload([
                 'draft_id' => $first,
                 'topik' => 'Topik diperbarui autosave',
+                'content_version' => (int) $beforeDraft->content_version,
+                'file_version' => (int) $beforeDraft->file_version,
             ]))
             ->assertOk()->assertJsonPath('entry_id', $first);
 

@@ -305,463 +305,6 @@ class LogbookController extends Controller
         ));
     }
 
-    public function store(StoreLogbookEntryRequest $request): RedirectResponse|JsonResponse
-    {
-        $ta = ProgramContext::resolve($request->user(), $request);
-        abort_unless($ta, 403);
-
-        $data = $request->validated();
-
-        // Tombol "Kirim ke Dosen" langsung mengirim (bukan draf).
-        $submit = $request->boolean('submit');
-
-        // Lanjutan draf-cepat (tandai-di-PDF): pakai ulang baris draf yang
-        // sesi_ke-nya masih NULL, tempel nomor sesi atomik saat ini juga.
-        if (! empty($data['draft_id'])) {
-            $draftEntry = $ta->entries()
-                ->whereKey($data['draft_id'])
-                ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                ->where('status', LogbookEntry::STATUS_DRAFT)
-                ->whereNull('submitted_at')
-                ->lockForUpdate()
-                ->first();
-            abort_unless($draftEntry && $request->user()->can('update', $draftEntry), 404);
-
-            $rawRiwayat = collect($data['riwayat_perbaikan'] ?? [])
-                ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-                ->values()->all();
-            if ($submit) {
-                $this->assertSubmissionCards($draftEntry, $rawRiwayat, $request->user()->id);
-            }
-            $riwayat = $this->sanitizeRiwayatRows($rawRiwayat, $draftEntry->riwayat_perbaikan ?? null);
-
-            $entry = null;
-            for ($attempt = 0; $attempt < 3 && ! $entry; $attempt++) {
-                try {
-                    $entry = DB::transaction(function () use ($ta, $data, $submit, $draftEntry, $request, $riwayat) {
-                        $sesiKe = $draftEntry->sesi_ke ?: (int) $ta->entries()
-                            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                            ->whereNotNull('sesi_ke')
-                            ->max('sesi_ke') + 1;
-
-                        $draftEntry->update(array_merge([
-                            'dosen_id' => $data['addressed_dosen_id'] ?? $draftEntry->dosen_id ?: $ta->pembimbing_1_id,
-                            'tanggal_bimbingan' => $data['tanggal_bimbingan'] ?? $draftEntry->tanggal_bimbingan,
-                            'topik' => $data['topik'] ?? $draftEntry->topik,
-                            'sesi_ke' => $sesiKe,
-                            'progres_kendala' => $data['progres_kendala'] ?? $draftEntry->progres_kendala,
-                            'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_DRAFT,
-                            'submitted_at' => $submit ? now() : null,
-                        ], array_key_exists('riwayat_perbaikan', $data) ? ['riwayat_perbaikan' => $riwayat ?: null] : []));
-
-                        if ($request->hasFile('lampiran')) {
-                            $this->storeDraftLampiran($ta, $draftEntry->fresh(), $request->file('lampiran'));
-                        }
-
-                        return $draftEntry->fresh();
-                    });
-                } catch (UniqueConstraintViolationException $e) {
-                    // Sesi dicaplok request paralel — coba lagi.
-                }
-            }
-            abort_unless($entry, 500, 'Gagal menyimpan entri logbook. Silakan coba kembali.');
-
-            if (! empty($entry->riwayat_perbaikan)) {
-                $this->generateCatatanPerbaikanPdf($entry);
-            }
-
-            if ($submit) {
-                $this->bestEffort(fn () => EntryStatusChanged::dispatch($entry, 'Ada entri baru menunggu review.'));
-                $entry->notifyReviewers(
-                    $entry->reviewSubmissionMessage(),
-                    route('logbook.show', $entry),
-                    'Entri Baru Menunggu Review',
-                );
-            }
-
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'ok' => true,
-                    'entry_id' => $entry->id,
-                    'draft' => ! $submit,
-                    'saved_at' => now()->toIso8601String(),
-                ]);
-            }
-
-            return redirect()->route('logbook.index')
-                ->with('success', $submit
-                    ? 'Logbook terkirim.'
-                    : 'Tersimpan. Kirim kapan saja dari daftar.');
-        }
-
-        // Buat entry dulu agar path unik {entry_id}/{uuid} bisa memakai id.
-        // sesi_ke dihitung secara atomik & di-retry bila bentrok (unique index)
-        // untuk menghindari race condition pada request paralel (TOCTOU).
-        $rawRiwayatBaru = collect($data['riwayat_perbaikan'] ?? [])
-            ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-            ->values()->all();
-        if ($submit) {
-            $this->assertSubmissionCards(null, $rawRiwayatBaru, $request->user()->id);
-        }
-        $riwayatBaru = $this->sanitizeRiwayatRows($rawRiwayatBaru);
-        $entry = null;
-        for ($attempt = 0; $attempt < 3 && ! $entry; $attempt++) {
-            try {
-                $entry = DB::transaction(function () use ($ta, $data, $submit, $riwayatBaru) {
-                    $sesiKe = (int) $ta->entries()
-                        ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                        ->max('sesi_ke') + 1;
-
-                    return $ta->entries()->create([
-                        'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
-                        'tanggal_bimbingan' => $data['tanggal_bimbingan'],
-                        'topik' => $data['topik'],
-                        'sesi_ke' => $sesiKe,
-                        'jenis' => LogbookEntry::JENIS_LOGBOOK,
-                        'progres_kendala' => $data['progres_kendala'] ?? null,
-                        'riwayat_perbaikan' => $riwayatBaru ?: null,
-                        'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_DRAFT,
-                        'submitted_at' => $submit ? now() : null,
-                    ]);
-                });
-            } catch (UniqueConstraintViolationException $e) {
-                // Request paralel menghitung sesi yang sama — coba lagi.
-            }
-        }
-        abort_unless($entry, 500, 'Gagal membuat entri logbook. Silakan coba kembali.');
-
-        if (! empty($entry->riwayat_perbaikan)) {
-            $this->generateCatatanPerbaikanPdf($entry);
-        }
-
-        // Simpan lampiran dengan path unik + nama asli.
-        if ($request->hasFile('lampiran')) {
-            // Cek kuota target pembebanan (dosen pembimbing saat aktif, mahasiswa 100 MB saat pending).
-            $dosen = $ta->storageChargeTarget();
-            $storeLampiran = function () use ($request, $entry) {
-                $entry->update([
-                    'lampiran_path' => $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $entry->id),
-                    'lampiran_original_name' => $request->file('lampiran')->getClientOriginalName(),
-                    'lampiran_size' => $request->file('lampiran')->getSize(),
-                ]);
-            };
-
-            if ($dosen) {
-                app(StorageUsageService::class)->withUploadLock($dosen, $request->file('lampiran')->getSize(), $storeLampiran);
-            } else {
-                $storeLampiran();
-            }
-        }
-
-        if ($submit) {
-            $this->bestEffort(fn () => EntryStatusChanged::dispatch($entry, 'Ada entri baru menunggu review.'));
-            $entry->notifyReviewers(
-                $entry->reviewSubmissionMessage(),
-                route('logbook.show', $entry),
-                'Entri Baru Menunggu Review',
-            );
-        }
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'ok' => true,
-                'entry_id' => $entry->id,
-                'draft' => ! $submit,
-                'saved_at' => now()->toIso8601String(),
-            ]);
-        }
-
-        return redirect()->route('logbook.index')
-            ->with('success', $submit
-                ? 'Logbook terkirim.'
-                : 'Tersimpan. Kirim kapan saja dari daftar.');
-    }
-
-    /**
-     * Draf-cepat untuk alur wizard: langkah Upload -> Lanjut -> PDF anotasi.
-     * Menyimpan file + membuat entri draf (tabel boleh kosong), lalu
-     * mengembalikan URL viewer/edit/pull agar wizard bisa membuka PDF di tab
-     * baru dan mengisi kartu otomatis tanpa pindah halaman.
-     * Idempoten per entri: panggil sekali, pakai ulang entry_id berikutnya.
-     */
-    public function storeRevisiDraft(StoreRevisiRequest $request): JsonResponse
-    {
-        $ta = ProgramContext::resolve($request->user(), $request);
-        abort_unless($ta, 403);
-
-        $data = $request->validated();
-
-        // Mode lanjutkan draf (?draft_id=): draf sudah ada — simpan file baru
-        // bila diunggah, lalu kembalikan URL alur anotasi draf tersebut.
-        if (! empty($data['draft_id'])) {
-            $explicit = LogbookEntry::whereKey($data['draft_id'])
-                ->where('jenis', LogbookEntry::JENIS_REVISI)
-                ->first();
-            abort_unless($explicit && $request->user()->can('update', $explicit), 404);
-            $ta = $explicit->mahasiswaTa;
-            abort_unless($ta, 403);
-
-            $explicit->update(array_filter([
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'] ?? null,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'dosen_id' => $data['addressed_dosen_id'] ?? null,
-            ], fn ($v) => $v !== null));
-
-            if ($request->hasFile('lampiran')) {
-                $dosen = $ta->storageChargeTarget();
-                $replaceLampiran = function () use ($request, $explicit) {
-                    $explicit->update([
-                        'lampiran_path' => $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $explicit->id),
-                        'lampiran_original_name' => $request->file('lampiran')->getClientOriginalName(),
-                        'lampiran_size' => $request->file('lampiran')->getSize(),
-                    ]);
-                };
-                if ($dosen) {
-                    app(StorageUsageService::class)->withUploadLock($dosen, $request->file('lampiran')->getSize(), $replaceLampiran);
-                } else {
-                    $replaceLampiran();
-                }
-                $explicit = $explicit->fresh();
-            }
-
-            return response()->json([
-                'ok' => true,
-                'reused' => true,
-                'entry_id' => $explicit->id,
-                'viewer_url' => route('logbook.pdf-viewer', $explicit),
-                'edit_url' => route('logbook.edit', $explicit),
-                'pull_url' => route('logbook.annotations.pull', $explicit),
-            ], 200);
-        }
-        // Idempoten: dua tab menekan Lanjut bersamaan → satu menang, satunya
-        // memakai ulang. Tanpa induk hanya draf mandiri yang dipakai ulang
-        // (draf berinduk milik alur lain tidak boleh terbajak).
-        $reuse = $ta->entries()
-            ->where('jenis', LogbookEntry::JENIS_REVISI)
-            ->where('status', LogbookEntry::STATUS_REVISION_IN_PROGRESS)
-            ->whereNull('submitted_at')
-            ->when(! empty($data['parent_entry_id']),
-                fn ($q) => $q->where('parent_entry_id', $data['parent_entry_id']),
-                fn ($q) => $q->whereNull('parent_entry_id'))
-            ->where('created_at', '>=', now()->subMinutes(10))
-            ->latest('id')->first();
-        if ($reuse && $reuse->lampiran_path) {
-            return response()->json([
-                'ok' => true,
-                'reused' => true,
-                'entry_id' => $reuse->id,
-                'viewer_url' => route('logbook.pdf-viewer', $reuse),
-                'edit_url' => route('logbook.edit', $reuse),
-                'pull_url' => route('logbook.annotations.pull', $reuse),
-            ], 200);
-        }
-
-        [$parent, $entry] = DB::transaction(function () use ($ta, $data) {
-            $parent = null;
-            if (! empty($data['parent_entry_id'])) {
-                $parent = $ta->entries()
-                    ->whereKey($data['parent_entry_id'])
-                    ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if ($parent->revisionChildren()
-                    ->whereIn('status', [LogbookEntry::STATUS_DRAFT, LogbookEntry::STATUS_SUBMITTED, LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                    ->exists()) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => $this->activeRevisionMessage($parent),
-                    ]);
-                }
-
-                if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                    ]);
-                }
-            }
-
-            $entry = $ta->entries()->create([
-                'parent_entry_id' => $parent?->id,
-                'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
-                'sesi_ke' => null,
-                'jenis' => LogbookEntry::JENIS_REVISI,
-                'dosen_id' => $data['addressed_dosen_id']
-                    ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
-                'topik' => $parent?->topik,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                'submitted_at' => null,
-            ]);
-
-            if ($parent) {
-                $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-            }
-
-            return [$parent, $entry];
-        });
-
-        $dosen = $ta->storageChargeTarget();
-        $riwayat = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
-            ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-            ->values()->all());
-        $storeLampiran = function () use ($request, $entry, $riwayat) {
-            $entry->update([
-                'lampiran_path' => $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $entry->id),
-                'lampiran_original_name' => $request->file('lampiran')->getClientOriginalName(),
-                'lampiran_size' => $request->file('lampiran')->getSize(),
-                'riwayat_perbaikan' => $riwayat ?: null,
-            ]);
-        };
-
-        // Edge: kuota penuh / file tak valid → withUploadLock melempar 422 SEBELUM
-        // entri yatim tersimpan; bersihkan draf tanpa lampiran agar tidak menumpuk.
-        if (! $request->hasFile('lampiran') && ! $entry->fresh()->lampiran_path) {
-            $entry->delete();
-            throw ValidationException::withMessages(['lampiran' => 'File perbaikan wajib diunggah.']);
-        }
-
-        try {
-            if ($request->hasFile('lampiran')) {
-                if ($dosen) {
-                    app(StorageUsageService::class)->withUploadLock($dosen, $request->file('lampiran')->getSize(), $storeLampiran);
-                } else {
-                    $storeLampiran();
-                }
-            }
-        } catch (\Throwable $e) {
-            if (! $entry->fresh()->lampiran_path) {
-                $entry->delete();
-            }
-            throw $e;
-        }
-
-        if (! empty($entry->fresh()->riwayat_perbaikan)) {
-            $this->generateCatatanPerbaikanPdf($entry);
-        }
-
-        return response()->json([
-            'ok' => true,
-            'entry_id' => $entry->id,
-            'viewer_url' => route('logbook.pdf-viewer', $entry),
-            'edit_url' => route('logbook.edit', $entry),
-            'pull_url' => route('logbook.annotations.pull', $entry),
-        ], 201);
-    }
-
-    /**
-     * Draf-cepat logbook: simpan tanggal + topik + file, kembalikan URL
-     * viewer/pull agar halaman create bisa tandai-di-PDF tanpa tulis manual.
-     * Nomor sesi ditempel belakangan saat Kirim (lihat store()), jadi
-     * buka-tutup form tidak menghabiskan nomor sesi. Idempoten 10 menit.
-     */
-    public function storeLogbookDraft(Request $request): JsonResponse
-    {
-        $ta = ProgramContext::resolve($request->user(), $request);
-        abort_unless($ta, 403);
-
-        $inst = \App\Models\Institution::current();
-        $maxKb = $inst->maxUploadSizeMb() * 1024;
-        $mimes = implode(',', $inst->allowedFileTypes());
-        $data = $request->validate([
-            'tanggal_bimbingan' => ['required', 'date', 'before_or_equal:today'],
-            'topik' => ['nullable', 'string', 'max:255'],
-            'progres_kendala' => ['nullable', 'string', 'max:500'],
-            'riwayat_perbaikan' => ['nullable', 'array'],
-            'riwayat_perbaikan.*.halaman' => ['nullable', 'string', 'max:255'],
-            'riwayat_perbaikan.*.komentar_dosen' => ['nullable', 'string', 'max:1000'],
-            'riwayat_perbaikan.*.komentar_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.anotasi_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.perbaikan' => ['nullable', 'string', 'max:2000'],
-            'riwayat_perbaikan.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
-            'addressed_dosen_id' => ['nullable', \Illuminate\Validation\Rule::in($ta->allDosenIds())],
-            'confirm_new_despite_revision' => ['nullable'],
-            'lampiran' => ['nullable', 'file', 'mimes:'.$mimes, 'max:'.$maxKb],
-        ], [
-            'tanggal_bimbingan.required' => 'Isi tanggal bimbingan.',
-            'tanggal_bimbingan.before_or_equal' => 'Tanggal jangan hari esok.',
-            'lampiran.mimes' => 'File harus '.strtoupper(implode(', ', $inst->allowedFileTypes())).'.',
-            'lampiran.max' => 'File maks. '.$inst->maxUploadSizeMb().' MB.',
-        ]);
-
-        // Gerbang revisi berlaku juga di sini (tanpa bypass baru).
-        if (LogbookEntry::pendingRevisionsFor($ta)->isNotEmpty()
-            && empty($data['confirm_new_despite_revision'])) {
-            throw ValidationException::withMessages([
-                'confirm_new_despite_revision' => 'Centang "Ini topik baru" dulu, atau jawab revisinya.',
-            ]);
-        }
-
-        // Idempoten: draf logbook 10 menit terakhir yang belum dikirim dipakai ulang.
-        $reuse = $ta->entries()
-            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-            ->where('status', LogbookEntry::STATUS_DRAFT)
-            ->whereNull('submitted_at')
-            ->where('created_at', '>=', now()->subMinutes(10))
-            ->latest('id')->first();
-        $riwayatDraft = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
-            ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-            ->values()->all(), $reuse?->riwayat_perbaikan ?? null);
-
-        if ($reuse && $reuse->lampiran_path && $request->user()->can('update', $reuse)) {
-            $reuse->update(array_merge(array_filter([
-                'tanggal_bimbingan' => $data['tanggal_bimbingan'] ?? null,
-                'topik' => $data['topik'] ?? null,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'dosen_id' => $data['addressed_dosen_id'] ?? null,
-            ], fn ($v) => $v !== null), array_key_exists('riwayat_perbaikan', $data) ? ['riwayat_perbaikan' => $riwayatDraft ?: null] : []));
-            if ($request->hasFile('lampiran')) {
-                $this->storeDraftLampiran($ta, $reuse, $request->file('lampiran'));
-                $reuse = $reuse->fresh();
-            }
-
-            return response()->json([
-                'ok' => true,
-                'reused' => true,
-                'entry_id' => $reuse->id,
-                'viewer_url' => route('logbook.pdf-viewer', $reuse),
-                'edit_url' => route('logbook.edit', $reuse),
-                'pull_url' => route('logbook.annotations.pull', $reuse),
-            ], 200);
-        }
-
-        $entry = $ta->entries()->create([
-            'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
-            'tanggal_bimbingan' => $data['tanggal_bimbingan'],
-            'topik' => $data['topik'] ?? null,
-            'sesi_ke' => null,
-            'jenis' => LogbookEntry::JENIS_LOGBOOK,
-            'progres_kendala' => $data['progres_kendala'] ?? null,
-            'riwayat_perbaikan' => $riwayatDraft ?: null,
-            'status' => LogbookEntry::STATUS_DRAFT,
-            'submitted_at' => null,
-        ]);
-
-        try {
-            if ($request->hasFile('lampiran')) {
-                $this->storeDraftLampiran($ta, $entry, $request->file('lampiran'));
-            }
-        } catch (\Throwable $e) {
-            if (! $entry->fresh()->lampiran_path) {
-                $entry->delete();
-            }
-            throw $e;
-        }
-
-        if (! $request->hasFile('lampiran') && ! $entry->fresh()->lampiran_path) {
-            $entry->delete();
-            throw ValidationException::withMessages(['lampiran' => 'Unggah file dulu.']);
-        }
-
-        return response()->json([
-            'ok' => true,
-            'entry_id' => $entry->id,
-            'viewer_url' => route('logbook.pdf-viewer', $entry),
-            'edit_url' => route('logbook.edit', $entry),
-            'pull_url' => route('logbook.annotations.pull', $entry),
-        ], 201);
-    }
-
     /**
      * Simpan satu file lampiran ke draf (dipakai store/storeRevisiDraft/
      * storeLogbookDraft) dengan kunci kuota target pembebanan.
@@ -782,247 +325,6 @@ class LogbookController extends Controller
         } else {
             $storeLampiran();
         }
-    }
-
-    public function storeRevisi(StoreRevisiRequest $request): RedirectResponse|JsonResponse
-    {
-        $ta = ProgramContext::resolve($request->user(), $request);
-        abort_unless($ta, 403);
-
-        $data = $request->validated();
-        $submit = $request->boolean('submit');
-
-        [$parent, $entry] = DB::transaction(function () use ($ta, $data, $submit, $request) {
-            // Mode lanjutkan draf (?draft_id=): pakai draf yang dimaksud.
-            // Kepemilikan + editable diverifikasi; program mengikuti draf
-            // lewat field program tersembunyi (divalidasi di request).
-            if (! empty($data['draft_id'])) {
-                $explicit = LogbookEntry::whereKey($data['draft_id'])
-                    ->where('jenis', LogbookEntry::JENIS_REVISI)
-                    ->lockForUpdate()
-                    ->first();
-                abort_unless($explicit && $request->user()->can('update', $explicit), 404);
-                abort_unless($explicit->mahasiswaTa, 403);
-
-                // Penautan draf yatim: bila request membawa parent_entry_id dan
-                // draf belum punya induk, tempelkan dengan validasi yang sama
-                // seperti jalur buat-baru (milik program + eligible + ronde).
-                $parent = $explicit->parentEntry;
-                if (! $parent && ! empty($data['parent_entry_id'])) {
-                    $candidate = $ta->entries()
-                        ->whereKey($data['parent_entry_id'])
-                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                        ->where('id', '!=', $explicit->id)
-                        ->lockForUpdate()
-                        ->first();
-                    if (! $candidate) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                        ]);
-                    }
-                    $activeChild = $this->activeRevisionChild($candidate, $explicit->id);
-                    if ($activeChild) {
-                        session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => $this->activeRevisionMessage($candidate, $activeChild),
-                        ]);
-                    }
-                    if (($candidate->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                        ]);
-                    }
-                    $explicit->update([
-                        'parent_entry_id' => $candidate->id,
-                        'revision_round' => ($candidate->revision_round ?? 0) + 1,
-                    ]);
-                    $parent = $candidate;
-                }
-
-                $entry = $explicit;
-                if ($submit) {
-                    $this->assertSubmissionCards($explicit, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
-                }
-                $entry->update([
-                    'dosen_id' => $data['addressed_dosen_id']
-                        ?? ($explicit->dosen_id ?: ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id)),
-                    'topik' => $parent?->topik ?? $explicit->topik,
-                    'progres_kendala' => $data['progres_kendala'] ?? null,
-                    'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                    'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                    'submitted_at' => $submit ? now() : null,
-                ]);
-
-                if ($parent && ! $submit) {
-                    $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-                }
-
-                return [$parent, $entry];
-            }
-
-            // Mahasiswa dapat membuat entri revisi tanpa harus ada logbook dulu.
-            // Jika parent dipilih, validasi & tautkan ke entri induk.
-            $parent = null;
-            $reuse = null;
-            if (! empty($data['parent_entry_id'])) {
-                $parent = $ta->entries()
-                    ->whereKey($data['parent_entry_id'])
-                    ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                // Pakai ulang draf wizard yang belum dikirim (langkah 2 "Lanjut
-                // ke anotasi" sudah membuat anak) agar submit akhir tidak
-                // menabrak deteksi anak-aktif. Baris anak dikunci agar
-                // double-submit tidak membuat duplikat.
-                $reuse = $parent->revisionChildren()
-                    ->where('mahasiswa_ta_id', $ta->id)
-                    ->where('status', LogbookEntry::STATUS_REVISION_IN_PROGRESS)
-                    ->whereNull('submitted_at')
-                    ->lockForUpdate()
-                    ->latest('id')
-                    ->first();
-
-                if ($reuse && ! $request->user()->can('update', $reuse)) {
-                    $reuse = null;
-                }
-
-                if (! $reuse && ($activeChild = $this->activeRevisionChild($parent))) {
-                    session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                    ]);
-                }
-
-                if (! $reuse && ($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                    ]);
-                }
-            }
-
-            // Nilai field sama untuk buat-baru maupun pakai-ulang draf.
-            if ($submit) {
-                $this->assertSubmissionCards($reuse, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
-            }
-            $wants = [
-                'dosen_id' => $data['addressed_dosen_id']
-                    ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
-                'topik' => $parent?->topik,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                'submitted_at' => $submit ? now() : null,
-            ];
-
-            if ($reuse) {
-                $reuse->update($wants);
-                $entry = $reuse;
-            } else {
-                // Buat entry dulu agar path unik bisa memakai id.
-                $entry = $ta->entries()->create($wants + [
-                    'parent_entry_id' => $parent?->id,
-                    'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
-                    'sesi_ke' => null, // revisi: sesi tidak dipakai (null agar unique index (mahasiswa_ta_id, sesi_ke) mengizinkan banyak revisi)
-                    'jenis' => LogbookEntry::JENIS_REVISI,
-                    // `dosen_id` = reviewer entri. Penerima revisi yang dipilih
-                    // mahasiswa (pembimbing ATAU dosen penguji) menjadi reviewer;
-                    // kosong = rantai entri induk / pembimbing 1.
-                ]);
-            }
-
-            // Parent yang sedang dikerjakan revisinya ditandai "Revisi sedang dikerjakan".
-            if ($parent && ! $submit) {
-                $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-            }
-
-            return [$parent, $entry];
-        });
-
-        // Cek kuota target pembebanan (dosen pembimbing saat aktif, mahasiswa 100 MB saat pending).
-        $dosen = $ta->storageChargeTarget();
-        // Alur anotasi-dulu: draf boleh disimpan tanpa tabel perbaikan agar
-        // mahasiswa bisa upload -> anotasi di PDF -> tarik otomatis ke tabel.
-        // Tabel tetap wajib lengkap saat kirim ke dosen (dijaga validasi).
-        $riwayat = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
-            ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-            ->values()->all(), $entry->riwayat_perbaikan ?? null);
-        $storeLampiranRevisi = function () use ($request, $entry, $data, $riwayat) {
-            $entry->update([
-                'lampiran_path' => $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $entry->id),
-                'lampiran_original_name' => $request->file('lampiran')->getClientOriginalName(),
-                'lampiran_size' => $request->file('lampiran')->getSize(),
-                'riwayat_perbaikan' => $riwayat ?: null,
-            ]);
-        };
-
-        if ($request->hasFile('lampiran')) {
-            if ($dosen) {
-                app(StorageUsageService::class)->withUploadLock($dosen, $request->file('lampiran')->getSize(), $storeLampiranRevisi);
-            } else {
-                $storeLampiranRevisi();
-            }
-        } else {
-            // Tanpa upload baru (mis. refresh wizard lalu kirim): pertahankan
-            // file draf yang ada, tetap simpan tabel perbaikan yang dikirim.
-            $entry->update(['riwayat_perbaikan' => $riwayat ?: null]);
-        }
-
-        // Generate PDF catatan perbaikan otomatis dari tabel riwayat perbaikan
-        // (dilewati bila draf anotasi-dulu belum punya tabel).
-        if (! empty($entry->fresh()->riwayat_perbaikan)) {
-            $this->generateCatatanPerbaikanPdf($entry);
-        }
-
-        // Komentar yang diberi status di langkah 1 dianggap dijawab mahasiswa.
-        $commentIds = collect($data['addressed_comment_status'] ?? [])
-            ->filter()
-            ->keys()
-            ->map(fn ($k) => (int) $k)
-            ->values();
-        if ($submit && $parent && $commentIds->isNotEmpty()) {
-            $parent->comments()
-                ->whereIn('id', $commentIds)
-                ->update([
-                    'resolution_status' => PdfComment::STATUS_ADDRESSED,
-                    'is_resolved' => false,
-                ]);
-        }
-
-        // Penerima revisi (pembimbing ATAU dosen penguji) + pembimbing sebagai CC.
-        $recipient = $entry->reviewDosen();
-        $recipientRole = $recipient ? $ta->dosenRoleLabel($recipient) : null;
-        $recipientLabel = $recipient
-            ? ($recipientRole ? $recipientRole.' — '.$recipient->name : $recipient->name)
-            : 'dosen';
-
-        if ($submit) {
-            $this->bestEffort(fn () => EntryStatusChanged::dispatch($entry, 'Ada entri revisi baru menunggu review.'));
-            $entry->notifyReviewers(
-                $entry->reviewSubmissionMessage($recipientRole),
-                route('logbook.show', $entry),
-                'Entri Baru Menunggu Review',
-            );
-        }
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'ok' => true,
-                'entry_id' => $entry->id,
-                'draft' => ! $submit,
-                'saved_at' => now()->toIso8601String(),
-            ]);
-        }
-
-        if ($submit) {
-            return redirect()->route('logbook.show', $entry)
-                ->with('success', 'Entri revisi dikirim ke '.$recipientLabel.'.');
-        }
-
-        // P4: draf mendarat di halaman Edit agar mahasiswa langsung lanjut
-        // langkah 2 (buka PDF & tandai) -> langkah 3 (isi otomatis) tanpa putus.
-        return redirect()->route('logbook.edit', $entry)
-            ->with('success', 'Draf tersimpan. Buka PDF, tandai, lalu salin.');
     }
 
     // ---------------------------------------------------------------- index
@@ -1372,118 +674,6 @@ class LogbookController extends Controller
         ]));
     }
 
-    public function update(UpdateLogbookEntryRequest $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
-    {
-        $this->authorize('update', $logbook);
-
-        $data = $request->validated();
-        $resolvedCount = 0;
-
-        if ($request->boolean('submit')) {
-            $this->assertSubmissionCards($logbook, $data['riwayat_perbaikan'] ?? [], $request->user()->id);
-        }
-
-        if ($request->hasFile('lampiran')) {
-            $oldPath = $logbook->lampiran_path;
-            $newPath = $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $logbook->id);
-
-            $logbook->update([
-                'lampiran_path' => $newPath,
-                'lampiran_original_name' => $request->file('lampiran')->getClientOriginalName(),
-                'lampiran_size' => $request->file('lampiran')->getSize(),
-            ]);
-
-            // File lama DI-ORPHAN (tidak dihapus). Auto-resolve komentar pada
-            // file_type yang diganti (komentar kontekstual terhadap versi file).
-            $resolvedCount = $this->resolveCommentsForType($logbook, PdfComment::FILE_TYPE_DRAFT);
-            $this->logAttachmentChange($logbook, 'lampiran_path', $oldPath, $newPath, $resolvedCount);
-        }
-
-        if ($logbook->jenis === LogbookEntry::JENIS_REVISI) {
-            // Alur anotasi-dulu: baris kosong tidak disimpan; catatan PDF hanya
-            // dibuat ulang bila tabel punya isi (submit menjaga kelengkapan).
-            $riwayat = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
-                ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-                ->values()->all(), $logbook->riwayat_perbaikan ?? null);
-            $logbook->update([
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'riwayat_perbaikan' => $riwayat ?: null,
-            ]);
-
-            // Generate ulang PDF catatan perbaikan dari tabel.
-            if (! empty($logbook->fresh()->riwayat_perbaikan)) {
-                $this->generateCatatanPerbaikanPdf($logbook);
-            }
-        } else {
-            // Step 3 logbook memakai kartu jawaban: baris kosong tidak
-            // disimpan; catatan PDF dibuat ulang bila tabel punya isi.
-            $riwayatLogbook = $this->sanitizeRiwayatRows(collect($data['riwayat_perbaikan'] ?? [])
-                ->filter(fn ($row) => filled($row['halaman'] ?? null) || filled($row['komentar_dosen'] ?? null) || filled($row['perbaikan'] ?? null))
-                ->values()->all(), $logbook->riwayat_perbaikan ?? null);
-            $logbook->update(array_merge([
-                'tanggal_bimbingan' => $data['tanggal_bimbingan'],
-                'topik' => $data['topik'],
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-            ], array_key_exists('riwayat_perbaikan', $data) ? ['riwayat_perbaikan' => $riwayatLogbook ?: null] : []));
-
-            if (! empty($logbook->fresh()->riwayat_perbaikan)) {
-                $this->generateCatatanPerbaikanPdf($logbook);
-            }
-        }
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'ok' => true,
-                'entry_id' => $logbook->id,
-                'draft' => true,
-                'saved_at' => now()->toIso8601String(),
-            ]);
-        }
-
-        return redirect()->route('logbook.show', $logbook)
-            ->with('success', $resolvedCount > 0
-                ? "Entri berhasil diperbarui. {$resolvedCount} komentar PDF di-resolve otomatis karena file diganti."
-                : 'Entri berhasil diperbarui.');
-    }
-
-    /**
-     * Hapus lampiran (hanya status draft/revisi). File lama di-orphan.
-     */
-    public function removeLampiran(Request $request, LogbookEntry $logbook): RedirectResponse
-    {
-        $this->authorize('update', $logbook);
-
-        if ($logbook->jenis === LogbookEntry::JENIS_REVISI) {
-            return back()->with('error', 'Entri revisi wajib memiliki file perbaikan. Gunakan "Ganti" untuk mengganti file.');
-        }
-
-        $oldPath = $logbook->lampiran_path;
-        $service = $this->lbEvidence();
-        $result = DB::transaction(function () use ($logbook, $service, $request) {
-            $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
-            abort_unless($request->user()?->can('update', $fresh), 403);
-            $oldPath = $fresh->lampiran_path;
-            $rows = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
-            $rows = $service->invalidateRowsForFileChange($rows, $fresh);
-            $fresh->update([
-                'lampiran_path' => null,
-                'lampiran_original_name' => null,
-                'lampiran_size' => null,
-                'file_version' => ((int) ($fresh->file_version ?? 1)) + 1,
-                'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
-                'riwayat_perbaikan' => $rows ?: null,
-            ]);
-            $resolved = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
-
-            return ['entry' => $fresh->fresh(), 'resolved' => $resolved, 'old' => $oldPath];
-        });
-        $resolvedCount = $result['resolved'];
-        $this->logAttachmentChange($result['entry'], 'lampiran_path', $result['old'], null, $resolvedCount);
-
-        return back()->with('success', 'Lampiran dihapus. Teks kartu dipertahankan untuk ditautkan ulang.');
-    }
-
     /**
      * Hapus catatan perbaikan (hanya status draft/revisi). File lama di-orphan.
      */
@@ -1650,76 +840,6 @@ class LogbookController extends Controller
         }
 
         return response()->json(['ok' => true]);
-    }
-
-    /**
-     * Bersihkan kunci balasan dosen dari baris kiriman mahasiswa (anti
-     * injeksi) lalu pertahankan balasan lama per indeks agar kirim ulang
-     * mahasiswa tidak menghapus balasan dosen. Terakhir, runtuhkan baris
-     * yang identik penuh (penambah client tanpa dedupe antar-sumber bisa
-     * menggandakan baris yang sama).
-     */
-    /**
-     * Validasi kartu jawaban saat kirim; lempar ValidationException berisi
-     * pesan galat ID pada field riwayat_perbaikan.
-     */
-    private function assertSubmissionCards(?LogbookEntry $entry, array $rows, int $userId): void
-    {
-        $rows = collect($rows)->filter(fn ($row) => is_array($row))->values()->all();
-        $error = $entry
-            ? $entry->cardValidationError($rows, $userId)
-            : (count($rows) === 0 ? LogbookEntry::ANOTASI_MIN_MESSAGE : LogbookEntry::ANOTASI_REQUIRED_MESSAGE);
-
-        if ($error !== null) {
-            throw ValidationException::withMessages(['riwayat_perbaikan' => $error]);
-        }
-    }
-
-    private function sanitizeRiwayatRows(array $rows, ?array $oldRows = null): array
-    {
-        $old = array_values($oldRows ?? []);
-
-        $clean = collect($rows)->values()->map(function ($row, $i) use ($old) {
-            $row = is_array($row) ? $row : [];
-            unset($row['dosen_reply'], $row['dosen_reply_at'], $row['dosen_reply_ack'], $row['dosen_reply_ack_at']);
-            if (isset($old[$i]) && is_array($old[$i])) {
-                foreach (['dosen_reply', 'dosen_reply_at', 'dosen_reply_ack', 'dosen_reply_ack_at'] as $key) {
-                    if (! empty($old[$i][$key])) {
-                        $row[$key] = $old[$i][$key];
-                    }
-                }
-            }
-
-            return $row;
-        })->all();
-
-        // Runtuhkan baris ber-KONTEN sama (halaman + komentar + perbaikan,
-        // abaikan beda spasi/status): penambah client tanpa dedupe antar-sumber
-        // bisa menggandakan baris yang sama dengan status berbeda. Field yang
-        // kosong di kemunculan pertama diisi dari kembarannya (status,
-        // balasan dosen) agar tak ada informasi yang hilang.
-        $byContent = [];
-        foreach ($clean as $row) {
-            $key = implode('￨', [
-                trim((string) ($row['halaman'] ?? '')),
-                trim((string) ($row['komentar_dosen'] ?? '')),
-                trim((string) ($row['perbaikan'] ?? '')),
-            ]);
-            if (! isset($byContent[$key])) {
-                $byContent[$key] = $row;
-                continue;
-            }
-            foreach ($row as $k => $v) {
-                if (in_array($k, ['halaman', 'komentar_dosen', 'perbaikan'], true)) {
-                    continue;
-                }
-                if (($byContent[$key][$k] ?? '') === '' && filled($v)) {
-                    $byContent[$key][$k] = $v;
-                }
-            }
-        }
-
-        return array_values($byContent);
     }
 
     /**
@@ -1954,51 +1074,6 @@ class LogbookController extends Controller
 
     // ---------------------------------------------------------------- workflow
 
-    public function submit(LogbookEntry $logbook): RedirectResponse
-    {
-        $this->authorize('submit', $logbook);
-
-        // Gerbang revisi juga berlaku saat draf logbook dikirim belakangan:
-        // tanpa ini, gate di store() bisa dilewati (simpan draf dulu, kirim
-        // kemudian) saat revisi lain belum dijawab.
-        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK
-            && LogbookEntry::pendingRevisionsFor($logbook->mahasiswaTa)->isNotEmpty()) {
-            $action = LogbookEntry::pendingRevisionActionFor($logbook->mahasiswaTa);
-            $link = $action['url'] ?? route('logbook.create-revisi');
-            return back()->with('error', 'Kirim perbaikannya dulu sebelum mengirim sesi ini. <a href="'.$link.'" class="underline font-semibold">Kirim Perbaikan →</a>');
-        }
-
-        // Jawaban wajib berasal dari anotasi PDF mahasiswa pada entri ini
-        // (min 1 kartu, lengkap, terhubung & unik). Berlaku untuk logbook
-        // baru maupun revisi.
-        $cardError = $logbook->cardValidationError($logbook->riwayat_perbaikan ?? [], auth()->id());
-        if ($cardError !== null) {
-            return back()->with('error', $cardError);
-        }
-
-        // Hanya program aktif yang bisa submit.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
-        $logbook->update([
-            'status' => LogbookEntry::STATUS_SUBMITTED,
-            'submitted_at' => now(),
-        ]);
-
-        // Jika ini revisi yang dikirim, parent kembali ke "Menunggu review".
-        if ($logbook->jenis === LogbookEntry::JENIS_REVISI && $logbook->parentEntry) {
-            $logbook->parentEntry->update(['status' => LogbookEntry::STATUS_SUBMITTED]);
-        }
-
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Ada entri baru menunggu review.'));
-        $logbook->notifyReviewers(
-            $logbook->reviewSubmissionMessage(),
-            route('logbook.show', $logbook),
-            'Entri Baru Menunggu Review',
-        );
-
-        return back()->with('success', 'Entri dikirim ke dosen.');
-    }
-
     /**
      * Halaman keputusan basi (entri sudah diputuskan sejawat selagi form
      * terbuka): kembalikan pesan ramah, bukan 403 mentah.
@@ -2199,7 +1274,9 @@ class LogbookController extends Controller
         $source = Storage::disk('local')->path($logbook->{$field});
         abort_unless(is_file($source), 404, 'File PDF tidak ditemukan.');
 
-        $comments = $logbook->comments()->fileType($type)->with('user')->orderBy('page_number')->get();
+        $commentQuery = $logbook->comments()->fileType($type);
+        $commentQuery = $this->lbEvidence()->filterCommentsForVersion($commentQuery, $logbook, null, $type);
+        $comments = $commentQuery->with('user')->orderBy('page_number')->get();
 
         $pdf = new Fpdi;
         $pageCount = $pdf->setSourceFile($source);
@@ -2536,9 +1613,16 @@ class LogbookController extends Controller
     {
         $this->authorize('view', $logbook);
 
+        $version = null;
+        if ($request->filled('file_version')) {
+            $request->validate(['file_version' => ['integer', 'min:1']]);
+            $version = (int) $request->query('file_version');
+        }
         $type = $request->query('type', PdfComment::FILE_TYPE_DRAFT);
-        $comments = $logbook->comments()
-            ->fileType($type)
+        $service = $this->lbEvidence();
+        $commentQuery = $logbook->comments()->fileType($type);
+        $commentQuery = $service->filterCommentsForVersion($commentQuery, $logbook, $version, $type);
+        $comments = $commentQuery
             ->with('user', 'replies.user', 'entry.mahasiswaTa.mahasiswa')
             ->orderBy('created_at')
             ->get()
@@ -2576,222 +1660,6 @@ class LogbookController extends Controller
     }
 
     /**
-     * Simpan anotasi PDF. Mendukung dua bentuk input:
-     *  a) W3C Web Annotation JSON pada kolom `payload` (arsitektur baru), atau
-     *  b) kolom flat lama (file_type, page_number, pos_x, pos_y, x2, y2, comment).
-     * Geometri kolom tetap disinkronkan dari payload untuk render cepat.
-     */
-    public function storeComment(Request $request, LogbookEntry $logbook): JsonResponse
-    {
-        $this->authorize('view', $logbook);
-
-        $request->validate([
-            'file_type' => ['required', 'in:'.implode(',', PdfComment::FILE_TYPES)],
-            'payload' => ['sometimes', 'array'],
-            'comment' => ['required_without:payload', 'string', 'max:2000'],
-            'page_number' => ['nullable', 'integer', 'min:1'],
-            'pos_x' => ['nullable', 'numeric', 'between:0,1'],
-            'pos_y' => ['nullable', 'numeric', 'between:0,1'],
-            'x2' => ['nullable', 'numeric', 'between:0,1'],
-            'y2' => ['nullable', 'numeric', 'between:0,1'],
-        ]);
-
-        $fileType = $request->input('file_type');
-        $payload = $request->input('payload');
-
-        $comment = new PdfComment([
-            'user_id' => $request->user()->id,
-            'file_type' => $fileType,
-        ]);
-
-        if (is_array($payload)) {
-            // Arsitektur baru: simpan payload Web Annotation, sinkronkan geometri.
-            $comment->payload = $payload;
-            $comment->syncFromPayload();
-        } else {
-            // Fallback kolom flat lama.
-            $comment->page_number = $request->integer('page_number');
-            $comment->pos_x = $request->input('pos_x');
-            $comment->pos_y = $request->input('pos_y');
-            $comment->x2 = $request->input('x2');
-            $comment->y2 = $request->input('y2');
-            $comment->comment = $request->input('comment');
-            $comment->is_resolved = false;
-            $comment->resolution_status = PdfComment::STATUS_OPEN;
-        }
-
-        $logbook->comments()->save($comment);
-
-        $this->bestEffort(fn () => PdfCommentCreated::dispatch($comment));
-
-        // Notifikasi ke pihak terkait (kecuali penulis komentar sendiri):
-        // pemilik TA, reviewer entri, pembimbing (CC), serta penerima revisi
-        // aktif dari entri ini maupun entri induknya (bisa dosen penguji).
-        $recipients = [];
-        if ($ownerId = $logbook->mahasiswaTa?->user_id) {
-            $recipients[] = $ownerId;
-        }
-        if ($dosen = $logbook->reviewDosen()) {
-            $recipients[] = $dosen->id;
-        }
-        $recipients = array_merge($recipients, array_filter([
-            $logbook->mahasiswaTa?->pembimbing_1_id,
-            $logbook->mahasiswaTa?->pembimbing_2_id,
-        ]), $logbook->revisionChildren()->pluck('dosen_id')->all(), $logbook->parentEntry
-            ? [$logbook->parentEntry->dosen_id]
-            : []);
-
-        foreach (array_unique(array_filter($recipients)) as $id) {
-            if ($id !== $request->user()->id && ($u = User::find($id))) {
-                $this->bestEffort(fn () => $u->notify(new ActivityNotification(
-                    'Komentar baru pada PDF entri Anda: '.$comment->comment,
-                    route('logbook.show', $logbook),
-                    'Komentar PDF Baru',
-                )));
-            }
-        }
-
-        return response()->json([
-            'id' => $comment->id,
-            'user' => $comment->user,
-            'file_type' => $comment->file_type,
-            'payload' => $comment->payload,
-            'resolution_status' => $comment->resolution_status,
-            'created_at' => $comment->created_at,
-        ], 201);
-    }
-
-    /**
-     * Tarik anotasi mahasiswa pada PDF entri ini menjadi baris kartu
-     * riwayat_perbaikan (berlaku untuk revisi maupun logbook induk yang
-     * step 3-nya memakai kartu jawaban).
-     * Alur anotasi-dulu: mahasiswa upload file -> buat anotasi di PDF
-     * -> tarik otomatis menjadi isian tanpa tulis manual.
-     * Hanya pemilik yang masih bisa edit; isian lama dipertahankan dan
-     * anotasi hanya menambah yang baru. Idempoten: anotasi yang sudah
-     * tertarik (ada penanda di payload) tidak ditarik ulang. Anotasi yang
-     * sudah dijawab di viewer (ada balasan) juga dilewati — jawabannya
-     * sudah ada di thread, menariknya lagi hanya menduplikasi isi.
-     */
-    public function pullAnnotations(Request $request, LogbookEntry $logbook): JsonResponse
-    {
-        $this->authorize('update', $logbook);
-
-        // Anotasi seluruh anggota program (pemilik + anggota kelompok),
-        // bukan hanya pemilik utama.
-        $memberIds = $logbook->mahasiswaTa
-            ? $logbook->mahasiswaTa->allMembers()->pluck('id')->all()
-            : [$logbook->mahasiswaTa?->user_id];
-        $comments = $logbook->comments()
-            ->with(['replies' => fn ($q) => $q->select('id', 'pdf_comment_id', 'body')])
-            ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
-            ->whereIn('user_id', array_filter($memberIds))
-            ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
-            ->orderBy('page_number')->orderBy('id')
-            ->get();
-
-        $pulled = 0;
-        $skippedResolved = 0;
-        $skippedEmpty = 0;
-        $skippedAnswered = 0;
-
-        $rows = collect($logbook->riwayat_perbaikan ?? [])
-            ->map(fn ($row) => is_array($row) ? $row : [])
-            ->values()->all();
-
-        foreach ($comments as $comment) {
-            $payload = is_array($comment->payload) ? $comment->payload : [];
-            $hasCard = false;
-            foreach ($rows as $existingRow) {
-                if ($logbook->rowAnotasiCommentId($existingRow) === (int) $comment->id) {
-                    $hasCard = true;
-                    break;
-                }
-            }
-
-            if (! empty($payload['pulled_to_riwayat'])) {
-                if ($hasCard || ! empty($payload['pulled_empty']) || ! empty($payload['pulled_answered'])) {
-                    continue;
-                }
-                // Kartu sudah dihapus mahasiswa / ikut terhapus: reset penanda
-                // agar anotasi yang masih ada bisa disalin lagi.
-                unset($payload['pulled_to_riwayat']);
-                $comment->payload = $payload;
-                $comment->save();
-            }
-
-            if ($hasCard) {
-                // Kompatibel data lama: kartu ada tetapi penanda payload hilang.
-                $payload['pulled_to_riwayat'] = true;
-                $comment->payload = $payload;
-                $comment->save();
-                continue;
-            }
-
-            if ($this->commentHasAnswer($comment)) {
-                $payload['pulled_to_riwayat'] = true;
-                $payload['pulled_answered'] = true;
-                $comment->payload = $payload;
-                $comment->save();
-                $skippedAnswered++;
-                continue;
-            }
-            if (! filled($comment->comment)) {
-                $payload['pulled_to_riwayat'] = true;
-                $payload['pulled_empty'] = true;
-                $comment->payload = $payload;
-                $comment->save();
-                $skippedEmpty++;
-                continue;
-            }
-
-            $existing = null;
-            foreach ($rows as $i => $row) {
-                $empty = ! filled($row['halaman'] ?? null)
-                    && ! filled($row['komentar_dosen'] ?? null)
-                    && ! filled($row['perbaikan'] ?? null)
-                    && empty($row['anotasi_comment_id']);
-                if ($empty) {
-                    $existing = $i;
-                    break;
-                }
-            }
-            $newRow = [
-                'halaman' => 'Hal. '.($comment->page_number ?: '—'),
-                'komentar_dosen' => '',
-                'anotasi_comment_id' => $comment->id,
-                'perbaikan' => (string) $comment->comment,
-                'status' => LogbookEntry::PERBAIKAN_DRAF,
-            ];
-            if ($existing === null) {
-                $rows[] = $newRow;
-            } else {
-                $rows[$existing] = array_merge($newRow, [
-                    'status' => $rows[$existing]['status'] ?? LogbookEntry::PERBAIKAN_DRAF,
-                ]);
-            }
-            $payload['pulled_to_riwayat'] = true;
-            $comment->payload = $payload;
-            $comment->save();
-            $pulled++;
-        }
-
-        if ($pulled > 0) {
-            $logbook->update(['riwayat_perbaikan' => array_values($rows)]);
-            $this->generateCatatanPerbaikanPdf($logbook);
-        }
-
-        return response()->json([
-            'ok' => true,
-            'pulled' => $pulled,
-            'skipped_resolved' => $skippedResolved,
-            'skipped_empty' => $skippedEmpty,
-            'skipped_answered' => $skippedAnswered,
-            'rows' => array_values($logbook->fresh()->riwayat_perbaikan ?? []),
-        ]);
-    }
-
-    /**
      * Anotasi dianggap sudah ada jawabannya bila punya balasan (model
      * replies maupun kolom legacy) — menariknya lagi hanya menduplikasi isi.
      */
@@ -2826,12 +1694,20 @@ class LogbookController extends Controller
     }
 
     // ============================================================ G1a evidence
-    // Titik masuk baru yang dipakai rute logbook/revisi. Aturan bukti, versi,
-    // idempotensi dan sinkron teks ada di LogbookEvidenceService.
+    // Satu sumber aturan bukti/versi/kartu ada di LogbookEvidenceService.
 
     private function lbEvidence(): LogbookEvidenceService
     {
         return app(LogbookEvidenceService::class);
+    }
+
+    private function lbUrls(LogbookEntry $entry): array
+    {
+        return [
+            'viewer_url' => route('logbook.pdf-viewer', $entry),
+            'edit_url' => route('logbook.edit', $entry),
+            'pull_url' => route('logbook.annotations.pull', $entry),
+        ];
     }
 
     private function lbState(LogbookEntry $entry, array $extra = []): array
@@ -2865,14 +1741,40 @@ class LogbookController extends Controller
         throw new HttpResponseException(back()->with('error', $message));
     }
 
+    private function lbConflictNoEntry(Request $request, string $message, ?LogbookEntry $entry = null): never
+    {
+        if ($request->expectsJson()) {
+            $payload = ['ok' => false, 'conflict' => true, 'message' => $message];
+            if ($entry) {
+                $payload = array_merge($this->lbState($entry), $payload);
+            }
+            throw new HttpResponseException(response()->json($payload, 409));
+        }
+
+        throw new HttpResponseException(back()->with('error', $message));
+    }
+
     private function lbAssertVersions(Request $request, LogbookEntry $entry, array $data, bool $checkFile = true): void
     {
-        if (isset($data['content_version']) && (int) $data['content_version'] > 0
+        if (array_key_exists('content_version', $data) && $data['content_version'] !== null
             && (int) $data['content_version'] !== (int) ($entry->content_version ?? 1)) {
             $this->lbConflict($request, $entry, LogbookEntry::STALE_VERSION_MESSAGE);
         }
-        if ($checkFile && isset($data['file_version']) && (int) $data['file_version'] > 0
+        if ($checkFile && array_key_exists('file_version', $data) && $data['file_version'] !== null
             && (int) $data['file_version'] !== (int) ($entry->file_version ?? 1)) {
+            $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        }
+    }
+
+    private function lbRequireReplacementVersion(Request $request, LogbookEntry $entry, array $data): void
+    {
+        if (empty($entry->lampiran_path)) {
+            return;
+        }
+        if (! isset($data['content_version']) && ! isset($data['file_version'])) {
+            $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        }
+        if ((int) ($entry->file_version ?? 1) > 1 && ! isset($data['file_version'])) {
             $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
         }
     }
@@ -2886,22 +1788,34 @@ class LogbookController extends Controller
         return array_values(is_array($data['riwayat_perbaikan'] ?? null) ? $data['riwayat_perbaikan'] : []);
     }
 
-    private function lbReuseCreate(string $jenis, int $taId, ?string $operationId): ?LogbookEntry
+    private function lbFindOperation(?string $opId, int $userId): ?LogbookEntry
     {
-        if (! $operationId) {
+        if (! $opId) {
             return null;
         }
 
-        return LogbookEntry::where('mahasiswa_ta_id', $taId)
-            ->where('jenis', $jenis)
-            ->where('operation_id', $operationId)
+        return LogbookEntry::where('operation_actor_id', $userId)
+            ->where('operation_id', $opId)
+            ->lockForUpdate()
             ->first();
+    }
+
+    private function lbAssertOperationScope(LogbookEntry $opEntry, string $jenis, int $taId, ?int $parentId, int $userId): void
+    {
+        if ((int) $opEntry->operation_actor_id !== $userId
+            || (int) $opEntry->mahasiswa_ta_id !== $taId
+            || $opEntry->jenis !== $jenis
+            || ($parentId !== null ? (int) $opEntry->parent_entry_id !== $parentId : $opEntry->parent_entry_id !== null)) {
+            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+        }
     }
 
     private function lbReusedResponse(Request $request, LogbookEntry $entry): RedirectResponse|JsonResponse
     {
         if ($request->expectsJson()) {
-            return response()->json($this->lbState($entry, ['reused' => true]));
+            return response()->json($this->lbState($entry, array_merge([
+                'reused' => true,
+            ], $this->lbUrls($entry))));
         }
 
         return redirect()->route('logbook.index')
@@ -2911,7 +1825,9 @@ class LogbookController extends Controller
     private function lbStoreResponse(Request $request, LogbookEntry $entry, bool $submit): RedirectResponse|JsonResponse
     {
         if ($request->expectsJson()) {
-            return response()->json($this->lbState($entry, ['draft' => ! $submit]));
+            return response()->json($this->lbState($entry, array_merge([
+                'draft' => ! $submit,
+            ], $this->lbUrls($entry))));
         }
 
         return redirect()->route('logbook.index')
@@ -2931,8 +1847,9 @@ class LogbookController extends Controller
     private function lbCommentResponse(PdfComment $comment, LogbookEntry $entry, ?array $row = null): array
     {
         $comment->load('user');
+        $fresh = $entry->fresh();
 
-        return [
+        return array_merge([
             'ok' => true,
             'id' => $comment->id,
             'user' => $comment->user,
@@ -2941,14 +1858,21 @@ class LogbookController extends Controller
             'payload' => $comment->payload,
             'resolution_status' => $comment->resolution_status,
             'created_at' => $comment->created_at,
-            'file_version' => (int) ($comment->file_version ?? $entry->fresh()->file_version ?? 1),
+            'file_version' => (int) ($comment->file_version ?? $fresh->file_version ?? 1),
             'operation_id' => $comment->operation_id,
-            'content_version' => (int) ($entry->fresh()->content_version ?? 1),
-            'row' => $row ? $this->lbEvidence()->publicRow($row) : null,
-        ];
+            'content_version' => (int) ($fresh->content_version ?? 1),
+            'row' => $row ? $this->lbEvidence()->publicRow($row, $fresh, $comment) : null,
+        ], $this->lbUrls($fresh));
     }
 
-    public function storeV2(StoreLogbookEntryRequest $request): RedirectResponse|JsonResponse
+    private function lbLockProgram(MahasiswaTa $ta): MahasiswaTa
+    {
+        return MahasiswaTa::whereKey($ta->id)->lockForUpdate()->firstOrFail();
+    }
+
+    // ------------------------------------------------------------ store logbook
+
+    public function store(StoreLogbookEntryRequest $request): RedirectResponse|JsonResponse
     {
         $ta = ProgramContext::resolve($request->user(), $request);
         abort_unless($ta, 403);
@@ -2958,15 +1882,10 @@ class LogbookController extends Controller
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
         $opId = filled($data['operation_id'] ?? null) ? trim((string) $data['operation_id']) : null;
+        $draftId = ! empty($data['draft_id']) ? (int) $data['draft_id'] : null;
 
-        if (empty($data['draft_id'])) {
-            if ($reuse = $this->lbReuseCreate(LogbookEntry::JENIS_LOGBOOK, $ta->id, $opId)) {
-                return $this->lbReusedResponse($request, $reuse);
-            }
-            if ($submit) {
-                // Bukti anotasi hanya ada pada draf yang sudah tersimpan.
-                throw ValidationException::withMessages(['riwayat_perbaikan' => LogbookEntry::ANOTASI_MIN_MESSAGE]);
-            }
+        if (! $draftId && $submit) {
+            throw ValidationException::withMessages(['riwayat_perbaikan' => LogbookEntry::ANOTASI_MIN_MESSAGE]);
         }
         if ($submit && $request->hasFile('lampiran')) {
             throw ValidationException::withMessages([
@@ -2974,114 +1893,139 @@ class LogbookController extends Controller
             ]);
         }
 
-        $entry = null;
-        for ($attempt = 0; $attempt < 3 && ! $entry; $attempt++) {
-            try {
-                $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId) {
-                    if (! empty($data['draft_id'])) {
-                        $draft = $ta->entries()
-                            ->whereKey($data['draft_id'])
-                            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                            ->where('status', LogbookEntry::STATUS_DRAFT)
-                            ->whereNull('submitted_at')
-                            ->lockForUpdate()
-                            ->first();
-                        abort_unless($draft && $request->user()->can('update', $draft), 404);
-                        $this->lbAssertVersions($request, $draft, $data);
+        $reused = false;
+        try {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, &$reused) {
+                $ta = $this->lbLockProgram($ta);
 
-                        $old = array_values(array_filter($draft->riwayat_perbaikan ?? [], 'is_array'));
-                        $rowsInput = $this->lbRowsInput($request, $data);
-                        $fileUpload = $request->hasFile('lampiran');
-                        if ($fileUpload) {
-                            // Tidak mungkin submit + file (ditolak di atas); ini draf.
-                            $newVersion = ((int) ($draft->file_version ?? 1)) + 1;
-                            $old = $service->invalidateRowsForFileChange($old, $draft);
-                            $draft->forceFill(['file_version' => $newVersion])->save();
-                        }
-                        if ($submit) {
-                            $rows = $service->prepareRows($draft, $rowsInput ?? $old, [
-                                'for_submit' => true, 'old' => $old, 'user_id' => $userId,
-                            ]);
-                            $service->validateSubmission($draft, $rows, $userId);
-                        } elseif ($rowsInput !== null) {
-                            $rows = $service->prepareRows($draft, $rowsInput, ['old' => $old, 'user_id' => $userId]);
-                        } else {
-                            $rows = $old;
-                        }
+                if (! $draftId && $opId) {
+                    $opEntry = $this->lbFindOperation($opId, $userId);
+                    if ($opEntry) {
+                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_LOGBOOK, (int) $ta->id, null, $userId);
+                        $reused = true;
 
-                        $sesiKe = $draft->sesi_ke ?: (int) $ta->entries()
-                            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                            ->whereNotNull('sesi_ke')
-                            ->max('sesi_ke') + 1;
-
-                        $update = [
-                            'dosen_id' => $data['addressed_dosen_id'] ?? ($draft->dosen_id ?: $ta->pembimbing_1_id),
-                            'tanggal_bimbingan' => $data['tanggal_bimbingan'] ?? $draft->tanggal_bimbingan,
-                            'topik' => $data['topik'] ?? $draft->topik,
-                            'sesi_ke' => $sesiKe,
-                            'progres_kendala' => $data['progres_kendala'] ?? $draft->progres_kendala,
-                            'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_DRAFT,
-                            'submitted_at' => $submit ? now() : null,
-                            'riwayat_perbaikan' => $rows ?: null,
-                            'content_version' => ((int) ($draft->content_version ?? 1)) + 1,
-                        ];
-                        if ($opId && ! $draft->operation_id) {
-                            $update['operation_id'] = $opId;
-                        }
-                        $draft->update($update);
-                        if ($fileUpload) {
-                            $this->storeDraftLampiran($ta, $draft->fresh(), $request->file('lampiran'));
-                        }
-
-                        return $draft->fresh();
+                        return $opEntry->fresh();
                     }
+                }
 
-                    // Draf baru (submit tanpa draf sudah ditolak di atas).
-                    $sesiKe = (int) $ta->entries()
+                if ($draftId) {
+                    $draft = $ta->entries()
+                        ->whereKey($draftId)
                         ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                        ->max('sesi_ke') + 1;
-                    $new = $ta->entries()->create([
-                        'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
-                        'tanggal_bimbingan' => $data['tanggal_bimbingan'],
-                        'topik' => $data['topik'],
-                        'sesi_ke' => $sesiKe,
-                        'jenis' => LogbookEntry::JENIS_LOGBOOK,
-                        'progres_kendala' => $data['progres_kendala'] ?? null,
-                        'riwayat_perbaikan' => null,
-                        'status' => LogbookEntry::STATUS_DRAFT,
-                        'submitted_at' => null,
-                        'content_version' => 1,
-                        'file_version' => 1,
-                        'operation_id' => $opId,
-                    ]);
+                        ->where('status', LogbookEntry::STATUS_DRAFT)
+                        ->whereNull('submitted_at')
+                        ->lockForUpdate()
+                        ->first();
+                    abort_unless($draft && $request->user()->can('update', $draft), 404);
+                    $this->lbAssertVersions($request, $draft, $data);
+
+                    $old = array_values(array_filter($draft->riwayat_perbaikan ?? [], 'is_array'));
                     $rowsInput = $this->lbRowsInput($request, $data);
-                    if ($rowsInput !== null) {
-                        $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
-                        $new->update(['riwayat_perbaikan' => $rows ?: null]);
-                    }
-                    if ($request->hasFile('lampiran')) {
-                        $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
+                    $fileUpload = $request->hasFile('lampiran');
+                    if ($fileUpload) {
+                        $this->lbRequireReplacementVersion($request, $draft, $data);
+                        $old = $service->invalidateRowsForFileChange($old, $draft);
+                        $draft->forceFill(['file_version' => ((int) ($draft->file_version ?? 1)) + 1])->save();
                     }
 
-                    return $new->fresh();
-                });
-            } catch (UniqueConstraintViolationException $e) {
-                // Sesi paralel: coba lagi.
+                    $sesiKe = $draft->sesi_ke ?: ((int) $ta->entries()
+                        ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+                        ->whereNotNull('sesi_ke')
+                        ->max('sesi_ke') + 1);
+
+                    $final = [
+                        'dosen_id' => $data['addressed_dosen_id'] ?? ($draft->dosen_id ?: $ta->pembimbing_1_id),
+                        'tanggal_bimbingan' => $data['tanggal_bimbingan'] ?? $draft->tanggal_bimbingan,
+                        'topik' => $data['topik'] ?? $draft->topik,
+                        'sesi_ke' => $sesiKe,
+                        'progres_kendala' => $data['progres_kendala'] ?? $draft->progres_kendala,
+                    ];
+                    $draft->fill($final);
+
+                    if ($submit) {
+                        $service->assertSubmissionGuard($draft, [
+                            'confirm_new' => $request->boolean('confirm_new_despite_revision'),
+                        ]);
+                        $rows = $service->prepareRows($draft, $rowsInput ?? $old, [
+                            'for_submit' => true, 'old' => $old, 'user_id' => $userId,
+                        ]);
+                        $service->validateSubmission($draft, $rows, $userId);
+                        $final['status'] = LogbookEntry::STATUS_SUBMITTED;
+                        $final['submitted_at'] = now();
+                    } else {
+                        $rows = $rowsInput !== null
+                            ? $service->prepareRows($draft, $rowsInput, ['old' => $old, 'user_id' => $userId])
+                            : $old;
+                        $final['status'] = LogbookEntry::STATUS_DRAFT;
+                        $final['submitted_at'] = null;
+                    }
+                    $final['riwayat_perbaikan'] = $rows ?: null;
+                    $final['content_version'] = ((int) ($draft->content_version ?? 1)) + 1;
+                    if ($opId && ! $draft->operation_id) {
+                        $final['operation_id'] = $opId;
+                        $final['operation_actor_id'] = $userId;
+                    }
+                    $draft->update($final);
+                    if ($fileUpload) {
+                        $this->storeDraftLampiran($ta, $draft->fresh(), $request->file('lampiran'));
+                    }
+
+                    return $draft->fresh();
+                }
+
+                // Draf logbook baru.
+                $sesiKe = (int) $ta->entries()
+                    ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+                    ->max('sesi_ke') + 1;
+                $new = $ta->entries()->create([
+                    'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
+                    'tanggal_bimbingan' => $data['tanggal_bimbingan'],
+                    'topik' => $data['topik'],
+                    'sesi_ke' => $sesiKe,
+                    'jenis' => LogbookEntry::JENIS_LOGBOOK,
+                    'progres_kendala' => $data['progres_kendala'] ?? null,
+                    'riwayat_perbaikan' => null,
+                    'status' => LogbookEntry::STATUS_DRAFT,
+                    'submitted_at' => null,
+                    'content_version' => 1,
+                    'file_version' => 1,
+                    'operation_id' => $opId,
+                    'operation_actor_id' => $opId ? $userId : null,
+                ]);
+                $rowsInput = $this->lbRowsInput($request, $data);
+                if ($rowsInput !== null) {
+                    $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
+                    $new->update(['riwayat_perbaikan' => $rows ?: null]);
+                }
+                if ($request->hasFile('lampiran')) {
+                    $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
+                }
+
+                return $new->fresh();
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
+        }
+
+        if (! $reused) {
+            if (! empty($entry->riwayat_perbaikan)) {
+                $this->generateCatatanPerbaikanPdf($entry);
+            }
+            if ($submit) {
+                $this->lbNotifySubmitted($entry);
             }
         }
-        abort_unless($entry, 500, 'Gagal menyimpan entri logbook. Silakan coba kembali.');
 
-        if (! empty($entry->riwayat_perbaikan)) {
-            $this->generateCatatanPerbaikanPdf($entry);
-        }
-        if ($submit) {
-            $this->lbNotifySubmitted($entry);
+        if ($reused) {
+            return $this->lbReusedResponse($request, $entry);
         }
 
         return $this->lbStoreResponse($request, $entry, $submit);
     }
 
-    public function storeLogbookDraftV2(Request $request): JsonResponse
+    // ------------------------------------------------------------ fast drafts
+
+    public function storeLogbookDraft(Request $request): JsonResponse
     {
         $ta = ProgramContext::resolve($request->user(), $request);
         abort_unless($ta, 403);
@@ -3089,28 +2033,24 @@ class LogbookController extends Controller
         $inst = \App\Models\Institution::current();
         $maxKb = $inst->maxUploadSizeMb() * 1024;
         $mimes = implode(',', $inst->allowedFileTypes());
-        $data = $request->validate([
+        $draftId = $request->filled('draft_id') ? (int) $request->input('draft_id') : null;
+
+        $data = $request->validate(array_merge([
+            'draft_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('logbook_entries', 'id')->where(function ($q) use ($ta) {
+                $q->where('mahasiswa_ta_id', $ta->id)
+                    ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+                    ->where('status', LogbookEntry::STATUS_DRAFT);
+            })],
             'tanggal_bimbingan' => ['required', 'date', 'before_or_equal:today'],
             'topik' => ['nullable', 'string', 'max:255'],
             'progres_kendala' => ['nullable', 'string', 'max:500'],
-            'riwayat_perbaikan' => ['nullable', 'array'],
-            'riwayat_perbaikan.*.row_id' => ['nullable', 'string', 'max:64'],
-            'riwayat_perbaikan.*.halaman' => ['nullable', 'string', 'max:255'],
-            'riwayat_perbaikan.*.komentar_dosen' => ['nullable', 'string', 'max:1000'],
-            'riwayat_perbaikan.*.komentar_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.anotasi_comment_id' => ['nullable', 'integer', 'min:1'],
-            'riwayat_perbaikan.*.perbaikan' => ['nullable', 'string', 'max:2000'],
-            'riwayat_perbaikan.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
-            'riwayat_perbaikan.*.kategori' => ['nullable', 'in:Progres,Pertanyaan,Kendala'],
             'addressed_dosen_id' => ['nullable', \Illuminate\Validation\Rule::in($ta->allDosenIds())],
             'confirm_new_despite_revision' => ['nullable'],
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
-            'operation_id' => ['nullable', 'string', 'max:100'],
-            'lampiran' => ['nullable', 'file', 'mimes:'.$mimes, 'max:'.$maxKb],
-        ], [
+            'lampiran' => [$draftId ? 'nullable' : 'required', 'file', 'mimes:'.$mimes, 'max:'.$maxKb],
+        ], \App\Support\Logbook\ReviewEvidenceRules::rowRules(), \App\Support\Logbook\ReviewEvidenceRules::versionRules()), [
             'tanggal_bimbingan.required' => 'Isi tanggal bimbingan.',
             'tanggal_bimbingan.before_or_equal' => 'Tanggal jangan hari esok.',
+            'lampiran.required' => 'Unggah file dulu.',
             'lampiran.mimes' => 'File harus '.strtoupper(implode(', ', $inst->allowedFileTypes())).'.',
             'lampiran.max' => 'File maks. '.$inst->maxUploadSizeMb().' MB.',
         ]);
@@ -3126,108 +2066,107 @@ class LogbookController extends Controller
         $userId = (int) $request->user()->id;
         $opId = filled($data['operation_id'] ?? null) ? trim((string) $data['operation_id']) : null;
 
-        if ($reuse = $this->lbReuseCreate(LogbookEntry::JENIS_LOGBOOK, $ta->id, $opId)) {
-            return response()->json($this->lbState($reuse, ['reused' => true]), 200);
-        }
+        $reused = false;
+        try {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, &$reused) {
+                $ta = $this->lbLockProgram($ta);
 
-        $reuse = $ta->entries()
-            ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-            ->where('status', LogbookEntry::STATUS_DRAFT)
-            ->whereNull('submitted_at')
-            ->where('created_at', '>=', now()->subMinutes(10))
-            ->whereNotNull('lampiran_path')
-            ->latest('id')->first();
+                if ($opId) {
+                    $opEntry = $this->lbFindOperation($opId, $userId);
+                    if ($opEntry) {
+                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_LOGBOOK, (int) $ta->id, null, $userId);
+                        $reused = true;
 
-        if ($reuse && $request->user()->can('update', $reuse)) {
-            $entry = DB::transaction(function () use ($request, $ta, $reuse, $data, $service, $userId, $opId) {
-                $entry = LogbookEntry::whereKey($reuse->id)->lockForUpdate()->firstOrFail();
-                abort_unless($request->user()->can('update', $entry), 404);
-                $this->lbAssertVersions($request, $entry, $data);
-                $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                        return $opEntry->fresh();
+                    }
+                }
+
+                if ($draftId) {
+                    $entry = $ta->entries()
+                        ->whereKey($draftId)
+                        ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+                        ->where('status', LogbookEntry::STATUS_DRAFT)
+                        ->whereNull('submitted_at')
+                        ->lockForUpdate()
+                        ->first();
+                    abort_unless($entry && $request->user()->can('update', $entry), 404);
+                    $this->lbAssertVersions($request, $entry, $data);
+
+                    $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                    $rowsInput = $this->lbRowsInput($request, $data);
+                    $fileUpload = $request->hasFile('lampiran');
+                    if ($fileUpload) {
+                        $this->lbRequireReplacementVersion($request, $entry, $data);
+                        $old = $service->invalidateRowsForFileChange($old, $entry);
+                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                    }
+                    $rows = $rowsInput !== null
+                        ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
+                        : $old;
+                    $update = [
+                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                        'riwayat_perbaikan' => $rows ?: null,
+                    ];
+                    foreach (['tanggal_bimbingan', 'topik', 'progres_kendala'] as $key) {
+                        if (array_key_exists($key, $data)) {
+                            $update[$key] = $data[$key];
+                        }
+                    }
+                    if (! empty($data['addressed_dosen_id'])) {
+                        $update['dosen_id'] = $data['addressed_dosen_id'];
+                    }
+                    if ($opId && ! $entry->operation_id) {
+                        $update['operation_id'] = $opId;
+                        $update['operation_actor_id'] = $userId;
+                    }
+                    $entry->update($update);
+                    if ($fileUpload) {
+                        $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
+                    }
+
+                    return $entry->fresh();
+                }
+
+                $new = $ta->entries()->create([
+                    'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
+                    'tanggal_bimbingan' => $data['tanggal_bimbingan'],
+                    'topik' => $data['topik'] ?? null,
+                    'sesi_ke' => null,
+                    'jenis' => LogbookEntry::JENIS_LOGBOOK,
+                    'progres_kendala' => $data['progres_kendala'] ?? null,
+                    'riwayat_perbaikan' => null,
+                    'status' => LogbookEntry::STATUS_DRAFT,
+                    'submitted_at' => null,
+                    'content_version' => 1,
+                    'file_version' => 1,
+                    'operation_id' => $opId,
+                    'operation_actor_id' => $opId ? $userId : null,
+                ]);
                 $rowsInput = $this->lbRowsInput($request, $data);
-                $fileUpload = $request->hasFile('lampiran');
-                if ($fileUpload) {
-                    $newVersion = ((int) ($entry->file_version ?? 1)) + 1;
-                    $old = $service->invalidateRowsForFileChange($old, $entry);
-                    $entry->forceFill(['file_version' => $newVersion])->save();
+                if ($rowsInput !== null) {
+                    $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
+                    $new->update(['riwayat_perbaikan' => $rows ?: null]);
                 }
-                $rows = $rowsInput !== null
-                    ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
-                    : $old;
-                $update = [
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                    'riwayat_perbaikan' => $rows ?: null,
-                ];
-                if (array_key_exists('tanggal_bimbingan', $data)) {
-                    $update['tanggal_bimbingan'] = $data['tanggal_bimbingan'];
+                if ($request->hasFile('lampiran')) {
+                    $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
                 }
-                if (array_key_exists('topik', $data)) {
-                    $update['topik'] = $data['topik'];
-                }
-                if (array_key_exists('progres_kendala', $data)) {
-                    $update['progres_kendala'] = $data['progres_kendala'];
-                }
-                if (! empty($data['addressed_dosen_id'])) {
-                    $update['dosen_id'] = $data['addressed_dosen_id'];
-                }
-                $entry->update($update);
-                if ($fileUpload) {
-                    $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
-                }
-                $entry = $entry->fresh();
-                $entry->setAttribute('reused', true);
 
-                return $entry;
+                return $new->fresh();
             });
-
-            return response()->json($this->lbState($entry, [
-                'reused' => true,
-                'viewer_url' => route('logbook.pdf-viewer', $entry),
-                'edit_url' => route('logbook.edit', $entry),
-                'pull_url' => route('logbook.annotations.pull', $entry),
-            ]), 200);
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
         }
 
-        $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId) {
-            $new = $ta->entries()->create([
-                'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
-                'tanggal_bimbingan' => $data['tanggal_bimbingan'],
-                'topik' => $data['topik'] ?? null,
-                'sesi_ke' => null,
-                'jenis' => LogbookEntry::JENIS_LOGBOOK,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'riwayat_perbaikan' => null,
-                'status' => LogbookEntry::STATUS_DRAFT,
-                'submitted_at' => null,
-                'content_version' => 1,
-                'file_version' => 1,
-                'operation_id' => $opId,
-            ]);
-            $rowsInput = $this->lbRowsInput($request, $data);
-            if ($rowsInput !== null) {
-                $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
-                $new->update(['riwayat_perbaikan' => $rows ?: null]);
-            }
-            if ($request->hasFile('lampiran')) {
-                $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
-            }
-
-            return $new->fresh();
-        });
-
-        if (! $entry->lampiran_path) {
-            $entry->delete();
+        if ($entry->lampiran_path === null) {
             throw ValidationException::withMessages(['lampiran' => 'Unggah file dulu.']);
         }
 
-        return response()->json($this->lbState($entry, [
-            'viewer_url' => route('logbook.pdf-viewer', $entry),
-            'edit_url' => route('logbook.edit', $entry),
-            'pull_url' => route('logbook.annotations.pull', $entry),
-        ]), 201);
+        return response()->json($this->lbState($entry, array_merge([
+            'reused' => $reused,
+        ], $this->lbUrls($entry))), $reused ? 200 : 201);
     }
 
-    public function storeRevisiDraftV2(StoreRevisiRequest $request): JsonResponse
+    public function storeRevisiDraft(StoreRevisiRequest $request): JsonResponse
     {
         $ta = ProgramContext::resolve($request->user(), $request);
         abort_unless($ta, 403);
@@ -3236,179 +2175,138 @@ class LogbookController extends Controller
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
         $opId = filled($data['operation_id'] ?? null) ? trim((string) $data['operation_id']) : null;
+        $draftId = ! empty($data['draft_id']) ? (int) $data['draft_id'] : null;
+        $parentId = ! empty($data['parent_entry_id']) ? (int) $data['parent_entry_id'] : null;
 
-        if (! empty($data['draft_id'])) {
-            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId) {
-                $entry = LogbookEntry::whereKey($data['draft_id'])
-                    ->where('jenis', LogbookEntry::JENIS_REVISI)
-                    ->lockForUpdate()
-                    ->first();
-                abort_unless($entry && $entry->mahasiswa_ta_id === $ta->id, 404);
-                abort_unless($request->user()->can('update', $entry), 404);
-                abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
-                $this->lbAssertVersions($request, $entry, $data);
+        $reused = false;
+        try {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, $parentId, &$reused) {
+                $ta = $this->lbLockProgram($ta);
 
-                $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-                $rowsInput = $this->lbRowsInput($request, $data);
-                $fileUpload = $request->hasFile('lampiran');
-                if ($fileUpload) {
-                    $newVersion = ((int) ($entry->file_version ?? 1)) + 1;
-                    $old = $service->invalidateRowsForFileChange($old, $entry);
-                    $entry->forceFill(['file_version' => $newVersion])->save();
+                if ($draftId) {
+                    $entry = LogbookEntry::whereKey($draftId)
+                        ->where('jenis', LogbookEntry::JENIS_REVISI)
+                        ->lockForUpdate()
+                        ->first();
+                    abort_unless($entry && (int) $entry->mahasiswa_ta_id === (int) $ta->id, 404);
+                    abort_unless($request->user()->can('update', $entry), 404);
+                    abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
+                    $this->lbAssertVersions($request, $entry, $data);
+
+                    $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                    $rowsInput = $this->lbRowsInput($request, $data);
+                    $fileUpload = $request->hasFile('lampiran');
+                    if ($fileUpload) {
+                        $this->lbRequireReplacementVersion($request, $entry, $data);
+                        $old = $service->invalidateRowsForFileChange($old, $entry);
+                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                    }
+                    $rows = $rowsInput !== null
+                        ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
+                        : $old;
+                    $update = [
+                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                        'riwayat_perbaikan' => $rows ?: null,
+                    ];
+                    foreach (['tanggal_pengiriman', 'progres_kendala'] as $key) {
+                        if (array_key_exists($key, $data)) {
+                            $update[$key] = $data[$key];
+                        }
+                    }
+                    if (! empty($data['addressed_dosen_id'])) {
+                        $update['dosen_id'] = $data['addressed_dosen_id'];
+                    }
+                    if ($opId && ! $entry->operation_id) {
+                        $update['operation_id'] = $opId;
+                        $update['operation_actor_id'] = $userId;
+                    }
+                    $entry->update($update);
+                    if ($fileUpload) {
+                        $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
+                    }
+                    $reused = true;
+
+                    return $entry->fresh();
                 }
-                $rows = $rowsInput !== null
-                    ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
-                    : $old;
 
-                $update = [
-                    'riwayat_perbaikan' => $rows ?: null,
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                ];
-                if (array_key_exists('tanggal_pengiriman', $data)) {
-                    $update['tanggal_pengiriman'] = $data['tanggal_pengiriman'];
-                }
-                if (array_key_exists('progres_kendala', $data)) {
-                    $update['progres_kendala'] = $data['progres_kendala'];
-                }
-                if (! empty($data['addressed_dosen_id'])) {
-                    $update['dosen_id'] = $data['addressed_dosen_id'];
-                }
-                if ($opId && ! $entry->operation_id) {
-                    $update['operation_id'] = $opId;
-                }
-                $entry->update($update);
-                if ($fileUpload) {
-                    $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
+                if ($opId) {
+                    $opEntry = $this->lbFindOperation($opId, $userId);
+                    if ($opEntry) {
+                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_REVISI, (int) $ta->id, $parentId, $userId);
+                        $reused = true;
+
+                        return $opEntry->fresh();
+                    }
                 }
 
-                return $entry->fresh();
-            });
-
-            return response()->json($this->lbState($entry, [
-                'reused' => true,
-                'viewer_url' => route('logbook.pdf-viewer', $entry),
-                'edit_url' => route('logbook.edit', $entry),
-                'pull_url' => route('logbook.annotations.pull', $entry),
-            ]), 200);
-        }
-
-        if ($reuse = $this->lbReuseCreate(LogbookEntry::JENIS_REVISI, $ta->id, $opId)) {
-            return response()->json($this->lbState($reuse, ['reused' => true]), 200);
-        }
-
-        $reuse = $ta->entries()
-            ->where('jenis', LogbookEntry::JENIS_REVISI)
-            ->where('status', LogbookEntry::STATUS_REVISION_IN_PROGRESS)
-            ->whereNull('submitted_at')
-            ->when(! empty($data['parent_entry_id']),
-                fn ($q) => $q->where('parent_entry_id', $data['parent_entry_id']),
-                fn ($q) => $q->whereNull('parent_entry_id'))
-            ->where('created_at', '>=', now()->subMinutes(10))
-            ->whereNotNull('lampiran_path')
-            ->latest('id')->first();
-
-        if ($reuse && $request->user()->can('update', $reuse)) {
-            $entry = DB::transaction(function () use ($request, $ta, $reuse, $data, $service, $userId) {
-                $entry = LogbookEntry::whereKey($reuse->id)->lockForUpdate()->firstOrFail();
-                abort_unless($request->user()->can('update', $entry), 404);
-                $this->lbAssertVersions($request, $entry, $data);
-                $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-                $rowsInput = $this->lbRowsInput($request, $data);
-                if ($request->hasFile('lampiran')) {
-                    $newVersion = ((int) ($entry->file_version ?? 1)) + 1;
-                    $old = $service->invalidateRowsForFileChange($old, $entry);
-                    $entry->forceFill(['file_version' => $newVersion])->save();
+                $parent = null;
+                if ($parentId) {
+                    $parent = $ta->entries()
+                        ->whereKey($parentId)
+                        ->where('id', '!=', $draftId)
+                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $parent) {
+                        throw ValidationException::withMessages([
+                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
+                        ]);
+                    }
+                    if ($activeChild = $this->activeRevisionChild($parent)) {
+                        session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
+                        throw ValidationException::withMessages([
+                            'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
+                        ]);
+                    }
+                    if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
+                        throw ValidationException::withMessages([
+                            'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
+                        ]);
+                    }
                 }
-                $rows = $rowsInput !== null
-                    ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
-                    : $old;
-                $entry->update([
-                    'riwayat_perbaikan' => $rows ?: null,
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+
+                $new = $ta->entries()->create([
+                    'parent_entry_id' => $parent?->id,
+                    'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
+                    'sesi_ke' => null,
+                    'jenis' => LogbookEntry::JENIS_REVISI,
+                    'dosen_id' => $data['addressed_dosen_id']
+                        ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
+                    'topik' => $parent?->topik,
+                    'progres_kendala' => $data['progres_kendala'] ?? null,
+                    'tanggal_pengiriman' => $data['tanggal_pengiriman'],
+                    'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+                    'submitted_at' => null,
+                    'content_version' => 1,
+                    'file_version' => 1,
+                    'operation_id' => $opId,
+                    'operation_actor_id' => $opId ? $userId : null,
                 ]);
+                $rowsInput = $this->lbRowsInput($request, $data);
+                if ($rowsInput !== null) {
+                    $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
+                    $new->update(['riwayat_perbaikan' => $rows ?: null]);
+                }
+                if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
+                    $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
+                }
                 if ($request->hasFile('lampiran')) {
-                    $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
+                    $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
                 }
 
-                return $entry->fresh();
+                return $new->fresh();
             });
-
-            return response()->json($this->lbState($entry, [
-                'reused' => true,
-                'viewer_url' => route('logbook.pdf-viewer', $entry),
-                'edit_url' => route('logbook.edit', $entry),
-                'pull_url' => route('logbook.annotations.pull', $entry),
-            ]), 200);
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
         }
-
-        $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId) {
-            $parent = null;
-            if (! empty($data['parent_entry_id'])) {
-                $parent = $ta->entries()
-                    ->whereKey($data['parent_entry_id'])
-                    ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                    ->lockForUpdate()
-                    ->first();
-                if (! $parent) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                    ]);
-                }
-                if ($parent->revisionChildren()
-                    ->whereIn('status', [LogbookEntry::STATUS_DRAFT, LogbookEntry::STATUS_SUBMITTED, LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                    ->exists()) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => $this->activeRevisionMessage($parent),
-                    ]);
-                }
-                if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                    ]);
-                }
-            }
-
-            $new = $ta->entries()->create([
-                'parent_entry_id' => $parent?->id,
-                'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
-                'sesi_ke' => null,
-                'jenis' => LogbookEntry::JENIS_REVISI,
-                'dosen_id' => $data['addressed_dosen_id']
-                    ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
-                'topik' => $parent?->topik,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                'submitted_at' => null,
-                'content_version' => 1,
-                'file_version' => 1,
-                'operation_id' => $opId,
-            ]);
-            $rowsInput = $this->lbRowsInput($request, $data);
-            if ($rowsInput !== null) {
-                $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
-                $new->update(['riwayat_perbaikan' => $rows ?: null]);
-            }
-            if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
-                $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-            }
-            if ($request->hasFile('lampiran')) {
-                $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
-            }
-
-            return $new->fresh();
-        });
 
         if (! $entry->lampiran_path) {
-            $entry->delete();
             throw ValidationException::withMessages(['lampiran' => 'File perbaikan wajib diunggah.']);
         }
 
-        return response()->json($this->lbState($entry, [
-            'viewer_url' => route('logbook.pdf-viewer', $entry),
-            'edit_url' => route('logbook.edit', $entry),
-            'pull_url' => route('logbook.annotations.pull', $entry),
-        ]), 201);
+        return response()->json($this->lbState($entry, array_merge([
+            'reused' => $reused,
+        ], $this->lbUrls($entry))), $reused ? 200 : 201);
     }
 
     private function lbSubmitFileIsSame(LogbookEntry $entry, $file): bool
@@ -3427,7 +2325,9 @@ class LogbookController extends Controller
         }
     }
 
-    public function storeRevisiV2(StoreRevisiRequest $request): RedirectResponse|JsonResponse
+    // ------------------------------------------------------------ store revisi
+
+    public function storeRevisi(StoreRevisiRequest $request): RedirectResponse|JsonResponse
     {
         $ta = ProgramContext::resolve($request->user(), $request);
         abort_unless($ta, 403);
@@ -3437,117 +2337,171 @@ class LogbookController extends Controller
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
         $opId = filled($data['operation_id'] ?? null) ? trim((string) $data['operation_id']) : null;
+        $draftId = ! empty($data['draft_id']) ? (int) $data['draft_id'] : null;
+        $dataParentId = ! empty($data['parent_entry_id']) ? (int) $data['parent_entry_id'] : null;
 
-        if (empty($data['draft_id'])) {
-            if ($reuse = $this->lbReuseCreate(LogbookEntry::JENIS_REVISI, $ta->id, $opId)) {
-                return $this->lbReusedResponse($request, $reuse);
-            }
-        }
-
-        $entry = null;
+        $reused = false;
         $parent = null;
-        $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, &$parent) {
-            $rowsInput = $this->lbRowsInput($request, $data);
-            $createdNow = false;
+        try {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, $dataParentId, &$reused, &$parent) {
+                $ta = $this->lbLockProgram($ta);
 
-            if (! empty($data['draft_id'])) {
-                $entry = LogbookEntry::whereKey($data['draft_id'])
-                    ->where('jenis', LogbookEntry::JENIS_REVISI)
-                    ->lockForUpdate()
-                    ->first();
-                abort_unless($entry && $entry->mahasiswa_ta_id === $ta->id, 404);
-                abort_unless($request->user()->can('update', $entry), 404);
-                abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
-                $this->lbAssertVersions($request, $entry, $data);
-                if ($submit && $request->hasFile('lampiran')
-                    && ! $this->lbSubmitFileIsSame($entry, $request->file('lampiran'))) {
-                    throw ValidationException::withMessages([
-                        'lampiran' => 'Simpan PDF baru sebagai draf, tandai ulang, lalu kirim.',
-                    ]);
+                if (! $draftId && $opId) {
+                    $opEntry = $this->lbFindOperation($opId, $userId);
+                    if ($opEntry) {
+                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_REVISI, (int) $ta->id, $dataParentId, $userId);
+                        $reused = true;
+
+                        return $opEntry->fresh();
+                    }
                 }
 
-                $parent = $entry->parent_entry_id
-                    ? LogbookEntry::whereKey($entry->parent_entry_id)->lockForUpdate()->first()
-                    : null;
+                if ($draftId) {
+                    $preview = LogbookEntry::find($draftId);
+                    $sortParentId = $preview?->parent_entry_id ?: $dataParentId;
+                    $parent = $sortParentId
+                        ? LogbookEntry::whereKey($sortParentId)->lockForUpdate()->first()
+                        : null;
 
-                if (! empty($data['parent_entry_id']) && ! $parent) {
-                    $parent = $ta->entries()
-                        ->whereKey($data['parent_entry_id'])
-                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                        ->where('id', '!=', $entry->id)
-                        ->lockForUpdate()
-                        ->first();
-                    if (! $parent) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                        ]);
-                    }
-                    if ($activeChild = $this->activeRevisionChild($parent, $entry->id)) {
-                        session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                        ]);
-                    }
-                    if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                        ]);
-                    }
-                    $entry->update([
-                        'parent_entry_id' => $parent->id,
-                        'revision_round' => ($parent->revision_round ?? 0) + 1,
-                    ]);
-                }
-                if ($parent && ! in_array($parent->status, [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true)) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Entri induk sudah terkunci ('.$parent->statusLabel().') dan tidak bisa dibuka lagi lewat draf.',
-                    ]);
-                }
-            } else {
-                $reuse = null;
-                if (! empty($data['parent_entry_id'])) {
-                    $parent = $ta->entries()
-                        ->whereKey($data['parent_entry_id'])
-                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                        ->lockForUpdate()
-                        ->first();
-                    if (! $parent) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                        ]);
-                    }
-                    $reuse = $parent->revisionChildren()
-                        ->where('mahasiswa_ta_id', $ta->id)
+                    $entry = LogbookEntry::whereKey($draftId)
                         ->where('jenis', LogbookEntry::JENIS_REVISI)
-                        ->where('status', LogbookEntry::STATUS_REVISION_IN_PROGRESS)
-                        ->whereNull('submitted_at')
                         ->lockForUpdate()
-                        ->latest('id')
                         ->first();
-                    if ($reuse && ! $request->user()->can('update', $reuse)) {
-                        $reuse = null;
-                    }
-                }
-
-                if ($reuse) {
-                    $entry = $reuse;
+                    abort_unless($entry && (int) $entry->mahasiswa_ta_id === (int) $ta->id, 404);
+                    abort_unless($request->user()->can('update', $entry), 404);
+                    abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
                     $this->lbAssertVersions($request, $entry, $data);
+
                     if ($submit && $request->hasFile('lampiran')
                         && ! $this->lbSubmitFileIsSame($entry, $request->file('lampiran'))) {
                         throw ValidationException::withMessages([
                             'lampiran' => 'Simpan PDF baru sebagai draf, tandai ulang, lalu kirim.',
                         ]);
                     }
-                } elseif (! empty($data['parent_entry_id'])) {
+
+                    if ($dataParentId !== null) {
+                        if ($entry->parent_entry_id && (int) $entry->parent_entry_id !== $dataParentId) {
+                            throw ValidationException::withMessages([
+                                'parent_entry_id' => 'Draf ini sudah terikat ke entri induk lain.',
+                            ]);
+                        }
+                        if (! $entry->parent_entry_id) {
+                            if (! $parent || (int) $parent->id !== $dataParentId
+                                || (int) $parent->mahasiswa_ta_id !== (int) $ta->id
+                                || ! in_array($parent->status, [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true)) {
+                                throw ValidationException::withMessages([
+                                    'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
+                                ]);
+                            }
+                            if ($activeChild = $this->activeRevisionChild($parent, $entry->id)) {
+                                session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
+                                throw ValidationException::withMessages([
+                                    'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
+                                ]);
+                            }
+                            if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
+                                throw ValidationException::withMessages([
+                                    'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
+                                ]);
+                            }
+                        }
+                    }
+
+                    if ($entry->parent_entry_id) {
+                        if (! $parent || (int) $parent->id !== (int) $entry->parent_entry_id) {
+                            $parent = LogbookEntry::whereKey($entry->parent_entry_id)->lockForUpdate()->first();
+                        }
+                        if (! $parent || (int) $parent->mahasiswa_ta_id !== (int) $ta->id) {
+                            throw ValidationException::withMessages(['parent_entry_id' => 'Entri induk bukan milik program ini.']);
+                        }
+                    }
+
+                    $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                    $rowsInput = $this->lbRowsInput($request, $data);
+                    $fileUpload = $request->hasFile('lampiran') && ! $submit;
+                    if ($fileUpload) {
+                        $this->lbRequireReplacementVersion($request, $entry, $data);
+                        $old = $service->invalidateRowsForFileChange($old, $entry);
+                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                    }
+
+                    $dosenId = $data['addressed_dosen_id']
+                        ?? ($entry->dosen_id ?: ($parent?->dosen_id ?: ($parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id)));
+                    $final = [
+                        'dosen_id' => $dosenId,
+                        'topik' => $parent?->topik ?? $entry->topik,
+                        'progres_kendala' => $data['progres_kendala'] ?? null,
+                        'tanggal_pengiriman' => $data['tanggal_pengiriman'],
+                    ];
+                    if ($parent && ! $entry->parent_entry_id) {
+                        $final['parent_entry_id'] = $parent->id;
+                        $final['revision_round'] = ($parent->revision_round ?? 0) + 1;
+                    }
+                    $entry->fill($final);
+
+                    if ($submit) {
+                        $service->assertSubmissionGuard($entry, ['parent' => $parent]);
+                        $rows = $service->prepareRows($entry, $rowsInput ?? $old, [
+                            'for_submit' => true, 'old' => $old, 'user_id' => $userId,
+                        ]);
+                        $service->validateSubmission($entry, $rows, $userId);
+                        $final['status'] = LogbookEntry::STATUS_SUBMITTED;
+                        $final['submitted_at'] = now();
+                    } else {
+                        $rows = $rowsInput !== null
+                            ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
+                            : $old;
+                        $final['status'] = LogbookEntry::STATUS_REVISION_IN_PROGRESS;
+                        $final['submitted_at'] = null;
+                    }
+                    $final['riwayat_perbaikan'] = $rows ?: null;
+                    $final['content_version'] = ((int) ($entry->content_version ?? 1)) + 1;
+                    if ($opId && ! $entry->operation_id) {
+                        $final['operation_id'] = $opId;
+                        $final['operation_actor_id'] = $userId;
+                    }
+                    $entry->update($final);
+
+                    if ($parent && ! $submit && $parent->status === LogbookEntry::STATUS_REVISI) {
+                        $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
+                    } elseif ($parent && $submit && $parent->status === LogbookEntry::STATUS_REVISI) {
+                        $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
+                    }
+
+                    if ($fileUpload) {
+                        $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
+                    }
+                    if ($submit && $parent) {
+                        $commentIds = collect($data['addressed_comment_status'] ?? [])
+                            ->filter()->keys()->map(fn ($k) => (int) $k)->values();
+                        if ($commentIds->isNotEmpty()) {
+                            $parent->comments()->whereIn('id', $commentIds)->update([
+                                'resolution_status' => PdfComment::STATUS_ADDRESSED,
+                                'is_resolved' => false,
+                            ]);
+                        }
+                    }
+
+                    return $entry->fresh();
+                }
+
+                // Tanpa draft_id: draf revisi baru.
+                $parent = null;
+                if ($dataParentId !== null) {
+                    $parent = $ta->entries()
+                        ->whereKey($dataParentId)
+                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $parent) {
+                        throw ValidationException::withMessages([
+                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
+                        ]);
+                    }
                     if ($activeChild = $this->activeRevisionChild($parent)) {
                         session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
                         throw ValidationException::withMessages([
                             'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                        ]);
-                    }
-                    if ($submit) {
-                        throw ValidationException::withMessages([
-                            'lampiran' => 'Simpan PDF baru sebagai draf, tandai ulang, lalu kirim.',
                         ]);
                     }
                     if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
@@ -3555,121 +2509,73 @@ class LogbookController extends Controller
                             'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
                         ]);
                     }
-                    $entry = $ta->entries()->create([
-                        'parent_entry_id' => $parent->id,
-                        'revision_round' => ($parent->revision_round ?? 0) + 1,
-                        'sesi_ke' => null,
-                        'jenis' => LogbookEntry::JENIS_REVISI,
-                        'dosen_id' => $data['addressed_dosen_id'] ?? ($parent->dosen_id ?: $parent->reviewDosen()?->id ?: $ta->pembimbing_1_id),
-                        'topik' => $parent->topik,
-                        'progres_kendala' => $data['progres_kendala'] ?? null,
-                        'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                        'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                        'submitted_at' => null,
-                        'content_version' => 1,
-                        'file_version' => 1,
-                        'operation_id' => $opId,
-                    ]);
-                    $createdNow = true;
-                } elseif ($submit) {
-                    throw ValidationException::withMessages([
-                        'parent_entry_id' => 'Pilih sesi yang dijawab dulu.',
-                    ]);
-                } else {
-                    $entry = $ta->entries()->create([
-                        'parent_entry_id' => null,
-                        'revision_round' => null,
-                        'sesi_ke' => null,
-                        'jenis' => LogbookEntry::JENIS_REVISI,
-                        'dosen_id' => $data['addressed_dosen_id'] ?? $ta->pembimbing_1_id,
-                        'topik' => null,
-                        'progres_kendala' => $data['progres_kendala'] ?? null,
-                        'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                        'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                        'submitted_at' => null,
-                        'content_version' => 1,
-                        'file_version' => 1,
-                        'operation_id' => $opId,
-                    ]);
-                    $createdNow = true;
                 }
-            }
 
-            $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-            // Submit dengan unggahan ulang berkas identik = refresh wizard,
-            // bukan ganti PDF; berkas baru sesungguhnya ditolak di atas.
-            $fileUpload = $request->hasFile('lampiran') && ! $submit;
-            if ($fileUpload && ! $createdNow) {
-                $newVersion = ((int) ($entry->file_version ?? 1)) + 1;
-                $old = $service->invalidateRowsForFileChange($old, $entry);
-                $entry->forceFill(['file_version' => $newVersion])->save();
-            }
-            if ($submit) {
-                $rows = $service->prepareRows($entry, $rowsInput ?? $old, [
-                    'for_submit' => true, 'old' => $old, 'user_id' => $userId,
+                if ($submit) {
+                    throw ValidationException::withMessages([
+                        'lampiran' => 'Simpan PDF baru sebagai draf, tandai ulang, lalu kirim.',
+                    ]);
+                }
+
+                $new = $ta->entries()->create([
+                    'parent_entry_id' => $parent?->id,
+                    'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
+                    'sesi_ke' => null,
+                    'jenis' => LogbookEntry::JENIS_REVISI,
+                    'dosen_id' => $data['addressed_dosen_id']
+                        ?? ($parent?->dosen_id ?: $parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id),
+                    'topik' => $parent?->topik,
+                    'progres_kendala' => $data['progres_kendala'] ?? null,
+                    'tanggal_pengiriman' => $data['tanggal_pengiriman'],
+                    'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+                    'submitted_at' => null,
+                    'content_version' => 1,
+                    'file_version' => 1,
+                    'operation_id' => $opId,
+                    'operation_actor_id' => $opId ? $userId : null,
                 ]);
-                $service->validateSubmission($entry, $rows, $userId);
-            } elseif ($rowsInput !== null) {
-                $rows = $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId]);
-            } else {
-                $rows = $old;
-            }
+                $rowsInput = $this->lbRowsInput($request, $data);
+                if ($rowsInput !== null) {
+                    $rows = $service->prepareRows($new, $rowsInput, ['old' => [], 'user_id' => $userId]);
+                    $new->update(['riwayat_perbaikan' => $rows ?: null]);
+                }
+                if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
+                    $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
+                }
+                if ($request->hasFile('lampiran')) {
+                    $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
+                }
 
-            $dosenId = $data['addressed_dosen_id']
-                ?? ($entry->dosen_id ?: ($parent?->dosen_id ?: ($parent?->reviewDosen()?->id ?: $ta->pembimbing_1_id)));
-            $update = [
-                'dosen_id' => $dosenId,
-                'topik' => $parent?->topik ?? $entry->topik,
-                'progres_kendala' => $data['progres_kendala'] ?? null,
-                'tanggal_pengiriman' => $data['tanggal_pengiriman'],
-                'status' => $submit ? LogbookEntry::STATUS_SUBMITTED : LogbookEntry::STATUS_REVISION_IN_PROGRESS,
-                'submitted_at' => $submit ? now() : null,
-                'riwayat_perbaikan' => $rows ?: null,
-                'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-            ];
-            if ($opId && ! $entry->operation_id) {
-                $update['operation_id'] = $opId;
-            }
-            if ($parent && $entry->parent_entry_id === null) {
-                $update['parent_entry_id'] = $parent->id;
-            }
-            if ($parent && ! $submit && $parent->status === LogbookEntry::STATUS_REVISI) {
-                $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-            }
-            $entry->update($update);
-            if ($fileUpload) {
-                $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
-            }
-
-            return $entry->fresh();
-        });
-
-        if (! empty($entry->riwayat_perbaikan)) {
-            $this->generateCatatanPerbaikanPdf($entry);
+                return $new->fresh();
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
         }
 
-        $commentIds = collect($data['addressed_comment_status'] ?? [])
-            ->filter()
-            ->keys()
-            ->map(fn ($k) => (int) $k)
-            ->values();
-        if ($submit && $parent && $commentIds->isNotEmpty()) {
-            $parent->comments()
-                ->whereIn('id', $commentIds)
-                ->update([
-                    'resolution_status' => PdfComment::STATUS_ADDRESSED,
-                    'is_resolved' => false,
-                ]);
+        if (! $reused) {
+            if (! empty($entry->riwayat_perbaikan)) {
+                $this->generateCatatanPerbaikanPdf($entry);
+            }
         }
 
         $recipient = $entry->reviewDosen();
         $recipientRole = $recipient ? $ta->dosenRoleLabel($recipient) : null;
-        if ($submit) {
+        if ($submit && ! $reused) {
             $this->lbNotifySubmitted($entry, $recipientRole);
         }
 
+        if ($reused) {
+            if ($request->expectsJson()) {
+                return response()->json($this->lbState($entry, array_merge(['reused' => true], $this->lbUrls($entry))));
+            }
+
+            return redirect()->route('logbook.index')->with('success', 'Permintaan yang sama sudah tersimpan.');
+        }
+
         if ($request->expectsJson()) {
-            return response()->json($this->lbState($entry, ['draft' => ! $submit]));
+            return response()->json($this->lbState($entry, array_merge([
+                'draft' => ! $submit,
+            ], $this->lbUrls($entry))));
         }
 
         if ($submit) {
@@ -3685,78 +2591,76 @@ class LogbookController extends Controller
             ->with('success', 'Draf tersimpan. Buka PDF, tandai, lalu salin.');
     }
 
-    public function updateV2(UpdateLogbookEntryRequest $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
-    {
-        $this->authorize('update', $logbook);
-        $data = $request->validated();
-        $submitFlag = $request->boolean('submit');
-        $service = $this->lbEvidence();
-        $userId = (int) $request->user()->id;
+    // ------------------------------------------------------------ update/remove
 
-        if ($submitFlag && $request->hasFile('lampiran')) {
+    public function update(UpdateLogbookEntryRequest $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
+    {
+        $data = $request->validated();
+        if ($request->boolean('submit')) {
             throw ValidationException::withMessages([
-                'lampiran' => 'Simpan PDF baru sebagai draf, tandai ulang, lalu kirim.',
+                'submit' => 'Gunakan tombol/endpoint kirim (POST /logbook/{id}/submit) untuk mengirim entri.',
             ]);
         }
 
-        $result = DB::transaction(function () use ($request, $logbook, $data, $submitFlag, $service, $userId) {
-            $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
-            abort_unless($request->user()->can('update', $fresh), 403);
-            $this->lbAssertVersions($request, $fresh, $data);
+        $service = $this->lbEvidence();
+        $userId = (int) $request->user()->id;
+        $taId = (int) $logbook->mahasiswa_ta_id;
 
-            $old = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
-            $rowsInput = $this->lbRowsInput($request, $data);
-            $fileUpload = $request->hasFile('lampiran');
-            $idFileCommentUpdates = null;
-            if ($fileUpload) {
-                $newVersion = ((int) ($fresh->file_version ?? 1)) + 1;
-                $old = $service->invalidateRowsForFileChange($old, $fresh);
-                $fresh->forceFill(['file_version' => $newVersion])->save();
-            }
+        try {
+            $result = DB::transaction(function () use ($request, $logbook, $data, $service, $userId, $taId) {
+                MahasiswaTa::whereKey($taId)->lockForUpdate()->first();
+                $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                abort_unless($request->user()->can('update', $fresh), 403);
+                $this->lbAssertVersions($request, $fresh, $data);
 
-            if ($submitFlag) {
-                $rows = $service->prepareRows($fresh, $rowsInput ?? $old, [
-                    'for_submit' => true, 'old' => $old, 'user_id' => $userId,
-                ]);
-                $service->validateSubmission($fresh, $rows, $userId);
-            } elseif ($rowsInput !== null) {
-                $rows = $service->prepareRows($fresh, $rowsInput, ['old' => $old, 'user_id' => $userId]);
-            } else {
-                $rows = $old;
-            }
-
-            $update = [
-                'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
-            ];
-            $resolvedCount = 0;
-            if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
-                $update['tanggal_pengiriman'] = $data['tanggal_pengiriman'];
-                $update['progres_kendala'] = $data['progres_kendala'] ?? null;
-                $update['riwayat_perbaikan'] = $rows ?: null;
-            } else {
-                $update['tanggal_bimbingan'] = $data['tanggal_bimbingan'];
-                $update['topik'] = $data['topik'];
-                $update['progres_kendala'] = $data['progres_kendala'] ?? null;
-                if ($rowsInput !== null || $fileUpload) {
-                    $update['riwayat_perbaikan'] = $rows ?: null;
+                $old = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
+                $rowsInput = $this->lbRowsInput($request, $data);
+                $fileUpload = $request->hasFile('lampiran');
+                if ($fileUpload) {
+                    $this->lbRequireReplacementVersion($request, $fresh, $data);
+                    $old = $service->invalidateRowsForFileChange($old, $fresh);
+                    $fresh->forceFill(['file_version' => ((int) ($fresh->file_version ?? 1)) + 1])->save();
                 }
-            }
 
-            if ($fileUpload) {
-                $oldPath = $fresh->lampiran_path;
-                $newPath = $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $fresh->id);
-                $update['lampiran_path'] = $newPath;
-                $update['lampiran_original_name'] = $request->file('lampiran')->getClientOriginalName();
-                $update['lampiran_size'] = $request->file('lampiran')->getSize();
-                $fresh->update($update);
-                $resolvedCount = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
-                $this->logAttachmentChange($fresh, 'lampiran_path', $oldPath, $newPath, $resolvedCount);
-            } else {
-                $fresh->update($update);
-            }
+                $rows = $rowsInput !== null
+                    ? $service->prepareRows($fresh, $rowsInput, ['old' => $old, 'user_id' => $userId])
+                    : $old;
 
-            return ['entry' => $fresh->fresh(), 'resolved' => $resolvedCount];
-        });
+                $update = [
+                    'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
+                ];
+                $resolvedCount = 0;
+                if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
+                    $update['tanggal_pengiriman'] = $data['tanggal_pengiriman'];
+                    $update['progres_kendala'] = $data['progres_kendala'] ?? null;
+                    $update['riwayat_perbaikan'] = $rows ?: null;
+                } else {
+                    $update['tanggal_bimbingan'] = $data['tanggal_bimbingan'];
+                    $update['topik'] = $data['topik'];
+                    $update['progres_kendala'] = $data['progres_kendala'] ?? null;
+                    if ($rowsInput !== null || $fileUpload) {
+                        $update['riwayat_perbaikan'] = $rows ?: null;
+                    }
+                }
+
+                if ($fileUpload) {
+                    $oldPath = $fresh->lampiran_path;
+                    $newPath = $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $fresh->id);
+                    $update['lampiran_path'] = $newPath;
+                    $update['lampiran_original_name'] = $request->file('lampiran')->getClientOriginalName();
+                    $update['lampiran_size'] = $request->file('lampiran')->getSize();
+                    $fresh->update($update);
+                    $resolvedCount = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
+                    $this->logAttachmentChange($fresh, 'lampiran_path', $oldPath, $newPath, $resolvedCount);
+                } else {
+                    $fresh->update($update);
+                }
+
+                return ['entry' => $fresh->fresh(), 'resolved' => $resolvedCount];
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflict($request, $logbook, $e->getMessage());
+        }
 
         $fresh = $result['entry'];
         $resolvedCount = $result['resolved'];
@@ -3765,10 +2669,10 @@ class LogbookController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json($this->lbState($fresh, [
+            return response()->json($this->lbState($fresh, array_merge([
                 'entry_id' => $fresh->id,
                 'draft' => $fresh->submitted_at === null,
-            ]));
+            ], $this->lbUrls($fresh))));
         }
 
         return redirect()->route('logbook.show', $fresh)
@@ -3777,35 +2681,96 @@ class LogbookController extends Controller
                 : 'Entri berhasil diperbarui.');
     }
 
-    public function submitV2(Request $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
+    public function removeLampiran(Request $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
     {
-        $this->authorize('submit', $logbook);
+        $validated = $request->validate([
+            'content_version' => ['nullable', 'integer', 'min:1'],
+            'file_version' => ['nullable', 'integer', 'min:1'],
+        ]);
 
-        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK
-            && LogbookEntry::pendingRevisionsFor($logbook->mahasiswaTa)->isNotEmpty()) {
-            $action = LogbookEntry::pendingRevisionActionFor($logbook->mahasiswaTa);
-            $link = $action['url'] ?? route('logbook.create-revisi');
+        $service = $this->lbEvidence();
+        try {
+            $result = DB::transaction(function () use ($request, $logbook, $service, $validated) {
+                MahasiswaTa::whereKey($logbook->mahasiswa_ta_id)->lockForUpdate()->first();
+                $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                abort_unless($request->user()?->can('update', $fresh), 403);
+                abort_unless($fresh->isEditable() && $fresh->submitted_at === null, 403);
+                if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
+                    throw ValidationException::withMessages([
+                        'lampiran' => 'Entri revisi wajib memiliki file perbaikan. Gunakan "Ganti" untuk mengganti file.',
+                    ]);
+                }
+                $this->lbRequireReplacementVersion($request, $fresh, $validated);
+                $this->lbAssertVersions($request, $fresh, $validated);
 
-            return back()->with('error', 'Kirim perbaikannya dulu sebelum mengirim sesi ini. <a href="'.$link.'" class="underline font-semibold">Kirim Perbaikan →</a>');
+                $oldPath = $fresh->lampiran_path;
+                $rows = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
+                $rows = $service->invalidateRowsForFileChange($rows, $fresh);
+                $fresh->update([
+                    'lampiran_path' => null,
+                    'lampiran_original_name' => null,
+                    'lampiran_size' => null,
+                    'file_version' => ((int) ($fresh->file_version ?? 1)) + 1,
+                    'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
+                    'riwayat_perbaikan' => $rows ?: null,
+                ]);
+                $resolved = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
+
+                return ['entry' => $fresh->fresh(), 'resolved' => $resolved, 'old' => $oldPath];
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflict($request, $logbook, $e->getMessage());
         }
+
+        $this->logAttachmentChange($result['entry'], 'lampiran_path', $result['old'], null, $result['resolved']);
+
+        if ($request->expectsJson()) {
+            return response()->json($this->lbState($result['entry'], array_merge(['ok' => true], $this->lbUrls($result['entry']))));
+        }
+
+        return back()->with('success', 'Lampiran dihapus. Teks kartu dipertahankan untuk ditautkan ulang.');
+    }
+
+    // ------------------------------------------------------------ submit
+
+    public function submit(Request $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'content_version' => ['nullable', 'integer', 'min:1'],
+            'file_version' => ['nullable', 'integer', 'min:1'],
+            'confirm_new_despite_revision' => ['nullable', 'boolean'],
+        ]);
 
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
+        $versionData = array_filter([
+            'content_version' => $request->filled('content_version') ? (int) $request->input('content_version') : null,
+            'file_version' => $request->filled('file_version') ? (int) $request->input('file_version') : null,
+        ], fn ($v) => $v !== null);
+
+        $preview = LogbookEntry::findOrFail($logbook->id);
+        $taId = (int) $preview->mahasiswa_ta_id;
+        $parentId = $preview->parent_entry_id;
 
         try {
-            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId) {
+            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $versionData, $taId, $parentId) {
+                $ta = MahasiswaTa::whereKey($taId)->lockForUpdate()->firstOrFail();
+                $parent = $parentId ? LogbookEntry::whereKey($parentId)->lockForUpdate()->first() : null;
                 $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
                 abort_unless($request->user()->can('submit', $fresh), 403);
-                abort_unless(in_array($fresh->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
+                abort_unless($fresh->isEditable() && $fresh->submitted_at === null, 403);
+                $this->lbAssertVersions($request, $fresh, $versionData);
 
-                $data = [];
-                if ($request->filled('content_version')) {
-                    $data['content_version'] = (int) $request->input('content_version');
+                if ($fresh->jenis === LogbookEntry::JENIS_LOGBOOK && ! $fresh->sesi_ke) {
+                    $fresh->sesi_ke = (int) $ta->entries()
+                        ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
+                        ->max('sesi_ke') + 1;
                 }
-                if ($request->filled('file_version')) {
-                    $data['file_version'] = (int) $request->input('file_version');
-                }
-                $this->lbAssertVersions($request, $fresh, $data);
+
+                $service->assertSubmissionGuard($fresh, [
+                    'confirm_new' => $request->boolean('confirm_new_despite_revision'),
+                    'parent' => $parent,
+                ]);
 
                 $rows = $service->prepareRows($fresh, $fresh->riwayat_perbaikan ?? [], [
                     'for_submit' => true,
@@ -3814,24 +2779,22 @@ class LogbookController extends Controller
                 ]);
                 $service->validateSubmission($fresh, $rows, $userId);
 
-                $fresh->update(array_merge([
+                $fresh->update([
                     'status' => LogbookEntry::STATUS_SUBMITTED,
                     'submitted_at' => now(),
+                    'sesi_ke' => $fresh->sesi_ke,
                     'riwayat_perbaikan' => $rows ?: null,
                     'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
-                ], ($fresh->jenis === LogbookEntry::JENIS_LOGBOOK && ! $fresh->sesi_ke) ? [
-                    'sesi_ke' => (int) $fresh->mahasiswaTa->entries()
-                        ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
-                        ->whereNotNull('sesi_ke')
-                        ->max('sesi_ke') + 1,
-                ] : []));
+                ]);
 
-                if ($fresh->jenis === LogbookEntry::JENIS_REVISI && $fresh->parentEntry) {
-                    $fresh->parentEntry->update(['status' => LogbookEntry::STATUS_SUBMITTED]);
+                if ($fresh->jenis === LogbookEntry::JENIS_REVISI && $parent) {
+                    $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
                 }
 
                 return $fresh->fresh();
             });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflict($request, $logbook, $e->getMessage());
         } catch (ValidationException $e) {
             if ($request->expectsJson()) {
                 throw $e;
@@ -3843,150 +2806,148 @@ class LogbookController extends Controller
         $this->lbNotifySubmitted($entry);
 
         if ($request->expectsJson()) {
-            return response()->json($this->lbState($entry, ['draft' => false]));
+            return response()->json($this->lbState($entry, array_merge([
+                'draft' => false,
+            ], $this->lbUrls($entry))));
         }
 
         return back()->with('success', 'Entri dikirim ke dosen.');
     }
 
-    public function storeCommentV2(Request $request, LogbookEntry $logbook): JsonResponse
+    // ------------------------------------------------------------ annotations
+
+    public function storeComment(Request $request, LogbookEntry $logbook): JsonResponse
     {
         $this->authorize('view', $logbook);
-
-        $validated = $request->validate([
-            'file_type' => ['required', 'in:'.implode(',', PdfComment::FILE_TYPES)],
-            'payload' => ['sometimes', 'array'],
-            'comment' => ['required_without:payload', 'string', 'max:2000'],
-            'page_number' => ['nullable', 'integer', 'min:1'],
-            'pos_x' => ['nullable', 'numeric', 'between:0,1'],
-            'pos_y' => ['nullable', 'numeric', 'between:0,1'],
-            'x2' => ['nullable', 'numeric', 'between:0,1'],
-            'y2' => ['nullable', 'numeric', 'between:0,1'],
-            'kategori' => ['nullable', 'in:Progres,Pertanyaan,Kendala'],
-            'operation_id' => ['nullable', 'string', 'max:100'],
-        ]);
+        $validated = $request->validate(\App\Support\Logbook\ReviewEvidenceRules::annotationRules());
 
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
         $fileType = $validated['file_type'];
         $opId = filled($validated['operation_id'] ?? null) ? trim((string) $validated['operation_id']) : null;
 
-        $result = DB::transaction(function () use ($request, $logbook, $validated, $service, $userId, $fileType, $opId) {
-            $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
-            abort_unless($request->user()->can('view', $entry), 403);
+        try {
+            $result = DB::transaction(function () use ($request, $logbook, $validated, $service, $userId, $fileType, $opId) {
+                MahasiswaTa::whereKey($logbook->mahasiswa_ta_id)->lockForUpdate()->first();
+                $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                abort_unless($request->user()->can('view', $entry), 403);
 
-            if ($opId) {
-                $existing = $entry->comments()
-                    ->where('user_id', $userId)
-                    ->where('operation_id', $opId)
-                    ->first();
-                if ($existing) {
-                    $existingRow = null;
-                    foreach (($entry->riwayat_perbaikan ?? []) as $row) {
-                        if (is_array($row) && (int) ($row['anotasi_comment_id'] ?? 0) === (int) $existing->id) {
-                            $existingRow = $row;
-                            break;
+                $memberIds = $service->memberIds($entry);
+                $isMember = in_array($userId, $memberIds, true) && ! $request->user()->isDosen();
+                $isStudentEvidence = $isMember && $fileType === PdfComment::FILE_TYPE_DRAFT;
+
+                $norm = $service->normalizeAnnotationInput($validated);
+
+                if ($isStudentEvidence) {
+                    abort_unless(
+                        $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
+                        403,
+                        'Bukti yang sudah terkirim tidak dapat ditambah atau diubah.'
+                    );
+                    if (blank($entry->lampiran_path)) {
+                        throw ValidationException::withMessages(['lampiran' => 'Unggah PDF versi aktif sebelum menandai.']);
+                    }
+                    $this->lbAssertVersions($request, $entry, $validated);
+                    if ((int) ($entry->file_version ?? 1) > 1 && empty($validated['file_version'])) {
+                        $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+                    }
+                } elseif (array_key_exists('content_version', $validated) || array_key_exists('file_version', $validated)) {
+                    $this->lbAssertVersions($request, $entry, $validated);
+                } elseif ($isMember && ! $entry->isEditable()) {
+                    abort(403, 'Entri tidak dapat diubah.');
+                }
+
+                if ($opId) {
+                    $existing = PdfComment::where('user_id', $userId)
+                        ->where('operation_id', $opId)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($existing) {
+                        if ((int) $existing->logbook_entry_id !== (int) $entry->id
+                            || $existing->file_type !== $fileType
+                            || (int) ($existing->file_version ?? 0) !== (int) $service->currentFileVersion($entry)) {
+                            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
                         }
-                    }
+                        $same = $existing->comment === $norm['text']
+                            && (int) $existing->page_number === $norm['page']
+                            && abs((float) $existing->pos_x - $norm['x1']) < 0.000001
+                            && abs((float) $existing->pos_y - $norm['y1']) < 0.000001
+                            && abs((float) $existing->x2 - $norm['x2']) < 0.000001
+                            && abs((float) $existing->y2 - $norm['y2']) < 0.000001;
+                        if (! $same) {
+                            throw new \App\Services\Logbook\LogbookConflictException('operation_id sama dengan isi anotasi berbeda.');
+                        }
+                        $existingRow = null;
+                        foreach (($entry->riwayat_perbaikan ?? []) as $row) {
+                            if (is_array($row) && (int) ($row['anotasi_comment_id'] ?? 0) === (int) $existing->id) {
+                                $existingRow = $row;
+                                break;
+                            }
+                        }
 
-                    return ['comment' => $existing, 'row' => $existingRow, 'entry' => $entry, 'existing' => true];
-                }
-            }
-
-            $isStudentMember = in_array($userId, $service->memberIds($entry), true) && ! $request->user()->isDosen();
-            $isStudentEvidence = $isStudentMember && $fileType === PdfComment::FILE_TYPE_DRAFT;
-            if ($isStudentEvidence && ! $entry->isEditable()) {
-                abort(403, 'Bukti yang sudah terkirim tidak dapat ditambah atau diubah.');
-            }
-
-            $payload = $validated['payload'] ?? null;
-            $comment = new PdfComment([
-                'user_id' => $userId,
-                'file_type' => $fileType,
-                'operation_id' => $opId,
-                'file_version' => $service->currentFileVersion($entry),
-            ]);
-
-            if (is_array($payload)) {
-                $comment->payload = $payload;
-                $comment->syncFromPayload();
-                // Payload flat legacy: {page/page_number, comment/text, pos_x...}.
-                if (! filled($comment->comment)) {
-                    $legacyText = $payload['comment'] ?? $payload['text'] ?? $validated['comment'] ?? null;
-                    if (filled($legacyText)) {
-                        $comment->syncText((string) $legacyText);
+                        return ['comment' => $existing, 'row' => $existingRow, 'entry' => $entry, 'existing' => true, 'notify' => []];
                     }
                 }
-                if (! filled($comment->comment)) {
-                    throw ValidationException::withMessages(['comment' => 'Catatan anotasi wajib diisi.']);
-                }
-                if (empty($comment->page_number)) {
-                    $comment->page_number = (int) ($payload['page'] ?? $payload['page_number']
-                        ?? $validated['page_number'] ?? 1);
-                }
-                if ($comment->pos_x === null) {
-                    $flatPos = [
-                        'pos_x' => $payload['pos_x'] ?? $validated['pos_x'] ?? null,
-                        'pos_y' => $payload['pos_y'] ?? $validated['pos_y'] ?? null,
-                        'x2' => $payload['x2'] ?? $validated['x2'] ?? null,
-                        'y2' => $payload['y2'] ?? $validated['y2'] ?? null,
-                    ];
-                    if ($flatPos['pos_x'] !== null) {
-                        $comment->pos_x = $flatPos['pos_x'];
-                        $comment->pos_y = $flatPos['pos_y'];
-                        $comment->x2 = $flatPos['x2'];
-                        $comment->y2 = $flatPos['y2'];
-                    }
-                }
-            } else {
-                $comment->page_number = (int) ($validated['page_number'] ?? 1);
-                $comment->pos_x = $validated['pos_x'] ?? null;
-                $comment->pos_y = $validated['pos_y'] ?? null;
-                $comment->x2 = $validated['x2'] ?? null;
-                $comment->y2 = $validated['y2'] ?? null;
-                $comment->comment = (string) $validated['comment'];
+
+                $comment = new PdfComment([
+                    'user_id' => $userId,
+                    'file_type' => $fileType,
+                    'operation_id' => $opId,
+                    'file_version' => $service->currentFileVersion($entry),
+                ]);
+                $comment->payload = $norm['payload'];
+                $comment->comment = $norm['text'];
+                $comment->page_number = $norm['page'];
+                $comment->pos_x = $norm['x1'];
+                $comment->pos_y = $norm['y1'];
+                $comment->x2 = $norm['x2'];
+                $comment->y2 = $norm['y2'];
                 $comment->is_resolved = false;
                 $comment->resolution_status = PdfComment::STATUS_OPEN;
-            }
-            if (empty($comment->page_number)) {
-                $comment->page_number = 1;
-            }
 
-            $entry->comments()->save($comment);
+                $entry->comments()->save($comment);
 
-            $row = null;
-            if ($isStudentEvidence) {
-                $auto = $service->autoCreateCardForAnnotation($entry, $comment, $validated['kategori'] ?? null);
-                $row = $auto['row'];
-                $entry->update([
-                    'riwayat_perbaikan' => $auto['rows'] ?: null,
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                ]);
-            }
-            $comment->refresh();
-
-            $notifyTargets = [];
-            if ($entry->submitted_at !== null) {
-                if ($ownerId = $entry->mahasiswaTa?->user_id) {
-                    $notifyTargets[] = $ownerId;
+                $row = null;
+                if ($isStudentEvidence) {
+                    $auto = $service->autoCreateCardForAnnotation(
+                        $entry,
+                        $comment,
+                        $validated['kategori'] ?? null,
+                        $validated['row_id'] ?? null
+                    );
+                    $row = $auto['row'];
+                    $entry->update([
+                        'riwayat_perbaikan' => $auto['rows'] ?: null,
+                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                    ]);
                 }
-                if ($dosen = $entry->reviewDosen()) {
-                    $notifyTargets[] = $dosen->id;
-                }
-                $notifyTargets = array_merge($notifyTargets, array_filter([
-                    $entry->mahasiswaTa?->pembimbing_1_id,
-                    $entry->mahasiswaTa?->pembimbing_2_id,
-                ]), $entry->revisionChildren()->pluck('dosen_id')->all(), $entry->parentEntry ? [$entry->parentEntry->dosen_id] : []);
-            }
+                $comment->refresh();
 
-            return [
-                'comment' => $comment,
-                'row' => $row,
-                'entry' => $entry,
-                'existing' => false,
-                'notify' => array_values(array_unique(array_filter($notifyTargets))),
-            ];
-        });
+                $notifyTargets = [];
+                if ($entry->submitted_at !== null) {
+                    if ($ownerId = $entry->mahasiswaTa?->user_id) {
+                        $notifyTargets[] = $ownerId;
+                    }
+                    if ($dosen = $entry->reviewDosen()) {
+                        $notifyTargets[] = $dosen->id;
+                    }
+                    $notifyTargets = array_merge($notifyTargets, array_filter([
+                        $entry->mahasiswaTa?->pembimbing_1_id,
+                        $entry->mahasiswaTa?->pembimbing_2_id,
+                    ]), $entry->revisionChildren()->pluck('dosen_id')->all(), $entry->parentEntry ? [$entry->parentEntry->dosen_id] : []);
+                }
+
+                return [
+                    'comment' => $comment,
+                    'row' => $row,
+                    'entry' => $entry,
+                    'existing' => false,
+                    'notify' => array_values(array_unique(array_filter($notifyTargets))),
+                ];
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflict($request, $logbook, $e->getMessage());
+        }
 
         $comment = $result['comment'];
         $entry = $result['entry'];
@@ -4011,137 +2972,113 @@ class LogbookController extends Controller
         );
     }
 
-    public function pullAnnotationsV2(Request $request, LogbookEntry $logbook): JsonResponse
+    public function pullAnnotations(Request $request, LogbookEntry $logbook): JsonResponse
     {
+        $validated = $request->validate([
+            'content_version' => ['nullable', 'integer', 'min:1'],
+            'file_version' => ['nullable', 'integer', 'min:1'],
+        ]);
         $this->authorize('update', $logbook);
         $service = $this->lbEvidence();
-        $userId = (int) $request->user()->id;
 
-        $result = DB::transaction(function () use ($logbook, $service) {
-            $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
-            $memberIds = $service->memberIds($entry);
+        try {
+            $result = DB::transaction(function () use ($request, $logbook, $service, $validated) {
+                MahasiswaTa::whereKey($logbook->mahasiswa_ta_id)->lockForUpdate()->first();
+                $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                abort_unless($request->user()->can('update', $entry), 403);
+                abort_unless($entry->isEditable() && $entry->submitted_at === null, 403);
+                $this->lbAssertVersions($request, $entry, $validated);
 
-            $comments = $entry->comments()
-                ->with(['replies' => fn ($q) => $q->select('id', 'pdf_comment_id', 'body')])
-                ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
-                ->whereIn('user_id', $memberIds)
-                ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
-                ->orderBy('page_number')->orderBy('id')
-                ->get()
-                ->filter(fn (PdfComment $c) => $service->isStudentAnnotationValid($c, $entry, $memberIds))
-                ->values();
+                $memberIds = $service->memberIds($entry);
+                $commentsQuery = $entry->comments()
+                    ->with(['replies' => fn ($q) => $q->select('id', 'pdf_comment_id', 'body')])
+                    ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
+                    ->whereIn('user_id', $memberIds)
+                    ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
+                    ->orderBy('page_number')->orderBy('id');
+                $comments = $service->filterCommentsForVersion($commentsQuery, $entry, null, PdfComment::FILE_TYPE_DRAFT)
+                    ->get()
+                    ->filter(fn (PdfComment $c) => $service->isStudentAnnotationValid($c, $entry, $memberIds))
+                    ->values();
 
-            $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-            $pulled = 0;
-            $skippedResolved = 0;
-            $skippedEmpty = 0;
-            $skippedAnswered = 0;
+                $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                $pulled = 0;
+                $skippedEmpty = 0;
+                $skippedAnswered = 0;
 
-            foreach ($comments as $comment) {
-                $payload = is_array($comment->payload) ? $comment->payload : [];
-                $cardIndex = null;
-                foreach ($rows as $i => $row) {
-                    if ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $comment->id
-                        || (int) ($row['komentar_comment_id'] ?? 0) === (int) $comment->id) {
-                        $cardIndex = $i;
-                        break;
-                    }
-                }
-
-                if ($cardIndex !== null) {
-                    if (empty($payload['pulled_to_riwayat'])) {
-                        $payload['pulled_to_riwayat'] = true;
-                        $comment->payload = $payload;
-                        $comment->save();
+                foreach ($comments as $comment) {
+                    $payload = is_array($comment->payload) ? $comment->payload : [];
+                    $cardIndex = null;
+                    foreach ($rows as $i => $row) {
+                        if ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $comment->id) {
+                            $cardIndex = $i;
+                            break;
+                        }
                     }
 
-                    continue;
-                }
-
-                if (! empty($payload['pulled_to_riwayat'])) {
-                    if (empty($payload['pulled_empty']) && empty($payload['pulled_answered'])) {
-                        // Kartu sudah dihapus mahasiswa: boleh disalin lagi.
-                        unset($payload['pulled_to_riwayat']);
-                        $comment->payload = $payload;
-                        $comment->save();
-                    } else {
+                    if ($cardIndex !== null) {
+                        if (empty($payload['pulled_to_riwayat'])) {
+                            $payload['pulled_to_riwayat'] = true;
+                            $comment->payload = $payload;
+                            $comment->save();
+                        }
                         continue;
                     }
-                }
 
-                if ($this->commentHasAnswer($comment)) {
-                    $payload['pulled_to_riwayat'] = true;
-                    $payload['pulled_answered'] = true;
-                    $comment->payload = $payload;
-                    $comment->save();
-                    $skippedAnswered++;
-
-                    continue;
-                }
-                if (trim((string) $comment->comment) === '') {
-                    $payload['pulled_to_riwayat'] = true;
-                    $payload['pulled_empty'] = true;
-                    $comment->payload = $payload;
-                    $comment->save();
-                    $skippedEmpty++;
-
-                    continue;
-                }
-
-                $existing = null;
-                foreach ($rows as $i => $row) {
-                    $empty = ! filled($row['halaman'] ?? null)
-                        && ! filled($row['komentar_dosen'] ?? null)
-                        && ! filled($row['perbaikan'] ?? null)
-                        && empty($row['anotasi_comment_id']);
-                    if ($empty) {
-                        $existing = $i;
-                        break;
+                    if (! empty($payload['pulled_to_riwayat'])) {
+                        if (empty($payload['pulled_empty']) && empty($payload['pulled_answered'])) {
+                            unset($payload['pulled_to_riwayat']);
+                            $comment->payload = $payload;
+                            $comment->save();
+                        } else {
+                            continue;
+                        }
                     }
+
+                    if ($this->commentHasAnswer($comment)) {
+                        $payload['pulled_to_riwayat'] = true;
+                        $payload['pulled_answered'] = true;
+                        $comment->payload = $payload;
+                        $comment->save();
+                        $skippedAnswered++;
+                        continue;
+                    }
+                    if (trim((string) $comment->comment) === '') {
+                        $payload['pulled_to_riwayat'] = true;
+                        $payload['pulled_empty'] = true;
+                        $comment->payload = $payload;
+                        $comment->save();
+                        $skippedEmpty++;
+                        continue;
+                    }
+
+                    $entry->setAttribute('riwayat_perbaikan', $rows);
+                    $auto = $service->autoCreateCardForAnnotation($entry, $comment, null, null);
+                    $rows = $auto['rows'];
+                    $payload['pulled_to_riwayat'] = true;
+                    $comment->payload = $payload;
+                    $comment->save();
+                    $pulled++;
                 }
-                $newRow = [
-                    'row_id' => $existing !== null ? ($rows[$existing]['row_id'] ?? (string) Str::uuid()) : (string) Str::uuid(),
-                    'halaman' => 'Hal. '.($comment->page_number ?: '—'),
-                    'komentar_dosen' => $existing !== null ? ($rows[$existing]['komentar_dosen'] ?? '') : '',
-                    'anotasi_comment_id' => (int) $comment->id,
-                    'perbaikan' => (string) $comment->comment,
+
+                if ($pulled > 0) {
+                    $entry->update([
+                        'riwayat_perbaikan' => $rows ?: null,
+                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                    ]);
+                }
+
+                return [
+                    'entry' => $entry->fresh(),
+                    'pulled' => $pulled,
+                    'skipped_resolved' => 0,
+                    'skipped_empty' => $skippedEmpty,
+                    'skipped_answered' => $skippedAnswered,
                 ];
-                if ($entry->jenis === LogbookEntry::JENIS_REVISI) {
-                    $newRow['status'] = $existing !== null
-                        ? ($rows[$existing]['status'] ?? LogbookEntry::PERBAIKAN_DRAF)
-                        : LogbookEntry::PERBAIKAN_DRAF;
-                } elseif ($existing !== null && array_key_exists('status', $rows[$existing])) {
-                    $newRow['status'] = $rows[$existing]['status'];
-                }
-                if ($existing !== null && array_key_exists('kategori', $rows[$existing])) {
-                    $newRow['kategori'] = $rows[$existing]['kategori'];
-                }
-                if ($existing === null) {
-                    $rows[] = $newRow;
-                } else {
-                    $rows[$existing] = array_merge($rows[$existing], $newRow);
-                }
-                $payload['pulled_to_riwayat'] = true;
-                $comment->payload = $payload;
-                $comment->save();
-                $pulled++;
-            }
-
-            if ($pulled > 0) {
-                $entry->update([
-                    'riwayat_perbaikan' => $rows ?: null,
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                ]);
-            }
-
-            return [
-                'entry' => $entry->fresh(),
-                'pulled' => $pulled,
-                'skipped_resolved' => $skippedResolved,
-                'skipped_empty' => $skippedEmpty,
-                'skipped_answered' => $skippedAnswered,
-            ];
-        });
+            });
+        } catch (\App\Services\Logbook\LogbookConflictException $e) {
+            $this->lbConflict($request, $logbook, $e->getMessage());
+        }
 
         $entry = $result['entry'];
         if ($result['pulled'] > 0) {
