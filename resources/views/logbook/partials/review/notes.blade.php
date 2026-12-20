@@ -5,16 +5,22 @@
     $notesIsRevision = $logbook->jenis === 'revisi';
     $notesReviewer = $notesUser->isDosen();
     $revisionRows = collect($logbook->riwayat_perbaikan ?? []);
-    // Baris terstruktur baru (beranotasi/poin/permintaan) pada logbook progres
-    // adalah catatan mahasiswa, bukan komentar dosen; mahasiswa cukup melihat
-    // jumlah catatan. Baris kartu lama tetap ditampilkan agar diskusi/balasan
-    // dan data legacy tidak hilang. Reviewer selalu melihat baris.
-    $notesHasModernStudentRows = $revisionRows->contains(fn ($row) => is_array($row) && (
-        ! empty($row['anotasi_comment_id'])
-        || ! empty($row['review_request_id'])
-        || ! empty($row['point_id'])
-    ));
-    $notesShowRows = $notesIsRevision || $notesReviewer || ! $notesHasModernStudentRows;
+    // Per baris: jawaban modern milik mahasiswa pada logbook progres tidak
+    // ditampilkan sebagai tabel komentar dosen; kartu lama (termasuk yang
+    // mendapat anotasi_comment_id lewat "Tandai untuk baris ini") + balasan
+    // tetap tampil. Reviewer selalu melihat semua baris.
+    $notesPresenter = app(\App\Support\Logbook\ReviewNotesPresenter::class);
+    $notesRowsForViewer = $revisionRows
+        ->map(fn ($row, $index) => ['index' => $index, 'row' => $row])
+        ->filter(function ($item) use ($notesIsRevision, $notesReviewer, $notesPresenter) {
+            if ($notesIsRevision || $notesReviewer) {
+                return true;
+            }
+
+            return ! (is_array($item['row']) && $notesPresenter->isStudentAnswerRow($item['row']));
+        })
+        ->values();
+    $notesShowRows = $notesIsRevision || $notesReviewer || $revisionRows->isEmpty() || $notesRowsForViewer->isNotEmpty();
     $readyRevisions = $logbook->completePerbaikanRows()->count();
     $needsAttentionRevisions = $revisionRows->count() - $readyRevisions;
     // Satu ringkasan domain untuk semua peran (tidak menghitung persen atau
@@ -51,23 +57,8 @@
         }
     };
     // Sumber dosen hanya dari ID eksplisit (komentar_comment_id) yang sah
-    // untuk entri thread ini dan ditulis dosen. Anotasi mahasiswa
-    // (anotasi_comment_id) adalah bukti, bukan sumber; tidak ada pencocokan teks.
-    $sourcePool = collect([$logbook->comments ?? collect(), $logbook->parentEntry?->comments ?? collect()])->flatten();
-    $sourceById = $sourcePool->keyBy('id');
+    // menurut aturan bukti server; anotasi mahasiswa adalah bukti, bukan sumber.
     $sourceStatusLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Selesai'];
-    $validSourceIds = $sourcePool->filter(function ($sc) use ($logbook) {
-        $authorOk = $sc->user?->isDosen() ?? false;
-        $entryOk = in_array((int) $sc->logbook_entry_id, array_filter([(int) $logbook->id, (int) $logbook->parent_entry_id]), true);
-        return $authorOk && $entryOk && ($sc->file_type ?? \App\Models\PdfComment::FILE_TYPE_DRAFT) === \App\Models\PdfComment::FILE_TYPE_DRAFT;
-    })->pluck('id')->map(fn ($id) => (int) $id)->all();
-    $rowSource = function ($r) use ($sourceById, $validSourceIds) {
-        $id = ! empty($r['komentar_comment_id']) ? (int) $r['komentar_comment_id'] : 0;
-        if ($id > 0 && in_array($id, $validSourceIds, true)) {
-            return $sourceById->get($id);
-        }
-        return null;
-    };
     $ackLabel = function ($r) {
         if (empty($r['dosen_reply_ack'])) return null;
         if (empty($r['dosen_reply_ack_at'])) return 'Sudah ditindaklanjuti';
@@ -102,9 +93,14 @@
         <div class="sr-only">{{ $notesReviewer ? 'Transkrip masukan Anda dan perbaikan mahasiswa' : 'Komentar dosen dan perbaikan Anda' }}</div>
         @if ($notesShowRows)
         <div class="space-y-3" data-jawaban-table data-save-url="{{ $canReplyRows ? route('logbook.jawaban-reply', $logbook) : '' }}" data-ack-url="{{ $isRowOwner ? route('logbook.jawaban-ack', $logbook) : '' }}" data-entry-id="{{ $logbook->id }}">
-            @forelse ($revisionRows as $r)
-                @php $revisionStatus = $r['status'] ?? '—'; $rowSrc = $rowSource($r); @endphp
-                <article id="jawaban-baris-{{ $loop->index }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $loop->index }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
+            @forelse ($notesRowsForViewer as $notesRowItem)
+                @php
+                    $r = is_array($notesRowItem['row']) ? $notesRowItem['row'] : [];
+                    $rowIndex = $notesRowItem['index'];
+                    $revisionStatus = $r['status'] ?? '—';
+                    $rowSrc = $notesPresenter->sourceComment($logbook, $r);
+                @endphp
+                <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $rowIndex }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
                     <div class="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                         <span class="font-mono">#{{ $loop->iteration }}</span>
                         <span aria-hidden="true">·</span>
