@@ -586,6 +586,16 @@
             else { hint.textContent = ''; hint.classList.add('hidden'); }
         }
     }
+    function renderStepperProgress() {
+        // Panel ringkasan "Kemajuan": langkah sebelum langkah aktif dihitung selesai.
+        var done = Math.max(0, currentStep - 1);
+        var label = document.querySelector('[data-progress-label]');
+        if (label) label.textContent = done + ' dari ' + totalSteps + ' langkah';
+        document.querySelectorAll('[data-progress-segment]').forEach(function (seg) {
+            var n = parseInt(seg.dataset.progressSegment);
+            seg.setAttribute('data-state', n < currentStep ? 'completed' : (n === currentStep ? 'active' : 'upcoming'));
+        });
+    }
     function renderSteps() {
         panels.forEach(function (p) { p.classList.toggle('hidden', parseInt(p.dataset.panel) !== currentStep); });
         stepButtons.forEach(function (b) {
@@ -598,6 +608,7 @@
             var n = parseInt(el.dataset.stepStatus);
             el.textContent = (n === currentStep) ? '(sedang dibuka)' : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
         });
+        renderStepperProgress();
         syncSummaryPanel();
     }
     function showStep(n, options) {
