@@ -10,6 +10,7 @@ use App\Models\LogbookReviewRequest;
 use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
 use App\Models\ReviewDraft;
+use App\Models\ReviewDraftVersion;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
 use App\Policies\LogbookEntryPolicy;
@@ -68,6 +69,15 @@ class ReviewDecisionService
                 }
 
                 if (! $this->tokenMatches($entry, $data)) {
+                    if ($this->tokenAbsent($data)
+                        && $this->rounds->hasStructuredState($entry)
+                        && $this->truthy($data['confirm_unreviewed'] ?? null)) {
+                        $matrix = $this->rounds->approvalMatrix($entry);
+                        if ($matrix['blocked'] === 0 && $matrix['pending'] > 0) {
+                            return $this->confirmationOutcome($entry, $matrix, 'Konfirmasi memerlukan review_token keadaan review terkini.');
+                        }
+                    }
+
                     return $this->outcome(self::RESULT_CONFLICT, $entry, 409, 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
 
@@ -109,7 +119,7 @@ class ReviewDecisionService
 
                 $this->transition->reconcileApprovedChain($fresh);
                 $this->resolveCommentsOnApproval($fresh);
-                ReviewDraft::where('logbook_entry_id', $fresh->id)->where('user_id', $actor->id)->delete();
+                $this->deleteOwnDraft($fresh, $actor);
 
                 return $this->outcome(self::RESULT_OK, $fresh, 200, 'Entri disetujui.', [
                     'entry' => $fresh,
@@ -174,7 +184,7 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_REVISI,
                     'feedback_snapshot' => $feedback,
                 ]);
-                ReviewDraft::where('logbook_entry_id', $fresh->id)->where('user_id', $actor->id)->delete();
+                $this->deleteOwnDraft($fresh, $actor);
 
                 return $this->outcome(self::RESULT_OK, $fresh, 200, 'Entri dikembalikan untuk revisi.', [
                     'entry' => $fresh,
@@ -200,14 +210,14 @@ class ReviewDecisionService
         return $outcome;
     }
 
-    public function archive(LogbookEntry $routeEntry, User $actor, ?string $reason, array $options = []): array
+    public function archive(LogbookEntry $routeEntry, User $actor, ?string $reason, array $options = [], array $data = []): array
     {
         $admin = (bool) ($options['admin'] ?? false);
         $auditLabel = $options['audit_label'] ?? 'Dosen arsipkan entri logbook';
         $outcome = null;
 
         try {
-            $outcome = DB::transaction(function () use ($routeEntry, $actor, $reason, $admin, $auditLabel) {
+            $outcome = DB::transaction(function () use ($routeEntry, $actor, $reason, $admin, $auditLabel, $data) {
                 [$ta, $entry] = $this->lockProgramThenEntry($routeEntry);
                 $entry->setRelation('mahasiswaTa', $ta);
 
@@ -219,6 +229,9 @@ class ReviewDecisionService
                 }
                 if ($entry->status !== LogbookEntry::STATUS_SUBMITTED) {
                     return $this->staleOutcome($entry);
+                }
+                if (! $this->tokenMatches($entry, $data)) {
+                    return $this->outcome(self::RESULT_CONFLICT, $entry, 409, 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
 
                 $archivedAt = now();
@@ -242,7 +255,7 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_ARCHIVE,
                     'feedback_snapshot' => $reason,
                 ]);
-                ReviewDraft::where('logbook_entry_id', $fresh->id)->where('user_id', $actor->id)->delete();
+                $this->deleteOwnDraft($fresh, $actor);
 
                 Audit::log($auditLabel, [
                     'entry_id' => $fresh->id,
@@ -273,11 +286,11 @@ class ReviewDecisionService
     }
 
     /** Batalkan persetujuan: approved -> submitted pada siklus baru. */
-    public function reopen(LogbookEntry $routeEntry, User $actor): array
+    public function reopen(LogbookEntry $routeEntry, User $actor, array $data = []): array
     {
         $outcome = null;
         try {
-            $outcome = DB::transaction(function () use ($routeEntry, $actor) {
+            $outcome = DB::transaction(function () use ($routeEntry, $actor, $data) {
                 [$ta, $entry] = $this->lockProgramThenEntry($routeEntry);
                 $entry->setRelation('mahasiswaTa', $ta);
                 if (! app(LogbookEntryPolicy::class)->reopen($actor, $entry)) {
@@ -285,6 +298,9 @@ class ReviewDecisionService
                 }
                 if (! in_array($ta?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true)) {
                     return $this->outcome(self::RESULT_FORBIDDEN, $entry, 403, 'Program belum aktif atau ditolak.');
+                }
+                if (! $this->tokenMatches($entry, $data)) {
+                    return $this->outcome(self::RESULT_CONFLICT, $entry, 409, 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
                 $updated = LogbookEntry::whereKey($entry->id)
                     ->where('status', LogbookEntry::STATUS_APPROVED)
@@ -321,11 +337,11 @@ class ReviewDecisionService
     }
 
     /** Minta revisi lagi atas entri approved: approved -> revisi pada siklus baru. */
-    public function reopenRevisi(LogbookEntry $routeEntry, User $actor, string $feedback): array
+    public function reopenRevisi(LogbookEntry $routeEntry, User $actor, string $feedback, array $data = []): array
     {
         $outcome = null;
         try {
-            $outcome = DB::transaction(function () use ($routeEntry, $actor, $feedback) {
+            $outcome = DB::transaction(function () use ($routeEntry, $actor, $feedback, $data) {
                 [$ta, $entry] = $this->lockProgramThenEntry($routeEntry);
                 $entry->setRelation('mahasiswaTa', $ta);
                 if (! app(LogbookEntryPolicy::class)->reopen($actor, $entry)) {
@@ -333,6 +349,9 @@ class ReviewDecisionService
                 }
                 if (! in_array($ta?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true)) {
                     return $this->outcome(self::RESULT_FORBIDDEN, $entry, 403, 'Program belum aktif atau ditolak.');
+                }
+                if (! $this->tokenMatches($entry, $data)) {
+                    return $this->outcome(self::RESULT_CONFLICT, $entry, 409, 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
                 $updated = LogbookEntry::whereKey($entry->id)
                     ->where('status', LogbookEntry::STATUS_APPROVED)
@@ -348,8 +367,19 @@ class ReviewDecisionService
                     return $this->staleOrReplay($entry->fresh() ?? $entry);
                 }
 
-                return $this->outcome(self::RESULT_OK, $entry->fresh(), 200, 'Entri dibuka kembali dan dikembalikan untuk revisi.', [
-                    'entry' => $entry->fresh(),
+                $freshRevisi = $entry->fresh();
+                // Keputusan approved lama tetap immutable; reopenRevisi
+                // mencatat keputusan baru pada siklus baru.
+                LogbookReviewDecision::create([
+                    'logbook_entry_id' => $freshRevisi->id,
+                    'reviewer_id' => $actor->id,
+                    'cycle' => $this->rounds->cycle($freshRevisi),
+                    'decision' => LogbookReviewDecision::DECISION_REVISI,
+                    'feedback_snapshot' => $feedback,
+                ]);
+
+                return $this->outcome(self::RESULT_OK, $freshRevisi, 200, 'Entri dibuka kembali dan dikembalikan untuk revisi.', [
+                    'entry' => $freshRevisi,
                 ]);
             });
         } catch (LogbookConflictException $e) {
@@ -374,9 +404,14 @@ class ReviewDecisionService
     /** @return array{0:?MahasiswaTa,1:LogbookEntry} */
     private function lockProgramThenEntry(LogbookEntry $routeEntry): array
     {
-        $preview = LogbookEntry::findOrFail($routeEntry->id);
-        $ta = MahasiswaTa::whereKey($preview->mahasiswa_ta_id)->lockForUpdate()->first();
-        $entry = LogbookEntry::whereKey($preview->id)->lockForUpdate()->firstOrFail();
+        // Program -> entri -> (state putaran). Jangan membaca entri biasa di
+        // dalam transaksi sebelum kunci program (snapshot repeatable read).
+        $programId = (int) $routeEntry->mahasiswa_ta_id;
+        $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
+        $entry = LogbookEntry::whereKey($routeEntry->id)->lockForUpdate()->firstOrFail();
+        if ((int) $entry->mahasiswa_ta_id !== $programId) {
+            throw new LogbookConflictException('Relasi program entri berubah. Muat ulang halaman lalu coba lagi.');
+        }
 
         return [$ta, $entry];
     }
@@ -390,17 +425,28 @@ class ReviewDecisionService
         return app(LogbookEntryPolicy::class)->isReviewer($actor, $entry);
     }
 
+    private function tokenAbsent(array $data): bool
+    {
+        return ! array_key_exists('review_token', $data)
+            || $data['review_token'] === null
+            || $data['review_token'] === '';
+    }
+
     private function tokenMatches(LogbookEntry $entry, array $data): bool
     {
-        if (! array_key_exists('review_token', $data)) {
-            return true; // pemanggil lama tanpa token tetap lolos hanya lewat CAS state
-        }
-        $token = $data['review_token'];
-        if ($token === null || $token === '') {
-            return true;
+        if (! $this->tokenAbsent($data)) {
+            $token = $data['review_token'];
+
+            return is_string($token) && hash_equals($this->rounds->token($entry), $token);
         }
 
-        return is_string($token) && hash_equals($this->rounds->token($entry), $token);
+        // Tanpa versi hanya untuk jalur legacy betulan: siklus pertama dan
+        // tanpa state review terstruktur. Siklus >1/terstruktur wajib versi.
+        if ($this->rounds->cycle($entry) > 1) {
+            return false;
+        }
+
+        return ! $this->rounds->hasStructuredState($entry);
     }
 
     private function truthy(mixed $value): bool
@@ -514,6 +560,35 @@ class ReviewDecisionService
                     $comment->save();
                 });
         }
+    }
+
+    private function deleteOwnDraft(LogbookEntry $entry, User $actor): void
+    {
+        $cycle = $this->rounds->cycle($entry);
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)
+            ->where('user_id', $actor->id)
+            ->where('cycle', $cycle)
+            ->first();
+        if (! $draft) {
+            return;
+        }
+        $variant = ReviewDraftVersion::where('logbook_entry_id', $entry->id)
+            ->where('user_id', $actor->id)
+            ->where('cycle', $cycle)
+            ->lockForUpdate()
+            ->first();
+        $newVersion = max((int) ($variant?->version ?? 0), (int) $draft->version) + 1;
+        if ($variant) {
+            $variant->update(['version' => $newVersion]);
+        } else {
+            ReviewDraftVersion::create([
+                'logbook_entry_id' => $entry->id,
+                'user_id' => $actor->id,
+                'cycle' => $cycle,
+                'version' => $newVersion,
+            ]);
+        }
+        $draft->delete();
     }
 
     private function bestEffort(callable $fn): void

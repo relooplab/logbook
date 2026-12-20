@@ -21,11 +21,13 @@ class BulkLogbookReview
      * Coba setujui satu entri. Mengembalikan outcome lengkap agar batch dapat
      * membedakan siap/diproses, perlu konfirmasi, diblokir, dan dilewati.
      */
-    public function attemptApprove(LogbookEntry $entry, User $reviewer, ?string $confirmToken = null): array
+    public function attemptApprove(LogbookEntry $entry, User $reviewer, ?string $confirmToken = null, bool $confirmed = false): array
     {
         $data = [];
         if ($confirmToken !== null && $confirmToken !== '') {
             $data['review_token'] = $confirmToken;
+        }
+        if ($confirmed) {
             $data['confirm_unreviewed'] = true;
         }
 
@@ -43,12 +45,20 @@ class BulkLogbookReview
     /**
      * Arsipkan entri tanpa memusnahkan berkas. False bila sudah diproses.
      */
-    public function archive(LogbookEntry $entry, User $reviewer, ?string $reason = null): bool
+    public function archive(LogbookEntry $entry, User $reviewer, ?string $reason = null, array $data = []): bool
     {
         $outcome = $this->decisions->archive($entry, $reviewer, $reason, [
             'audit_label' => 'Dosen arsipkan entri logbook (massal)',
-        ]);
+        ], $data);
 
         return $outcome['result'] === ReviewDecisionService::RESULT_OK;
+    }
+
+    /** Outcome lengkap arsip massal untuk rincian per entri. */
+    public function attemptArchive(LogbookEntry $entry, User $reviewer, ?string $reason = null, array $data = []): array
+    {
+        return $this->decisions->archive($entry, $reviewer, $reason, [
+            'audit_label' => 'Dosen arsipkan entri logbook (massal)',
+        ], $data);
     }
 }

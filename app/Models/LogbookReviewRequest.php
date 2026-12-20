@@ -23,7 +23,8 @@ class LogbookReviewRequest extends Model
 
     protected $fillable = [
         'point_id', 'mahasiswa_ta_id', 'logbook_entry_id', 'parent_entry_id',
-        'jenis', 'author_id', 'source_comment_id', 'source_file_version',
+        'jenis', 'author_id', 'author_name', 'source_comment_id',
+        'source_entry_id', 'source_author_name', 'source_file_version',
         'source_file_path', 'round', 'cycle', 'kind', 'status',
         'text_snapshot', 'instruction', 'page_number', 'location', 'published_at',
     ];

@@ -13,6 +13,8 @@ class ReviewDraft extends Model
     protected $fillable = [
         'logbook_entry_id',
         'user_id',
+        'cycle',
+        'version',
         'feedback_dosen',
         'review_decision',
         'archive_reason',

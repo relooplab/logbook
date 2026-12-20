@@ -37,22 +37,17 @@ class LogbookReviewController extends Controller
     {
         $user = $request->user();
         $policy = app(LogbookEntryPolicy::class);
+        // Otorisasi lebih dahulu (403), baru versi (409), lalu validasi (422).
         abort_unless($user->isDosen() && $policy->isReviewer($user, $logbook), 403, 'Hanya reviewer entri ini yang dapat menilai poin.');
 
-        $validated = $request->validate([
-            'decision' => ['required', 'in:'.implode(',', LogbookReviewAssessment::DECISIONS)],
-            'note' => ['nullable', 'string', 'max:2000'],
-            'point_id' => ['nullable', 'integer', 'min:1'],
-            'review_request_id' => ['nullable', 'integer', 'min:1'],
-            'source_comment_id' => ['nullable', 'integer', 'min:1'],
-            'review_token' => ['nullable', 'string', 'max:100'],
-        ]);
-
         try {
-            $result = DB::transaction(function () use ($logbook, $user, $validated, $request) {
-                $preview = LogbookEntry::findOrFail($logbook->id);
-                $ta = MahasiswaTa::whereKey($preview->mahasiswa_ta_id)->lockForUpdate()->first();
-                $entry = LogbookEntry::whereKey($preview->id)->lockForUpdate()->firstOrFail();
+            $result = DB::transaction(function () use ($logbook, $user, $request) {
+                $programId = (int) $logbook->mahasiswa_ta_id;
+                $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
+                $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                if ((int) $entry->mahasiswa_ta_id !== $programId) {
+                    throw new LogbookConflictException('Relasi program entri berubah. Muat ulang halaman lalu coba lagi.');
+                }
                 $entry->setRelation('mahasiswaTa', $ta);
                 $entry->loadMissing('parentEntry');
 
@@ -62,10 +57,21 @@ class LogbookReviewController extends Controller
                 if ($entry->status !== LogbookEntry::STATUS_SUBMITTED) {
                     throw new LogbookConflictException('Entri sudah tidak menunggu review.');
                 }
-                $token = $validated['review_token'] ?? null;
-                if (is_string($token) && $token !== '' && ! hash_equals($this->rounds->token($entry), $token)) {
+
+                // Endpoint penilaian baru selalu wajib versi sah (missing/null/kosong ditolak).
+                $token = $request->input('review_token');
+                if (! is_string($token) || $token === '' || ! hash_equals($this->rounds->token($entry), $token)) {
                     throw new LogbookConflictException('Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
+
+                $validated = \Illuminate\Support\Facades\Validator::make($request->all(), [
+                    'decision' => ['required', 'in:'.implode(',', LogbookReviewAssessment::DECISIONS)],
+                    'note' => ['nullable', 'string', 'max:2000'],
+                    'point_id' => ['nullable', 'integer', 'min:1'],
+                    'review_request_id' => ['nullable', 'integer', 'min:1'],
+                    'source_comment_id' => ['nullable', 'integer', 'min:1'],
+                    'review_token' => ['required', 'string', 'max:100'],
+                ])->validate();
 
                 $payload = $this->rounds->saveAssessment($entry, $user, $validated);
                 $fresh = $entry->fresh();

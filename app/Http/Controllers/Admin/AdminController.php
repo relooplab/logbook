@@ -2127,6 +2127,10 @@ class AdminController extends Controller
             'ids.*' => ['integer'],
             'action' => ['required', 'in:approve,revisi,delete,assign_dosen'],
             'feedback_dosen' => ['required_if:action,revisi', 'string', 'min:20'],
+            'versions' => ['nullable', 'array'],
+            'versions.*' => ['string', 'max:100'],
+            'confirmations' => ['nullable', 'array'],
+            'confirmations.*' => ['nullable'],
         ]);
 
         // Admin biasa: batasi ke data institusinya sendiri.
@@ -2186,31 +2190,70 @@ class AdminController extends Controller
         // approve/revisi: hanya entri yang benar-benar menunggu review, dengan
         // efek samping yang sama seperti alur review satuan (resolve komentar,
         // notifikasi, evaluasi achievement) agar mahasiswa tetap diberi tahu.
-        $entries = \App\Models\LogbookEntry::whereIn('id', $validated['ids'])
-            ->where('status', \App\Models\LogbookEntry::STATUS_SUBMITTED)
-            ->get();
+        // Hasil per entri disimpan aman; admin tidak mendapat isi draf privat.
+        $entries = \App\Models\LogbookEntry::with('mahasiswaTa')
+            ->whereIn('id', $validated['ids'])
+            ->get()->keyBy('id');
+        $versions = $validated['versions'] ?? [];
+        $confirmations = $validated['confirmations'] ?? [];
 
         $processed = 0;
-        foreach ($entries as $entry) {
+        $results = [];
+        foreach ($validated['ids'] as $id) {
+            $entry = $entries->get($id);
+            if (! $entry) {
+                $results[$id] = ['status' => 'dilewati', 'alasan' => 'Entri tidak ditemukan.'];
+
+                continue;
+            }
+            $entryData = [];
+            $confirmValue = $confirmations[$id] ?? null;
+            $versionToken = $versions[$id] ?? (is_string($confirmValue) && $confirmValue !== '' ? $confirmValue : null);
+            if (is_string($versionToken) && $versionToken !== '') {
+                $entryData['review_token'] = $versionToken;
+            }
+            $confirmed = in_array($confirmValue, [true, 1, '1', 'true', 'on', 'yes'], true)
+                || (is_string($confirmValue) && $confirmValue !== '');
+
             if ($validated['action'] === 'approve') {
-                $outcome = $decisions->approve($entry, $request->user(), [
+                if ($confirmed) {
+                    $entryData['confirm_unreviewed'] = true;
+                }
+                $outcome = $decisions->approve($entry, $request->user(), array_merge([
                     'feedback_dosen' => null,
-                ], [
+                ], $entryData), [
                     'admin' => true,
                     'event_message' => 'Entri Anda telah disetujui oleh pembimbing.',
                 ]);
-                if ($outcome['result'] !== \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
-                    continue;
-                }
             } else {
-                $outcome = $decisions->requestRevisi($entry, $request->user(), [
+                $outcome = $decisions->requestRevisi($entry, $request->user(), array_merge([
                     'feedback_dosen' => $validated['feedback_dosen'],
-                ], ['admin' => true]);
-                if ($outcome['result'] !== \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
-                    continue;
-                }
+                ], $entryData), ['admin' => true]);
             }
-            $processed++;
+
+            $result = $outcome['result'];
+            if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+                $processed++;
+                $results[$id] = ['status' => 'diproses'];
+            } elseif ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_BLOCKED) {
+                $results[$id] = [
+                    'status' => 'diblokir',
+                    'alasan' => $outcome['message'],
+                    'blocking_point_ids' => $outcome['payload']['blocking_point_ids'] ?? [],
+                ];
+            } elseif (in_array($result, [
+                \App\Services\Logbook\ReviewDecisionService::RESULT_CONFIRMATION,
+                \App\Services\Logbook\ReviewDecisionService::RESULT_CONFLICT,
+            ], true)) {
+                $results[$id] = [
+                    'status' => 'perlu_konfirmasi',
+                    'alasan' => $outcome['message'],
+                    'pending_point_ids' => $outcome['payload']['pending_point_ids'] ?? [],
+                    'review_token' => $outcome['payload']['review_token'] ?? null,
+                ];
+            } else {
+                $results[$id] = ['status' => 'dilewati', 'alasan' => $outcome['message']];
+            }
         }
 
         \App\Support\Audit::log('Admin bulk '.$validated['action'], [
@@ -2219,7 +2262,9 @@ class AdminController extends Controller
             'ids' => $validated['ids'],
         ]);
 
-        return back()->with('success', $processed.' entri berhasil diproses.');
+        return back()
+            ->with('success', $processed.' entri berhasil diproses.')
+            ->with('bulk_review_results', $results);
     }
 
     /**

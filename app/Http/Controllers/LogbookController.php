@@ -647,9 +647,10 @@ class LogbookController extends Controller
             ->reject(fn (LogbookEntry $e) => $e->id === $logbook->id || $e->parent_entry_id === $logbook->id)
             ->values();
 
-        // Draf keputusan milik reviewer saat ini (prefill kartu Keputusan).
+        // Draf keputusan milik reviewer saat ini untuk siklus aktif saja.
         $reviewDraft = ReviewDraft::where('logbook_entry_id', $logbook->id)
             ->where('user_id', $request->user()->id)
+            ->where('cycle', app(\App\Services\Logbook\ReviewRoundService::class)->cycle($logbook))
             ->first();
 
         return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft'));
@@ -790,29 +791,52 @@ class LogbookController extends Controller
 
     /**
      * Cari anotasi SUMBER dosen untuk aksi verifikasi (tandai selesai).
-     * Hanya sumber dosen sah (bukan anotasi bukti mahasiswa); ID tersimpan
-     * diprioritaskan, fallback cocok teks hanya di antara sumber dosen sah.
-     * Aksi navigasi/balas tidak memakai metode ini.
+     * Hanya ID tersimpan pada request/baris yang sah; tidak pernah mencocokkan
+     * komentar berdasarkan kemiripan teks.
      */
     private function findRowSourceComment(LogbookEntry $logbook, array $row): ?PdfComment
     {
-        $pool = $logbook->comments->merge($logbook->parentEntry?->comments ?? collect());
         $evidence = $this->lbEvidence();
-
-        if (! empty($row['komentar_comment_id'])) {
-            $found = $pool->firstWhere('id', (int) $row['komentar_comment_id']);
-            if ($found && $found->user?->isDosen() && $evidence->isSourceCommentValid($found, $logbook)) {
-                return $found;
+        $request = null;
+        if (! empty($row['review_request_id'])) {
+            $request = \App\Models\LogbookReviewRequest::find((int) $row['review_request_id']);
+            if ($request && ((int) $request->mahasiswa_ta_id !== (int) $logbook->mahasiswa_ta_id)) {
+                $request = null;
             }
         }
-        $text = trim((string) ($row['komentar_dosen'] ?? ''));
-        if ($text !== '') {
-            return $pool->first(fn ($c) => $c->user?->isDosen()
-                && trim((string) $c->comment) === $text
-                && $evidence->isSourceCommentValid($c, $logbook));
+
+        $commentId = ! empty($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : null;
+        if ($request && $request->source_comment_id) {
+            if ($commentId !== null && $commentId !== (int) $request->source_comment_id) {
+                return null;
+            }
+            $commentId = (int) $request->source_comment_id;
+        }
+        if (! $commentId) {
+            return null;
         }
 
-        return null;
+        $found = PdfComment::with('user')->find($commentId);
+        if (! $found || ! $found->user?->isDosen()) {
+            return null;
+        }
+
+        if ($request) {
+            $sourceEntryId = $request->source_entry_id ? (int) $request->source_entry_id : (int) $request->logbook_entry_id;
+            $sourceEntry = LogbookEntry::find($sourceEntryId);
+            $commentVersion = $found->file_version === null ? 1 : (int) $found->file_version;
+            $sourceVersion = (int) $request->source_file_version;
+            if (! $sourceEntry
+                || (int) $found->logbook_entry_id !== $sourceEntryId
+                || $commentVersion !== $sourceVersion
+                || $evidence->currentFileVersion($sourceEntry) !== $sourceVersion) {
+                return null;
+            }
+
+            return $found;
+        }
+
+        return $evidence->isSourceCommentValid($found, $logbook) ? $found : null;
     }
 
     /**
@@ -1152,9 +1176,12 @@ class LogbookController extends Controller
 
     public function archive(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        $validated = $request->validate(['archive_reason' => ['nullable', 'string', 'max:5000']]);
+        $validated = $request->validate([
+            'archive_reason' => ['nullable', 'string', 'max:5000'],
+            'review_token' => ['nullable', 'string', 'max:100'],
+        ]);
 
-        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
+        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null, [], $validated);
 
         return $this->lbDecisionResponse($request, $outcome);
     }
@@ -1164,7 +1191,11 @@ class LogbookController extends Controller
      */
     public function reopen(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        $outcome = $decisions->reopen($logbook, $request->user());
+        $validated = $request->validate([
+            'review_token' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $outcome = $decisions->reopen($logbook, $request->user(), $validated);
 
         return $this->lbDecisionResponse($request, $outcome);
     }
@@ -1176,9 +1207,10 @@ class LogbookController extends Controller
     {
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
+            'review_token' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $outcome = $decisions->reopenRevisi($logbook, $request->user(), $validated['feedback_dosen']);
+        $outcome = $decisions->reopenRevisi($logbook, $request->user(), $validated['feedback_dosen'], $validated);
 
         return $this->lbDecisionResponse($request, $outcome);
     }
@@ -2449,6 +2481,9 @@ class LogbookController extends Controller
                             $update['topik'] = $entry->topik ?? $parent->topik;
                         }
                         $update['revision_round'] = RevisionChain::expectedRound($parent);
+                        if ($entry->review_source_cycle === null) {
+                            $update['review_source_cycle'] = max(1, (int) ($parent->review_cycle ?? 1));
+                        }
                     }
                     if ($opId && ! $entry->operation_id) {
                         $update['operation_id'] = $opId;
@@ -2499,6 +2534,7 @@ class LogbookController extends Controller
                     'submitted_at' => null,
                     'content_version' => 1,
                     'file_version' => 1,
+                    'review_source_cycle' => $parent ? max(1, (int) ($parent->review_cycle ?? 1)) : null,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
                     'operation_hash' => $opId ? $createFp : null,
@@ -2645,6 +2681,9 @@ class LogbookController extends Controller
                     }
                     if ($parent) {
                         $final['revision_round'] = RevisionChain::expectedRound($parent);
+                        if ($entry->review_source_cycle === null) {
+                            $final['review_source_cycle'] = max(1, (int) ($parent->review_cycle ?? 1));
+                        }
                     }
                     $entry->fill($final);
 
@@ -2735,6 +2774,7 @@ class LogbookController extends Controller
                     'submitted_at' => null,
                     'content_version' => 1,
                     'file_version' => 1,
+                    'review_source_cycle' => $parent ? max(1, (int) ($parent->review_cycle ?? 1)) : null,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
                     'operation_hash' => $opId ? $createFp : null,

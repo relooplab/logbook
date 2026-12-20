@@ -115,9 +115,18 @@ class FullReviewG1bTest extends TestCase
         return $this->actingAs($user)->getJson($url)->assertOk()->json();
     }
 
-    private function assess(LogbookEntry $entry, User $user, array $payload): TestResponse
+    private function assess(LogbookEntry $entry, User $user, array $payload, ?string $token = null): TestResponse
     {
+        if ($token !== null) {
+            $payload['review_token'] = $token;
+        }
+
         return $this->actingAs($user)->postJson(route('logbook.review-assessments.store', $entry->id), $payload);
+    }
+
+    private function freshToken(LogbookEntry $entry, User $user): string
+    {
+        return $this->project($entry, $user)['entry']['review_token'];
     }
 
     /** Buat logbook baru via rute nyata: draf -> anotasi -> kirim. */
@@ -163,17 +172,17 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Perbaiki satuan konsentrasi menjadi mol/L.',
             'source_comment_id' => $c1['id'],
-        ])->assertOk();
+        ], $this->freshToken($e0, $this->dosen))->assertOk();
         $this->assess($e0, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Cantumkan sumber untuk setiap kolom tabel.',
             'source_comment_id' => $c2['id'],
-        ])->assertOk();
+        ], $this->freshToken($e0, $this->dosen))->assertOk();
         $this->assess($e0, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_CATATAN,
             'note' => 'Catatan tata letak: sudah baik.',
             'source_comment_id' => $c3['id'],
-        ])->assertOk();
+        ], $this->freshToken($e0, $this->dosen))->assertOk();
 
         $token = $this->project($e0, $this->dosen)['entry']['review_token'];
         $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $e0->id), [
@@ -327,13 +336,13 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_TERIMA,
             'point_id' => $req1->point_id,
             'review_request_id' => $req1->id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
         $this->assess($r1, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Sumber data belum lengkap untuk semua sampel.',
             'point_id' => $req2->point_id,
             'review_request_id' => $req2->id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
 
         // Penilaian bukan keputusan akhir: status tetap submitted, belum terbit request baru.
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $r1->fresh()->status);
@@ -354,6 +363,7 @@ class FullReviewG1bTest extends TestCase
         // Minta Revisi oleh dosen 2 tidak menerbitkan penilaian dosen 1.
         $this->actingAs($this->dosen2)->postJson(route('logbook.request-revisi', $r1->id), [
             'feedback_dosen' => 'Mohon lengkapi kembali sesuai catatan pada dokumen.',
+            'review_token' => $this->freshToken($r1, $this->dosen2),
         ])->assertOk();
         $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $r1->id)->count());
         $this->assertSame(LogbookEntry::STATUS_REVISI, $r1->fresh()->status);
@@ -370,13 +380,13 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_TERIMA,
             'point_id' => $req1->point_id,
             'review_request_id' => $req1->id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
         $this->assess($r1, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Lengkapi sumber data untuk seluruh sampel.',
             'point_id' => $req2->point_id,
             'review_request_id' => $req2->id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
 
         $token = $this->project($r1, $this->dosen)['entry']['review_token'];
         $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $r1->id), [
@@ -705,7 +715,7 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Masih perlu perbaikan sumber.',
             'point_id' => $req->point_id,
-        ])->assertOk();
+        ], $this->freshToken($r, $this->dosen))->assertOk();
         $pr = $this->project($r, $this->dosen2);
         $this->assertTrue($pr['review']['approval_blocked']);
         $this->actingAs($this->dosen2)->postJson(route('logbook.approve', $r->id), [
@@ -720,12 +730,13 @@ class FullReviewG1bTest extends TestCase
                 'decision' => LogbookReviewAssessment::DECISION_TERIMA,
                 'point_id' => $reqItem->point_id,
                 'review_request_id' => $reqItem->id,
-            ])->assertOk();
+            ], $this->freshToken($r, $this->dosen))->assertOk();
         }
         $pAll = $this->project($r, $this->dosen);
         $this->assertTrue($pAll['review']['can_approve']);
         $this->actingAs($this->dosen)->postJson(route('logbook.approve', $r->id), [
             'feedback_dosen' => 'Semua poin diterima.',
+            'review_token' => $pAll['entry']['review_token'],
         ])->assertOk();
         $this->assertSame(LogbookEntry::STATUS_APPROVED, $r->fresh()->status);
     }
@@ -747,7 +758,7 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Blokir sementara.',
             'point_id' => $s['requests'][0]->point_id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
         $p2 = $this->project($r1, $this->dosen2);
         $this->actingAs($this->dosen2)->postJson(route('logbook.approve', $r1->id), [
             'confirm_unreviewed' => 1,
@@ -791,7 +802,9 @@ class FullReviewG1bTest extends TestCase
         $this->assertSame($sent, $studentNotifs());
 
         // Buka kembali: siklus baru, histori keputusan tetap; token lama basi.
-        $this->actingAs($this->dosen)->postJson(route('logbook.reopen', $e0->id))->assertOk();
+        $this->actingAs($this->dosen)->postJson(route('logbook.reopen', $e0->id), [
+            'review_token' => $this->freshToken($e0, $this->dosen),
+        ])->assertOk();
         $reopened = $e0->fresh();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $reopened->status);
         $this->assertSame(2, (int) $reopened->review_cycle);
@@ -862,13 +875,16 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Blokir bulk.',
             'point_id' => $cReq->point_id,
-        ])->assertOk();
+        ], $this->freshToken($c, $this->dosen))->assertOk();
         // D sudah diproses lebih dulu.
         $this->actingAs($this->dosen)->postJson(route('logbook.approve', $d->id), [])->assertOk();
 
+        $tokenB = $this->project($b, $this->dosen)['entry']['review_token'];
+        $tokenC = $this->project($c, $this->dosen)['entry']['review_token'];
         $res = $this->actingAs($this->dosen)->postJson(route('materials-review.bulk'), [
             'aksi' => 'approve',
             'ids' => [$a->id, $b->id, $c->id, $d->id],
+            'versions' => [$b->id => $tokenB, $c->id => $tokenC],
         ])->assertRedirect();
         $results = session('bulk_review_results');
         $this->assertSame('diproses', $results[$a->id]['status']);
@@ -880,11 +896,11 @@ class FullReviewG1bTest extends TestCase
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $c->fresh()->status);
 
         // Konfirmasi per entri (token B) hanya membuka B, bukan C.
-        $tokenB = $this->project($b, $this->dosen)['entry']['review_token'];
         $this->actingAs($this->dosen)->postJson(route('materials-review.bulk'), [
             'aksi' => 'approve',
             'ids' => [$b->id, $c->id],
             'confirmations' => [$b->id => $tokenB],
+            'versions' => [$b->id => $tokenB, $c->id => $tokenC],
         ])->assertRedirect();
         $results2 = session('bulk_review_results');
         $this->assertSame('diproses', $results2[$b->id]['status']);
@@ -903,11 +919,12 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Rahasia penilaian dosen.',
             'point_id' => $req->point_id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
 
         // Arsip tetap boleh walau ada Perlu perbaikan; bukan persetujuan.
         $this->actingAs($this->dosen)->postJson(route('logbook.archive', $r1->id), [
             'archive_reason' => 'Disimpan sebagai referensi.',
+            'review_token' => $this->freshToken($r1, $this->dosen),
         ])->assertOk();
         $this->assertSame(LogbookEntry::STATUS_ARCHIVED, $r1->fresh()->status);
         $this->assertContains($s['e0']->fresh()->status, [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS], 'Arsip tidak menutup induk sebagai approved.');
@@ -924,7 +941,7 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => 'Teks privat admin tidak boleh lihat.',
             'point_id' => $blockedOrigReq->point_id,
-        ])->assertOk();
+        ], $this->freshToken($blocked, $this->dosen))->assertOk();
         $res = $this->actingAs($admin)->post(route('admin.bulk'), [
             'action' => 'approve', 'ids' => [$blocked->id],
         ])->assertRedirect();
@@ -947,13 +964,13 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_TINJAU_NANTI,
             'note' => 'Ditinjau nanti setelah data lengkap.',
             'point_id' => $req1->point_id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
         // Catatan informatif di putaran ini, bukan tugas.
         $this->assess($r1, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_CATATAN,
             'note' => 'Catatan tambahan untuk mahasiswa.',
             'point_id' => $req2->point_id,
-        ])->assertOk();
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
 
         $p = $this->project($r1, $this->dosen);
         $this->assertSame(0, $p['review']['blocked']);
@@ -962,6 +979,7 @@ class FullReviewG1bTest extends TestCase
 
         $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $r1->id), [
             'feedback_dosen' => 'Mohon lengkapi data, catatan tambahan ada di dokumen.',
+            'review_token' => $this->freshToken($r1, $this->dosen),
         ])->assertOk();
 
         $published = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->get();
@@ -1028,15 +1046,15 @@ class FullReviewG1bTest extends TestCase
             'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
             'note' => '',
             'point_id' => $req->point_id,
-        ])->assertStatus(422);
+        ], $this->freshToken($r1, $this->dosen))->assertStatus(422);
         $this->assess($r1, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_TERIMA,
             'point_id' => $foreignPoint->id,
-        ])->assertStatus(422);
+        ], $this->freshToken($r1, $this->dosen))->assertStatus(422);
         $this->assess($r1, $this->dosen, [
             'decision' => LogbookReviewAssessment::DECISION_TERIMA,
             'review_request_id' => 999999,
-        ])->assertStatus(422);
+        ], $this->freshToken($r1, $this->dosen))->assertStatus(422);
         $this->assertSame($assessBefore, LogbookReviewAssessment::where('logbook_entry_id', $r1->id)->count());
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $r1->fresh()->status);
 

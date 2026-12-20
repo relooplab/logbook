@@ -29,7 +29,10 @@ class MaterialsReviewController extends Controller
         $draftEntryIds = $logbook->isNotEmpty()
             ? ReviewDraft::where('user_id', $user->id)
                 ->whereIn('logbook_entry_id', $logbook->pluck('id')->all())
-                ->pluck('logbook_entry_id')
+                ->with('entry:id,review_cycle')
+                ->get()
+                ->filter(fn ($d) => (int) $d->cycle === max(1, (int) ($d->entry?->review_cycle ?? 1)))
+                ->pluck('logbook_entry_id')->unique()->values()
             : collect();
 
         // Entri dengan notifikasi belum dibaca yang menunjuk ke sana (chip
@@ -68,10 +71,13 @@ class MaterialsReviewController extends Controller
             'ids' => ['required', 'array', 'min:1', 'max:50'],
             'ids.*' => ['integer'],
             'archive_reason' => ['nullable', 'string', 'max:500'],
-            // Konfirmasi per entri (bukan flag global untuk entri lain):
-            // confirmations[entry_id] = review_token keadaan review terkini.
+            // Versi mutasi per entri (review_token terkini).
+            'versions' => ['nullable', 'array'],
+            'versions.*' => ['string', 'max:100'],
+            // Konfirmasi eksplisit per entri (bukan flag global); nilai
+            // string token tetap diterima untuk kompatibilitas klien lama.
             'confirmations' => ['nullable', 'array'],
-            'confirmations.*' => ['string', 'max:100'],
+            'confirmations.*' => ['nullable'],
         ]);
 
         $entries = LogbookEntry::with('mahasiswaTa')
@@ -86,33 +92,9 @@ class MaterialsReviewController extends Controller
         $dilewati = 0;
         $rincian = [];
         $confirmations = $data['confirmations'] ?? [];
+        $versions = $data['versions'] ?? [];
 
-        foreach ($entries as $entry) {
-            // Kewenangan & status program sama seperti aksi satuan.
-            $bolehReview = $user->can('review', $entry);
-            $programAktif = in_array(
-                $entry->mahasiswaTa?->status_ta,
-                [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL],
-                true
-            );
-
-            if (! $bolehReview || ! $programAktif) {
-                $dilewati++;
-                $rincian[$entry->id] = ['status' => 'dilewati', 'alasan' => 'sudah diproses atau bukan kewenangan Anda'];
-
-                continue;
-            }
-
-            if ($data['aksi'] === 'archive') {
-                $ok = $bulk->archive($entry, $user, $data['archive_reason'] ?? null);
-                $ok ? $diproses++ : $dilewati++;
-                $rincian[$entry->id] = ['status' => $ok ? 'diproses' : 'dilewati'];
-
-                continue;
-            }
-
-            $token = $confirmations[$entry->id] ?? null;
-            $outcome = $bulk->attemptApprove($entry, $user, is_string($token) ? $token : null);
+        $mapOutcome = function (LogbookEntry $entry, array $outcome) use (&$diproses, &$perluKonfirmasi, &$diblokir, &$dilewati, &$rincian) {
             $result = $outcome['result'];
             if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
                 $diproses++;
@@ -139,6 +121,42 @@ class MaterialsReviewController extends Controller
                 $dilewati++;
                 $rincian[$entry->id] = ['status' => 'dilewati', 'alasan' => $outcome['message']];
             }
+        };
+
+        foreach ($entries as $entry) {
+            // Kewenangan & status program sama seperti aksi satuan.
+            $bolehReview = $user->can('review', $entry);
+            $programAktif = in_array(
+                $entry->mahasiswaTa?->status_ta,
+                [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL],
+                true
+            );
+
+            if (! $bolehReview || ! $programAktif) {
+                $dilewati++;
+                $rincian[$entry->id] = ['status' => 'dilewati', 'alasan' => 'sudah diproses atau bukan kewenangan Anda'];
+
+                continue;
+            }
+
+            $confirmValue = $confirmations[$entry->id] ?? null;
+            $versionToken = $versions[$entry->id] ?? (is_string($confirmValue) && $confirmValue !== '' ? $confirmValue : null);
+            $confirmed = in_array($confirmValue, [true, 1, '1', 'true', 'on', 'yes'], true)
+                || (is_string($confirmValue) && $confirmValue !== '');
+            $entryData = [];
+            if (is_string($versionToken) && $versionToken !== '') {
+                $entryData['review_token'] = $versionToken;
+            }
+
+            if ($data['aksi'] === 'archive') {
+                $outcome = $bulk->attemptArchive($entry, $user, $data['archive_reason'] ?? null, $entryData);
+                $mapOutcome($entry, $outcome);
+
+                continue;
+            }
+
+            $outcome = $bulk->attemptApprove($entry, $user, $entryData['review_token'] ?? null, $confirmed);
+            $mapOutcome($entry, $outcome);
         }
 
         // Entri yang tidak ditemukan / bukan milik dosen tetap dihitung lewat.

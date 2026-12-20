@@ -61,12 +61,16 @@ class QuickReviewController extends Controller
         // (indikator chip tanpa N+1).
         $reviewDraft = $entry ? ReviewDraft::where('logbook_entry_id', $entry->id)
             ->where('user_id', $request->user()->id)
+            ->where('cycle', app(\App\Services\Logbook\ReviewRoundService::class)->cycle($entry))
             ->first() : null;
         $draftEntryIds = collect();
         if ($queueIds->isNotEmpty()) {
             $draftEntryIds = ReviewDraft::where('user_id', $request->user()->id)
                 ->whereIn('logbook_entry_id', $queueIds->all())
-                ->pluck('logbook_entry_id');
+                ->with('entry:id,review_cycle')
+                ->get()
+                ->filter(fn ($d) => (int) $d->cycle === max(1, (int) ($d->entry?->review_cycle ?? 1)))
+                ->pluck('logbook_entry_id')->unique()->values();
         }
 
         return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry'));
@@ -164,9 +168,12 @@ class QuickReviewController extends Controller
 
     public function archiveNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        $validated = $request->validate(['archive_reason' => ['nullable', 'string', 'max:5000']]);
+        $validated = $request->validate([
+            'archive_reason' => ['nullable', 'string', 'max:5000'],
+            'review_token' => ['nullable', 'string', 'max:100'],
+        ]);
 
-        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
+        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null, [], $validated);
         $nextId = null;
         if ($outcome['result'] === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
             $nextId = $this->nextQueueItem($request, $outcome['entry'])['item'] ?? null;
