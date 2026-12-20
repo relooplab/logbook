@@ -9,6 +9,7 @@
     $owner = $user->isMahasiswa() && $logbook->mahasiswaTa?->isMember($user);
     $canReview = $user->can('review', $logbook);
     $canReopen = $user->can('reopen', $logbook);
+    $reviewToken = $reviewToken ?? null;
     $chatRecipient = $user->isMahasiswa() ? $logbook->reviewDosen() : $logbook->mahasiswaTa?->mahasiswa;
     $canDiscuss = $logbook->mahasiswaTa && $chatRecipient && $chatRecipient->id !== $user->id
         && (($user->isMahasiswa() && $logbook->mahasiswaTa->user_id === $user->id)
@@ -126,7 +127,8 @@
                 'useButtons' => false,
                 'submitLabel' => 'Simpan Keputusan',
                 'detailUrl' => null,
-                'pdfOpened' => $logbook->review_opened_at || (!$logbook->lampiran_path && !$logbook->catatan_perbaikan_path) ? '1' : '0'])
+                'pdfOpened' => $logbook->review_opened_at || (!$logbook->lampiran_path && !$logbook->catatan_perbaikan_path) ? '1' : '0',
+                'reviewToken' => $reviewToken ?? null])
             @if (!empty($reviewWorkspace))</noscript>@endif
         @elseif (!empty($reviewDraft))
             <section class="card p-5 space-y-3" aria-label="Draf keputusan tersimpan">
@@ -162,11 +164,17 @@
                 <form method="POST" action="{{ route('logbook.reopen', $logbook) }}"
                     onsubmit="return confirm('Batalkan persetujuan? Entri akan kembali menunggu review.');">
                     @csrf
+                    @if (!empty($reviewToken))
+                        <input type="hidden" name="review_token" value="{{ $reviewToken }}">
+                    @endif
                     <button type="submit" class="w-full px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Batalkan Persetujuan → Menunggu Review</button>
                 </form>
                 <form method="POST" action="{{ route('logbook.reopen-revisi', $logbook) }}" class="space-y-2"
                     onsubmit="return confirm('Minta revisi kembali ke mahasiswa dengan feedback ini?');">
                     @csrf
+                    @if (!empty($reviewToken))
+                        <input type="hidden" name="review_token" value="{{ $reviewToken }}">
+                    @endif
                     <textarea name="feedback_dosen" rows="3" required minlength="20" placeholder="Feedback revisi lanjutan wajib diisi (minimal 20 karakter)..."
                         class="w-full rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">{{ old('feedback_dosen') }}</textarea>
                     @error('feedback_dosen')

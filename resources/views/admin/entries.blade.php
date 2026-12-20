@@ -1,4 +1,5 @@
 @extends("layouts.app") @section("title", "Review Massal Entri") @section("content")
+@php $reviewTokens = $reviewTokens ?? []; @endphp
 <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-bold">Review Massal Entri</h1> <a href="{{ route("logbook.index") }}"
@@ -48,7 +49,11 @@
                     @forelse ($entries as $entry)
                         <tr class="border-b border-border hover:bg-bg-panel hover:bg-bg-hover/50">
                             <td class="py-3 px-4"><input type="checkbox" name="ids[]" value="{{ $entry->id }}"
-                                    class="row-check bg-bg-surface"></td>
+                                    class="row-check bg-bg-surface">
+                                @if (isset($reviewTokens[$entry->id]))
+                                    <input type="hidden" name="versions[{{ $entry->id }}]" value="{{ $reviewTokens[$entry->id] }}">
+                                @endif
+                            </td>
                             <td class="py-3 px-4">{{ $entry->mahasiswaTa?->mahasiswa?->name }}</td>
                             <td class="py-3 px-4">{{ $entry->jenis === "revisi" ? "—" : $entry->sesi_ke }}</td>
                             <td class="py-3 px-4 table-col-jenis">{{ ucfirst($entry->jenis) }}</td>
@@ -75,6 +80,54 @@
                 class="bulk-btn px-3 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-white text-sm">Hapus</button>
         </div>
     </form>
+    @php
+        $bulkResults = session('bulk_review_results');
+        $bulkStatusLabels = [
+            'diproses' => 'Diproses',
+            'diblokir' => 'Diblokir',
+            'perlu_konfirmasi' => 'Perlu konfirmasi',
+            'dilewati' => 'Dilewati',
+        ];
+    @endphp
+    @if (is_array($bulkResults) && count($bulkResults) > 0)
+        <section class="mt-4 bg-bg-surface rounded-xl border border-border p-4 space-y-3" aria-label="Hasil aksi massal" data-bulk-results>
+            <h2 class="font-semibold text-text-primary">Hasil Aksi Massal</h2>
+            <ul class="space-y-2">
+                @foreach ($bulkResults as $bulkEntryId => $bulkResult)
+                    @php
+                        $bulkStatus = $bulkResult['status'] ?? 'dilewati';
+                        $bulkLabel = $bulkStatusLabels[$bulkStatus] ?? $bulkStatus;
+                    @endphp
+                    <li class="rounded-xl border border-border p-3 text-sm" data-bulk-result="{{ (int) $bulkEntryId }}" data-bulk-status="{{ $bulkStatus }}">
+                        <p class="font-semibold text-text-primary">
+                            Entri #{{ (int) $bulkEntryId }}
+                            @if (!empty($bulkResult['mahasiswa'])) · {{ $bulkResult['mahasiswa'] }} @endif
+                            — {{ $bulkLabel }}
+                        </p>
+                        @if (!empty($bulkResult['alasan']))
+                            <p class="mt-1 text-text-secondary">{{ $bulkResult['alasan'] }}</p>
+                        @endif
+                        @if (!empty($bulkResult['blocking_point_ids']))
+                            <p class="mt-1 text-xs text-text-secondary">Poin penghalang: {{ implode(', ', array_map('intval', (array) $bulkResult['blocking_point_ids'])) }}</p>
+                        @endif
+                        @if (!empty($bulkResult['pending_point_ids']))
+                            <p class="mt-1 text-xs text-text-secondary">Poin belum ditinjau/ditunda: {{ implode(', ', array_map('intval', (array) $bulkResult['pending_point_ids'])) }}</p>
+                        @endif
+                        @if ($bulkStatus === 'perlu_konfirmasi' && !empty($bulkResult['review_token']))
+                            <form method="POST" action="{{ route('admin.bulk') }}" class="mt-2">
+                                @csrf
+                                <input type="hidden" name="action" value="approve">
+                                <input type="hidden" name="ids[]" value="{{ (int) $bulkEntryId }}">
+                                <input type="hidden" name="versions[{{ (int) $bulkEntryId }}]" value="{{ $bulkResult['review_token'] }}">
+                                <input type="hidden" name="confirmations[{{ (int) $bulkEntryId }}]" value="1">
+                                <button type="submit" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Konfirmasi Setujui Entri #{{ (int) $bulkEntryId }}</button>
+                            </form>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
 </div>
 @endsection @section("scripts")
 <script>

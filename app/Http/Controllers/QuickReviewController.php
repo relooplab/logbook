@@ -89,15 +89,20 @@ class QuickReviewController extends Controller
         $reviewSummary = [];
         $reviewMatrix = null;
         $reviewIsReviewer = false;
+        $reviewToken = null;
         if ($entry) {
             $projection = $reviewWorkspace['projection'] ?? app(\App\Services\Logbook\ReviewRoundService::class)
                 ->projection($entry, $request->user());
             $reviewSummary = $projection['summary'] ?? [];
             $reviewMatrix = $projection['review'] ?? null;
             $reviewIsReviewer = $request->user()->can('review', $entry);
+            // Token terkini hanya untuk halaman reviewer entri submitted.
+            if ($reviewIsReviewer) {
+                $reviewToken = app(\App\Services\Logbook\ReviewRoundService::class)->token($entry);
+            }
         }
 
-        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer'));
+        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken'));
     }
 
     /**

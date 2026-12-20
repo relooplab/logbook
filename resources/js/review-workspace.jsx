@@ -399,6 +399,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const summaryText = useMemo(() => formatReviewSummary(summary, review), [summary, review]);
   const progressText = useMemo(() => reviewProgressText(review), [review]);
+  const approveHint = mode === 'quick' && quick?.nextUrl
+    ? 'Setujui entri ini dan lanjut ke berikutnya'
+    : 'Setujui entri ini';
   const visiblePoints = useMemo(() => filterPoints(points, filter), [points, filter]);
   const unsavedDraftIds = useMemo(() => unsavedDraftPointIds(points, drafts), [points, drafts]);
   const guardReasons = useMemo(
@@ -1317,6 +1320,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
             data-decision="approve"
             disabled={decisionBusy || state === 'unavailable'}
             onClick={startApprove}
+            title={approveHint}
+            aria-label={approveHint}
             className="flex items-center gap-1 rounded-md bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           >
             <Check className="h-3.5 w-3.5" /> {mode === 'quick' && quick?.nextUrl ? 'Simpan & Berikutnya' : (mode === 'quick' ? 'Selesai' : 'Setujui')}

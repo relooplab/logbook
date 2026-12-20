@@ -663,6 +663,13 @@ class LogbookController extends Controller
                 ->config($logbook, $request->user(), 'detail');
         }
 
+        // Token keadaan review terkini hanya untuk reviewer/reopen yang sah;
+        // mahasiswa dan non-reviewer tidak pernah menerimanya lewat view.
+        $reviewToken = null;
+        if ($request->user()->can('review', $logbook) || $request->user()->can('reopen', $logbook)) {
+            $reviewToken = app(\App\Services\Logbook\ReviewRoundService::class)->token($logbook);
+        }
+
         // Satu ringkasan domain untuk semua peran; angka tidak dihitung ulang
         // di tampilan dan data privat reviewer tidak ikut untuk non-reviewer.
         $projection = $reviewWorkspace['projection'] ?? app(\App\Services\Logbook\ReviewRoundService::class)
@@ -671,7 +678,7 @@ class LogbookController extends Controller
         $reviewMatrix = $projection['review'] ?? null;
         $reviewIsReviewer = $request->user()->can('review', $logbook);
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer'));
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken'));
     }
 
     // ---------------------------------------------------------------- edit

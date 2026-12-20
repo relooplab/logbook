@@ -58,7 +58,8 @@
                 'submitLabel' => $nextId ? 'Simpan & Berikutnya' : ($queueCount > 1 ? 'Simpan & Lihat Antrean' : 'Simpan & Selesai'),
                 'detailUrl' => route('logbook.show', $entry),
                 'pdfOpened' => $entry->review_opened_at || (!$entry->lampiran_path && !$entry->catatan_perbaikan_path) ? '1' : '0',
-                'feedbackDraft' => $feedbackDraft ?? null])
+                'feedbackDraft' => $feedbackDraft ?? null,
+                'reviewToken' => $reviewToken ?? null])
             @if (!empty($reviewWorkspace))</noscript>@endif
         </aside>
     </div>

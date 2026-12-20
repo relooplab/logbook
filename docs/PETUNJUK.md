@@ -870,7 +870,7 @@ Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dash
 
 1. Periksa entri aktif, beri penilaian per poin bila perlu (sama seperti [C4](#c4-antrean-review-dan-memutuskan-entri)).
 2. Pilih keputusan di bilah **Keputusan Review**:
-   - **Simpan & Berikutnya** (tombol **Setujui** saat masih ada item berikutnya di antrean) menyetujui lalu pindah otomatis ke item berikutnya — perpindahan hanya terjadi setelah keputusan berhasil tersimpan. Bila tidak ada berikutnya, tombol menjadi **Selesai**.
+   - **Simpan & Berikutnya** (tombol **Setujui** berlabel **Simpan & Berikutnya** saat masih ada item berikutnya di antrean; `aria-label`/`title` menjelaskan "Setujui entri ini dan lanjut ke berikutnya") menyetujui lalu pindah otomatis ke item berikutnya — perpindahan hanya terjadi setelah keputusan berhasil tersimpan. Bila tidak ada berikutnya, tombol menjadi **Selesai**.
    - **Minta Revisi** membuka dialog pesan revisi dengan **Template**, **Simpan Draf**/**Buang Draf**, **Susun dari poin aktif**, dan **Kirim Permintaan Revisi**.
    - **Arsipkan** mengarsipkan entri aktif.
 3. Bila ada item berikutnya, kartu **Berikutnya dalam antrean** menampilkan nama mahasiswa, jenis entri, topik, status, dan tombol **Buka →**. Jika keputusan gagal (misalnya entri sudah diproses dosen lain), Anda tetap di item yang sama dan pesan kesalahannya ditampilkan.

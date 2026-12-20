@@ -13,6 +13,7 @@
     $pdfOpened = $pdfOpened ?? '0';
     $feedbackDraft = $feedbackDraft ?? null;
     $reviewDraft = $reviewDraft ?? null;
+    $reviewToken = $reviewToken ?? null;
     $draftFeedback = $reviewDraft?->feedback_dosen;
     $draftDecision = $reviewDraft?->review_decision;
     $draftArchiveReason = $reviewDraft?->archive_reason;
@@ -55,6 +56,9 @@
         data-delete-url="{{ route('review-drafts.destroy', $logbook) }}"
         data-draft-saved-at="{{ $reviewDraft?->updated_at?->toIso8601String() }}">
         @csrf
+        @if (!empty($reviewToken))
+            <input type="hidden" name="review_token" value="{{ $reviewToken }}">
+        @endif
         @if ($templates !== null)
             <div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -115,6 +119,14 @@
             </label>
         </fieldset>
         <button type="submit" id="review-decision-submit" class="btn-primary w-full px-4 py-2.5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50" disabled>{{ $submitLabel }}</button>
+        <div class="space-y-2 rounded-xl border border-border bg-bg-panel p-3" data-nojs-decision>
+            <p class="text-xs text-text-secondary">Tanpa JavaScript: gunakan tombol aksi di bawah untuk mengirim keputusan ke endpoint yang sesuai.</p>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" formaction="{{ $approveUrl }}" formnovalidate data-nojs-decision-action="approve" class="btn-primary min-h-10 flex-1 px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Setujui</button>
+                <button type="submit" formaction="{{ $revisiUrl }}" formnovalidate data-nojs-decision-action="revisi" class="min-h-10 flex-1 rounded-xl border border-border bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Minta Revisi</button>
+                <button type="submit" formaction="{{ $archiveUrl }}" formnovalidate data-nojs-decision-action="archive" class="min-h-10 flex-1 rounded-xl bg-status-danger/10 px-4 py-2 text-sm font-medium text-status-danger hover:bg-status-danger/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Arsipkan</button>
+            </div>
+        </div>
         @if ($detailUrl)
             <a href="{{ $detailUrl }}" class="inline-flex w-full items-center justify-center rounded-xl border border-border bg-bg-panel px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Detail penuh</a>
         @endif

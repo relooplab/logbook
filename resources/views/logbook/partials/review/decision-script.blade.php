@@ -40,6 +40,9 @@
         }
         radios.forEach(radio => radio.addEventListener('change', syncDecision));
         syncDecision();
+        // Tombol fallback tanpa JS tampil di HTML; saat JS aktif disembunyikan
+        // agar perilaku form JS-enabled tidak berubah.
+        form.querySelectorAll('[data-nojs-decision]').forEach(function (el) { el.classList.add('hidden'); });
 
         if (feedback) feedback.addEventListener('input', () => error && error.classList.add('hidden'));
 
