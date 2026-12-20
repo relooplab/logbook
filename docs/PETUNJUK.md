@@ -339,26 +339,29 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Langkah 1: info bimbingan](../public/images/petunjuk/m03-logbook-langkah1.webp)
 
-3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib). Lalu klik **Lanjut ke anotasi PDF** untuk menandai langsung di PDF.
+3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib), lalu klik **Lanjut ke anotasi PDF**. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks catatan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat lama tidak dipakai pada PDF baru.
 
 ![Langkah 2: unggah berkas](../public/images/petunjuk/m03-logbook-langkah2.webp)
 
-4. **Langkah 3 · Jawaban** (wajib minimal 1 jawaban dari anotasi PDF):
-   - **Buka PDF & Tandai** → tandai bagian PDF di tab baru → kembali dan klik **Salin ke Jawaban**. Poin yang ditandai masuk otomatis dan terikat ke anotasinya.
-   - Teks **Halaman**, **Komentar dosen**, **Perbaikan Anda**, dan **Status** (Sudah/Sebagian/Belum) boleh dilengkapi/diedit, tetapi kartu tetap terikat ke anotasinya.
-   - Kartu lama tanpa anotasi bertanda **Perlu anotasi** — hapus kartu itu, lalu salin ulang dari anotasi PDF. Kirim ditolak sampai semua kartu berasal dari anotasi.
-   - **Pesan untuk Dosen** (opsional): progres dan kendala singkat; tidak menggantikan kartu jawaban.
+4. **Langkah 3 · Jawaban** — tandai langsung di PDF pada halaman yang sama. Panel **Catatan** ada di kiri dan PDF di kanan:
+   - Pilih mode **Teks** (sorot blok teks) atau **Area** (tarik kotak), lalu tulis catatan pada kotak yang muncul. Setiap tanda langsung menjadi satu kartu catatan beranotasi (badge halaman, misalnya **Hal. 1**) — tidak perlu menyalin atau pindah tab.
+   - **Kategori catatan baru (opsional)**: **Progres**, **Pertanyaan**, atau **Kendala**. Pilih sebelum menandai.
+   - **Ubah teks** pada kartu juga mengubah teks anotasinya (satu isi). **Hapus** menghapus kartu sekaligus anotasinya setelah konfirmasi.
+   - Bila teks kartu lama dan teks anotasinya berbeda, muncul pilihan **Pakai teks kartu** atau **Pakai teks anotasi**. Kartu lama tanpa anotasi sah bertanda **Perlu anotasi** — hapus kartu itu lalu tandai ulang di PDF; kirim ditolak sampai semua kartu berasal dari anotasi.
+   - **Panel (n)** menampilkan/menyembunyikan panel catatan, **Fokus** memperbesar ruang PDF. Saat tidak sedang mengetik, tombol **T** (mode Teks), **A** (mode Area), **F** (Fokus), serta **J**/**K** (poin berikutnya/sebelumnya) dapat dipakai.
+   - Status penyimpanan tampil di toolbar: **Menyimpan…**, **Tersimpan**, atau **Gagal menyimpan — Coba lagi**. Bila data di server lebih baru (misalnya dibuka di tab lain), muncul pemberitahuan dengan tombol **Muat ulang dari server**.
+   - **Pesan untuk Dosen** (opsional): progres dan kendala singkat; tidak menggantikan kartu catatan.
 
-![Langkah 3: jawaban dan pesan untuk dosen](../public/images/petunjuk/m03-logbook-langkah3.webp)
+![Langkah 3: jawaban dan anotasi PDF di halaman yang sama](../public/images/petunjuk/m03-logbook-langkah3.webp)
 
-5. **Langkah 4 · Review & Kirim**: periksa ringkasan, lalu klik **Kirim ke Dosen**.
+5. **Langkah 4 · Review Ringkasan**: periksa **Info Bimbingan**, **Catatan** (misalnya **2 catatan**), **Pesan untuk Dosen**, dan **File Lampiran**, lalu klik **Kirim ke Dosen**. Ringkasan logbook baru menampilkan **jumlah catatan**, bukan persentase perbaikan. Tautan **Periksa catatan di langkah 3 →** mengembalikan Anda ke ruang kerja PDF.
 
 ![Langkah 4: periksa lalu kirim](../public/images/petunjuk/m03-logbook-langkah4.webp)
 
-- Belum siap mengirim? Klik **Simpan Draf**. Draf tersimpan di akun Anda dan bisa dilanjutkan dari perangkat lain.
-- Ketikan juga tersimpan otomatis selama mengisi, jadi tidak hilang bila tab tertutup.
+- Belum siap mengirim? Klik **Simpan Draf** (panel ringkasan). Draf tersimpan di akun Anda dan bisa dilanjutkan dari perangkat lain lewat **Lanjutkan draf terakhir** atau **Kelola Draf**.
+- Ketikan dan tanda di PDF tersimpan otomatis selama mengisi, jadi tidak hilang bila tab tertutup.
 
-> ⚠️ **Masih ada revisi yang belum dijawab?** Formulir akan menampilkan peringatan. Jawaban revisi harus dikirim lewat **Kirim Perbaikan** ([B5](#b5-mengirim-perbaikan-revisi)), bukan sesi baru. Centang **"Ini topik baru, bukan jawaban revisi."** hanya jika memang membahas topik lain.
+> ⚠️ **Masih ada revisi yang belum dijawab?** Di atas formulir muncul peringatan, misalnya **"… belum dikirim — lanjutkan sekarang"** atau **"… diminta revisi — jawab sekarang"**, dengan tombol **Kirim Perbaikan →**. Jawaban revisi dikirim lewat **Kirim Perbaikan** ([B5](#b5-mengirim-perbaikan-revisi)), bukan sesi baru. Di **Langkah 1** centang **"Ini topik baru, bukan jawaban revisi."** hanya jika memang membahas topik lain; tanpa centang, tombol kirim di langkah 4 nonaktif.
 
 ![Peringatan revisi pada formulir logbook](../public/images/petunjuk/m03b-peringatan-revisi.webp)
 
@@ -381,7 +384,10 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Daftar logbook mahasiswa](../public/images/petunjuk/m06-logbook-daftar.webp)
 
-2. Klik **Detail** pada entri untuk membaca **Pesan Dosen** dan tabel **Jawaban**.
+2. Klik **Detail** pada entri untuk membaca kartu ringkasan (topik, penerima, **Pesan untuk Dosen**), kartu **Pesan Dosen** (isi pesan revisi atau persetujuan), dan kartu **Jawaban**:
+   - Pada entri revisi, kartu **Jawaban** menampilkan permintaan dosen per poin beserta badge status tanggapan Anda (**Sudah**, **Sebagian**, atau **Belum**), teks **Komentar dosen**, dan **Perbaikan Anda**. Baris yang belum dijawab ditandai **Belum lengkap**. Bila masih ada yang harus dijawab, tombol **Kirim Perbaikan** tersedia di panel kanan.
+   - Ringkasan di kartu **Jawaban** (misalnya **1 dari 2 diperbaiki**) menghitung baris berstatus **Sudah** — ini klaim Anda sendiri, bukan verifikasi dosen. Verifikasi per poin (**Terima**, **Perlu perbaikan**, **Catatan**, **Tinjau nanti**) adalah penilaian internal dosen di ruang kerja review.
+   - Pada logbook baru tanpa permintaan berpoin, kartu **Jawaban** berisi daftar catatan beranotasi Anda.
 
 ![Detail entri dengan pesan dosen](../public/images/petunjuk/m04-detail-entri-revisi.webp)
 
@@ -399,43 +405,58 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ### B5. Mengirim perbaikan (revisi)
 
-Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perbaikan tersambung dengan komentar dosen. Revisi selalu menjawab **satu** entri.
+Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perbaikan tersambung dengan komentar dosen. Revisi selalu menjawab **satu** entri dan mewajibkan tanggapan beranotasi untuk setiap permintaan yang diterbitkan dosen pada putaran aktif.
 
-1. Klik **Kirim Perbaikan** di sidebar, atau tombol **Kirim Perbaikan** pada kartu **Langkah Berikutnya** (**Perlu Dijawab**) di dashboard saat ada revisi tertunda. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
-2. **Langkah 1 · Pilih Sesi**:
-   - Pilih **entri yang dijawab** dan **Penerima** (default: Pembimbing 1).
-   - Tandai setiap anotasi PDF dosen: **Sudah**, **Sebagian**, atau **Belum**.
+1. Klik **Kirim Perbaikan** di sidebar, atau tombol **Kirim Perbaikan** pada kartu **Langkah Berikutnya** (**Perlu Dijawab**) / banner peringatan di halaman Tambah Logbook. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
+2. **Langkah 1 · Pilih Sesi yang Dijawab**:
+   - Pilih **entri yang dijawab** (wajib sebelum kirim; draf boleh disimpan dulu tanpa induk) dan **Kirim kepada (penerima perbaikan)** — pembimbing atau penguji.
+   - Panel **Ringkasan Revisi** menampilkan permintaan wajib putaran itu; setelah dijawab, ringkasannya seperti **"2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum"**.
 
 ![Perbaikan langkah 1: pilih sesi](../public/images/petunjuk/m05-perbaikan-langkah1.webp)
 
-3. **Langkah 2 · Upload File**: unggah berkas versi perbaikan.
+3. **Langkah 2 · Upload File**: unggah PDF versi baru. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks tanggapan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat versi lama tidak dipakai pada PDF baru.
 
 ![Perbaikan langkah 2: unggah berkas revisi](../public/images/petunjuk/m05-perbaikan-langkah2.webp)
 
-4. **Langkah 3 · Salin**: tandai bagian PDF revisi Anda (tab viewer) lalu klik **Salin ke Jawaban**. Setiap kartu terikat ke anotasinya; pilih **Komentar dosen** dari komentar entri induk atau pilihan **Umum / tidak merujuk komentar tertentu**, lalu lengkapi **Perbaikan yang Dilakukan** dan **Status** setiap baris. Kartu lama tanpa anotasi bertanda **Perlu anotasi** harus dihapus dan disalin ulang.
+4. **Langkah 3 · Salin** — tanggapi semua **Permintaan Wajib** di ruang kerja yang sama (panel **Tanggapi Permintaan** di kiri, PDF baru di kanan):
+   - Pilih kartu permintaan dosen, klik **Tandai di PDF baru**, lalu tandai bagian terkait pada PDF baru (mode **Area** atau **Teks**) dan tulis tanggapan pada kotak tip.
+   - Isi **Status tanggapan**: **Sudah**, **Sebagian**, atau **Belum**. Untuk **Sebagian** dan **Belum**, kolom **Alasan (wajib untuk Sebagian/Belum)** harus diisi — kirim ditolak bila kosong. Tandai bagian yang masih perlu diperbaiki, bukan bukti perubahan fiktif.
+   - **Lihat konteks lama (hanya baca)** membuka dialog **Konteks Lama** berisi potongan PDF versi sebelumnya pada halaman asal (badge **Hanya baca**). Bila bukti lama tidak tersedia, aplikasi menyebut alasannya dan menampilkan teks yang tersimpan. **Buka di tab baru ↗** membuka dokumen sumber di tab terpisah.
+   - **Simpan tanggapan** menyimpan status dan teks permintaan itu; **Lihat di PDF** menggulir ke anotasinya. Catatan tambahan boleh dibuat lewat mode tandai, tetapi catatan tambahan tidak menggantikan permintaan wajib.
+   - Bila hanya ada pesan revisi umum tanpa permintaan terstruktur, satu tanggapan beranotasi pada PDF baru sudah cukup.
+   - Kartu lama tanpa anotasi bertanda **Perlu anotasi** harus dihapus dan ditandai ulang.
+   - Pintasan: **T** (Teks), **A** (Area), **F** (Fokus), **J**/**K** (poin berikutnya/sebelumnya). Status simpan tampil di toolbar: **Menyimpan…**, **Tersimpan**, atau **Gagal menyimpan — Coba lagi**.
 
-![Perbaikan langkah 3: lengkapi jawaban](../public/images/petunjuk/m05-perbaikan-langkah3.webp)
+![Perbaikan langkah 3: tanggapi permintaan per poin di ruang kerja PDF](../public/images/petunjuk/m05-perbaikan-langkah3.webp)
 
-5. **Langkah 4 · Kirim**: periksa, lalu klik **Kirim ke Pembimbing 1** (label mengikuti penerima yang dipilih).
+![Dialog Konteks Lama: potongan PDF versi sebelumnya hanya baca](../public/images/petunjuk/m05b-konteks-lama.webp)
+
+5. **Langkah 4 · Kirim**: periksa ringkasan — daftar permintaan wajib beserta status dan tanggapan, termasuk yang masih **Belum lengkap** — lalu klik **Kirim ke Dosen** (label mengikuti penerima yang dipilih). Tombol kirim nonaktif dan menampilkan **"Belum bisa dikirim — …"** sampai semua permintaan wajib ditanggapi beranotasi.
 
 ![Perbaikan langkah 4: kirim](../public/images/petunjuk/m05-perbaikan-langkah4.webp)
 
 - Revisi bisa ditujukan ke **pembimbing** atau **penguji**. Pembimbing tetap mendapat notifikasi.
 - Maksimal **3 putaran revisi** per entri.
-- Draf revisi bisa disimpan dulu dengan **Simpan Draf**, tetapi baru bisa dikirim setelah ditautkan ke satu entri.
+- Draf revisi bisa disimpan dulu dengan **Simpan Draf** (atau otomatis saat mengetik), tetapi baru bisa dikirim setelah ditautkan ke satu entri. Setelah terkirim, entri hanya bisa dibaca (**Sudah dikirim — hanya baca.**) dan perbaikan berikutnya lewat revisi baru.
+- Di ponsel, panel **Tanggapi Permintaan** dapat dibuka/ditutup lewat tombol **Panel (n)** dan PDF tampil di bawahnya.
+
+![Ruang kerja revisi di ponsel 390 px](../public/images/petunjuk/m05c-revisi-seluler.webp)
 
 ---
 
-### B6. Menandai di PDF lalu menyalin ke jawaban
+### B6. Menandai teks atau area di PDF
 
-Fitur ini menghemat waktu menulis tabel jawaban, baik untuk logbook baru maupun revisi:
+Semua penandaan dilakukan di ruang kerja PDF pada **Langkah 3** wizard logbook maupun revisi — tanpa salin manual:
 
-1. Di langkah **Jawaban/Salin**, klik **Buka PDF & Tandai**. PDF terbuka di tab baru.
-2. Pilih mode **Teks** (blok teks) atau **Area** (tarik kotak), lalu beri catatan pada bagian yang Anda perbaiki.
-3. Kembali ke tab formulir dan klik **Salin ke Jawaban**. Setiap tanda menjadi satu baris jawaban berisi halaman dan catatan.
-4. Lengkapi kolom yang masih kosong.
+1. Pastikan PDF sudah diunggah, lalu buka **Langkah 3 · Jawaban** (logbook baru) atau **Langkah 3 · Salin** (revisi).
+2. Pilih mode **Teks** untuk menyorot blok teks, atau **Area** untuk menarik kotak pada gambar/tabel. Tulis catatan pada kotak yang muncul, lalu simpan.
+3. Setiap tanda langsung muncul sebagai kartu di panel **Catatan** dengan badge halaman (misalnya **Hal. 1**). Sebaliknya, memilih kartu menggulir PDF ke sorotannya.
+4. **Ubah teks** pada kartu memperbarui teks anotasi (satu isi). **Hapus** menghapus keduanya setelah konfirmasi.
+5. Pada revisi, pilih kartu **Permintaan Wajib** lebih dulu lalu klik **Tandai di PDF baru** agar tanda dan tanggapan terikat ke permintaan tersebut.
 
-> 💡 Muncul pesan "Belum ada yang baru"? Berarti belum ada tanda baru di PDF. Tandai dulu, lalu klik **Salin ke Jawaban** lagi.
+> 💡 Kartu lama yang belum bertaut ke anotasi bertanda **Perlu anotasi**: hapus kartu itu lalu tandai ulang di PDF. Bila teks kartu dan anotasi lama berbeda, pilih **Pakai teks kartu** atau **Pakai teks anotasi** — aplikasi tidak memilih diam-diam.
+>
+> 💡 Saat tidak mengetik di kolom teks: **T** (Teks), **A** (Area), **F** (Fokus), **J**/**K** (poin berikutnya/sebelumnya).
 
 ---
 
@@ -781,31 +802,45 @@ Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahka
 
 ### C4. Antrean Review dan memutuskan entri
 
-1. Pantau kartu **Kotak masuk** di dashboard (filter **Review**), atau buka menu **Antrean Review**. Di dashboard, logbook dan revisi tampil paling lama dulu (maksimal 5 baris) dengan tombol **Review**; bila lebih, ada tautan **+n logbook/revisi lainnya di Antrean Review →**. Di halaman Antrean Review, logbook dan revisi yang menunggu ditampilkan dengan label **Baru** bila belum dibuka.
+1. Pantau kartu **Kotak masuk** di dashboard (filter **Review**), atau buka menu **Antrean Review** (halaman **Antrean Review Bahan**). Di dashboard, logbook dan revisi tampil paling lama dulu (maksimal 5 baris) dengan tombol **Review**; bila lebih, ada tautan **+n logbook/revisi lainnya di Antrean Review →**. Halaman **Antrean Review** memuat daftar **Logbook & Revisi menunggu** (label **Baru** bila ada aktivitas belum dibaca dan **Draf** bila Anda punya draf keputusan) serta daftar **Bahan Seminar / Sidang belum dibaca**; tautan **Review Cepat →** membuka Quick Review.
 
 ![Kotak masuk di dashboard](../public/images/petunjuk/d04b-antrean-dashboard.webp)
 
-![Halaman antrean review](../public/images/petunjuk/d04-antrean-review.webp)
+2. Dari daftar **Antrean Review**, klik **Tinjau →** (bila membuka dari tombol **Review** di **Kotak masuk**, Anda langsung masuk ke detail entri). Halaman detail menampilkan **ruang kerja review** yang sama dengan Quick Review:
+   - Bilah atas: **Poin (n)** untuk menampilkan/menyembunyikan daftar poin, **Bandingkan** (bila ada versi sebelumnya), **Versi lama**/**Versi baru**, mode **Teks**/**Area**, dan ringkasan server (mis. **2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum · 1 diterima dosen**; untuk logbook baru: **n catatan**). Filter tidak mengubah total maupun syarat persetujuan.
+   - Panel kiri **Daftar poin review**: klik kartu poin, chip filter **Semua**, **Perlu ditinjau**, **Diterima**, **Perlu perbaikan**, **Tinjau nanti**, dan **Legacy**. Klik kartu poin untuk membuka lokasinya di PDF; klik sorotan membuka kartu terkait. **Alt+←/→** berpindah poin saat tidak mengetik. Poin terakhir diingat per akun, entri, dan versi.
+   - Panel kanan: PDF utama (dua panel saat **Bandingkan**) dan panel diskusi/tanggapan poin aktif.
 
-2. Dari halaman Antrean Review, klik **Tinjau →** (bila membuka dari tombol **Review** di **Kotak masuk**, Anda langsung masuk ke detail entri). Halaman detail menampilkan:
-   - topik, **Pesan untuk Dosen**, dan berkas (**Buka PDF**);
-   - **Jawaban Mahasiswa**: transkrip masukan Anda dan perbaikan mahasiswa. Anda bisa membalas per baris.
+![Ruang kerja review dosen](../public/images/petunjuk/d05b-review-detail.webp)
 
-![Detail entri yang direview](../public/images/petunjuk/d05b-review-detail.webp)
+3. Nilai tiap poin di kartunya: **Terima**, **Perlu perbaikan**, **Catatan**, atau **Tinjau nanti**. Isi **Catatan / Instruksi** bila perlu, lalu klik **Simpan penilaian**. Status simpan tampil di kartu (**Menyimpan…**, **Tersimpan**, atau **Gagal — Coba lagi**). Penilaian per poin adalah draf internal Anda: belum keputusan akhir, tidak menerbitkan tugas, dan tidak mengubah status entri. **Tinjau nanti** tetap internal; **Catatan** bersifat informatif.
+4. Bilah **Keputusan Review** mengikuti keadaan server:
+   - **Setujui** dapat langsung diklik bila semua poin sudah diterima (atau belum ada poin).
+   - Bila ada poin belum ditinjau atau **Tinjau nanti**, muncul dialog **Konfirmasi Persetujuan**: sebutkan jumlah poin yang belum ditinjau; klik **Ya, setujui tanpa meninjau n poin** untuk menyetujui tanpa menandai poin tersebut diterima satu per satu.
+   - Bila ada poin berstatus **Perlu perbaikan** pada putaran aktif, persetujuan diblokir: muncul pesan **Persetujuan diblokir: n poin berstatus Perlu perbaikan** beserta daftar poin dan pilihan **Tinjau ulang poin**, **Minta Revisi**, atau **Tutup**. Penilaian **Perlu perbaikan** milik reviewer lain juga menghalangi persetujuan tanpa membuka isi draf pribadinya.
+   - **Minta Revisi**: tulis **Pesan untuk mahasiswa (wajib, min. 20 huruf)**. **Susun dari poin aktif** merangkum poin berstatus Perlu perbaikan/Catatan milik Anda. **Simpan Draf**/**Buang Draf** menyimpan atau membuang draf pesan; **Template** memilih template tersimpan, dan **Simpan sebagai Template** menyimpan pesan baru. Hanya poin **Perlu perbaikan** (menjadi kewajiban) dan **Catatan** (informatif) milik Anda yang diterbitkan; **Tinjau nanti** tidak diterbitkan. Bila tidak ada poin ditandai, pesan umum dikirim ke mahasiswa. Klik **Kirim Permintaan Revisi**.
+   - **Arsipkan**: alasan opsional; arsip bukan persetujuan.
+   - Bila masih ada draf penilaian poin yang belum disimpan, muncul dialog **Draf Penilaian Belum Disimpan** — pilih **Batal** atau **Tetap lanjutkan tanpa menyimpan**.
 
-3. Di **Keputusan Review**, pilih salah satu:
-   - **Setujui**: sudah benar, lanjut. Pesan boleh kosong.
-   - **Minta Revisi**: pesan **wajib minimal 20 karakter**.
-   - **Arsipkan**: simpan tanpa dinilai.
-4. Klik **Simpan Keputusan**.
+![Bilah keputusan saat semua poin sudah diterima (siap disetujui)](../public/images/petunjuk/d05e-siap-setujui.webp)
 
-![Panel keputusan review](../public/images/petunjuk/d05-keputusan-review.webp)
+5. **Aksi massal di Antrean Review.** Centang beberapa entri (**Pilih semua** tersedia), lalu pilih **Setujui**, **Minta Revisi** (isi pesan revisi minimal 20 huruf), atau **Arsipkan** (alasan opsional). Ringkasan di atas daftar menampilkan klasifikasi server untuk entri terpilih: **n siap · n perlu konfirmasi · n terblokir · n dilewati**. Sebelum dikirim, dialog menjelaskan entri yang terdampak:
+   - **siap** diproses langsung;
+   - **perlu konfirmasi** (masih ada poin belum ditinjau) disebut satu per satu dan hanya ikut diproses setelah Anda mengonfirmasi;
+   - **terblokir** (ada poin Perlu perbaikan) dan **dilewati** (sudah diproses/bukan kewenangan Anda) tidak ikut diproses.
+   Hasil per entri ditampilkan setelah aksi selesai.
 
-- **Buat dari Anotasi** menyusun pesan otomatis dari komentar PDF yang belum selesai.
-- **+ Simpan sebagai Template** menyimpan pesan yang sering dipakai; pilih lagi lewat **Template Feedback**.
-- **Simpan Draf** menyimpan keputusan yang belum final.
-- Jika PDF belum Anda buka, aplikasi meminta konfirmasi sebelum keputusan disimpan.
-- Di halaman Antrean Review, beberapa entri bisa dicentang lalu **Setujui**/**Arsipkan** sekaligus.
+![Antrean Review Bahan dengan ringkasan klasifikasi aksi massal](../public/images/petunjuk/d04-antrean-review.webp)
+
+![Dialog konfirmasi per entri untuk aksi massal](../public/images/petunjuk/d04c-antrean-konfirmasi.webp)
+
+![Dialog Minta Revisi massal](../public/images/petunjuk/d04d-antrean-revisi-massal.webp)
+
+![Bilah keputusan saat persetujuan diblokir](../public/images/petunjuk/d05-keputusan-review.webp)
+
+![Dialog persetujuan diblokir dengan daftar poin terkait](../public/images/petunjuk/d05d-blokir-persetujuan.webp)
+
+![Dialog Konfirmasi Persetujuan untuk poin yang belum ditinjau](../public/images/petunjuk/d05c-konfirmasi-persetujuan.webp)
 
 ---
 
@@ -822,28 +857,44 @@ Sebelum afiliasi lengkap, **semua menu dosen terkunci** dan Anda selalu diarahka
 
 ![Viewer anotasi PDF sisi dosen](../public/images/petunjuk/d06-pdf-anotasi-dosen.webp)
 
-> 💡 Setelah menganotasi, kembali ke halaman detail dan klik **Buat dari Anotasi** agar pesan revisi tersusun otomatis.
+> 💡 Di ruang kerja review, anotasi baru yang Anda buat pada PDF langsung ditawarkan sebagai **Poin baru dari anotasi Anda**: pilih **Perlu perbaikan** atau **Catatan (informatif)**, tulis **Catatan / instruksi (wajib)**, lalu klik **Simpan poin**. Poin itu masuk ke daftar poin dan dapat dinilai seperti poin lain.
+>
+> 💡 Setelah menilai poin, gunakan **Minta Revisi** dan **Susun dari poin aktif** ([C4](#c4-antrean-review-dan-memutuskan-entri)) agar pesan revisi tersusun otomatis dari poin aktif Anda.
 
 ---
 
 ### C6. Quick Review
 
-Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dashboard (tombol ini muncul bila ada logbook atau revisi yang menunggu), atau buka menu **Quick Review**. Entri ditampilkan satu per satu (misalnya "1 dari 2"), lengkap dengan transkrip jawaban, pesan terakhir, dan panel keputusan. Pilih keputusan lalu klik **Simpan & Berikutnya** untuk langsung lanjut ke entri berikutnya.
+Untuk antrean panjang, klik **Mulai Quick Review** di kartu **Kotak masuk** dashboard (tombol ini muncul bila ada logbook atau revisi yang menunggu), atau buka menu **Quick Review**. Antrean ditampilkan satu per satu (misalnya **"1 dari 5"**, dengan tombol **← Sebelumnya** dan **Berikutnya →**) memakai **ruang kerja review yang sama** dengan halaman detail: daftar poin, filter, PDF, dan bilah keputusan. Entri dengan draf keputusan ditandai badge **Draf**.
+
+1. Periksa entri aktif, beri penilaian per poin bila perlu (sama seperti [C4](#c4-antrean-review-dan-memutuskan-entri)).
+2. Pilih keputusan di bilah **Keputusan Review**:
+   - **Simpan & Berikutnya** (tombol **Setujui** saat masih ada item berikutnya di antrean) menyetujui lalu pindah otomatis ke item berikutnya — perpindahan hanya terjadi setelah keputusan berhasil tersimpan. Bila tidak ada berikutnya, tombol menjadi **Selesai**.
+   - **Minta Revisi** membuka dialog pesan revisi dengan **Template**, **Simpan Draf**/**Buang Draf**, **Susun dari poin aktif**, dan **Kirim Permintaan Revisi**.
+   - **Arsipkan** mengarsipkan entri aktif.
+3. Bila ada item berikutnya, kartu **Berikutnya dalam antrean** menampilkan nama mahasiswa, jenis entri, topik, status, dan tombol **Buka →**. Jika keputusan gagal (misalnya entri sudah diproses dosen lain), Anda tetap di item yang sama dan pesan kesalahannya ditampilkan.
 
 ![Quick Review](../public/images/petunjuk/d07-quick-review.webp)
+
+![Dialog Minta Revisi di Quick Review dengan template dan draf](../public/images/petunjuk/d07b-quick-revisi-dialog.webp)
 
 ---
 
 ### C7. Mereview revisi (termasuk sebagai penguji)
 
 - Revisi tampil di antrean dengan label **Revisi** dan keterangan **Menjawab Sesi N**.
-- Halaman review revisi menampilkan:
-  - setiap komentar Anda sebelumnya berdampingan dengan **Perbaikan mahasiswa** dan statusnya;
-  - tabel **Anotasi PDF sesi #N**.
-- Klik **Tandai selesai di PDF** pada baris yang sudah beres, lalu putuskan seperti biasa.
+- Halaman review revisi memakai **ruang kerja review** yang sama dengan [C4](#c4-antrean-review-dan-memutuskan-entri):
+  - ringkasan mengikuti klaim mahasiswa dan verifikasi Anda, misalnya **2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum · 1 diterima dosen**; hitungan tidak berubah oleh filter;
+  - tiap kartu poin menampilkan permintaan dosen (**hal. asal**), **Tanggapan** mahasiswa beserta status **Sudah**/**Sebagian**/**Belum** dan alasannya, serta tombol penilaian **Terima**, **Perlu perbaikan**, **Catatan**, **Tinjau nanti**;
+  - **Bandingkan** menampilkan **Versi lama (hanya baca)** dan **Versi baru** berdampingan; untuk poin aktif, keterangan **Arah tiap versi untuk poin aktif** menunjukkan halaman dan versi berkas masing-masing — bukti lama pada dokumen induk, tanggapan pada dokumen revisi. Bila lokasi lama tidak tersedia, aplikasi menyebut alasannya dan tetap menampilkan teks tersimpan;
+  - tabel **Anotasi PDF sesi #N** (legal/legacy) tetap tersedia untuk membaca seluruh komentar PDF putaran sebelumnya.
+- Verifikasi per poin dengan **Terima** atau **Perlu perbaikan** (dan **Catatan**/**Tinjau nanti**). **Terima** tidak menutup poin lain; **Perlu perbaikan** pada poin yang sama menerbitkan permintaan lanjutan dengan ID poin tetap saat Anda memilih **Minta Revisi**. **Tinjau nanti** tidak menjadi tugas mahasiswa.
+- **Minta Revisi** hanya menerbitkan poin berstatus **Perlu perbaikan**/**Catatan** milik Anda; poin yang sudah **Terima** tidak diminta ulang dan riwayatnya tetap dapat dibaca.
 - Bila mahasiswa memilih Anda (sebagai **penguji**) sebagai penerima revisi, entri itu masuk ke antrean Anda dengan alur yang sama. Pembimbing tetap mendapat notifikasi.
 
-![Review revisi mahasiswa](../public/images/petunjuk/d08-review-revisi.webp)
+![Review revisi mahasiswa dengan Bandingkan dua versi](../public/images/petunjuk/d08-review-revisi.webp)
+
+![Ruang kerja review revisi di ponsel 390 px](../public/images/petunjuk/d05e-review-seluler.webp)
 
 ---
 
