@@ -386,7 +386,9 @@ select.form-control { padding-right: 34px; }
 
 /* ---------- Stepper wizard revisi ---------- */
 .stepper { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 2px 0 6px; }
-.stepper-item { display: flex; align-items: center; flex: 1 1 0; min-width: 200px; }
+/* position: relative menahan elemen .sr-only (absolute) di dalam item agar tidak
+   melebarkan dokumen saat stepper digulir horizontal di layar sempit. */
+.stepper-item { display: flex; align-items: center; flex: 1 1 0; min-width: 200px; position: relative; }
 
 .stepper-button {
     display: flex;
