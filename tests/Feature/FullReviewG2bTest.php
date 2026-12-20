@@ -636,7 +636,7 @@ class FullReviewG2bTest extends TestCase
         $this->assertTrue($byPoint->has($pointB));
         $this->assertSame($pointB, (int) $byPoint[$pointB]->point_id, 'Poin lama dilanjutkan, bukan dibuat ulang.');
         $this->assertSame(1, LogbookReviewPoint::where('mahasiswa_ta_id', $this->ta->id)->whereKey($pointB)->count());
-        $this->assertSame(1, $byPoint[$pointB]->author_id, 'Permintaan lanjutan dibuat pada putaran/entri aktif.');
+        $this->assertSame($this->dosen->id, $byPoint[$pointB]->author_id, 'Permintaan lanjutan dibuat pada putaran/entri aktif.');
     }
 
     public function test_approve_blocked_konfirmasi_dan_siap_di_detail_dan_quick(): void
