@@ -832,7 +832,13 @@ class FullReviewG2bTest extends TestCase
         $this->assertSame('dilewati', $byId[$sudah->id]['status']);
         $this->assertSame('dilewati', $byId[$milikOrang->id]['status']);
         $this->assertNotEmpty($byId[$milikOrang->id]['alasan']);
-        $this->assertArrayNotHasKey(999999, $byId->all());
+        // R1 H3: id tidak ditemukan tetap punya baris dilewati tanpa token.
+        $this->assertTrue($byId->has(999999));
+        $this->assertSame('dilewati', $byId[999999]['status']);
+        $this->assertSame('entri tidak ditemukan', $byId[999999]['alasan']);
+        foreach ([$sudah->id, $milikOrang->id, 999999] as $dilewatiId) {
+            $this->assertArrayNotHasKey('review_token', $byId[$dilewatiId]);
+        }
 
         // Fallback non-JSON: redirect + session preview.
         $this->actingAs($this->dosen)->post(route('materials-review.bulk-preview'), ['ids' => [$siap->id]])

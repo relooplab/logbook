@@ -88,8 +88,11 @@ class BulkLogbookReview
     /**
      * Pratinjau klasifikasi batch untuk ids[]: tiap entri → siap,
      * perlu_konfirmasi, terblokir, atau dilewati + alasan, daftar poin
-     * terkait, dan review_token terkini. Satu sumber aturan dengan
-     * ReviewDecisionService/ReviewRoundService (matriks putaran aktif).
+     * terkait, dan review_token terkini (hanya entri non-dilewati; entri
+     * dilewati tidak pernah membocorkan token/state). Setiap id selalu
+     * memiliki tepat satu baris dan summary = jumlah baris per status.
+     * Satu sumber aturan dengan ReviewDecisionService/ReviewRoundService
+     * (matriks putaran aktif).
      *
      * @param  array<int,int|string>  $ids
      * @return array{ok:bool,summary:array<string,int>,entries:array<int,array<string,mixed>>}
@@ -109,14 +112,21 @@ class BulkLogbookReview
             ->get()
             ->keyBy('id');
 
-        $summary = ['siap' => 0, 'perlu_konfirmasi' => 0, 'terblokir' => 0, 'dilewati' => 0];
         $rows = [];
 
         foreach ($cleanIds as $id) {
             /** @var LogbookEntry|null $entry */
             $entry = $entries->get($id);
             if (! $entry) {
-                $summary['dilewati']++;
+                $rows[] = [
+                    'id' => (int) $id,
+                    'status' => 'dilewati',
+                    'alasan' => 'entri tidak ditemukan',
+                    'point_ids' => [],
+                    'blocking_point_ids' => [],
+                    'pending_point_ids' => [],
+                    'accepted_point_ids' => [],
+                ];
 
                 continue;
             }
@@ -127,7 +137,6 @@ class BulkLogbookReview
                 true
             );
             if (! $programAktif || ! $this->policy->isReviewer($reviewer, $entry) || $entry->status !== LogbookEntry::STATUS_SUBMITTED) {
-                $summary['dilewati']++;
                 $rows[] = [
                     'id' => (int) $entry->id,
                     'status' => 'dilewati',
@@ -136,9 +145,6 @@ class BulkLogbookReview
                     'blocking_point_ids' => [],
                     'pending_point_ids' => [],
                     'accepted_point_ids' => [],
-                    'review_token' => $this->rounds->token($entry),
-                    'review_state_version' => (int) ($entry->review_state_version ?? 1),
-                    'review_cycle' => $this->rounds->cycle($entry),
                 ];
 
                 continue;
@@ -161,7 +167,6 @@ class BulkLogbookReview
             ];
 
             if ($matrix['blocked'] > 0) {
-                $summary['terblokir']++;
                 $rows[] = array_merge($base, [
                     'status' => 'terblokir',
                     'alasan' => 'Masih ada '.$matrix['blocked'].' poin berstatus Perlu perbaikan pada putaran aktif. Selesaikan atau minta revisi; persetujuan diblokir.',
@@ -169,19 +174,24 @@ class BulkLogbookReview
                     'pending_count' => $matrix['pending'],
                 ]);
             } elseif ($matrix['pending'] > 0) {
-                $summary['perlu_konfirmasi']++;
                 $rows[] = array_merge($base, [
                     'status' => 'perlu_konfirmasi',
                     'alasan' => 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menandai poin tersebut diterima.',
                     'pending_count' => $matrix['pending'],
                 ]);
             } else {
-                $summary['siap']++;
                 $rows[] = array_merge($base, [
                     'status' => 'siap',
                     'alasan' => null,
                     'accepted_count' => $matrix['accepted'],
                 ]);
+            }
+        }
+
+        $summary = ['siap' => 0, 'perlu_konfirmasi' => 0, 'terblokir' => 0, 'dilewati' => 0];
+        foreach ($rows as $row) {
+            if (isset($summary[$row['status']])) {
+                $summary[$row['status']]++;
             }
         }
 

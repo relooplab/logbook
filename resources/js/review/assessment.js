@@ -71,9 +71,35 @@ export function mergePointAssessment(points, assessment) {
   });
 }
 
+/**
+ * Id poin yang punya draf penilaian belum tersimpan: draf ada dan
+ * keputusan/catatan (trim) berbeda dari own_assessment tersimpan, termasuk
+ * draf yang gagal disimpan. Draf identik dengan nilai tersimpan tidak dihitung.
+ */
+export function unsavedDraftPointIds(points, drafts) {
+  const list = Array.isArray(points) ? points : [];
+  const store = drafts && typeof drafts === 'object' ? drafts : {};
+  const ids = [];
+  for (const point of list) {
+    if (!point || point.point_id == null) continue;
+    const draft = store[point.point_id];
+    if (draft == null || typeof draft !== 'object') continue;
+    const own = point.own_assessment || {};
+    const decisionChanged = (draft.decision ?? null) !== (own.decision ?? null);
+    const noteChanged = String(draft.note ?? '').trim() !== String(own.note ?? '').trim();
+    if (decisionChanged || noteChanged) ids.push(point.point_id);
+  }
+  return ids;
+}
+
+export function hasUnsavedPointDrafts(points, drafts) {
+  return unsavedDraftPointIds(points, drafts).length > 0;
+}
+
 export function savingLabel(state) {
   if (state === 'saving') return 'Menyimpan…';
   if (state === 'saved') return 'Tersimpan';
+  if (state === 'dirty') return 'Belum disimpan';
   if (state === 'error') return 'Gagal — Coba lagi';
   return '';
 }

@@ -114,6 +114,7 @@
         @endif
 
         @if ($canReview && $logbook->status === 'submitted')
+            @if (!empty($reviewWorkspace))<noscript>@endif
             @include('logbook.partials.review.decision', ['logbook' => $logbook,
                 'approveUrl' => route('logbook.approve', $logbook),
                 'revisiUrl' => route('logbook.request-revisi', $logbook),
@@ -126,6 +127,7 @@
                 'submitLabel' => 'Simpan Keputusan',
                 'detailUrl' => null,
                 'pdfOpened' => $logbook->review_opened_at || (!$logbook->lampiran_path && !$logbook->catatan_perbaikan_path) ? '1' : '0'])
+            @if (!empty($reviewWorkspace))</noscript>@endif
         @elseif (!empty($reviewDraft))
             <section class="card p-5 space-y-3" aria-label="Draf keputusan tersimpan">
                 <h2 class="font-heading font-semibold text-text-primary">Draf Keputusan</h2>
@@ -184,5 +186,7 @@
     @vite(['resources/js/review-workspace.jsx'])
 @endif
 @include('logbook.partials.review.actions-script', ['logbook' => $logbook])
+@if (!empty($reviewWorkspace))<noscript>@endif
 @include('logbook.partials.review.decision-script')
+@if (!empty($reviewWorkspace))</noscript>@endif
 @endsection

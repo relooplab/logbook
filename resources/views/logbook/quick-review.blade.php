@@ -45,6 +45,7 @@
             @include('logbook.partials.review.mini', ['logbook' => $entry])
             @include('logbook.partials.review.documents', ['logbook' => $entry, 'viewerParams' => ['quick_review' => 1]])
             @include('logbook.partials.review.actions', ['logbook' => $entry])
+            @if (!empty($reviewWorkspace))<noscript>@endif
             @include('logbook.partials.review.decision', ['logbook' => $entry,
                 'approveUrl' => route('quick-review.approve-next', $entry),
                 'revisiUrl' => route('quick-review.revisi-next', $entry),
@@ -58,6 +59,7 @@
                 'detailUrl' => route('logbook.show', $entry),
                 'pdfOpened' => $entry->review_opened_at || (!$entry->lampiran_path && !$entry->catatan_perbaikan_path) ? '1' : '0',
                 'feedbackDraft' => $feedbackDraft ?? null])
+            @if (!empty($reviewWorkspace))</noscript>@endif
         </aside>
     </div>
     @if ($nextEntry)
@@ -89,6 +91,8 @@
         @vite(['resources/js/review-workspace.jsx'])
     @endif
     @include('logbook.partials.review.actions-script', ['logbook' => $entry])
+    @if (!empty($reviewWorkspace))<noscript>@endif
     @include('logbook.partials.review.decision-script')
+    @if (!empty($reviewWorkspace))</noscript>@endif
 @endif
 @endsection

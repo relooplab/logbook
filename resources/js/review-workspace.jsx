@@ -14,8 +14,6 @@ import {
   AlertTriangle,
   Archive,
   Check,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   List,
   MessageSquare,
@@ -49,6 +47,7 @@ import {
   adoptAssessmentResult,
   mergePointAssessment,
   savingLabel,
+  unsavedDraftPointIds,
 } from './review/assessment.js';
 import {
   approvalState,
@@ -377,6 +376,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const summaryText = useMemo(() => formatReviewSummary(summary, review), [summary, review]);
   const progressText = useMemo(() => reviewProgressText(review), [review]);
   const visiblePoints = useMemo(() => filterPoints(points, filter), [points, filter]);
+  const unsavedDraftIds = useMemo(() => unsavedDraftPointIds(points, drafts), [points, drafts]);
 
   const fetchJson = useCallback(async (url, options = {}) => {
     try {
@@ -491,7 +491,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [sendAssessment]);
 
   const onDraftChange = useCallback((point, next) => {
-    setDrafts((prev) => ({ ...prev, [point.point_id]: next }));
+    const pointId = point.point_id;
+    setDrafts((prev) => ({ ...prev, [pointId]: next }));
+    if (pointId != null) {
+      delete retryRef.current[pointId];
+      setSaveStates((prev) => ({ ...prev, [pointId]: 'dirty' }));
+      setPointErrors((prev) => ({ ...prev, [pointId]: null }));
+    }
   }, []);
 
   // --------------------------------------------------------------- anotasi -> poin baru
@@ -596,6 +602,63 @@ function ReviewWorkspaceApp({ initialConfig }) {
     await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
   }, [fetchJson, handleDecisionOutcome]);
 
+  const sendApprove = useCallback(() => {
+    const built = approvePayload({ review, token: tokenRef.current, feedback: approveFeedback });
+    if (!built.ok) {
+      setDecisionError(built.message);
+      if (built.reason === 'blocked') {
+        setDialog({ type: 'blocked', blockingIds: built.blockingPointIds || [] });
+      } else if (built.reason === 'confirmation_required') {
+        setDialog({ type: 'confirm', pendingIds: built.pendingPointIds || [], count: built.pendingCount });
+      }
+      return;
+    }
+    postDecision(urls.approve, built.payload);
+  }, [review, approveFeedback, postDecision, urls.approve]);
+
+  const sendConfirmApprove = useCallback(() => {
+    const built = approvePayload({ review, token: tokenRef.current, confirmed: true, feedback: approveFeedback });
+    if (!built.ok) {
+      // Mis. state berubah menjadi blocked: tampilkan pesan dan perbarui/tutup dialog.
+      setDecisionError(built.message);
+      if (built.reason === 'blocked') {
+        setDialog({ type: 'blocked', blockingIds: built.blockingPointIds || [] });
+      } else if (built.reason === 'confirmation_required') {
+        setDialog({ type: 'confirm', pendingIds: built.pendingPointIds || [], count: built.pendingCount });
+      } else {
+        setDialog(null);
+      }
+      return;
+    }
+    postDecision(urls.approve, built.payload);
+  }, [review, approveFeedback, postDecision, urls.approve]);
+
+  const sendRevisi = useCallback(() => {
+    const check = validateRevisiMessage(revisiMessage);
+    if (!check.ok) {
+      setDecisionError(check.message);
+      return;
+    }
+    postDecision(urls.revisi, revisiPayload({ message: revisiMessage, token: tokenRef.current }));
+  }, [revisiMessage, postDecision, urls.revisi]);
+
+  const sendArchive = useCallback(() => {
+    postDecision(urls.archive, archivePayload({ reason: archiveReason, token: tokenRef.current }));
+  }, [archiveReason, postDecision, urls.archive]);
+
+  const guardUnsavedDrafts = useCallback((action, run) => {
+    if (unsavedDraftIds.length > 0) {
+      setDialog({
+        type: 'unsaved',
+        action,
+        pointIds: unsavedDraftIds,
+        count: unsavedDraftIds.length,
+      });
+      return;
+    }
+    run();
+  }, [unsavedDraftIds]);
+
   const startApprove = useCallback(() => {
     const state = approvalState(review);
     if (state === 'blocked') {
@@ -606,19 +669,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDialog({ type: 'confirm', pendingIds: (review?.pending_point_ids || []).map(Number), count: review?.pending });
       return;
     }
-    const built = approvePayload({ review, token: tokenRef.current, feedback: approveFeedback });
-    if (!built.ok) {
-      setDecisionError(built.message);
-      return;
-    }
-    postDecision(urls.approve, built.payload);
-  }, [review, approveFeedback, postDecision, urls.approve]);
+    guardUnsavedDrafts('approve', sendApprove);
+  }, [review, guardUnsavedDrafts, sendApprove]);
 
   const confirmApprove = useCallback(() => {
-    const built = approvePayload({ review, token: tokenRef.current, confirmed: true, feedback: approveFeedback });
-    if (!built.ok) return;
-    postDecision(urls.approve, built.payload);
-  }, [review, approveFeedback, postDecision, urls.approve]);
+    guardUnsavedDrafts('confirm', sendConfirmApprove);
+  }, [guardUnsavedDrafts, sendConfirmApprove]);
 
   const submitRevisi = useCallback(() => {
     const check = validateRevisiMessage(revisiMessage);
@@ -626,12 +682,21 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDecisionError(check.message);
       return;
     }
-    postDecision(urls.revisi, revisiPayload({ message: revisiMessage, token: tokenRef.current }));
-  }, [revisiMessage, postDecision, urls.revisi]);
+    guardUnsavedDrafts('revisi', sendRevisi);
+  }, [revisiMessage, guardUnsavedDrafts, sendRevisi]);
 
   const submitArchive = useCallback(() => {
-    postDecision(urls.archive, archivePayload({ reason: archiveReason, token: tokenRef.current }));
-  }, [archiveReason, postDecision, urls.archive]);
+    guardUnsavedDrafts('archive', sendArchive);
+  }, [guardUnsavedDrafts, sendArchive]);
+
+  const continueWithoutSaving = useCallback(() => {
+    const action = dialog?.action;
+    setDialog(null);
+    if (action === 'approve') sendApprove();
+    else if (action === 'confirm') sendConfirmApprove();
+    else if (action === 'revisi') sendRevisi();
+    else if (action === 'archive') sendArchive();
+  }, [dialog, sendApprove, sendConfirmApprove, sendRevisi, sendArchive]);
 
   const saveDraft = useCallback(async () => {
     setDraftStatus('Menyimpan draf…');
@@ -827,27 +892,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
     <div className="space-y-3" data-review-workspace data-mode={mode}>
       {/* Header: ringkasan server + antrean Quick + tema/tombol panel */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">
-        {mode === 'quick' && quick && (
-          <div className="flex flex-wrap items-center gap-1.5" aria-label="Navigasi antrean Quick Review">
-            {quick.previousUrl ? (
-              <a href={quick.previousUrl} className="quick-review-navigation inline-flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold">
-                <ChevronLeft className="h-3.5 w-3.5" /> Sebelumnya
-              </a>
-            ) : (
-              <span className="inline-flex items-center rounded-md bg-bg-panel px-2 py-1 text-xs text-text-secondary opacity-60" aria-disabled="true">← Sebelumnya</span>
-            )}
-            <span className="badge badge-info" aria-label={`Item ${Number(quick.queueIndex) + 1} dari ${quick.queueCount}`}>
-              {Number(quick.queueIndex) + 1} dari {quick.queueCount}
-            </span>
-            {quick.nextUrl ? (
-              <a href={quick.nextUrl} className="quick-review-navigation inline-flex items-center gap-1 rounded-md border border-brand/50 bg-brand/10 px-2 py-1 text-xs font-semibold text-brand">
-                Berikutnya <ChevronRight className="h-3.5 w-3.5" />
-              </a>
-            ) : (
-              <span className="inline-flex items-center rounded-md bg-bg-panel px-2 py-1 text-xs text-text-secondary opacity-60" aria-disabled="true">Berikutnya →</span>
-            )}
-          </div>
-        )}
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
@@ -1134,8 +1178,30 @@ function ReviewWorkspaceApp({ initialConfig }) {
       {/* Dialog konfirmasi / blokir / revisi / arsip */}
       {dialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true"
-          aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : 'Arsipkan entri'}>
+          aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : dialog.type === 'unsaved' ? 'Draf penilaian belum disimpan' : 'Arsipkan entri'}>
           <div className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
+            {dialog.type === 'unsaved' && (
+              <>
+                <h3 className="font-heading text-base font-semibold text-text-primary">Draf Penilaian Belum Disimpan</h3>
+                <p className="text-sm text-text-secondary">
+                  Ada {Number(dialog.count ?? dialog.pointIds?.length ?? 0)} draf penilaian poin yang belum disimpan (belum ditekan Simpan penilaian).
+                  Bila Anda lanjutkan keputusan ini, draf tersebut tidak ikut terkirim dan dapat hilang setelah halaman dimuat ulang.
+                </p>
+                <ul className="list-disc pl-5 text-xs text-text-secondary">
+                  {(dialog.pointIds || []).map((id) => {
+                    const p = points.find((x) => Number(x.point_id) === Number(id));
+                    return <li key={id}>Poin #{id}{p?.text ? `: ${p.text}` : ''}</li>;
+                  })}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" data-unsaved-cancel onClick={() => setDialog(null)}
+                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                  <button type="button" data-unsaved-continue onClick={continueWithoutSaving}
+                    className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger">Tetap lanjutkan tanpa menyimpan</button>
+                </div>
+              </>
+            )}
+
             {dialog.type === 'blocked' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Persetujuan Diblokir</h3>
