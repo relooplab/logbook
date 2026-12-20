@@ -33,6 +33,31 @@ class JawabanReplyTest extends AuditSmokeTest
         ]);
     }
 
+
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
+    private function versionsForId($entryId): array
+    {
+        $entry = \App\Models\LogbookEntry::find($entryId);
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     public function test_reviewer_can_save_and_read_row_reply(): void
     {
         $this->actingAs($this->dosen)->postJson(route('logbook.jawaban-reply', $this->entrySubmitted), [
@@ -115,6 +140,7 @@ class JawabanReplyTest extends AuditSmokeTest
             ],
         ]);
         $this->actingAs($this->mhs)->put(route('logbook.update', $this->entryDraft), [
+            ...$this->versionsFor($this->entryDraft),
             'topik' => $this->entryDraft->topik,
             'tanggal_bimbingan' => now()->toDateString(),
             'riwayat_perbaikan' => [
@@ -131,6 +157,7 @@ class JawabanReplyTest extends AuditSmokeTest
         $rows[0]['dosen_reply'] = 'Tetap ada.';
         $this->entryDraft->update(['riwayat_perbaikan' => $rows]);
         $this->actingAs($this->mhs)->put(route('logbook.update', $this->entryDraft), [
+            ...$this->versionsFor($this->entryDraft),
             'topik' => $this->entryDraft->topik,
             'tanggal_bimbingan' => now()->toDateString(),
             'riwayat_perbaikan' => [
@@ -392,7 +419,7 @@ class JawabanReplyTest extends AuditSmokeTest
             'resolution_status' => PdfComment::STATUS_ADDRESSED, 'is_resolved' => false,
         ]);
 
-        $out = $this->actingAs($mhs5)->postJson(route('logbook.annotations.pull', $draft))
+        $out = $this->actingAs($mhs5)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk();
         $this->assertSame(1, $out->json('pulled'));
         $this->assertSame(1, $out->json('skipped_answered'));
@@ -459,6 +486,7 @@ class JawabanReplyTest extends AuditSmokeTest
             ['halaman' => 'Bab 1', 'komentar_dosen' => 'K', 'perbaikan' => 'P', 'status' => 'Sudah'],
         ]]);
         $this->actingAs($this->mhs)->put(route('logbook.update', $this->entryDraft), [
+            ...$this->versionsFor($this->entryDraft),
             'topik' => $this->entryDraft->topik,
             'tanggal_bimbingan' => now()->toDateString(),
             'riwayat_perbaikan' => [

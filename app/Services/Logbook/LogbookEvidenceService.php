@@ -16,6 +16,13 @@ class LogbookEvidenceService
 {
     public const KATEGORI = ['Progres', 'Pertanyaan', 'Kendala'];
 
+    /** Toleransi pembulatan antara boundingRect native dan fragmen (0..1). */
+    public const NATIVE_TOLERANCE = 0.01;
+
+    public const NATIVE_RECTS_MAX = 200;
+
+    public const NATIVE_SELECTED_TEXT_MAX = 500;
+
     public const SUBMIT_STATUSES = [
         LogbookEntry::PERBAIKAN_SUDAH,
         LogbookEntry::PERBAIKAN_SEBAGIAN,
@@ -91,10 +98,13 @@ class LogbookEvidenceService
 
     /**
      * Validasi & normalisasi input anotasi (W3C Web Annotation atau flat).
+     * Payload W3C dikanonisasi terhadap dokumen aktual: `target.source`,
+     * metadata, dan `selector.native` (boundingRect/rects/selectedText)
+     * dibentuk ulang atau ditolak agar tidak membuat viewer error.
      *
      * @return array{page:int,x1:float,y1:float,x2:float,y2:float,text:string,payload:?array,shape:string}
      */
-    public function normalizeAnnotationInput(array $validated): array
+    public function normalizeAnnotationInput(array $validated, ?LogbookEntry $entry = null, string $fileType = PdfComment::FILE_TYPE_DRAFT): array
     {
         $payload = $validated['payload'] ?? null;
         if (is_array($payload)) {
@@ -108,7 +118,7 @@ class LogbookEvidenceService
                     || ! isset($payload['body'][0]) || ! is_array($payload['body'][0])
                     || ($payload['body'][0]['type'] ?? null) !== 'TextualBody'
                     || ! is_string($payload['body'][0]['value'] ?? null)) {
-                    $this->failAnnotation(LogbookEntry::INVALID_PLACEMENT_MESSAGE);
+                    $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
                 }
 
                 $text = trim((string) $payload['body'][0]['value']);
@@ -129,6 +139,24 @@ class LogbookEvidenceService
                     $this->failAnnotation(LogbookEntry::INVALID_PLACEMENT_MESSAGE);
                 }
 
+                // target.source harus menunjuk entri + jenis berkas aktual.
+                $expectedSource = $entry ? $this->expectedSource($entry, $fileType) : null;
+                $source = $target['source'] ?? null;
+                if ($expectedSource !== null) {
+                    if (is_string($source) && trim($source) !== '' && $source !== $expectedSource) {
+                        $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+                    }
+                    $target['source'] = $expectedSource;
+                } elseif (! is_string($source) || trim($source) === '') {
+                    $target['source'] = $expectedSource ?? 'urn:logbook-ta:entry:0:'.$fileType;
+                }
+
+                // Native: valid atau dibentuk ulang dari fragmen; tidak pernah
+                // meneruskan nilai yang bisa membuat viewer error.
+                $selector['native'] = $this->normalizeNativePayload($selector['native'] ?? null, $geo, true);
+                $target['selector'] = $selector;
+                $payload['target'] = $target;
+
                 // Sanitasi metadata: status/verifikasi tidak pernah dari klien.
                 unset($payload['user_id'], $payload['role'], $payload['is_dosen']);
                 $payload['body'][0]['value'] = $text;
@@ -147,7 +175,11 @@ class LogbookEvidenceService
                 ];
             }
 
-            // Payload flat legacy.
+            // Payload flat legacy: key `native` di luar W3C dianggap rusak.
+            if (array_key_exists('native', $payload)) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+
             $textRaw = $payload['comment'] ?? $payload['text'] ?? $validated['comment'] ?? null;
             $text = is_string($textRaw) ? trim($textRaw) : '';
             if ($text === '' || mb_strlen($text) > 2000) {
@@ -194,6 +226,148 @@ class LogbookEvidenceService
         }
 
         return $geo + ['text' => $text, 'payload' => null, 'shape' => 'columns'];
+    }
+
+    public function expectedSource(LogbookEntry $entry, string $fileType = PdfComment::FILE_TYPE_DRAFT): string
+    {
+        return 'urn:logbook-ta:entry:'.$entry->id.':'.$fileType;
+    }
+
+    /**
+     * Kanonisasi `selector.native` agar cocok dengan fragmen & aman bagi
+     * viewer: boundingRect/rects berhingga dalam 0..1, rect di dalam bbox,
+     * union rect = bbox (toleransi pembulatan), selectedText berupa teks.
+     *
+     * @param  array{page:int,x1:float,y1:float,x2:float,y2:float}  $geo
+     */
+    public function normalizeNativePayload(mixed $native, array $geo, bool $strict = true): array
+    {
+        $fallback = $this->fallbackNative($geo);
+
+        if ($native === null) {
+            return $fallback;
+        }
+        if (! is_array($native)) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+        if ($native === []) {
+            return $fallback;
+        }
+        if (array_is_list($native)) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+
+        $type = $native['type'] ?? null;
+        if ($type === null) {
+            $type = 'area';
+        }
+        if (! is_string($type) || ! in_array($type, ['area', 'text'], true)) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+
+        $bbox = array_key_exists('boundingRect', $native) && $native['boundingRect'] !== null
+            ? $this->canonicalNativeRect($native['boundingRect'])
+            : $this->canonicalNativeRect($geo);
+
+        $tol = self::NATIVE_TOLERANCE;
+        if (abs($bbox['x1'] - $geo['x1']) > $tol || abs($bbox['y1'] - $geo['y1']) > $tol
+            || abs($bbox['x2'] - $geo['x2']) > $tol || abs($bbox['y2'] - $geo['y2']) > $tol) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+
+        if (array_key_exists('rects', $native)) {
+            if ($native['rects'] === null || ! is_array($native['rects']) || ! array_is_list($native['rects'])) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+            if (count($native['rects']) === 0) {
+                $rects = [$bbox];
+            } elseif (count($native['rects']) > self::NATIVE_RECTS_MAX) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            } else {
+                $rects = [];
+                foreach ($native['rects'] as $rect) {
+                    $rects[] = $this->canonicalNativeRect($rect);
+                }
+            }
+        } else {
+            $rects = [$bbox];
+        }
+
+        $minX = PHP_FLOAT_MAX;
+        $minY = PHP_FLOAT_MAX;
+        $maxX = -PHP_FLOAT_MAX;
+        $maxY = -PHP_FLOAT_MAX;
+        foreach ($rects as $rect) {
+            if ($rect['x1'] < $bbox['x1'] - $tol || $rect['y1'] < $bbox['y1'] - $tol
+                || $rect['x2'] > $bbox['x2'] + $tol || $rect['y2'] > $bbox['y2'] + $tol) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+            $minX = min($minX, $rect['x1']);
+            $minY = min($minY, $rect['y1']);
+            $maxX = max($maxX, $rect['x2']);
+            $maxY = max($maxY, $rect['y2']);
+        }
+        if (abs($minX - $bbox['x1']) > $tol || abs($minY - $bbox['y1']) > $tol
+            || abs($maxX - $bbox['x2']) > $tol || abs($maxY - $bbox['y2']) > $tol) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+
+        $out = [
+            'type' => $type,
+            'boundingRect' => $bbox,
+            'rects' => array_values($rects),
+        ];
+
+        if (array_key_exists('selectedText', $native) && $native['selectedText'] !== null) {
+            if (! is_string($native['selectedText'])) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+            $selected = mb_substr($native['selectedText'], 0, self::NATIVE_SELECTED_TEXT_MAX);
+            if ($selected !== '') {
+                $out['selectedText'] = $selected;
+            }
+        }
+
+        return $out;
+    }
+
+    private function fallbackNative(array $geo): array
+    {
+        $rect = $this->canonicalNativeRect($geo);
+
+        return [
+            'type' => 'area',
+            'boundingRect' => $rect,
+            'rects' => [$rect],
+        ];
+    }
+
+    private function canonicalNativeRect(mixed $rect): array
+    {
+        if (! is_array($rect)) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+        $out = [];
+        foreach (['x1', 'y1', 'x2', 'y2'] as $key) {
+            if (! array_key_exists($key, $rect) || ! is_numeric($rect[$key])) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+            $value = (float) $rect[$key];
+            if (! is_finite($value) || $value < 0 || $value > 1) {
+                $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+            }
+            $out[$key] = $value;
+        }
+        if (! ($out['x1'] < $out['x2'] && $out['y1'] < $out['y2'])) {
+            $this->failAnnotation(LogbookEntry::INVALID_ANNOTATION_PAYLOAD_MESSAGE);
+        }
+
+        return [
+            'x1' => round($out['x1'], 6),
+            'y1' => round($out['y1'], 6),
+            'x2' => round($out['x2'], 6),
+            'y2' => round($out['y2'], 6),
+        ];
     }
 
     public function parseFragmentSelector(string $value): ?array
@@ -243,7 +417,7 @@ class LogbookEvidenceService
         return ['page' => $page, 'x1' => $x1, 'y1' => $y1, 'x2' => $x2, 'y2' => $y2];
     }
 
-    public function storedAnnotationHasValidPlacement(PdfComment $comment): bool
+    public function storedAnnotationHasValidPlacement(PdfComment $comment, ?LogbookEntry $entry = null): bool
     {
         if ((int) ($comment->page_number ?? 0) < 1) {
             return false;
@@ -258,9 +432,127 @@ class LogbookEvidenceService
             if ($geo === null || $geo['page'] !== (int) $comment->page_number) {
                 return false;
             }
+            if ($entry !== null) {
+                $expected = $this->expectedSource($entry, $comment->file_type ?: PdfComment::FILE_TYPE_DRAFT);
+                $source = $payload['target']['source'] ?? null;
+                if (is_string($source) && trim($source) !== '' && $source !== $expected) {
+                    return false;
+                }
+                if (array_key_exists('native', $selector) && $selector['native'] !== null) {
+                    try {
+                        $this->normalizeNativePayload($selector['native'], $geo, true);
+                    } catch (\Throwable $e) {
+                        return false;
+                    }
+                }
+            }
         }
 
         return true;
+    }
+
+    /**
+     * Payload aman untuk dibaca viewer (termasuk data lama): `target.source`
+     * diisi bila kosong, `selector.native` valid atau dibangun ulang dari
+     * fragmen/kolom, `selectedText` hanya teks. Tidak menulis DB.
+     */
+    public function viewerPayload(PdfComment $comment): array
+    {
+        $entryId = (int) $comment->logbook_entry_id;
+        $fileType = $comment->file_type ?: PdfComment::FILE_TYPE_DRAFT;
+        $source = 'urn:logbook-ta:entry:'.$entryId.':'.$fileType;
+        $payload = $comment->payload;
+
+        $isW3c = is_array($payload) && (
+            array_key_exists('body', $payload)
+            || array_key_exists('target', $payload)
+            || ($payload['type'] ?? null) === 'Annotation'
+        );
+
+        if (! $isW3c) {
+            $geo = $this->columnGeometry($comment);
+            if (is_array($payload) && $geo === null) {
+                if (array_key_exists('comment', $payload)) {
+                    $payload['comment'] = $comment->comment;
+                }
+                if (array_key_exists('text', $payload)) {
+                    $payload['text'] = $comment->comment;
+                }
+
+                return $payload;
+            }
+
+            // Flat lama / tanpa payload: bangun bentuk W3C aman dari kolom
+            // agar viewer tetap menampilkan teks dan sorotan.
+            $payload = $comment->buildPayloadFromColumns();
+            $payload['body'][0]['value'] = $comment->comment;
+            if ($geo !== null) {
+                $payload['target']['source'] = $source;
+                $payload['target']['selector']['value'] = sprintf(
+                    'page=%d&xywh=normalized:%.6F,%.6F,%.6F,%.6F',
+                    $geo['page'], $geo['x1'], $geo['y1'], $geo['x2'], $geo['y2']
+                );
+                $payload['target']['selector']['native'] = $this->fallbackNative($geo);
+            }
+
+            return $payload;
+        }
+
+        if (! isset($payload['body'][0]) || ! is_array($payload['body'][0])) {
+            $payload = $comment->buildPayloadFromColumns();
+        }
+        $payload['body'][0]['value'] = $comment->comment;
+        $payload['body'][0]['type'] = $payload['body'][0]['type'] ?? 'TextualBody';
+
+        $target = is_array($payload['target'] ?? null) ? $payload['target'] : [];
+        $selector = is_array($target['selector'] ?? null) ? $target['selector'] : [];
+
+        $geo = null;
+        if (is_string($selector['value'] ?? null)) {
+            $geo = $this->parseFragmentSelector($selector['value']);
+        }
+        if ($geo === null) {
+            $geo = $this->columnGeometry($comment);
+            if ($geo !== null) {
+                $selector['type'] = 'FragmentSelector';
+                $selector['conformsTo'] = 'http://www.w3.org/TR/media-frags/';
+                $selector['value'] = sprintf(
+                    'page=%d&xywh=normalized:%.6F,%.6F,%.6F,%.6F',
+                    $geo['page'], $geo['x1'], $geo['y1'], $geo['x2'], $geo['y2']
+                );
+            }
+        }
+
+        if (! is_string($target['source'] ?? null) || trim((string) $target['source']) === '') {
+            $target['source'] = $source;
+        }
+        if ($geo !== null) {
+            try {
+                $selector['native'] = $this->normalizeNativePayload($selector['native'] ?? null, $geo, true);
+            } catch (\Throwable $e) {
+                $selector['native'] = $this->fallbackNative($geo);
+            }
+        } else {
+            unset($selector['native']);
+        }
+
+        $target['type'] = $target['type'] ?? 'SpecificResource';
+        $target['selector'] = $selector;
+        $payload['target'] = $target;
+
+        return $payload;
+    }
+
+    private function columnGeometry(PdfComment $comment): ?array
+    {
+        if ($comment->page_number === null || $comment->pos_x === null || $comment->pos_y === null
+            || $comment->x2 === null || $comment->y2 === null) {
+            return null;
+        }
+
+        return $this->normalizeGeometry((int) $comment->page_number, [
+            $comment->pos_x, $comment->pos_y, $comment->x2, $comment->y2,
+        ]);
     }
 
     private function failAnnotation(string $message): never
@@ -668,7 +960,7 @@ class LogbookEvidenceService
                 }
                 $this->fail(LogbookEntry::ANOTASI_REQUIRED_MESSAGE);
             }
-            if (! $this->storedAnnotationHasValidPlacement($comment)) {
+            if (! $this->storedAnnotationHasValidPlacement($comment, $entry)) {
                 $this->fail(LogbookEntry::INVALID_PLACEMENT_MESSAGE);
             }
 
@@ -742,14 +1034,11 @@ class LogbookEvidenceService
             if (! $parent) {
                 throw ValidationException::withMessages(['parent_entry_id' => 'Pilih sesi yang dijawab dulu.']);
             }
-            if ((int) $parent->mahasiswa_ta_id !== (int) $entry->mahasiswa_ta_id) {
-                throw ValidationException::withMessages(['parent_entry_id' => 'Entri induk bukan milik program ini.']);
-            }
-            if (! in_array($parent->status, [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true)) {
-                throw ValidationException::withMessages([
-                    'parent_entry_id' => 'Entri induk sudah terkunci ('.$parent->statusLabel().') dan tidak bisa dibuka lagi.',
-                ]);
-            }
+
+            // Satu aturan rantai: induk harus kiriman yang benar-benar diminta
+            // revisi, sekeluarga program, bukan diri sendiri, bukan siklus.
+            RevisionChain::assertParentEligible($entry, $parent, (int) $entry->mahasiswa_ta_id);
+
             $activeChild = $parent->revisionChildren()
                 ->where('id', '!=', $entry->id)
                 ->whereIn('status', [

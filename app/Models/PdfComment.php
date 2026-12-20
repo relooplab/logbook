@@ -36,6 +36,7 @@ class PdfComment extends Model
         'payload',
         'file_version',
         'operation_id',
+        'operation_hash',
     ];
 
     protected function casts(): array

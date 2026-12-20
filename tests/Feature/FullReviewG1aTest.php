@@ -76,6 +76,20 @@ class FullReviewG1aTest extends TestCase
         return UploadedFile::fake()->create($name, 100, 'application/pdf');
     }
 
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     private function createLogbookDraft(array $overrides = []): LogbookEntry
     {
         $response = $this->actingAs($this->mhs)->postJson(route('logbook.store'), array_merge([
@@ -125,6 +139,7 @@ class FullReviewG1aTest extends TestCase
             'pos_y' => 0.2,
             'x2' => 0.3,
             'y2' => 0.4,
+            'content_version' => (int) ($entry->fresh()->content_version ?? 1),
             'file_version' => (int) ($entry->fresh()->file_version ?? 1),
         ], $extra))->assertCreated()->json();
     }
@@ -161,7 +176,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertArrayNotHasKey('status', $rows[0], 'Logbook baru tidak boleh punya status fiktif.');
         $this->assertSame('', $rows[0]['komentar_dosen']);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         $this->assertSame('Hal. 3', $draft->fresh()->riwayat_perbaikan[0]['halaman']);
     }
@@ -173,6 +188,7 @@ class FullReviewG1aTest extends TestCase
         $b = $this->directAnnotation($draft, 'Catatan kedua.', 1);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Kirim manual minimal',
@@ -205,12 +221,13 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame('Draf', $created['row']['status']);
 
         // Draf masih Draf -> kirim ditolak.
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))
             ->assertRedirect()->assertSessionHas('error');
         $this->assertSame(LogbookEntry::STATUS_REVISION_IN_PROGRESS, $draft->fresh()->status);
 
         // Sebagian tanpa alasan (whitespace) -> ditolak.
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [[
                 'row_id' => $rowId,
@@ -220,13 +237,14 @@ class FullReviewG1aTest extends TestCase
             ]],
         ])->assertOk();
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))
             ->assertRedirect()
             ->assertSessionHas('error', LogbookEntry::REVISI_REASON_REQUIRED_MESSAGE);
         $this->assertSame(LogbookEntry::STATUS_REVISION_IN_PROGRESS, $draft->fresh()->status);
 
         // Sebagian dengan alasan sah -> bisa dikirim, tanpa mengetik pesan dosen.
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [[
                 'row_id' => $rowId,
@@ -236,7 +254,7 @@ class FullReviewG1aTest extends TestCase
             ]],
         ])->assertOk();
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         $row = $draft->fresh()->riwayat_perbaikan[0];
         $this->assertSame('Sebagian', $row['status']);
@@ -251,6 +269,7 @@ class FullReviewG1aTest extends TestCase
         $created = $this->annotate($draft, 'Sudah sesuai arahan umum.', 1);
 
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [[
                 'row_id' => $created['row']['row_id'],
@@ -259,7 +278,7 @@ class FullReviewG1aTest extends TestCase
             ]],
         ])->assertOk();
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         $this->assertSame('Sudah sesuai arahan umum.', $draft->fresh()->riwayat_perbaikan[0]['perbaikan']);
     }
@@ -279,6 +298,7 @@ class FullReviewG1aTest extends TestCase
         $created = $this->annotate($draft, 'Metodologi sudah diperbaiki.', 2);
 
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [[
                 'anotasi_comment_id' => $created['id'],
@@ -293,7 +313,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame($source->id, $row['komentar_comment_id']);
         $this->assertSame('Perbaiki metodologi.', $row['komentar_dosen']);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
     }
 
@@ -311,6 +331,7 @@ class FullReviewG1aTest extends TestCase
         $catatanAnnotation = $this->directAnnotation($draft, 'Bukan bukti draf.', 1, $this->mhs, PdfComment::FILE_TYPE_CATATAN);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Tolak lintas',
@@ -321,6 +342,7 @@ class FullReviewG1aTest extends TestCase
         ])->assertStatus(422)->assertJsonValidationErrors('riwayat_perbaikan');
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Tolak lintas',
@@ -341,6 +363,7 @@ class FullReviewG1aTest extends TestCase
         $b = $this->directAnnotation($draft, 'Teks identik.', 2);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Lokasi beda',
@@ -354,6 +377,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft->fresh()->status);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Lokasi beda',
@@ -399,11 +423,11 @@ class FullReviewG1aTest extends TestCase
         $this->assertNull($rows[0]['halaman']);
 
         // Anotasi versi lama tidak bisa ditarik ulang / dipakai bukti.
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 0);
         $this->assertCount(1, $draft->fresh()->riwayat_perbaikan);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))
             ->assertRedirect()->assertSessionHas('error');
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft->fresh()->status);
 
@@ -416,7 +440,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame($new['id'], $rowAfter[0]['anotasi_comment_id']);
         $this->assertSame('Hal. 2', $rowAfter[0]['halaman']);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
 
         // Hapus PDF pada draf lain: teks tetap, bukti invalid, kirim ditolak.
@@ -433,7 +457,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame('Tetap disimpan.', $fresh2->riwayat_perbaikan[0]['perbaikan']);
         $this->assertArrayNotHasKey('anotasi_comment_id', $fresh2->riwayat_perbaikan[0]);
 
-        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft2))
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft2), $this->versionsFor($draft2))
             ->assertStatus(422)->assertJsonValidationErrors('lampiran');
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft2->fresh()->status);
     }
@@ -444,6 +468,7 @@ class FullReviewG1aTest extends TestCase
         $created = $this->annotate($draft, 'Bukti versi lama.', 1);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Kirim plus ganti',
@@ -505,6 +530,7 @@ class FullReviewG1aTest extends TestCase
         $draft = $this->createLogbookDraft(['topik' => 'Idempoten']);
 
         $first = $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $draft), [
+            ...$this->versionsFor($draft),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Satu anotasi.',
             'page_number' => 1,
@@ -514,6 +540,8 @@ class FullReviewG1aTest extends TestCase
         ])->assertCreated()->json();
 
         $second = $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $draft), [
+            'content_version' => 1,
+            'file_version' => 1,
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Satu anotasi.',
             'page_number' => 1,
@@ -528,16 +556,16 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame(2, $draft->fresh()->content_version);
 
         // Retry pull tetap idempoten.
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 0);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         Notification::assertSentToTimes($this->dosen, ActivityNotification::class, 1);
         Notification::assertSentToTimes($this->dosen2, ActivityNotification::class, 1);
 
         // Kirim ulang tidak menambah mutasi/notifikasi.
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertForbidden();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertForbidden();
         Notification::assertSentToTimes($this->dosen, ActivityNotification::class, 1);
         Notification::assertSentToTimes($this->dosen2, ActivityNotification::class, 1);
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
@@ -571,7 +599,6 @@ class FullReviewG1aTest extends TestCase
             ]],
             'target' => [
                 'type' => 'SpecificResource',
-                'source' => 'urn:logbook-ta:test',
                 'selector' => [
                     'type' => 'FragmentSelector',
                     'conformsTo' => 'http://www.w3.org/TR/media-frags/',
@@ -581,6 +608,7 @@ class FullReviewG1aTest extends TestCase
         ];
 
         $created = $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $draft), [
+            ...$this->versionsFor($draft),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'payload' => $payload,
         ])->assertCreated()->json();
@@ -592,6 +620,7 @@ class FullReviewG1aTest extends TestCase
 
         // Edit anotasi -> komentar, payload W3C, dan baris ikut berubah.
         $this->actingAs($this->mhs)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => 'Teks diubah dari anotasi.',
         ])->assertOk()->assertJsonPath('content_version', 3);
 
@@ -607,6 +636,7 @@ class FullReviewG1aTest extends TestCase
         $row = $draft->fresh()->riwayat_perbaikan[0];
         $row['perbaikan'] = 'Teks diubah dari kartu.';
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sinkron teks',
             'riwayat_perbaikan' => [$row],
@@ -621,6 +651,7 @@ class FullReviewG1aTest extends TestCase
 
         // Klien tidak bisa memalsukan pemilik anotasi.
         $fake = $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $draft), [
+            ...$this->versionsFor($draft),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Anotasi klaim dosen.',
             'page_number' => 2,
@@ -646,6 +677,7 @@ class FullReviewG1aTest extends TestCase
         // Autosave mengirim ulang baris yang tidak diubah: kedua teks dipertahankan.
         $row = $draft->fresh()->riwayat_perbaikan[0];
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Konflik teks lama',
             'riwayat_perbaikan' => [$row],
@@ -659,6 +691,7 @@ class FullReviewG1aTest extends TestCase
         $row = $draft->fresh()->riwayat_perbaikan[0];
         $row['perbaikan'] = 'Teks kartu C.';
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Konflik teks lama',
             'riwayat_perbaikan' => [$row],
@@ -679,7 +712,7 @@ class FullReviewG1aTest extends TestCase
             'komentar_comment_id' => $own->id,
         ]]]);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         $row = $draft->fresh()->riwayat_perbaikan[0];
         $this->assertSame($own->id, $row['anotasi_comment_id']);
@@ -698,7 +731,7 @@ class FullReviewG1aTest extends TestCase
             'komentar_comment_id' => $otherAnn->id,
         ]]]);
 
-        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft2))
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft2), $this->versionsFor($draft2))
             ->assertStatus(422)->assertJsonValidationErrors('riwayat_perbaikan');
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft2->fresh()->status);
     }
@@ -707,20 +740,22 @@ class FullReviewG1aTest extends TestCase
     {
         $draft = $this->createLogbookDraft(['topik' => 'Bukti terkunci']);
         $created = $this->annotate($draft, 'Bukti final.', 1);
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $entry = $draft->fresh();
         $comment = PdfComment::findOrFail($created['id']);
 
         $this->actingAs($this->mhs)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => 'Menimpa bukti.',
         ])->assertForbidden();
-        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment))->assertForbidden();
-        $this->actingAs($this->dosen)->deleteJson(route('pdf-comments.destroy', $comment))->assertForbidden();
+        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment), $this->versionsFor($comment))->assertForbidden();
+        $this->actingAs($this->dosen)->deleteJson(route('pdf-comments.destroy', $comment), $this->versionsFor($comment))->assertForbidden();
         $this->assertSame('Bukti final.', $comment->fresh()->comment);
         $this->assertCount(1, $entry->fresh()->riwayat_perbaikan);
 
         // Mahasiswa tidak bisa menambah anotasi bukti baru pada entri terkirim.
         $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $entry), [
+            ...$this->versionsFor($entry),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Anotasi baru.',
             'page_number' => 1,
@@ -729,6 +764,7 @@ class FullReviewG1aTest extends TestCase
 
         // Diskusi dosen tetap bisa: tambah komentar, balas, resolve, hapus komentar sendiri.
         $dosenJson = $this->actingAs($this->dosen)->postJson(route('logbook.pdf.store-comment', $entry), [
+            ...$this->versionsFor($entry),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Diskusi dosen.',
             'page_number' => 1,
@@ -755,6 +791,7 @@ class FullReviewG1aTest extends TestCase
         // Tandai sudah pernah dikirim: draf revision_in_progress basi harus ditolak.
         $draft->update(['submitted_at' => now()]);
         $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'parent_entry_id' => $parent->id,
             'tanggal_pengiriman' => now()->toDateString(),
@@ -774,6 +811,7 @@ class FullReviewG1aTest extends TestCase
         ]);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi'), [
+            ...$this->versionsFor($orphan),
             'draft_id' => $orphan->id,
             'parent_entry_id' => $approved->id,
             'tanggal_pengiriman' => now()->toDateString(),
@@ -819,19 +857,21 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame($kp->id, $entry->mahasiswa_ta_id);
 
         $this->actingAs($member)->postJson(route('logbook.pdf.store-comment', $entry), [
+            ...$this->versionsFor($entry),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'comment' => 'Catatan anggota.',
             'page_number' => 1,
             'pos_x' => 0.1, 'pos_y' => 0.1, 'x2' => 0.2, 'y2' => 0.2,
         ])->assertCreated();
 
-        $this->actingAs($member)->post(route('logbook.submit', $entry))->assertRedirect();
+        $this->actingAs($member)->post(route('logbook.submit', $entry), $this->versionsFor($entry))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $entry->fresh()->status);
 
         // Mahasiswa program TA tidak bisa menggunakan anotasi milik program KP.
         $taDraft = $this->createLogbookDraft(['topik' => 'TA beda program']);
         $kpAnn = $entry->comments()->firstOrFail();
         $this->actingAs($this->mhs)->postJson(route('logbook.store'), [
+            ...$this->versionsFor($taDraft),
             'draft_id' => $taDraft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'TA beda program',
@@ -855,7 +895,7 @@ class FullReviewG1aTest extends TestCase
 
         $this->annotate($draft, 'Catatan dari draf endpoint.', 2);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft))->assertRedirect();
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $fresh = $draft->fresh();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $fresh->status);
         $this->assertSame(1, $fresh->sesi_ke);
@@ -867,6 +907,7 @@ class FullReviewG1aTest extends TestCase
         $row = $draft2->fresh()->riwayat_perbaikan[0];
         $row['perbaikan'] = '';
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft2), [
+            ...$this->versionsFor($draft2),
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Teks kosong sengaja',
             'riwayat_perbaikan' => [$row],
@@ -875,7 +916,7 @@ class FullReviewG1aTest extends TestCase
         $this->assertSame('', $draft2->fresh()->riwayat_perbaikan[0]['perbaikan']);
         $this->assertSame('', PdfComment::findOrFail($ann['id'])->comment);
 
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft2))
+        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft2), $this->versionsFor($draft2))
             ->assertRedirect()
             ->assertSessionHas('error', LogbookEntry::ANOTASI_EMPTY_MESSAGE);
         $this->assertSame(LogbookEntry::STATUS_DRAFT, $draft2->fresh()->status);
@@ -897,6 +938,7 @@ class FullReviewG1aTest extends TestCase
         $b = $this->annotate($draft, 'Tanggapan B.', 1);
 
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [
                 [
@@ -940,6 +982,7 @@ class FullReviewG1aTest extends TestCase
             ],
         ];
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => $reordered,
         ])->assertOk();
@@ -958,6 +1001,7 @@ class FullReviewG1aTest extends TestCase
     {
         $draft = $this->createLogbookDraft(['topik' => 'Payload flat']);
         $this->actingAs($this->mhs)->postJson(route('logbook.pdf.store-comment', $draft), [
+            ...$this->versionsFor($draft),
             'file_type' => PdfComment::FILE_TYPE_DRAFT,
             'payload' => [
                 'type' => 'highlight',
@@ -994,6 +1038,7 @@ class FullReviewG1aTest extends TestCase
         ]);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'parent_entry_id' => $parent->id,
             'tanggal_pengiriman' => now()->toDateString(),

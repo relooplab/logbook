@@ -71,6 +71,31 @@ class AnotasiWajibTest extends AuditSmokeTest
         ], $overrides);
     }
 
+
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
+    private function versionsForId($entryId): array
+    {
+        $entry = \App\Models\LogbookEntry::find($entryId);
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     public function test_kirim_logbook_tanpa_kartu_dengan_pesan_ditolak(): void
     {
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
@@ -90,6 +115,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $comment = $this->makeComment($draft, 'Menambah penjelasan metode.');
 
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi beranotasi',
@@ -106,6 +132,7 @@ class AnotasiWajibTest extends AuditSmokeTest
     {
         $draft = $this->makeLogbookDraft('Sesi manual');
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi manual',
@@ -132,6 +159,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $commentOther = $this->makeComment($draft, 'Milik mahasiswa lain.', 1, $other);
 
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi cek pemilik',
@@ -143,6 +171,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $otherDraft = $this->makeLogbookDraft('Entri lain');
         $commentOtherEntry = $this->makeComment($otherDraft, 'Dari entri lain.');
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi cek pemilik',
@@ -158,6 +187,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $row = $this->rowFor($comment);
 
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi duplikat',
@@ -174,6 +204,7 @@ class AnotasiWajibTest extends AuditSmokeTest
 
         // Kartu tanpa anotasi -> ditolak server.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
@@ -189,6 +220,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         // Aturan baru: pesan dosen tidak perlu diketik ulang (komentar_dosen
         // kosong sah) — yang wajib adalah anotasi bukti + tanggapan.
         $this->actingAs($this->mhs)->post(route('logbook.store-revisi'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
@@ -204,7 +236,7 @@ class AnotasiWajibTest extends AuditSmokeTest
     {
         $draft = $this->makeLogbookDraft('Sesi edit teks');
         $comment = $this->makeComment($draft, 'Teks asli salinan.', 2);
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 1);
 
         $row = $draft->fresh()->riwayat_perbaikan[0];
@@ -216,6 +248,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         ]);
 
         $this->actingAs($this->mhs)->put(route('logbook.update', $draft), [
+            ...$this->versionsFor($draft),
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi edit teks',
             'riwayat_perbaikan' => [$edited],
@@ -226,6 +259,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $this->assertSame('Teks perbaikan diedit.', $saved['perbaikan']);
 
         $this->actingAs($this->mhs)->post(route('logbook.store'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => 'Sesi edit teks',
@@ -247,10 +281,10 @@ class AnotasiWajibTest extends AuditSmokeTest
         $commentA = $this->makeComment($draft, 'Anotasi A.', 1);
         $commentB = $this->makeComment($draft, 'Anotasi B.', 2);
 
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 2);
 
-        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $commentA))
+        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $commentA), $this->versionsFor($commentA))
             ->assertOk();
 
         $rows = $draft->fresh()->riwayat_perbaikan;
@@ -258,13 +292,13 @@ class AnotasiWajibTest extends AuditSmokeTest
         $this->assertSame($commentB->id, $rows[0]['anotasi_comment_id']);
 
         // Salin ulang: anotasi B tidak digandakan, kartu A tidak muncul lagi.
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 0);
         $this->assertCount(1, $draft->fresh()->riwayat_perbaikan);
 
         // Kartu B dihapus mahasiswa -> anotasi B yang masih ada bisa disalin lagi.
         LogbookEntry::whereKey($draft->id)->update(['riwayat_perbaikan' => null]);
-        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft))
+        $this->actingAs($this->mhs)->postJson(route('logbook.annotations.pull', $draft), $this->versionsFor($draft))
             ->assertOk()->assertJsonPath('pulled', 1);
         $rows = $draft->fresh()->riwayat_perbaikan;
         $this->assertCount(1, $rows);
@@ -288,7 +322,7 @@ class AnotasiWajibTest extends AuditSmokeTest
         $entry->update(['riwayat_perbaikan' => [$row]]);
 
         // Bukti yang sudah terkirim tidak boleh dihapus (spesifikasi G1a).
-        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment))->assertForbidden();
+        $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $comment), $this->versionsFor($comment))->assertForbidden();
 
         $this->assertCount(1, $entry->fresh()->riwayat_perbaikan);
         $this->assertNotNull($comment->fresh());
@@ -311,7 +345,7 @@ class AnotasiWajibTest extends AuditSmokeTest
             ->assertSee('Perlu anotasi');
 
         $this->actingAs($this->mhs)
-            ->post(route('logbook.submit', $draft))
+            ->post(route('logbook.submit', $draft), $this->versionsFor($draft))
             ->assertRedirect()
             ->assertSessionHas('error', LogbookEntry::ANOTASI_REQUIRED_MESSAGE);
 
@@ -337,7 +371,7 @@ class AnotasiWajibTest extends AuditSmokeTest
             ->assertSee('Anotasi hal. 2');
 
         $this->actingAs($this->mhs)
-            ->post(route('logbook.submit', $draft))
+            ->post(route('logbook.submit', $draft), $this->versionsFor($draft))
             ->assertRedirect();
 
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);

@@ -23,11 +23,37 @@ class PdfCommentEditTest extends AuditSmokeTest
         ]);
     }
 
+
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
+    private function versionsForId($entryId): array
+    {
+        $entry = \App\Models\LogbookEntry::find($entryId);
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     public function test_owner_can_edit_own_comment_on_editable_entry(): void
     {
         $comment = $this->ownComment();
 
         $this->actingAs($this->mhs)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => 'Komentar revisi.',
         ])->assertOk()->assertJson(['ok' => true, 'comment' => 'Komentar revisi.']);
 
@@ -39,6 +65,7 @@ class PdfCommentEditTest extends AuditSmokeTest
         $comment = $this->ownComment();
 
         $this->actingAs($this->mhs)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => '   ',
         ])->assertStatus(422);
 
@@ -51,6 +78,7 @@ class PdfCommentEditTest extends AuditSmokeTest
 
         // Dosen reviewer pun tidak boleh mengubah komentar milik mahasiswa.
         $this->actingAs($this->dosen)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => 'Diubah dosen.',
         ])->assertForbidden();
 
@@ -63,6 +91,7 @@ class PdfCommentEditTest extends AuditSmokeTest
         $this->entryDraft->update(['status' => LogbookEntry::STATUS_SUBMITTED, 'submitted_at' => now()]);
 
         $this->actingAs($this->mhs)->patchJson(route('pdf-comments.update', $comment), [
+            ...$this->versionsFor($comment),
             'comment' => 'Terlambat.',
         ])->assertForbidden();
     }

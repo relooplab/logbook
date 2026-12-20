@@ -58,6 +58,8 @@ class LogbookEntry extends Model
     public const INVALID_ANNOTATION_MESSAGE = 'Anotasi tidak valid untuk entri, program, atau versi berkas ini.';
     public const INVALID_PLACEMENT_MESSAGE = 'Tandai lokasi di PDF yang valid (halaman dan area) sebelum menyimpan anotasi.';
     public const INVALID_SOURCE_MESSAGE = 'Komentar dosen sumber tidak sah untuk entri dan versi ini.';
+    public const INVALID_ANNOTATION_PAYLOAD_MESSAGE = 'Payload anotasi tidak valid untuk dokumen ini. Tandai ulang lokasi di PDF lalu simpan.';
+    public const VERSION_REQUIRED_MESSAGE = 'Versi data belum dikirim. Muat ulang halaman lalu coba lagi.';
 
     public const KARTU_BELUM_LENGKAP_MESSAGE = 'Lengkapi kartu jawabannya dulu (buka PDF, tandai, lalu salin) sebelum dikirim.';
 
@@ -131,6 +133,7 @@ class LogbookEntry extends Model
         'file_version',
         'operation_id',
         'operation_actor_id',
+        'operation_hash',
     ];
 
     protected function casts(): array
@@ -205,6 +208,10 @@ class LogbookEntry extends Model
      */
     public function isEditable(): bool
     {
+        if ($this->submitted_at !== null) {
+            return false;
+        }
+
         if ($this->isLockedByActiveRevision()) {
             return false;
         }
@@ -212,7 +219,7 @@ class LogbookEntry extends Model
         // Draft biasa, atau draft revisi anak yang belum pernah di-submit
         // (status revision_in_progress dengan submitted_at masih kosong).
         return $this->status === self::STATUS_DRAFT
-            || ($this->status === self::STATUS_REVISION_IN_PROGRESS && $this->submitted_at === null);
+            || $this->status === self::STATUS_REVISION_IN_PROGRESS;
     }
 
     /**

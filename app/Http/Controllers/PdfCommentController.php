@@ -6,6 +6,7 @@ use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
 use App\Policies\LogbookEntryPolicy;
+use App\Services\Logbook\LogbookConflictException;
 use App\Services\Logbook\LogbookEvidenceService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -34,18 +35,31 @@ class PdfCommentController extends Controller
         ], 409));
     }
 
-    private function assertVersions(Request $request, LogbookEntry $entry, array $validated, bool $requireAfterReplace = false): void
+    /**
+     * Versi yang dikirim harus cocok. Untuk bukti mahasiswa (mutasi berisiko)
+     * data yang sudah berubah wajib menyertakan content_version dan (bila file
+     * pernah diganti/dilepas) file_version aktif. Diskusi dosen tidak dipaksa
+     * mengirim versi; bila dikirim tetap harus cocok. Konflik dilempar sebagai
+     * exception agar respons dibangun setelah rollback.
+     */
+    private function assertVersions(Request $request, LogbookEntry $entry, array $validated, bool $requirePresence = false): void
     {
-        if (array_key_exists('content_version', $validated) && $validated['content_version'] !== null
-            && (int) $validated['content_version'] !== (int) ($entry->content_version ?? 1)) {
-            $this->conflict($entry, LogbookEntry::STALE_VERSION_MESSAGE);
+        $hasContent = array_key_exists('content_version', $validated) && $validated['content_version'] !== null;
+        $hasFile = array_key_exists('file_version', $validated) && $validated['file_version'] !== null;
+
+        if ($requirePresence) {
+            if ((int) ($entry->content_version ?? 1) > 1 && ! $hasContent) {
+                throw new LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
+            }
+            if ((int) ($entry->file_version ?? 1) > 1 && ! $hasFile) {
+                throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+            }
         }
-        if (array_key_exists('file_version', $validated) && $validated['file_version'] !== null
-            && (int) $validated['file_version'] !== (int) ($entry->file_version ?? 1)) {
-            $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        if ($hasContent && (int) $validated['content_version'] !== (int) ($entry->content_version ?? 1)) {
+            throw new LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
         }
-        if ($requireAfterReplace && (int) ($entry->file_version ?? 1) > 1 && empty($validated['file_version'])) {
-            $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        if ($hasFile && (int) $validated['file_version'] !== (int) ($entry->file_version ?? 1)) {
+            throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
         }
     }
 
@@ -161,8 +175,8 @@ class PdfCommentController extends Controller
 
         $validated = $request->validate([
             'comment' => ['required', 'string', 'max:2000'],
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
         ]);
         $text = trim($validated['comment']);
         if ($text === '') {
@@ -170,74 +184,79 @@ class PdfCommentController extends Controller
         }
         $service = $this->evidence();
 
-        $result = DB::transaction(function () use ($request, $comment, $text, $service, $validated) {
-            $entryPreview = LogbookEntry::findOrFail($comment->logbook_entry_id);
-            MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->first();
-            $entry = LogbookEntry::whereKey($comment->logbook_entry_id)->lockForUpdate()->firstOrFail();
-            $fresh = PdfComment::with('user')->whereKey($comment->id)->lockForUpdate()->firstOrFail();
+        try {
+            $result = DB::transaction(function () use ($request, $comment, $text, $service, $validated) {
+                $entryPreview = LogbookEntry::findOrFail($comment->logbook_entry_id);
+                MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->first();
+                $entry = LogbookEntry::whereKey($comment->logbook_entry_id)->lockForUpdate()->firstOrFail();
+                $fresh = PdfComment::with('user')->whereKey($comment->id)->lockForUpdate()->firstOrFail();
 
-            abort_unless($request->user()->can('view', $entry), 403);
-            abort_unless($request->user()->id === $fresh->user_id, 403, 'Hanya penulis komentar yang dapat mengubahnya.');
+                abort_unless($request->user()->can('view', $entry), 403);
+                abort_unless($request->user()->id === $fresh->user_id, 403, 'Hanya penulis komentar yang dapat mengubahnya.');
 
-            $memberIds = $service->memberIds($entry);
-            $isStudentEvidence = $fresh->file_type === PdfComment::FILE_TYPE_DRAFT
-                && in_array((int) $fresh->user_id, $memberIds, true)
-                && ! ($fresh->user?->isDosen() ?? false);
+                $memberIds = $service->memberIds($entry);
+                $isStudentEvidence = $fresh->file_type === PdfComment::FILE_TYPE_DRAFT
+                    && in_array((int) $fresh->user_id, $memberIds, true)
+                    && ! ($fresh->user?->isDosen() ?? false);
 
-            if ($isStudentEvidence) {
-                abort_unless(
-                    $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
-                    403,
-                    'Entri sudah tidak bisa diubah.'
-                );
-                $this->assertVersions($request, $entry, $validated, true);
-                if (! $this->commentVersionValid($fresh, $entry)) {
-                    $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-                }
-            } else {
-                abort_unless($request->user()->can('update', $entry), 403, 'Entri sudah tidak bisa diubah.');
-                $this->assertVersions($request, $entry, $validated);
-                if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
-                    $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-                }
-            }
-
-            $fresh->syncText($text);
-            $fresh->save();
-
-            $row = null;
-            if ($isStudentEvidence) {
-                $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-                $matches = [];
-                foreach ($rows as $i => $candidate) {
-                    if ((int) ($candidate['anotasi_comment_id'] ?? 0) === (int) $fresh->id) {
-                        $matches[] = $i;
+                if ($isStudentEvidence) {
+                    abort_unless(
+                        $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
+                        403,
+                        'Entri sudah tidak bisa diubah.'
+                    );
+                    $this->assertVersions($request, $entry, $validated, true);
+                    if (! $this->commentVersionValid($fresh, $entry)) {
+                        throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+                    }
+                } else {
+                    abort_unless($request->user()->can('update', $entry), 403, 'Entri sudah tidak bisa diubah.');
+                    $this->assertVersions($request, $entry, $validated);
+                    if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
+                        throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
                     }
                 }
-                if (count($matches) > 1) {
-                    $this->conflict($entry, 'Anotasi tertaut ke lebih dari satu kartu.');
-                }
-                if (count($matches) === 1) {
-                    $idx = $matches[0];
-                    $rows[$idx]['perbaikan'] = $text;
-                    $row = $rows[$idx];
-                    $entry->update([
-                        'riwayat_perbaikan' => $rows ?: null,
-                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                    ]);
-                }
-            }
 
-            return ['comment' => $fresh->fresh(), 'entry' => $entry->fresh(), 'row' => $row];
-        });
+                $fresh->syncText($text);
+                $fresh->save();
+
+                $row = null;
+                if ($isStudentEvidence) {
+                    $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                    $matches = [];
+                    foreach ($rows as $i => $candidate) {
+                        if ((int) ($candidate['anotasi_comment_id'] ?? 0) === (int) $fresh->id) {
+                            $matches[] = $i;
+                        }
+                    }
+                    if (count($matches) > 1) {
+                        throw new LogbookConflictException('Anotasi tertaut ke lebih dari satu kartu.');
+                    }
+                    if (count($matches) === 1) {
+                        $idx = $matches[0];
+                        $rows[$idx]['perbaikan'] = $text;
+                        $row = $rows[$idx];
+                        $entry->update([
+                            'riwayat_perbaikan' => $rows ?: null,
+                            'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                        ]);
+                    }
+                }
+
+                return ['comment' => $fresh->fresh(), 'entry' => $entry->fresh(), 'row' => $row];
+            });
+        } catch (LogbookConflictException $e) {
+            $this->conflict(LogbookEntry::findOrFail($comment->logbook_entry_id), $e->getMessage());
+        }
 
         $freshComment = $result['comment'];
 
         return response()->json(array_merge([
             'ok' => true,
             'comment' => $freshComment->comment,
-            'payload' => $freshComment->payload,
+            'payload' => $service->viewerPayload($freshComment),
             'content_version' => (int) ($result['entry']->content_version ?? 1),
+            'file_version' => (int) ($result['entry']->file_version ?? 1),
             'row' => $result['row'] ? $service->publicRow($result['row'], $result['entry'], $freshComment) : null,
         ], [
             'viewer_url' => route('logbook.pdf-viewer', $result['entry']),
@@ -251,84 +270,89 @@ class PdfCommentController extends Controller
         $this->authorize('view', $comment->entry);
 
         $validated = $request->validate([
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
         ]);
         $service = $this->evidence();
 
-        $result = DB::transaction(function () use ($request, $comment, $service, $validated) {
-            $entryPreview = LogbookEntry::findOrFail($comment->logbook_entry_id);
-            MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->first();
-            $entry = LogbookEntry::whereKey($comment->logbook_entry_id)->lockForUpdate()->firstOrFail();
-            $fresh = PdfComment::with('user')->whereKey($comment->id)->lockForUpdate()->first();
+        try {
+            $result = DB::transaction(function () use ($request, $comment, $service, $validated) {
+                $entryPreview = LogbookEntry::findOrFail($comment->logbook_entry_id);
+                MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->first();
+                $entry = LogbookEntry::whereKey($comment->logbook_entry_id)->lockForUpdate()->firstOrFail();
+                $fresh = PdfComment::with('user')->whereKey($comment->id)->lockForUpdate()->first();
 
-            abort_unless($request->user()->can('view', $entry), 403);
-            if (! $fresh) {
-                return ['entry' => $entry, 'deleted' => false, 'changed' => false];
-            }
-
-            $memberIds = $service->memberIds($entry);
-            $isStudentAnnotation = $fresh->file_type === PdfComment::FILE_TYPE_DRAFT
-                && in_array((int) $fresh->user_id, $memberIds, true)
-                && ! ($fresh->user?->isDosen() ?? false);
-
-            if ($isStudentAnnotation) {
-                if ((int) $request->user()->id !== (int) $fresh->user_id) {
-                    abort(403, 'Bukti mahasiswa hanya dapat dihapus oleh pemiliknya.');
+                abort_unless($request->user()->can('view', $entry), 403);
+                if (! $fresh) {
+                    return ['entry' => $entry, 'deleted' => false, 'changed' => false];
                 }
-                abort_unless(
-                    $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
-                    403,
-                    'Bukti yang sudah terkirim tidak dapat dihapus.'
-                );
-                $this->assertVersions($request, $entry, $validated, true);
-                if (! $this->commentVersionValid($fresh, $entry)) {
-                    $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-                }
-            } else {
-                $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($request->user(), $entry);
-                if ((int) $request->user()->id !== (int) $fresh->user_id && ! $isReviewer) {
-                    abort(403);
-                }
-                $this->assertVersions($request, $entry, $validated);
-                if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
-                    $this->conflict($entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-                }
-            }
 
-            $commentId = (int) $fresh->id;
-            $fresh->delete();
+                $memberIds = $service->memberIds($entry);
+                $isStudentAnnotation = $fresh->file_type === PdfComment::FILE_TYPE_DRAFT
+                    && in_array((int) $fresh->user_id, $memberIds, true)
+                    && ! ($fresh->user?->isDosen() ?? false);
 
-            $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
-            $changed = false;
-            if ($isStudentAnnotation) {
-                $filtered = array_values(array_filter($rows, function ($row) use ($commentId) {
-                    return ! ((int) ($row['anotasi_comment_id'] ?? 0) === $commentId
-                        || (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId));
-                }));
-                $changed = count($filtered) !== count($rows);
-                $rows = $filtered;
-            } else {
-                foreach ($rows as $i => $row) {
-                    if ((int) ($row['komentar_comment_id'] ?? 0) === $commentId) {
-                        unset($rows[$i]['komentar_comment_id']);
-                        $changed = true;
+                if ($isStudentAnnotation) {
+                    if ((int) $request->user()->id !== (int) $fresh->user_id) {
+                        abort(403, 'Bukti mahasiswa hanya dapat dihapus oleh pemiliknya.');
+                    }
+                    abort_unless(
+                        $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
+                        403,
+                        'Bukti yang sudah terkirim tidak dapat dihapus.'
+                    );
+                    $this->assertVersions($request, $entry, $validated, true);
+                    if (! $this->commentVersionValid($fresh, $entry)) {
+                        throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+                    }
+                } else {
+                    $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($request->user(), $entry);
+                    if ((int) $request->user()->id !== (int) $fresh->user_id && ! $isReviewer) {
+                        abort(403);
+                    }
+                    $this->assertVersions($request, $entry, $validated);
+                    if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
+                        throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
                     }
                 }
-            }
-            if ($changed) {
-                $entry->update([
-                    'riwayat_perbaikan' => $rows ?: null,
-                    'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
-                ]);
-            }
 
-            return ['entry' => $entry->fresh(), 'deleted' => true, 'changed' => $changed];
-        });
+                $commentId = (int) $fresh->id;
+                $fresh->delete();
+
+                $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+                $changed = false;
+                if ($isStudentAnnotation) {
+                    $filtered = array_values(array_filter($rows, function ($row) use ($commentId) {
+                        return ! ((int) ($row['anotasi_comment_id'] ?? 0) === $commentId
+                            || (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId));
+                    }));
+                    $changed = count($filtered) !== count($rows);
+                    $rows = $filtered;
+                } else {
+                    foreach ($rows as $i => $row) {
+                        if ((int) ($row['komentar_comment_id'] ?? 0) === $commentId) {
+                            unset($rows[$i]['komentar_comment_id']);
+                            $changed = true;
+                        }
+                    }
+                }
+                if ($changed) {
+                    $entry->update([
+                        'riwayat_perbaikan' => $rows ?: null,
+                        'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                    ]);
+                }
+
+                return ['entry' => $entry->fresh(), 'deleted' => true, 'changed' => $changed];
+            });
+        } catch (LogbookConflictException $e) {
+            $this->conflict(LogbookEntry::findOrFail($comment->logbook_entry_id), $e->getMessage());
+        }
 
         return response()->json([
             'ok' => true,
             'content_version' => (int) ($result['entry']->content_version ?? 1),
+            'file_version' => (int) ($result['entry']->file_version ?? 1),
         ]);
     }
 }

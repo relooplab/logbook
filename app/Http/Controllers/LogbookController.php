@@ -17,6 +17,8 @@ use App\Notifications\ActivityNotification;
 use App\Services\AchievementService;
 use App\Services\ArchiveLogbookReview;
 use App\Services\Logbook\LogbookEvidenceService;
+use App\Services\Logbook\OperationFingerprint;
+use App\Services\Logbook\RevisionChain;
 use App\Services\LogbookReviewTransition;
 use App\Services\StorageUsageService;
 use App\Support\ProgramContext;
@@ -1626,13 +1628,12 @@ class LogbookController extends Controller
             ->with('user', 'replies.user', 'entry.mahasiswaTa.mahasiswa')
             ->orderBy('created_at')
             ->get()
-            ->map(function (PdfComment $c) {
+            ->map(function (PdfComment $c) use ($service) {
                 $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
                 // Pakai payload tersimpan bila ada (membawa `native`: tipe +
-                // multi-rect presisi highlight teks), tapi segarkan isi dan
-                // status dari kolom agar tidak basi. Fallback bangun dari kolom
-                // untuk baris lama tanpa payload.
-                $payload = $c->payload;
+                // multi-rect presisi highlight teks), aman & tervalidasi untuk
+                // viewer, lalu segarkan isi dan status dari kolom.
+                $payload = $service->viewerPayload($c);
                 if (is_array($payload) && isset($payload['body'][0]) && is_array($payload['body'][0])) {
                     $payload['body'][0]['value'] = $c->comment;
                     $payload['body'][0]['resolved'] = $status === PdfComment::STATUS_RESOLVED;
@@ -1758,24 +1759,48 @@ class LogbookController extends Controller
     {
         if (array_key_exists('content_version', $data) && $data['content_version'] !== null
             && (int) $data['content_version'] !== (int) ($entry->content_version ?? 1)) {
-            $this->lbConflict($request, $entry, LogbookEntry::STALE_VERSION_MESSAGE);
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
         }
         if ($checkFile && array_key_exists('file_version', $data) && $data['file_version'] !== null
             && (int) $data['file_version'] !== (int) ($entry->file_version ?? 1)) {
-            $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
         }
+    }
+
+    /**
+     * Satu kontrak versi untuk semua mutasi: data yang sudah berubah
+     * (content_version/file_version > 1) wajib menyertakan versi aktif; field
+     * hilang bukan pintasan. Pemanggil v1 awal (versi == 1) tetap aman.
+     */
+    private function lbRequireVersions(Request $request, LogbookEntry $entry, array $data): void
+    {
+        $hasContent = array_key_exists('content_version', $data) && $data['content_version'] !== null;
+        $hasFile = array_key_exists('file_version', $data) && $data['file_version'] !== null;
+
+        if ((int) ($entry->content_version ?? 1) > 1 && ! $hasContent) {
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
+        }
+        if ((int) ($entry->file_version ?? 1) > 1 && ! $hasFile) {
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        }
+        $this->lbAssertVersions($request, $entry, $data);
     }
 
     private function lbRequireReplacementVersion(Request $request, LogbookEntry $entry, array $data): void
     {
-        if (empty($entry->lampiran_path)) {
+        // PDF yang pernah diganti/dilepas wajib file_version aktif, termasuk
+        // saat lampiran_path kini null.
+        if ((int) ($entry->file_version ?? 1) > 1) {
+            if (! array_key_exists('file_version', $data) || $data['file_version'] === null) {
+                throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+            }
+
             return;
         }
-        if (! isset($data['content_version']) && ! isset($data['file_version'])) {
-            $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-        }
-        if ((int) ($entry->file_version ?? 1) > 1 && ! isset($data['file_version'])) {
-            $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
+        if (! empty($entry->lampiran_path)
+            && (! array_key_exists('content_version', $data) || $data['content_version'] === null)
+            && (! array_key_exists('file_version', $data) || $data['file_version'] === null)) {
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
         }
     }
 
@@ -1790,7 +1815,7 @@ class LogbookController extends Controller
 
     private function lbFindOperation(?string $opId, int $userId): ?LogbookEntry
     {
-        if (! $opId) {
+        if ($opId === null || $opId === '') {
             return null;
         }
 
@@ -1800,14 +1825,108 @@ class LogbookController extends Controller
             ->first();
     }
 
-    private function lbAssertOperationScope(LogbookEntry $opEntry, string $jenis, int $taId, ?int $parentId, int $userId): void
+    private function lbFingerprint(string $action, array $parts): string
     {
-        if ((int) $opEntry->operation_actor_id !== $userId
-            || (int) $opEntry->mahasiswa_ta_id !== $taId
-            || $opEntry->jenis !== $jenis
-            || ($parentId !== null ? (int) $opEntry->parent_entry_id !== $parentId : $opEntry->parent_entry_id !== null)) {
+        return OperationFingerprint::hash(array_merge(['action' => $action], $parts));
+    }
+
+    private function lbOperationMatches(LogbookEntry $opEntry, string $fingerprint): bool
+    {
+        return is_string($opEntry->operation_hash) && $opEntry->operation_hash !== ''
+            && hash_equals($opEntry->operation_hash, $fingerprint);
+    }
+
+    /** Retry operasi create hanya sah bila seluruh identitas operasi sama persis. */
+    private function lbReusableOperation(?LogbookEntry $opEntry, string $fingerprint): ?LogbookEntry
+    {
+        if (! $opEntry) {
+            return null;
+        }
+        if (! $this->lbOperationMatches($opEntry, $fingerprint)) {
             throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
         }
+
+        return $opEntry;
+    }
+
+    /** Endpoint update: operation_id tidak boleh dipakai ulang untuk isi/target lain. */
+    private function lbAssertOperationUpdate(?string $opId, int $userId, int $selfEntryId, string $fingerprint): void
+    {
+        if ($opId === null || $opId === '') {
+            return;
+        }
+        $opEntry = $this->lbFindOperation($opId, $userId);
+        if (! $opEntry) {
+            return;
+        }
+        if ((int) $opEntry->id !== $selfEntryId || ! $this->lbOperationMatches($opEntry, $fingerprint)) {
+            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+        }
+    }
+
+    private function lbFailActiveChild(LogbookEntry $parent, LogbookEntry $active): never
+    {
+        session()->flash('active_revision', $this->activeRevisionPayload($active));
+        throw ValidationException::withMessages([
+            'parent_entry_id' => $this->activeRevisionMessage($parent, $active),
+        ]);
+    }
+
+    /**
+     * Kunci & validasi induk revisi memakai satu aturan rantai.
+     *
+     * @return array{0:?LogbookEntry,1:bool} [induk terkunci, baru diikat]
+     */
+    private function lbResolveRevisionParent(LogbookEntry $entry, ?int $explicitParentId, int $programId): array
+    {
+        $boundId = $entry->parent_entry_id ? (int) $entry->parent_entry_id : null;
+        if ($explicitParentId !== null) {
+            if ($boundId !== null && $explicitParentId !== $boundId) {
+                throw ValidationException::withMessages(['parent_entry_id' => 'Draf ini sudah terikat ke entri induk lain.']);
+            }
+            if ($boundId === null && $explicitParentId === (int) $entry->id) {
+                throw ValidationException::withMessages(['parent_entry_id' => 'Entri tidak bisa menjadi induk dirinya sendiri.']);
+            }
+        }
+
+        $targetId = $boundId ?? $explicitParentId;
+        if ($targetId === null) {
+            return [null, false];
+        }
+
+        $parent = LogbookEntry::whereKey($targetId)->lockForUpdate()->first();
+        if (! $parent || (int) $parent->mahasiswa_ta_id !== $programId) {
+            throw ValidationException::withMessages(['parent_entry_id' => RevisionChain::PARENT_INVALID_MESSAGE]);
+        }
+        if ($active = $this->activeRevisionChild($parent, (int) $entry->id)) {
+            $this->lbFailActiveChild($parent, $active);
+        }
+
+        // Induk baru boleh masuk revision_in_progress setelah divalidasi.
+        RevisionChain::assertParentEligible($entry, $parent, $programId);
+
+        return [$parent, $boundId === null && $explicitParentId !== null];
+    }
+
+    private function lbLockRevisionParentForCreate(?int $parentId, int $programId): ?LogbookEntry
+    {
+        if ($parentId === null) {
+            return null;
+        }
+        $parent = LogbookEntry::whereKey($parentId)->lockForUpdate()->first();
+        if (! $parent || (int) $parent->mahasiswa_ta_id !== $programId) {
+            throw ValidationException::withMessages(['parent_entry_id' => RevisionChain::PARENT_INVALID_MESSAGE]);
+        }
+        if ($active = $this->activeRevisionChild($parent)) {
+            $this->lbFailActiveChild($parent, $active);
+        }
+
+        $probe = new LogbookEntry();
+        $probe->setAttribute('id', 0);
+        $probe->setAttribute('mahasiswa_ta_id', $programId);
+        RevisionChain::assertParentEligible($probe, $parent, $programId);
+
+        return $parent;
     }
 
     private function lbReusedResponse(Request $request, LogbookEntry $entry): RedirectResponse|JsonResponse
@@ -1855,7 +1974,7 @@ class LogbookController extends Controller
             'user' => $comment->user,
             'file_type' => $comment->file_type,
             'comment' => $comment->comment,
-            'payload' => $comment->payload,
+            'payload' => $this->lbEvidence()->viewerPayload($comment),
             'resolution_status' => $comment->resolution_status,
             'created_at' => $comment->created_at,
             'file_version' => (int) ($comment->file_version ?? $fresh->file_version ?? 1),
@@ -1893,15 +2012,35 @@ class LogbookController extends Controller
             ]);
         }
 
+        $commonParts = [
+            'ta_id' => (int) $ta->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'parent_id' => null,
+            'tanggal' => isset($data['tanggal_bimbingan']) ? (string) $data['tanggal_bimbingan'] : null,
+            'topik' => $data['topik'] ?? null,
+            'progres' => $data['progres_kendala'] ?? null,
+            'addressed_dosen_id' => isset($data['addressed_dosen_id']) ? (int) $data['addressed_dosen_id'] : null,
+            'rows' => OperationFingerprint::rows($data['riwayat_perbaikan'] ?? []),
+            'file_hash' => OperationFingerprint::fileHash($request->file('lampiran')),
+            'submit' => $submit,
+        ];
+        $createFp = $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_CREATE, array_merge($commonParts, [
+            'entry_id' => null, 'content_version' => null, 'file_version' => null,
+        ]));
+        $updateFp = fn (LogbookEntry $draft) => $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_UPDATE, array_merge($commonParts, [
+            'entry_id' => (int) $draft->id,
+            'content_version' => isset($data['content_version']) ? (int) $data['content_version'] : null,
+            'file_version' => isset($data['file_version']) ? (int) $data['file_version'] : null,
+        ]));
+
         $reused = false;
         try {
-            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, &$reused) {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, $createFp, $updateFp, &$reused) {
                 $ta = $this->lbLockProgram($ta);
 
-                if (! $draftId && $opId) {
-                    $opEntry = $this->lbFindOperation($opId, $userId);
+                if (! $draftId) {
+                    $opEntry = $this->lbReusableOperation($this->lbFindOperation($opId, $userId), $createFp);
                     if ($opEntry) {
-                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_LOGBOOK, (int) $ta->id, null, $userId);
                         $reused = true;
 
                         return $opEntry->fresh();
@@ -1917,15 +2056,20 @@ class LogbookController extends Controller
                         ->lockForUpdate()
                         ->first();
                     abort_unless($draft && $request->user()->can('update', $draft), 404);
-                    $this->lbAssertVersions($request, $draft, $data);
+                    $this->lbRequireVersions($request, $draft, $data);
+                    $this->lbAssertOperationUpdate($opId, $userId, (int) $draft->id, $updateFp($draft));
 
                     $old = array_values(array_filter($draft->riwayat_perbaikan ?? [], 'is_array'));
                     $rowsInput = $this->lbRowsInput($request, $data);
                     $fileUpload = $request->hasFile('lampiran');
+                    $newFileVersion = (int) ($draft->file_version ?? 1);
                     if ($fileUpload) {
                         $this->lbRequireReplacementVersion($request, $draft, $data);
                         $old = $service->invalidateRowsForFileChange($old, $draft);
-                        $draft->forceFill(['file_version' => ((int) ($draft->file_version ?? 1)) + 1])->save();
+                        // Naikkan versi di memori dulu; disimpan bersama update
+                        // final agar kegagalan validasi tidak meninggalkan versi.
+                        $newFileVersion++;
+                        $draft->setAttribute('file_version', $newFileVersion);
                     }
 
                     $sesiKe = $draft->sesi_ke ?: ((int) $ta->entries()
@@ -1943,6 +2087,7 @@ class LogbookController extends Controller
                     $draft->fill($final);
 
                     if ($submit) {
+                        $draft->setRelation('mahasiswaTa', $ta);
                         $service->assertSubmissionGuard($draft, [
                             'confirm_new' => $request->boolean('confirm_new_despite_revision'),
                         ]);
@@ -1961,9 +2106,11 @@ class LogbookController extends Controller
                     }
                     $final['riwayat_perbaikan'] = $rows ?: null;
                     $final['content_version'] = ((int) ($draft->content_version ?? 1)) + 1;
+                    $final['file_version'] = $newFileVersion;
                     if ($opId && ! $draft->operation_id) {
                         $final['operation_id'] = $opId;
                         $final['operation_actor_id'] = $userId;
+                        $final['operation_hash'] = $updateFp($draft);
                     }
                     $draft->update($final);
                     if ($fileUpload) {
@@ -1991,6 +2138,7 @@ class LogbookController extends Controller
                     'file_version' => 1,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
+                    'operation_hash' => $opId ? $createFp : null,
                 ]);
                 $rowsInput = $this->lbRowsInput($request, $data);
                 if ($rowsInput !== null) {
@@ -2005,6 +2153,8 @@ class LogbookController extends Controller
             });
         } catch (\App\Services\Logbook\LogbookConflictException $e) {
             $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
+        } catch (UniqueConstraintViolationException $e) {
+            $this->lbConflictNoEntry($request, 'Permintaan yang sama sedang diproses. Coba lagi.', $draftId ? LogbookEntry::find($draftId) : null);
         }
 
         if (! $reused) {
@@ -2066,15 +2216,34 @@ class LogbookController extends Controller
         $userId = (int) $request->user()->id;
         $opId = filled($data['operation_id'] ?? null) ? trim((string) $data['operation_id']) : null;
 
+        $commonParts = [
+            'ta_id' => (int) $ta->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'parent_id' => null,
+            'tanggal' => isset($data['tanggal_bimbingan']) ? (string) $data['tanggal_bimbingan'] : null,
+            'topik' => $data['topik'] ?? null,
+            'progres' => $data['progres_kendala'] ?? null,
+            'addressed_dosen_id' => isset($data['addressed_dosen_id']) ? (int) $data['addressed_dosen_id'] : null,
+            'rows' => OperationFingerprint::rows($data['riwayat_perbaikan'] ?? []),
+            'file_hash' => OperationFingerprint::fileHash($request->file('lampiran')),
+        ];
+        $createFp = $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_DRAFT_CREATE, array_merge($commonParts, [
+            'entry_id' => null, 'content_version' => null, 'file_version' => null,
+        ]));
+        $updateFp = fn (LogbookEntry $entry) => $this->lbFingerprint(OperationFingerprint::ACTION_LOGBOOK_UPDATE, array_merge($commonParts, [
+            'entry_id' => (int) $entry->id,
+            'content_version' => isset($data['content_version']) ? (int) $data['content_version'] : null,
+            'file_version' => isset($data['file_version']) ? (int) $data['file_version'] : null,
+        ]));
+
         $reused = false;
         try {
-            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, &$reused) {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, $createFp, $updateFp, &$reused) {
                 $ta = $this->lbLockProgram($ta);
 
-                if ($opId) {
-                    $opEntry = $this->lbFindOperation($opId, $userId);
+                if (! $draftId) {
+                    $opEntry = $this->lbReusableOperation($this->lbFindOperation($opId, $userId), $createFp);
                     if ($opEntry) {
-                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_LOGBOOK, (int) $ta->id, null, $userId);
                         $reused = true;
 
                         return $opEntry->fresh();
@@ -2090,21 +2259,29 @@ class LogbookController extends Controller
                         ->lockForUpdate()
                         ->first();
                     abort_unless($entry && $request->user()->can('update', $entry), 404);
-                    $this->lbAssertVersions($request, $entry, $data);
+                    $this->lbRequireVersions($request, $entry, $data);
+                    $this->lbAssertOperationUpdate($opId, $userId, (int) $entry->id, $updateFp($entry));
 
                     $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
                     $rowsInput = $this->lbRowsInput($request, $data);
                     $fileUpload = $request->hasFile('lampiran');
+                    $newFileVersion = (int) ($entry->file_version ?? 1);
                     if ($fileUpload) {
                         $this->lbRequireReplacementVersion($request, $entry, $data);
                         $old = $service->invalidateRowsForFileChange($old, $entry);
-                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                        $newFileVersion++;
+                        $entry->setAttribute('file_version', $newFileVersion);
+                    }
+                    // Draf endpoint wajib ber-PDF: tolak sebelum menulis apa pun.
+                    if (! $fileUpload && blank($entry->lampiran_path)) {
+                        throw ValidationException::withMessages(['lampiran' => 'Unggah file dulu.']);
                     }
                     $rows = $rowsInput !== null
                         ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
                         : $old;
                     $update = [
                         'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                        'file_version' => $newFileVersion,
                         'riwayat_perbaikan' => $rows ?: null,
                     ];
                     foreach (['tanggal_bimbingan', 'topik', 'progres_kendala'] as $key) {
@@ -2118,6 +2295,7 @@ class LogbookController extends Controller
                     if ($opId && ! $entry->operation_id) {
                         $update['operation_id'] = $opId;
                         $update['operation_actor_id'] = $userId;
+                        $update['operation_hash'] = $updateFp($entry);
                     }
                     $entry->update($update);
                     if ($fileUpload) {
@@ -2141,6 +2319,7 @@ class LogbookController extends Controller
                     'file_version' => 1,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
+                    'operation_hash' => $opId ? $createFp : null,
                 ]);
                 $rowsInput = $this->lbRowsInput($request, $data);
                 if ($rowsInput !== null) {
@@ -2155,10 +2334,8 @@ class LogbookController extends Controller
             });
         } catch (\App\Services\Logbook\LogbookConflictException $e) {
             $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
-        }
-
-        if ($entry->lampiran_path === null) {
-            throw ValidationException::withMessages(['lampiran' => 'Unggah file dulu.']);
+        } catch (UniqueConstraintViolationException $e) {
+            $this->lbConflictNoEntry($request, 'Permintaan yang sama sedang diproses. Coba lagi.', $draftId ? LogbookEntry::find($draftId) : null);
         }
 
         return response()->json($this->lbState($entry, array_merge([
@@ -2178,9 +2355,28 @@ class LogbookController extends Controller
         $draftId = ! empty($data['draft_id']) ? (int) $data['draft_id'] : null;
         $parentId = ! empty($data['parent_entry_id']) ? (int) $data['parent_entry_id'] : null;
 
+        $commonParts = [
+            'ta_id' => (int) $ta->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'tanggal' => isset($data['tanggal_pengiriman']) ? (string) $data['tanggal_pengiriman'] : null,
+            'progres' => $data['progres_kendala'] ?? null,
+            'addressed_dosen_id' => isset($data['addressed_dosen_id']) ? (int) $data['addressed_dosen_id'] : null,
+            'rows' => OperationFingerprint::rows($data['riwayat_perbaikan'] ?? []),
+            'file_hash' => OperationFingerprint::fileHash($request->file('lampiran')),
+        ];
+        $createFp = $this->lbFingerprint(OperationFingerprint::ACTION_REVISI_DRAFT_CREATE, array_merge($commonParts, [
+            'parent_id' => $parentId, 'entry_id' => null, 'content_version' => null, 'file_version' => null,
+        ]));
+        $updateFp = fn (LogbookEntry $entry) => $this->lbFingerprint(OperationFingerprint::ACTION_REVISI_UPDATE, array_merge($commonParts, [
+            'parent_id' => $entry->parent_entry_id ? (int) $entry->parent_entry_id : $parentId,
+            'entry_id' => (int) $entry->id,
+            'content_version' => isset($data['content_version']) ? (int) $data['content_version'] : null,
+            'file_version' => isset($data['file_version']) ? (int) $data['file_version'] : null,
+        ]));
+
         $reused = false;
         try {
-            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, $parentId, &$reused) {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $service, $userId, $opId, $draftId, $parentId, $createFp, $updateFp, &$reused) {
                 $ta = $this->lbLockProgram($ta);
 
                 if ($draftId) {
@@ -2191,21 +2387,31 @@ class LogbookController extends Controller
                     abort_unless($entry && (int) $entry->mahasiswa_ta_id === (int) $ta->id, 404);
                     abort_unless($request->user()->can('update', $entry), 404);
                     abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
-                    $this->lbAssertVersions($request, $entry, $data);
+                    $this->lbRequireVersions($request, $entry, $data);
+                    $this->lbAssertOperationUpdate($opId, $userId, (int) $entry->id, $updateFp($entry));
+
+                    // Induk eksplisit wajib cocok; draf yatim boleh diikat sah di sini.
+                    [$parent, $newlyBound] = $this->lbResolveRevisionParent($entry, $parentId, (int) $ta->id);
 
                     $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
                     $rowsInput = $this->lbRowsInput($request, $data);
                     $fileUpload = $request->hasFile('lampiran');
+                    $newFileVersion = (int) ($entry->file_version ?? 1);
                     if ($fileUpload) {
                         $this->lbRequireReplacementVersion($request, $entry, $data);
                         $old = $service->invalidateRowsForFileChange($old, $entry);
-                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                        $newFileVersion++;
+                        $entry->setAttribute('file_version', $newFileVersion);
+                    }
+                    if (! $fileUpload && blank($entry->lampiran_path)) {
+                        throw ValidationException::withMessages(['lampiran' => 'File perbaikan wajib diunggah.']);
                     }
                     $rows = $rowsInput !== null
                         ? $service->prepareRows($entry, $rowsInput, ['old' => $old, 'user_id' => $userId])
                         : $old;
                     $update = [
                         'content_version' => ((int) ($entry->content_version ?? 1)) + 1,
+                        'file_version' => $newFileVersion,
                         'riwayat_perbaikan' => $rows ?: null,
                     ];
                     foreach (['tanggal_pengiriman', 'progres_kendala'] as $key) {
@@ -2216,11 +2422,22 @@ class LogbookController extends Controller
                     if (! empty($data['addressed_dosen_id'])) {
                         $update['dosen_id'] = $data['addressed_dosen_id'];
                     }
+                    if ($parent) {
+                        if ($newlyBound || ! $entry->parent_entry_id) {
+                            $update['parent_entry_id'] = $parent->id;
+                            $update['topik'] = $entry->topik ?? $parent->topik;
+                        }
+                        $update['revision_round'] = RevisionChain::expectedRound($parent);
+                    }
                     if ($opId && ! $entry->operation_id) {
                         $update['operation_id'] = $opId;
                         $update['operation_actor_id'] = $userId;
+                        $update['operation_hash'] = $updateFp($entry);
                     }
                     $entry->update($update);
+                    if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
+                        $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
+                    }
                     if ($fileUpload) {
                         $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
                     }
@@ -2229,45 +2446,22 @@ class LogbookController extends Controller
                     return $entry->fresh();
                 }
 
-                if ($opId) {
-                    $opEntry = $this->lbFindOperation($opId, $userId);
-                    if ($opEntry) {
-                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_REVISI, (int) $ta->id, $parentId, $userId);
-                        $reused = true;
+                $opEntry = $this->lbReusableOperation($this->lbFindOperation($opId, $userId), $createFp);
+                if ($opEntry) {
+                    $reused = true;
 
-                        return $opEntry->fresh();
-                    }
+                    return $opEntry->fresh();
                 }
 
-                $parent = null;
-                if ($parentId) {
-                    $parent = $ta->entries()
-                        ->whereKey($parentId)
-                        ->where('id', '!=', $draftId)
-                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                        ->lockForUpdate()
-                        ->first();
-                    if (! $parent) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                        ]);
-                    }
-                    if ($activeChild = $this->activeRevisionChild($parent)) {
-                        session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                        ]);
-                    }
-                    if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                        ]);
-                    }
+                $parent = $this->lbLockRevisionParentForCreate($parentId, (int) $ta->id);
+
+                if (! $request->hasFile('lampiran')) {
+                    throw ValidationException::withMessages(['lampiran' => 'File perbaikan wajib diunggah.']);
                 }
 
                 $new = $ta->entries()->create([
                     'parent_entry_id' => $parent?->id,
-                    'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
+                    'revision_round' => RevisionChain::expectedRound($parent),
                     'sesi_ke' => null,
                     'jenis' => LogbookEntry::JENIS_REVISI,
                     'dosen_id' => $data['addressed_dosen_id']
@@ -2281,6 +2475,7 @@ class LogbookController extends Controller
                     'file_version' => 1,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
+                    'operation_hash' => $opId ? $createFp : null,
                 ]);
                 $rowsInput = $this->lbRowsInput($request, $data);
                 if ($rowsInput !== null) {
@@ -2290,18 +2485,14 @@ class LogbookController extends Controller
                 if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
                     $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
                 }
-                if ($request->hasFile('lampiran')) {
-                    $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
-                }
+                $this->storeDraftLampiran($ta, $new, $request->file('lampiran'));
 
                 return $new->fresh();
             });
         } catch (\App\Services\Logbook\LogbookConflictException $e) {
             $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
-        }
-
-        if (! $entry->lampiran_path) {
-            throw ValidationException::withMessages(['lampiran' => 'File perbaikan wajib diunggah.']);
+        } catch (UniqueConstraintViolationException $e) {
+            $this->lbConflictNoEntry($request, 'Permintaan yang sama sedang diproses. Coba lagi.', $draftId ? LogbookEntry::find($draftId) : null);
         }
 
         return response()->json($this->lbState($entry, array_merge([
@@ -2340,16 +2531,36 @@ class LogbookController extends Controller
         $draftId = ! empty($data['draft_id']) ? (int) $data['draft_id'] : null;
         $dataParentId = ! empty($data['parent_entry_id']) ? (int) $data['parent_entry_id'] : null;
 
+        $commonParts = [
+            'ta_id' => (int) $ta->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'tanggal' => isset($data['tanggal_pengiriman']) ? (string) $data['tanggal_pengiriman'] : null,
+            'progres' => $data['progres_kendala'] ?? null,
+            'addressed_dosen_id' => isset($data['addressed_dosen_id']) ? (int) $data['addressed_dosen_id'] : null,
+            'addressed_comment_status' => OperationFingerprint::canonical($data['addressed_comment_status'] ?? []),
+            'rows' => OperationFingerprint::rows($data['riwayat_perbaikan'] ?? []),
+            'file_hash' => OperationFingerprint::fileHash($request->file('lampiran')),
+            'submit' => $submit,
+        ];
+        $createFp = $this->lbFingerprint(OperationFingerprint::ACTION_REVISI_CREATE, array_merge($commonParts, [
+            'parent_id' => $dataParentId, 'entry_id' => null, 'content_version' => null, 'file_version' => null,
+        ]));
+        $updateFp = fn (LogbookEntry $entry) => $this->lbFingerprint(OperationFingerprint::ACTION_REVISI_UPDATE, array_merge($commonParts, [
+            'parent_id' => $entry->parent_entry_id ? (int) $entry->parent_entry_id : $dataParentId,
+            'entry_id' => (int) $entry->id,
+            'content_version' => isset($data['content_version']) ? (int) $data['content_version'] : null,
+            'file_version' => isset($data['file_version']) ? (int) $data['file_version'] : null,
+        ]));
+
         $reused = false;
         $parent = null;
         try {
-            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, $dataParentId, &$reused, &$parent) {
+            $entry = DB::transaction(function () use ($request, $ta, $data, $submit, $service, $userId, $opId, $draftId, $dataParentId, $createFp, $updateFp, &$reused, &$parent) {
                 $ta = $this->lbLockProgram($ta);
 
-                if (! $draftId && $opId) {
-                    $opEntry = $this->lbFindOperation($opId, $userId);
+                if (! $draftId) {
+                    $opEntry = $this->lbReusableOperation($this->lbFindOperation($opId, $userId), $createFp);
                     if ($opEntry) {
-                        $this->lbAssertOperationScope($opEntry, LogbookEntry::JENIS_REVISI, (int) $ta->id, $dataParentId, $userId);
                         $reused = true;
 
                         return $opEntry->fresh();
@@ -2357,12 +2568,6 @@ class LogbookController extends Controller
                 }
 
                 if ($draftId) {
-                    $preview = LogbookEntry::find($draftId);
-                    $sortParentId = $preview?->parent_entry_id ?: $dataParentId;
-                    $parent = $sortParentId
-                        ? LogbookEntry::whereKey($sortParentId)->lockForUpdate()->first()
-                        : null;
-
                     $entry = LogbookEntry::whereKey($draftId)
                         ->where('jenis', LogbookEntry::JENIS_REVISI)
                         ->lockForUpdate()
@@ -2370,7 +2575,8 @@ class LogbookController extends Controller
                     abort_unless($entry && (int) $entry->mahasiswa_ta_id === (int) $ta->id, 404);
                     abort_unless($request->user()->can('update', $entry), 404);
                     abort_unless($entry->isEditable() && $entry->submitted_at === null, 404);
-                    $this->lbAssertVersions($request, $entry, $data);
+                    $this->lbRequireVersions($request, $entry, $data);
+                    $this->lbAssertOperationUpdate($opId, $userId, (int) $entry->id, $updateFp($entry));
 
                     if ($submit && $request->hasFile('lampiran')
                         && ! $this->lbSubmitFileIsSame($entry, $request->file('lampiran'))) {
@@ -2379,50 +2585,18 @@ class LogbookController extends Controller
                         ]);
                     }
 
-                    if ($dataParentId !== null) {
-                        if ($entry->parent_entry_id && (int) $entry->parent_entry_id !== $dataParentId) {
-                            throw ValidationException::withMessages([
-                                'parent_entry_id' => 'Draf ini sudah terikat ke entri induk lain.',
-                            ]);
-                        }
-                        if (! $entry->parent_entry_id) {
-                            if (! $parent || (int) $parent->id !== $dataParentId
-                                || (int) $parent->mahasiswa_ta_id !== (int) $ta->id
-                                || ! in_array($parent->status, [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true)) {
-                                throw ValidationException::withMessages([
-                                    'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                                ]);
-                            }
-                            if ($activeChild = $this->activeRevisionChild($parent, $entry->id)) {
-                                session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                                throw ValidationException::withMessages([
-                                    'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                                ]);
-                            }
-                            if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                                throw ValidationException::withMessages([
-                                    'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                                ]);
-                            }
-                        }
-                    }
-
-                    if ($entry->parent_entry_id) {
-                        if (! $parent || (int) $parent->id !== (int) $entry->parent_entry_id) {
-                            $parent = LogbookEntry::whereKey($entry->parent_entry_id)->lockForUpdate()->first();
-                        }
-                        if (! $parent || (int) $parent->mahasiswa_ta_id !== (int) $ta->id) {
-                            throw ValidationException::withMessages(['parent_entry_id' => 'Entri induk bukan milik program ini.']);
-                        }
-                    }
+                    // Kunci induk setelah entri terkunci; ID eksplisit wajib cocok.
+                    [$parent, $newlyBound] = $this->lbResolveRevisionParent($entry, $dataParentId, (int) $ta->id);
 
                     $old = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
                     $rowsInput = $this->lbRowsInput($request, $data);
                     $fileUpload = $request->hasFile('lampiran') && ! $submit;
+                    $newFileVersion = (int) ($entry->file_version ?? 1);
                     if ($fileUpload) {
                         $this->lbRequireReplacementVersion($request, $entry, $data);
                         $old = $service->invalidateRowsForFileChange($old, $entry);
-                        $entry->forceFill(['file_version' => ((int) ($entry->file_version ?? 1)) + 1])->save();
+                        $newFileVersion++;
+                        $entry->setAttribute('file_version', $newFileVersion);
                     }
 
                     $dosenId = $data['addressed_dosen_id']
@@ -2432,14 +2606,18 @@ class LogbookController extends Controller
                         'topik' => $parent?->topik ?? $entry->topik,
                         'progres_kendala' => $data['progres_kendala'] ?? null,
                         'tanggal_pengiriman' => $data['tanggal_pengiriman'],
+                        'file_version' => $newFileVersion,
                     ];
                     if ($parent && ! $entry->parent_entry_id) {
                         $final['parent_entry_id'] = $parent->id;
-                        $final['revision_round'] = ($parent->revision_round ?? 0) + 1;
+                    }
+                    if ($parent) {
+                        $final['revision_round'] = RevisionChain::expectedRound($parent);
                     }
                     $entry->fill($final);
 
                     if ($submit) {
+                        $entry->setRelation('mahasiswaTa', $ta);
                         $service->assertSubmissionGuard($entry, ['parent' => $parent]);
                         $rows = $service->prepareRows($entry, $rowsInput ?? $old, [
                             'for_submit' => true, 'old' => $old, 'user_id' => $userId,
@@ -2459,12 +2637,11 @@ class LogbookController extends Controller
                     if ($opId && ! $entry->operation_id) {
                         $final['operation_id'] = $opId;
                         $final['operation_actor_id'] = $userId;
+                        $final['operation_hash'] = $updateFp($entry);
                     }
                     $entry->update($final);
 
-                    if ($parent && ! $submit && $parent->status === LogbookEntry::STATUS_REVISI) {
-                        $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
-                    } elseif ($parent && $submit && $parent->status === LogbookEntry::STATUS_REVISI) {
+                    if ($parent && $parent->status === LogbookEntry::STATUS_REVISI) {
                         $parent->update(['status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS]);
                     }
 
@@ -2472,13 +2649,31 @@ class LogbookController extends Controller
                         $this->storeDraftLampiran($ta, $entry->fresh(), $request->file('lampiran'));
                     }
                     if ($submit && $parent) {
-                        $commentIds = collect($data['addressed_comment_status'] ?? [])
-                            ->filter()->keys()->map(fn ($k) => (int) $k)->values();
+                        $rawStatus = $data['addressed_comment_status'] ?? [];
+                        $commentIds = collect(is_array($rawStatus) ? $rawStatus : [])
+                            ->filter()
+                            ->keys()
+                            ->map(fn ($k) => (int) $k)
+                            ->filter()
+                            ->values();
                         if ($commentIds->isNotEmpty()) {
-                            $parent->comments()->whereIn('id', $commentIds)->update([
-                                'resolution_status' => PdfComment::STATUS_ADDRESSED,
-                                'is_resolved' => false,
-                            ]);
+                            // Hanya sumber sah masukan dosen aktif pada versi
+                            // berlaku; bukan milik mahasiswa, versi lama, atau resolved.
+                            $validIds = $parent->comments()
+                                ->with('user')
+                                ->whereIn('id', $commentIds->all())
+                                ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
+                                ->get()
+                                ->filter(fn (PdfComment $c) => $service->isSourceCommentValid($c, $parent))
+                                ->map(fn (PdfComment $c) => (int) $c->id)
+                                ->values()
+                                ->all();
+                            if ($validIds !== []) {
+                                $parent->comments()->whereIn('id', $validIds)->update([
+                                    'resolution_status' => PdfComment::STATUS_ADDRESSED,
+                                    'is_resolved' => false,
+                                ]);
+                            }
                         }
                     }
 
@@ -2486,30 +2681,7 @@ class LogbookController extends Controller
                 }
 
                 // Tanpa draft_id: draf revisi baru.
-                $parent = null;
-                if ($dataParentId !== null) {
-                    $parent = $ta->entries()
-                        ->whereKey($dataParentId)
-                        ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
-                        ->lockForUpdate()
-                        ->first();
-                    if (! $parent) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri yang dipilih tidak bisa dijawab (bukan milik program atau statusnya tidak meminta revisi).',
-                        ]);
-                    }
-                    if ($activeChild = $this->activeRevisionChild($parent)) {
-                        session()->flash('active_revision', $this->activeRevisionPayload($activeChild));
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => $this->activeRevisionMessage($parent, $activeChild),
-                        ]);
-                    }
-                    if (($parent->revision_round ?? 0) + 1 > LogbookEntry::MAX_REVISION_ROUND) {
-                        throw ValidationException::withMessages([
-                            'parent_entry_id' => 'Entri ini sudah mencapai batas maksimal '.LogbookEntry::MAX_REVISION_ROUND.' sesi revisi.',
-                        ]);
-                    }
-                }
+                $parent = $this->lbLockRevisionParentForCreate($dataParentId, (int) $ta->id);
 
                 if ($submit) {
                     throw ValidationException::withMessages([
@@ -2519,7 +2691,7 @@ class LogbookController extends Controller
 
                 $new = $ta->entries()->create([
                     'parent_entry_id' => $parent?->id,
-                    'revision_round' => $parent ? ($parent->revision_round ?? 0) + 1 : null,
+                    'revision_round' => RevisionChain::expectedRound($parent),
                     'sesi_ke' => null,
                     'jenis' => LogbookEntry::JENIS_REVISI,
                     'dosen_id' => $data['addressed_dosen_id']
@@ -2533,6 +2705,7 @@ class LogbookController extends Controller
                     'file_version' => 1,
                     'operation_id' => $opId,
                     'operation_actor_id' => $opId ? $userId : null,
+                    'operation_hash' => $opId ? $createFp : null,
                 ]);
                 $rowsInput = $this->lbRowsInput($request, $data);
                 if ($rowsInput !== null) {
@@ -2550,6 +2723,8 @@ class LogbookController extends Controller
             });
         } catch (\App\Services\Logbook\LogbookConflictException $e) {
             $this->lbConflictNoEntry($request, $e->getMessage(), $draftId ? LogbookEntry::find($draftId) : null);
+        } catch (UniqueConstraintViolationException $e) {
+            $this->lbConflictNoEntry($request, 'Permintaan yang sama sedang diproses. Coba lagi.', $draftId ? LogbookEntry::find($draftId) : null);
         }
 
         if (! $reused) {
@@ -2610,16 +2785,26 @@ class LogbookController extends Controller
             $result = DB::transaction(function () use ($request, $logbook, $data, $service, $userId, $taId) {
                 MahasiswaTa::whereKey($taId)->lockForUpdate()->first();
                 $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                abort_unless((int) $fresh->mahasiswa_ta_id === $taId, 404);
                 abort_unless($request->user()->can('update', $fresh), 403);
-                $this->lbAssertVersions($request, $fresh, $data);
+                $this->lbRequireVersions($request, $fresh, $data);
+
+                // Simpan draf revisi tunduk pada aturan rantai yang sama:
+                // induk sah, tanpa siklus, dan putaran = induk + 1.
+                $revisionParent = null;
+                if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
+                    [$revisionParent] = $this->lbResolveRevisionParent($fresh, null, $taId);
+                }
 
                 $old = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
                 $rowsInput = $this->lbRowsInput($request, $data);
                 $fileUpload = $request->hasFile('lampiran');
+                $newFileVersion = (int) ($fresh->file_version ?? 1);
                 if ($fileUpload) {
                     $this->lbRequireReplacementVersion($request, $fresh, $data);
                     $old = $service->invalidateRowsForFileChange($old, $fresh);
-                    $fresh->forceFill(['file_version' => ((int) ($fresh->file_version ?? 1)) + 1])->save();
+                    $newFileVersion++;
+                    $fresh->setAttribute('file_version', $newFileVersion);
                 }
 
                 $rows = $rowsInput !== null
@@ -2628,12 +2813,19 @@ class LogbookController extends Controller
 
                 $update = [
                     'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
+                    'file_version' => $newFileVersion,
                 ];
                 $resolvedCount = 0;
                 if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
                     $update['tanggal_pengiriman'] = $data['tanggal_pengiriman'];
                     $update['progres_kendala'] = $data['progres_kendala'] ?? null;
                     $update['riwayat_perbaikan'] = $rows ?: null;
+                    if ($revisionParent) {
+                        $expectedRound = RevisionChain::expectedRound($revisionParent);
+                        if ((int) ($fresh->revision_round ?? 0) !== (int) $expectedRound) {
+                            $update['revision_round'] = $expectedRound;
+                        }
+                    }
                 } else {
                     $update['tanggal_bimbingan'] = $data['tanggal_bimbingan'];
                     $update['topik'] = $data['topik'];
@@ -2646,12 +2838,18 @@ class LogbookController extends Controller
                 if ($fileUpload) {
                     $oldPath = $fresh->lampiran_path;
                     $newPath = $this->storeUniqueFile($request->file('lampiran'), 'lampiran', $fresh->id);
-                    $update['lampiran_path'] = $newPath;
-                    $update['lampiran_original_name'] = $request->file('lampiran')->getClientOriginalName();
-                    $update['lampiran_size'] = $request->file('lampiran')->getSize();
-                    $fresh->update($update);
-                    $resolvedCount = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
-                    $this->logAttachmentChange($fresh, 'lampiran_path', $oldPath, $newPath, $resolvedCount);
+                    try {
+                        $update['lampiran_path'] = $newPath;
+                        $update['lampiran_original_name'] = $request->file('lampiran')->getClientOriginalName();
+                        $update['lampiran_size'] = $request->file('lampiran')->getSize();
+                        $fresh->update($update);
+                        $resolvedCount = $this->resolveCommentsForType($fresh, PdfComment::FILE_TYPE_DRAFT);
+                        $this->logAttachmentChange($fresh, 'lampiran_path', $oldPath, $newPath, $resolvedCount);
+                    } catch (\Throwable $e) {
+                        // Jangan tinggalkan file yatim bila penyimpanan gagal.
+                        Storage::disk('local')->delete($newPath);
+                        throw $e;
+                    }
                 } else {
                     $fresh->update($update);
                 }
@@ -2684,8 +2882,8 @@ class LogbookController extends Controller
     public function removeLampiran(Request $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
         ]);
 
         $service = $this->lbEvidence();
@@ -2700,8 +2898,8 @@ class LogbookController extends Controller
                         'lampiran' => 'Entri revisi wajib memiliki file perbaikan. Gunakan "Ganti" untuk mengganti file.',
                     ]);
                 }
+                $this->lbRequireVersions($request, $fresh, $validated);
                 $this->lbRequireReplacementVersion($request, $fresh, $validated);
-                $this->lbAssertVersions($request, $fresh, $validated);
 
                 $oldPath = $fresh->lampiran_path;
                 $rows = array_values(array_filter($fresh->riwayat_perbaikan ?? [], 'is_array'));
@@ -2735,31 +2933,41 @@ class LogbookController extends Controller
 
     public function submit(Request $request, LogbookEntry $logbook): RedirectResponse|JsonResponse
     {
-        $request->validate([
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
+        $validated = $request->validate([
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
+            'parent_entry_id' => ['nullable', 'integer', 'min:1'],
             'confirm_new_despite_revision' => ['nullable', 'boolean'],
         ]);
 
         $service = $this->lbEvidence();
         $userId = (int) $request->user()->id;
-        $versionData = array_filter([
-            'content_version' => $request->filled('content_version') ? (int) $request->input('content_version') : null,
-            'file_version' => $request->filled('file_version') ? (int) $request->input('file_version') : null,
-        ], fn ($v) => $v !== null);
-
-        $preview = LogbookEntry::findOrFail($logbook->id);
-        $taId = (int) $preview->mahasiswa_ta_id;
-        $parentId = $preview->parent_entry_id;
+        $explicitParent = isset($validated['parent_entry_id']) ? (int) $validated['parent_entry_id'] : null;
 
         try {
-            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $versionData, $taId, $parentId) {
-                $ta = MahasiswaTa::whereKey($taId)->lockForUpdate()->firstOrFail();
-                $parent = $parentId ? LogbookEntry::whereKey($parentId)->lockForUpdate()->first() : null;
+            $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $validated, $explicitParent) {
                 $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                $ta = MahasiswaTa::whereKey($fresh->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
                 abort_unless($request->user()->can('submit', $fresh), 403);
                 abort_unless($fresh->isEditable() && $fresh->submitted_at === null, 403);
-                $this->lbAssertVersions($request, $fresh, $versionData);
+                $this->lbRequireVersions($request, $fresh, $validated);
+
+                // Induk selalu dibaca dari bunyi entri terkunci; ID eksplisit wajib cocok.
+                $parent = null;
+                if ($fresh->jenis === LogbookEntry::JENIS_REVISI) {
+                    if ($explicitParent !== null && (int) $fresh->parent_entry_id !== $explicitParent) {
+                        throw ValidationException::withMessages([
+                            'parent_entry_id' => 'Entri induk pada permintaan tidak sama dengan entri yang dijawab draf ini.',
+                        ]);
+                    }
+                    $parent = $fresh->parent_entry_id
+                        ? LogbookEntry::whereKey($fresh->parent_entry_id)->lockForUpdate()->first()
+                        : null;
+                } elseif ($explicitParent !== null) {
+                    throw ValidationException::withMessages([
+                        'parent_entry_id' => 'Entri logbook tidak memiliki entri induk revisi.',
+                    ]);
+                }
 
                 if ($fresh->jenis === LogbookEntry::JENIS_LOGBOOK && ! $fresh->sesi_ke) {
                     $fresh->sesi_ke = (int) $ta->entries()
@@ -2767,6 +2975,7 @@ class LogbookController extends Controller
                         ->max('sesi_ke') + 1;
                 }
 
+                $fresh->setRelation('mahasiswaTa', $ta);
                 $service->assertSubmissionGuard($fresh, [
                     'confirm_new' => $request->boolean('confirm_new_despite_revision'),
                     'parent' => $parent,
@@ -2836,26 +3045,30 @@ class LogbookController extends Controller
                 $isMember = in_array($userId, $memberIds, true) && ! $request->user()->isDosen();
                 $isStudentEvidence = $isMember && $fileType === PdfComment::FILE_TYPE_DRAFT;
 
-                $norm = $service->normalizeAnnotationInput($validated);
-
                 if ($isStudentEvidence) {
                     abort_unless(
                         $request->user()->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null,
                         403,
                         'Bukti yang sudah terkirim tidak dapat ditambah atau diubah.'
                     );
-                    if (blank($entry->lampiran_path)) {
-                        throw ValidationException::withMessages(['lampiran' => 'Unggah PDF versi aktif sebelum menandai.']);
-                    }
-                    $this->lbAssertVersions($request, $entry, $validated);
-                    if ((int) ($entry->file_version ?? 1) > 1 && empty($validated['file_version'])) {
-                        $this->lbConflict($request, $entry, LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
-                    }
-                } elseif (array_key_exists('content_version', $validated) || array_key_exists('file_version', $validated)) {
-                    $this->lbAssertVersions($request, $entry, $validated);
                 } elseif ($isMember && ! $entry->isEditable()) {
+                    // Izin diskusi tidak boleh berubah hanya karena field versi dikirim.
                     abort(403, 'Entri tidak dapat diubah.');
                 }
+
+                $norm = $service->normalizeAnnotationInput($validated, $entry, $fileType);
+
+                $fingerprint = $this->lbFingerprint(OperationFingerprint::ACTION_ANNOTATION_CREATE, [
+                    'entry_id' => (int) $entry->id,
+                    'file_type' => $fileType,
+                    'content_version' => isset($validated['content_version']) ? (int) $validated['content_version'] : null,
+                    'file_version' => isset($validated['file_version']) ? (int) $validated['file_version'] : null,
+                    'text' => $norm['text'],
+                    'page' => $norm['page'],
+                    'x1' => $norm['x1'], 'y1' => $norm['y1'], 'x2' => $norm['x2'], 'y2' => $norm['y2'],
+                    'kategori' => $validated['kategori'] ?? null,
+                    'row_id' => $validated['row_id'] ?? null,
+                ]);
 
                 if ($opId) {
                     $existing = PdfComment::where('user_id', $userId)
@@ -2863,19 +3076,23 @@ class LogbookController extends Controller
                         ->lockForUpdate()
                         ->first();
                     if ($existing) {
+                        // Retry persis (kedua versi asli) setelah respons hilang:
+                        // hasil sama tanpa mutasi, kartu, versi, atau notifikasi baru.
                         if ((int) $existing->logbook_entry_id !== (int) $entry->id
                             || $existing->file_type !== $fileType
-                            || (int) ($existing->file_version ?? 0) !== (int) $service->currentFileVersion($entry)) {
-                            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+                            || ! (is_string($existing->operation_hash) && $existing->operation_hash !== ''
+                                && hash_equals($existing->operation_hash, $fingerprint))) {
+                            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk isi anotasi lain.');
                         }
-                        $same = $existing->comment === $norm['text']
-                            && (int) $existing->page_number === $norm['page']
-                            && abs((float) $existing->pos_x - $norm['x1']) < 0.000001
-                            && abs((float) $existing->pos_y - $norm['y1']) < 0.000001
-                            && abs((float) $existing->x2 - $norm['x2']) < 0.000001
-                            && abs((float) $existing->y2 - $norm['y2']) < 0.000001;
-                        if (! $same) {
-                            throw new \App\Services\Logbook\LogbookConflictException('operation_id sama dengan isi anotasi berbeda.');
+                        $originalContent = isset($validated['content_version']) ? (int) $validated['content_version'] : null;
+                        if ($originalContent === null) {
+                            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
+                        }
+                        $expectedNow = $originalContent + ($isStudentEvidence ? 1 : 0);
+                        if (blank($entry->lampiran_path)
+                            || (int) $entry->file_version !== (int) $existing->file_version
+                            || (int) $entry->content_version !== $expectedNow) {
+                            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::STALE_VERSION_MESSAGE);
                         }
                         $existingRow = null;
                         foreach (($entry->riwayat_perbaikan ?? []) as $row) {
@@ -2889,10 +3106,20 @@ class LogbookController extends Controller
                     }
                 }
 
+                if ($isStudentEvidence) {
+                    $this->lbRequireVersions($request, $entry, $validated);
+                    if (blank($entry->lampiran_path)) {
+                        throw ValidationException::withMessages(['lampiran' => 'Unggah PDF versi aktif sebelum menandai.']);
+                    }
+                } elseif (array_key_exists('content_version', $validated) || array_key_exists('file_version', $validated)) {
+                    $this->lbAssertVersions($request, $entry, $validated, false);
+                }
+
                 $comment = new PdfComment([
                     'user_id' => $userId,
                     'file_type' => $fileType,
                     'operation_id' => $opId,
+                    'operation_hash' => $opId ? $fingerprint : null,
                     'file_version' => $service->currentFileVersion($entry),
                 ]);
                 $comment->payload = $norm['payload'];
@@ -2947,6 +3174,8 @@ class LogbookController extends Controller
             });
         } catch (\App\Services\Logbook\LogbookConflictException $e) {
             $this->lbConflict($request, $logbook, $e->getMessage());
+        } catch (UniqueConstraintViolationException $e) {
+            $this->lbConflict($request, $logbook, 'Permintaan anotasi yang sama sedang diproses. Coba lagi.');
         }
 
         $comment = $result['comment'];
@@ -2975,8 +3204,8 @@ class LogbookController extends Controller
     public function pullAnnotations(Request $request, LogbookEntry $logbook): JsonResponse
     {
         $validated = $request->validate([
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
         ]);
         $this->authorize('update', $logbook);
         $service = $this->lbEvidence();
@@ -2987,7 +3216,7 @@ class LogbookController extends Controller
                 $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
                 abort_unless($request->user()->can('update', $entry), 403);
                 abort_unless($entry->isEditable() && $entry->submitted_at === null, 403);
-                $this->lbAssertVersions($request, $entry, $validated);
+                $this->lbRequireVersions($request, $entry, $validated);
 
                 $memberIds = $service->memberIds($entry);
                 $commentsQuery = $entry->comments()

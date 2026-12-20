@@ -118,6 +118,8 @@ class RevisiRecipientTest extends TestCase
             'addressed_dosen_id' => $recipientId,
             'submit' => $submit ? 1 : null,
             'tanggal_pengiriman' => now()->toDateString(),
+            'content_version' => (int) $draft->fresh()->content_version,
+            'file_version' => (int) $draft->fresh()->file_version,
             'progres_kendala' => 'Perbaikan sudah dikerjakan sesuai komentar dosen.',
             'riwayat_perbaikan' => [
                 [
@@ -199,6 +201,31 @@ class RevisiRecipientTest extends TestCase
         });
     }
 
+
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
+    private function versionsForId($entryId): array
+    {
+        $entry = \App\Models\LogbookEntry::find($entryId);
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     public function test_logbook_baru_email_review_menyebut_nama_dan_nim_mahasiswa(): void
     {
         Notification::fake();
@@ -241,7 +268,7 @@ class RevisiRecipientTest extends TestCase
         $entry = $this->ta->entries()->where('jenis', LogbookEntry::JENIS_LOGBOOK)->latest('id')->firstOrFail();
         Notification::assertNothingSent();
 
-        $this->post(route('logbook.submit', $entry))->assertRedirect();
+        $this->post(route('logbook.submit', $entry), $this->versionsFor($entry))->assertRedirect();
         $this->assertReviewEmail($this->penguji, $entry, 'entri logbook sesi '.$entry->sesi_ke);
         $this->assertReviewEmail($this->pembimbing, $entry, 'entri logbook sesi '.$entry->sesi_ke);
     }
@@ -300,7 +327,7 @@ class RevisiRecipientTest extends TestCase
         $this->assertSame(0, $this->penguji->fresh()->notifications()->count());
         $this->assertFalse($this->penguji->can('review', $entry));
 
-        $this->actingAs($this->mahasiswa)->post(route('logbook.submit', $entry))->assertRedirect();
+        $this->actingAs($this->mahasiswa)->post(route('logbook.submit', $entry), $this->versionsFor($entry))->assertRedirect();
         $this->assertTrue($this->penguji->can('review', $entry->fresh()));
         $this->assertSame(1, $this->penguji->fresh()->notifications()->count());
         $this->assertSame(1, $this->pembimbing->fresh()->notifications()->count());

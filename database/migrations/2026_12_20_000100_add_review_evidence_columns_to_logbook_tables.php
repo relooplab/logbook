@@ -32,6 +32,9 @@ return new class extends Migration
             if (! Schema::hasColumn('logbook_entries', 'operation_actor_id')) {
                 $table->unsignedBigInteger('operation_actor_id')->nullable();
             }
+            if (! Schema::hasColumn('logbook_entries', 'operation_hash')) {
+                $table->string('operation_hash', 64)->nullable();
+            }
         });
 
         if (! $this->hasIndex('logbook_entries', 'logbook_entries_operation_actor_operation_unique')) {
@@ -51,6 +54,9 @@ return new class extends Migration
             }
             if (! Schema::hasColumn('pdf_comments', 'operation_id')) {
                 $table->string('operation_id', 100)->nullable();
+            }
+            if (! Schema::hasColumn('pdf_comments', 'operation_hash')) {
+                $table->string('operation_hash', 64)->nullable();
             }
         });
 
@@ -82,6 +88,9 @@ return new class extends Migration
         }
 
         Schema::table('pdf_comments', function (Blueprint $table) {
+            if (Schema::hasColumn('pdf_comments', 'operation_hash')) {
+                $table->dropColumn('operation_hash');
+            }
             if (Schema::hasColumn('pdf_comments', 'operation_id')) {
                 $table->dropColumn('operation_id');
             }
@@ -102,6 +111,9 @@ return new class extends Migration
         }
 
         Schema::table('logbook_entries', function (Blueprint $table) {
+            if (Schema::hasColumn('logbook_entries', 'operation_hash')) {
+                $table->dropColumn('operation_hash');
+            }
             if (Schema::hasColumn('logbook_entries', 'operation_actor_id')) {
                 $table->dropColumn('operation_actor_id');
             }

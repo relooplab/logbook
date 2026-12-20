@@ -29,9 +29,9 @@ class ReviewEvidenceRules
     public static function versionRules(): array
     {
         return [
-            'content_version' => ['nullable', 'integer', 'min:1'],
-            'file_version' => ['nullable', 'integer', 'min:1'],
-            'operation_id' => ['nullable', 'string', 'max:100'],
+            'content_version' => ['sometimes', 'integer', 'min:1'],
+            'file_version' => ['sometimes', 'integer', 'min:1'],
+            'operation_id' => ['nullable', 'string', 'max:100', 'not_in:0'],
         ];
     }
 

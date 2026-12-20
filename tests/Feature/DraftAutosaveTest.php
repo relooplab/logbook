@@ -26,6 +26,31 @@ class DraftAutosaveTest extends AuditSmokeTest
         ], $overrides);
     }
 
+
+    /** Versi aktif entri untuk payload mutasi (kontrak G1a-R2). */
+    private function versionsFor($target): array
+    {
+        $entry = $target instanceof \App\Models\LogbookEntry
+            ? $target->fresh()
+            : \App\Models\LogbookEntry::find($target->logbook_entry_id);
+        $entry ??= $target->fresh();
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
+    private function versionsForId($entryId): array
+    {
+        $entry = \App\Models\LogbookEntry::find($entryId);
+
+        return [
+            'content_version' => (int) ($entry->content_version ?? 1),
+            'file_version' => (int) ($entry->file_version ?? 1),
+        ];
+    }
+
     public function test_store_returns_json_for_draft_and_creates_once(): void
     {
         $before = LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)
@@ -99,6 +124,7 @@ class DraftAutosaveTest extends AuditSmokeTest
 
         $this->actingAs($this->mhs)
             ->putJson(route('logbook.update', $entry), [
+            ...$this->versionsFor($entry),
                 'tanggal_bimbingan' => now()->toDateString(),
                 'topik' => 'Topik edit autosave',
                 'progres_kendala' => 'pesan',
@@ -137,6 +163,7 @@ class DraftAutosaveTest extends AuditSmokeTest
 
         $this->actingAs($this->dosen)
             ->putJson(route('logbook.update', $entry), [
+            ...$this->versionsFor($entry),
                 'tanggal_bimbingan' => now()->toDateString(),
                 'topik' => 'Coba curi',
             ])
@@ -188,6 +215,7 @@ class DraftAutosaveTest extends AuditSmokeTest
         // Autosave berikutnya membawa draft_id → baris sama, tanpa duplikat anak.
         $this->actingAs($this->mhs)
             ->postJson(route('logbook.store-revisi'), [
+            ...$this->versionsForId($first),
                 'draft_id' => $first,
                 'parent_entry_id' => $this->entrySubmitted->id,
                 'tanggal_pengiriman' => now()->toDateString(),
@@ -296,6 +324,7 @@ class DraftAutosaveTest extends AuditSmokeTest
         ]);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi'), [
+            ...$this->versionsFor($draft),
             'draft_id' => $draft->id,
             'parent_entry_id' => $this->entrySubmitted->id,
             'tanggal_pengiriman' => now()->toDateString(),
