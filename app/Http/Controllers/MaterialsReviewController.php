@@ -68,14 +68,24 @@ class MaterialsReviewController extends Controller
             'ids' => ['required', 'array', 'min:1', 'max:50'],
             'ids.*' => ['integer'],
             'archive_reason' => ['nullable', 'string', 'max:500'],
+            // Konfirmasi per entri (bukan flag global untuk entri lain):
+            // confirmations[entry_id] = review_token keadaan review terkini.
+            'confirmations' => ['nullable', 'array'],
+            'confirmations.*' => ['string', 'max:100'],
         ]);
 
         $entries = LogbookEntry::with('mahasiswaTa')
             ->whereIn('id', $data['ids'])
-            ->get();
+            ->get()
+            ->sortBy(fn ($e) => array_search($e->id, $data['ids'], true))
+            ->values();
 
         $diproses = 0;
+        $perluKonfirmasi = 0;
+        $diblokir = 0;
         $dilewati = 0;
+        $rincian = [];
+        $confirmations = $data['confirmations'] ?? [];
 
         foreach ($entries as $entry) {
             // Kewenangan & status program sama seperti aksi satuan.
@@ -88,15 +98,47 @@ class MaterialsReviewController extends Controller
 
             if (! $bolehReview || ! $programAktif) {
                 $dilewati++;
+                $rincian[$entry->id] = ['status' => 'dilewati', 'alasan' => 'sudah diproses atau bukan kewenangan Anda'];
 
                 continue;
             }
 
-            $ok = $data['aksi'] === 'approve'
-                ? $bulk->approve($entry, $user)
-                : $bulk->archive($entry, $user, $data['archive_reason'] ?? null);
+            if ($data['aksi'] === 'archive') {
+                $ok = $bulk->archive($entry, $user, $data['archive_reason'] ?? null);
+                $ok ? $diproses++ : $dilewati++;
+                $rincian[$entry->id] = ['status' => $ok ? 'diproses' : 'dilewati'];
 
-            $ok ? $diproses++ : $dilewati++;
+                continue;
+            }
+
+            $token = $confirmations[$entry->id] ?? null;
+            $outcome = $bulk->attemptApprove($entry, $user, is_string($token) ? $token : null);
+            $result = $outcome['result'];
+            if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+                $diproses++;
+                $rincian[$entry->id] = ['status' => 'diproses'];
+            } elseif ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_BLOCKED) {
+                $diblokir++;
+                $rincian[$entry->id] = [
+                    'status' => 'diblokir',
+                    'alasan' => $outcome['message'],
+                    'blocking_point_ids' => $outcome['payload']['blocking_point_ids'] ?? [],
+                ];
+            } elseif (in_array($result, [
+                \App\Services\Logbook\ReviewDecisionService::RESULT_CONFIRMATION,
+                \App\Services\Logbook\ReviewDecisionService::RESULT_CONFLICT,
+            ], true)) {
+                $perluKonfirmasi++;
+                $rincian[$entry->id] = [
+                    'status' => 'perlu_konfirmasi',
+                    'alasan' => $outcome['message'],
+                    'pending_point_ids' => $outcome['payload']['pending_point_ids'] ?? [],
+                    'review_token' => $outcome['payload']['review_token'] ?? null,
+                ];
+            } else {
+                $dilewati++;
+                $rincian[$entry->id] = ['status' => 'dilewati', 'alasan' => $outcome['message']];
+            }
         }
 
         // Entri yang tidak ditemukan / bukan milik dosen tetap dihitung lewat.
@@ -106,10 +148,22 @@ class MaterialsReviewController extends Controller
             ? $diproses.' entri disetujui'
             : $diproses.' entri diarsipkan';
 
+        $tambahan = [];
+        if ($perluKonfirmasi > 0) {
+            $tambahan[] = $perluKonfirmasi.' perlu konfirmasi';
+        }
+        if ($diblokir > 0) {
+            $tambahan[] = $diblokir.' diblokir';
+        }
         if ($dilewati > 0) {
-            $pesan .= ', '.$dilewati.' dilewati (sudah diproses / bukan kewenangan Anda)';
+            $tambahan[] = $dilewati.' dilewati (sudah diproses / bukan kewenangan Anda)';
+        }
+        if ($tambahan !== []) {
+            $pesan .= ', '.implode(', ', $tambahan);
         }
 
-        return back()->with($diproses > 0 ? 'success' : 'warning', $pesan.'.');
+        return back()
+            ->with($diproses > 0 ? 'success' : 'warning', $pesan.'.')
+            ->with('bulk_review_results', $rincian);
     }
 }

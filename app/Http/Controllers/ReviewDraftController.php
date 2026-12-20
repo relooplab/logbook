@@ -20,18 +20,35 @@ class ReviewDraftController extends Controller
             'feedback_dosen' => ['nullable', 'string', 'max:5000'],
             'review_decision' => ['nullable', 'in:approve,revisi,archive'],
             'archive_reason' => ['nullable', 'string', 'max:5000'],
+            'review_token' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $entry = LogbookEntry::findOrFail($validated['logbook_entry_id']);
+        $entry = LogbookEntry::with('mahasiswaTa')->findOrFail($validated['logbook_entry_id']);
+        $policy = app(\App\Policies\LogbookEntryPolicy::class);
+        $user = $request->user();
 
-        // Hanya reviewer entri ini yang boleh menyimpan draf.
-        if (! $request->user()->can('review', $entry) && ! $request->user()->can('isReviewer', $entry)) {
+        // Hanya reviewer entri ini (dosen, terikat program & penerima dari
+        // server) yang boleh menyimpan draf; mahasiswa/dosen lain 403.
+        if (! $user->isDosen() || ! $policy->isReviewer($user, $entry)) {
             abort(403);
+        }
+        $ta = $entry->mahasiswaTa;
+        if (! $ta || ! in_array($ta->status_ta, ['aktif', 'pending_approval'], true)) {
+            abort(403, 'Program belum aktif atau ditolak.');
         }
 
         // Draf hanya relevan selama entri menunggu review.
         if ($entry->status !== LogbookEntry::STATUS_SUBMITTED) {
             return response()->json(['message' => 'Entri sudah diputuskan.'], 409);
+        }
+        if (! empty($validated['review_token'])
+            && ! hash_equals(app(\App\Services\Logbook\ReviewRoundService::class)->token($entry), $validated['review_token'])) {
+            return response()->json([
+                'ok' => false,
+                'conflict' => true,
+                'message' => 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+                'review_token' => app(\App\Services\Logbook\ReviewRoundService::class)->token($entry),
+            ], 409);
         }
 
         $draft = ReviewDraft::updateOrCreate(

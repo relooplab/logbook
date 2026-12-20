@@ -789,24 +789,27 @@ class LogbookController extends Controller
     }
 
     /**
-     * Cari anotasi sumber satu baris jawaban: id tersimpan dulu (wajib
-     * milik entri ini/induknya), fallback cocok teks. Kembalikan null bila
-     * tak ada — ID palsu dari request tidak pernah dipercaya buta.
+     * Cari anotasi SUMBER dosen untuk aksi verifikasi (tandai selesai).
+     * Hanya sumber dosen sah (bukan anotasi bukti mahasiswa); ID tersimpan
+     * diprioritaskan, fallback cocok teks hanya di antara sumber dosen sah.
+     * Aksi navigasi/balas tidak memakai metode ini.
      */
     private function findRowSourceComment(LogbookEntry $logbook, array $row): ?PdfComment
     {
         $pool = $logbook->comments->merge($logbook->parentEntry?->comments ?? collect());
-        foreach (['anotasi_comment_id', 'komentar_comment_id'] as $linkKey) {
-            if (! empty($row[$linkKey])) {
-                $found = $pool->firstWhere('id', (int) $row[$linkKey]);
-                if ($found) {
-                    return $found;
-                }
+        $evidence = $this->lbEvidence();
+
+        if (! empty($row['komentar_comment_id'])) {
+            $found = $pool->firstWhere('id', (int) $row['komentar_comment_id']);
+            if ($found && $found->user?->isDosen() && $evidence->isSourceCommentValid($found, $logbook)) {
+                return $found;
             }
         }
         $text = trim((string) ($row['komentar_dosen'] ?? ''));
         if ($text !== '') {
-            return $pool->first(fn ($c) => trim((string) $c->comment) === $text);
+            return $pool->first(fn ($c) => $c->user?->isDosen()
+                && trim((string) $c->comment) === $text
+                && $evidence->isSourceCommentValid($c, $logbook));
         }
 
         return null;
@@ -1089,157 +1092,95 @@ class LogbookController extends Controller
         return back()->with('error', 'Entri ini sudah diputuskan ('.$logbook->statusLabel().'). Keputusan Anda tidak terkirim.');
     }
 
-    public function approve(Request $request, LogbookEntry $logbook, LogbookReviewTransition $transition): RedirectResponse
+    /** Petakan outcome ReviewDecisionService ke respons HTTP HTML/JSON. */
+    private function lbDecisionResponse(Request $request, array $outcome): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleDecisionRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
+        $result = $outcome['result'];
+        $payload = $outcome['payload'];
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+            if ($request->expectsJson()) {
+                return response()->json($payload, 200);
+            }
 
-        // Hanya program aktif yang bisa di-review.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
-        $validated = $request->validate(['feedback_dosen' => ['nullable', 'string', 'max:5000']]);
-
-        $transition->apply($logbook, LogbookEntry::STATUS_APPROVED, [
-            'feedback_dosen' => $validated['feedback_dosen'] ?? null,
-            'reviewed_at' => now(),
-        ]);
-        $this->resolveCommentsOnApproval($logbook);
-
-        // Reviewer bisa pembimbing atau dosen penguji (penerima revisi), jadi
-        // pesan notifikasi tidak menyebut peran tertentu.
-        $reviewerName = auth()->user()?->name;
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Entri Anda telah disetujui'.($reviewerName ? ' oleh '.$reviewerName : ' oleh dosen').'.'));
-        $logbook->notifyParties(
-            'Entri '.($logbook->jenis === 'revisi' ? 'revisi' : 'logbook sesi '.$logbook->sesi_ke).' telah disetujui.',
-            route('logbook.show', $logbook),
-            'Entri Disetujui',
-        );
-
-        // Evaluasi achievement mahasiswa.
-        if ($owner = $logbook->mahasiswaTa?->mahasiswa) {
-            app(AchievementService::class)->evaluateForUser($owner);
+            return back()->with('success', $outcome['message']);
         }
 
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_FORBIDDEN) {
+            abort(403, $outcome['message']);
+        }
 
-        return back()->with('success', 'Entri disetujui.');
+        $status = $outcome['http_status'];
+        if ($request->expectsJson()) {
+            return response()->json(array_merge($payload, [
+                'error' => $result,
+                'conflict' => true,
+                'message' => $outcome['message'],
+            ]), $status);
+        }
+
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_REPLAY) {
+            abort(403, $outcome['message']);
+        }
+
+        return back()->with('error', $outcome['message'])->with('review_conflict', $payload);
     }
 
-    public function requestRevisi(Request $request, LogbookEntry $logbook, LogbookReviewTransition $transition): RedirectResponse
+    public function approve(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleDecisionRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
+        $validated = $request->validate([
+            'feedback_dosen' => ['nullable', 'string', 'max:5000'],
+            'review_token' => ['nullable', 'string', 'max:100'],
+            'confirm_unreviewed' => ['nullable'],
+        ]);
 
-        // Hanya program aktif yang bisa di-review.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
+        $outcome = $decisions->approve($logbook, $request->user(), $validated);
 
+        return $this->lbDecisionResponse($request, $outcome);
+    }
+
+    public function requestRevisi(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
+    {
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
+            'review_token' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $transition->apply($logbook, LogbookEntry::STATUS_REVISI, [
-            'feedback_dosen' => $validated['feedback_dosen'],
-            'reviewed_at' => now(),
-        ]);
+        $outcome = $decisions->requestRevisi($logbook, $request->user(), $validated);
 
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Entri Anda diminta revisi: '.$validated['feedback_dosen']));
-        $logbook->notifyParties(
-            'Entri Anda diminta revisi: '.$validated['feedback_dosen'],
-            route('logbook.show', $logbook),
-            'Permintaan Revisi',
-        );
-
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
-
-        return back()->with('success', 'Entri dikembalikan untuk revisi.');
+        return $this->lbDecisionResponse($request, $outcome);
     }
 
-    public function archive(Request $request, LogbookEntry $logbook, ArchiveLogbookReview $archive): RedirectResponse
+    public function archive(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleDecisionRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
         $validated = $request->validate(['archive_reason' => ['nullable', 'string', 'max:5000']]);
-        $archive->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
 
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
+        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
 
-        return back()->with('success', 'Entri diarsipkan.');
+        return $this->lbDecisionResponse($request, $outcome);
     }
 
     /**
      * Batalkan persetujuan: approved → submitted agar masuk antrean review lagi.
      */
-    public function reopen(LogbookEntry $logbook): RedirectResponse
+    public function reopen(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        $this->authorize('reopen', $logbook);
+        $outcome = $decisions->reopen($logbook, $request->user());
 
-        // Hanya program aktif yang bisa dibuka kembali.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
-        abort_unless($logbook->status === LogbookEntry::STATUS_APPROVED, 422, 'Hanya entri yang sudah disetujui yang bisa dibuka kembali.');
-
-        $logbook->update([
-            'status' => LogbookEntry::STATUS_SUBMITTED,
-            'reviewed_at' => null,
-        ]);
-
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Persetujuan entri Anda dibatalkan dosen, kini kembali menunggu review.'));
-        $logbook->notifyParties(
-            'Persetujuan entri '.($logbook->jenis === 'revisi' ? 'revisi' : 'logbook sesi '.$logbook->sesi_ke).' dibatalkan dosen. Entri kembali menunggu review.',
-            route('logbook.show', $logbook),
-            'Persetujuan Dibatalkan',
-        );
-
-        return back()->with('success', 'Persetujuan dibatalkan. Entri kembali menunggu review.');
+        return $this->lbDecisionResponse($request, $outcome);
     }
 
     /**
      * Minta revisi lagi pada entri yang sudah disetujui: approved → revisi.
      */
-    public function reopenRevisi(Request $request, LogbookEntry $logbook): RedirectResponse
+    public function reopenRevisi(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        $this->authorize('reopen', $logbook);
-
-        // Hanya program aktif yang bisa dibuka kembali.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
-        abort_unless($logbook->status === LogbookEntry::STATUS_APPROVED, 422, 'Hanya entri yang sudah disetujui yang bisa diminta revisi kembali.');
-
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
         ]);
 
-        $logbook->update([
-            'status' => LogbookEntry::STATUS_REVISI,
-            'feedback_dosen' => $validated['feedback_dosen'],
-            'reviewed_at' => now(),
-        ]);
+        $outcome = $decisions->reopenRevisi($logbook, $request->user(), $validated['feedback_dosen']);
 
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Entri yang sudah disetujui diminta revisi kembali: '.$validated['feedback_dosen']));
-        $logbook->notifyParties(
-            'Entri yang sudah disetujui diminta revisi kembali: '.$validated['feedback_dosen'],
-            route('logbook.show', $logbook),
-            'Permintaan Revisi Kembali',
-        );
-
-        return back()->with('success', 'Entri dibuka kembali dan dikembalikan untuk revisi.');
+        return $this->lbDecisionResponse($request, $outcome);
     }
 
     // ---------------------------------------------------------------- pdf serve
@@ -3037,8 +2978,11 @@ class LogbookController extends Controller
 
         try {
             $entry = DB::transaction(function () use ($request, $logbook, $service, $userId, $validated, $explicitParent) {
+                // Urutan kunci konsisten: program -> entri -> induk/putaran.
+                $entryPreview = LogbookEntry::findOrFail($logbook->id);
+                $ta = MahasiswaTa::whereKey($entryPreview->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
                 $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
-                $ta = MahasiswaTa::whereKey($fresh->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
+                $fresh->setRelation('mahasiswaTa', $ta);
                 abort_unless($request->user()->can('submit', $fresh), 403);
                 abort_unless($fresh->isEditable() && $fresh->submitted_at === null, 403);
                 $this->lbRequireVersions($request, $fresh, $validated);

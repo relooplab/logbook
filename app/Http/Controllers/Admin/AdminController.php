@@ -2120,7 +2120,7 @@ class AdminController extends Controller
 
     // ---------------------------------------------------------------- bulk actions
 
-    public function bulkAction(Request $request, LogbookReviewTransition $transition): RedirectResponse
+    public function bulkAction(Request $request, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse
     {
         $validated = $request->validate([
             'ids' => ['required', 'array'],
@@ -2193,37 +2193,22 @@ class AdminController extends Controller
         $processed = 0;
         foreach ($entries as $entry) {
             if ($validated['action'] === 'approve') {
-                if (! $transition->tryApply($entry, \App\Models\LogbookEntry::STATUS_APPROVED, [
-                    'reviewed_at' => now(),
-                ])) {
+                $outcome = $decisions->approve($entry, $request->user(), [
+                    'feedback_dosen' => null,
+                ], [
+                    'admin' => true,
+                    'event_message' => 'Entri Anda telah disetujui oleh pembimbing.',
+                ]);
+                if ($outcome['result'] !== \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
                     continue;
-                }
-                $this->resolveCommentsOnApproval($entry);
-
-                $this->bestEffort(fn () => \App\Events\EntryStatusChanged::dispatch($entry, 'Entri Anda telah disetujui oleh pembimbing.'));
-                $entry->notifyParties(
-                    'Entri '.($entry->jenis === 'revisi' ? 'revisi' : 'logbook sesi '.$entry->sesi_ke).' telah disetujui.',
-                    route('logbook.show', $entry),
-                    'Entri Disetujui',
-                );
-
-                if ($owner = $entry->mahasiswaTa?->mahasiswa) {
-                    app(\App\Services\AchievementService::class)->evaluateForUser($owner);
                 }
             } else {
-                if (! $transition->tryApply($entry, \App\Models\LogbookEntry::STATUS_REVISI, [
+                $outcome = $decisions->requestRevisi($entry, $request->user(), [
                     'feedback_dosen' => $validated['feedback_dosen'],
-                    'reviewed_at' => now(),
-                ])) {
+                ], ['admin' => true]);
+                if ($outcome['result'] !== \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
                     continue;
                 }
-
-                $this->bestEffort(fn () => \App\Events\EntryStatusChanged::dispatch($entry, 'Entri Anda diminta revisi: '.$validated['feedback_dosen']));
-                $entry->notifyParties(
-                    'Entri Anda diminta revisi: '.$validated['feedback_dosen'],
-                    route('logbook.show', $entry),
-                    'Permintaan Revisi',
-                );
             }
             $processed++;
         }

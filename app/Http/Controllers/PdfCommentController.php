@@ -322,12 +322,30 @@ class PdfCommentController extends Controller
                 $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
                 $changed = false;
                 if ($isStudentAnnotation) {
-                    $filtered = array_values(array_filter($rows, function ($row) use ($commentId) {
-                        return ! ((int) ($row['anotasi_comment_id'] ?? 0) === $commentId
-                            || (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId));
-                    }));
-                    $changed = count($filtered) !== count($rows);
-                    $rows = $filtered;
+                    // Baris berikat permintaan/poin terstruktur: hapus bukti
+                    // tidak menghapus kewajiban atau teks (tetap perlu anotasi).
+                    $kept = [];
+                    foreach ($rows as $row) {
+                        $linked = (int) ($row['anotasi_comment_id'] ?? 0) === $commentId
+                            || (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId);
+                        if (! $linked) {
+                            $kept[] = $row;
+                            continue;
+                        }
+                        $structured = ! empty($row['review_request_id']) || ! empty($row['point_id']);
+                        if (! $structured) {
+                            $changed = true;
+                            continue;
+                        }
+                        unset($row['anotasi_comment_id']);
+                        if (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId) {
+                            unset($row['komentar_comment_id']);
+                        }
+                        $row['halaman'] = null;
+                        $kept[] = $row;
+                        $changed = true;
+                    }
+                    $rows = $kept;
                 } else {
                     foreach ($rows as $i => $row) {
                         if ((int) ($row['komentar_comment_id'] ?? 0) === $commentId) {

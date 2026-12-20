@@ -86,94 +86,93 @@ class QuickReviewController extends Controller
             ->with('error', 'Entri ini sudah diputuskan ('.$logbook->statusLabel().'). Keputusan Anda tidak terkirim — lanjut ke antrean.');
     }
 
+    private function quickDecisionResponse(Request $request, array $outcome, ?int $nextId, string $success): RedirectResponse|JsonResponse
+    {
+        $result = $outcome['result'];
+        $payload = $outcome['payload'];
+
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+            if ($request->expectsJson()) {
+                return response()->json($payload, 200);
+            }
+            $params = $nextId ? ['item' => $nextId] : [];
+
+            return redirect()->route('quick-review.index', $params)->with('success', $success);
+        }
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_FORBIDDEN) {
+            abort(403, $outcome['message']);
+        }
+        if ($request->expectsJson()) {
+            return response()->json(array_merge($payload, [
+                'error' => $result,
+                'conflict' => true,
+                'message' => $outcome['message'],
+            ]), $outcome['http_status']);
+        }
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_REPLAY) {
+            abort(403, $outcome['message']);
+        }
+        if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_STALE) {
+            return redirect()->route('quick-review.index')
+                ->with('error', 'Entri ini sudah diputuskan. Keputusan Anda tidak terkirim — lanjut ke antrean.');
+        }
+
+        // blocked / confirmation_required / conflict: jangan maju, tetap di item ini.
+        return redirect()->route('quick-review.index', ['item' => $outcome['entry']->id])
+            ->with('error', $outcome['message'])
+            ->with('review_conflict', $payload);
+    }
+
     /**
      * Approve & next: setujui entry lalu redirect ke antrean berikutnya.
      */
-    public function approveNext(Request $request, LogbookEntry $logbook, LogbookReviewTransition $transition): RedirectResponse
+    public function approveNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleNextRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
-
-        // Hanya program aktif yang bisa di-review.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
-        $validated = $request->validate(['feedback_dosen' => ['nullable', 'string', 'max:5000']]);
-
-        $transition->apply($logbook, LogbookEntry::STATUS_APPROVED, [
-            'feedback_dosen' => $validated['feedback_dosen'] ?? null,
-            'reviewed_at' => now(),
+        $validated = $request->validate([
+            'feedback_dosen' => ['nullable', 'string', 'max:5000'],
+            'review_token' => ['nullable', 'string', 'max:100'],
+            'confirm_unreviewed' => ['nullable'],
         ]);
-        $this->resolveCommentsOnApproval($logbook);
 
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Entri Anda telah disetujui.'));
-        $logbook->notifyParties('Entri '.($logbook->jenis === 'revisi' ? 'revisi' : 'logbook sesi '.$logbook->sesi_ke).' telah disetujui.', route('logbook.show', $logbook), 'Entri Disetujui');
-        if ($owner = $logbook->mahasiswaTa?->mahasiswa) {
-            app(AchievementService::class)->evaluateForUser($owner);
+        $outcome = $decisions->approve($logbook, $request->user(), $validated);
+        $nextId = null;
+        if ($outcome['result'] === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+            $nextId = $this->nextQueueItem($request, $outcome['entry'])['item'] ?? null;
         }
 
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
-
-        return redirect()->route('quick-review.index', $this->nextQueueItem($request, $logbook))
-            ->with('success', 'Entri disetujui. Lanjut ke berikutnya.');
+        return $this->quickDecisionResponse($request, $outcome, $nextId, 'Entri disetujui. Lanjut ke berikutnya.');
     }
 
     /**
      * Revisi & next: simpan feedback (dengan template/build dari komentar) lalu next.
      */
-    public function revisiNext(Request $request, LogbookEntry $logbook, LogbookReviewTransition $transition): RedirectResponse
+    public function revisiNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleNextRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
-
-        // Hanya program aktif yang bisa di-review.
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
+            'review_token' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $transition->apply($logbook, LogbookEntry::STATUS_REVISI, [
-            'feedback_dosen' => $validated['feedback_dosen'],
-            'reviewed_at' => now(),
-        ]);
+        $outcome = $decisions->requestRevisi($logbook, $request->user(), $validated);
+        $nextId = null;
+        if ($outcome['result'] === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+            $nextId = $this->nextQueueItem($request, $outcome['entry'])['item'] ?? null;
+        }
 
-        $this->bestEffort(fn () => EntryStatusChanged::dispatch($logbook, 'Entri Anda diminta revisi.'));
-        $logbook->notifyParties('Entri Anda diminta revisi: '.$validated['feedback_dosen'], route('logbook.show', $logbook), 'Permintaan Revisi');
-
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
-
-        return redirect()->route('quick-review.index', $this->nextQueueItem($request, $logbook))
-            ->with('success', 'Entri dikembalikan untuk revisi. Lanjut ke berikutnya.');
+        return $this->quickDecisionResponse($request, $outcome, $nextId, 'Entri dikembalikan untuk revisi. Lanjut ke berikutnya.');
     }
 
-    public function archiveNext(Request $request, LogbookEntry $logbook, \App\Services\ArchiveLogbookReview $archive): RedirectResponse
+    public function archiveNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
-        if ($stale = $this->staleNextRedirect($request, $logbook)) {
-            return $stale;
-        }
-        $this->authorize('review', $logbook);
-        abort_unless(in_array($logbook->mahasiswaTa?->status_ta, [MahasiswaTa::STATUS_AKTIF, MahasiswaTa::STATUS_PENDING_APPROVAL], true), 403, 'Program belum aktif atau ditolak.');
-
         $validated = $request->validate(['archive_reason' => ['nullable', 'string', 'max:5000']]);
-        $archive->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
 
-        // Keputusan final menghapus draf milik pengirim.
-        ReviewDraft::where('logbook_entry_id', $logbook->id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
+        $outcome = $decisions->archive($logbook, $request->user(), $validated['archive_reason'] ?? null);
+        $nextId = null;
+        if ($outcome['result'] === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+            $nextId = $this->nextQueueItem($request, $outcome['entry'])['item'] ?? null;
+        }
 
-        return redirect()->route('quick-review.index', $this->nextQueueItem($request, $logbook))
-            ->with('success', 'Entri diarsipkan. Lanjut ke berikutnya.');
+        return $this->quickDecisionResponse($request, $outcome, $nextId, 'Entri diarsipkan. Lanjut ke berikutnya.');
     }
 
     /**

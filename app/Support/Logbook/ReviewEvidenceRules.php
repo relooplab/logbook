@@ -23,6 +23,8 @@ class ReviewEvidenceRules
             $prefix.'.*.status' => ['nullable', 'in:'.implode(',', LogbookEntry::PERBAIKAN_STATUSES)],
             $prefix.'.*.kategori' => ['nullable', 'in:'.implode(',', \App\Services\Logbook\LogbookEvidenceService::KATEGORI)],
             $prefix.'.*.resolve_conflict' => ['nullable', 'in:card,annotation'],
+            $prefix.'.*.point_id' => ['nullable', 'integer', 'min:1'],
+            $prefix.'.*.review_request_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
@@ -32,6 +34,7 @@ class ReviewEvidenceRules
             'content_version' => ['sometimes', 'integer', 'min:1'],
             'file_version' => ['sometimes', 'integer', 'min:1'],
             'operation_id' => ['nullable', 'string', 'max:100', 'not_in:0'],
+            'review_token' => ['nullable', 'string', 'max:100'],
         ];
     }
 

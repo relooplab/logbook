@@ -743,13 +743,25 @@ class LogbookEvidenceService
                 }
             }
 
+            // Ikat tetap ke poin/permintaan putaran saat baris lama diedit
+            // tanpa menyertakan ulang field struktural.
+            foreach (['point_id', 'review_request_id'] as $key) {
+                if (! array_key_exists($key, $row) && $old !== null && ! empty($old[$key])) {
+                    $row[$key] = (int) $old[$key];
+                } elseif (array_key_exists($key, $row) && $row[$key] === null) {
+                    unset($row[$key]);
+                } elseif (array_key_exists($key, $row)) {
+                    $row[$key] = (int) $row[$key];
+                }
+            }
+
             unset($row['perlu_anotasi']);
             $prepared[] = $row;
         }
 
         $this->assertNoDuplicates($prepared);
 
-        return $prepared;
+        return app(ReviewRoundService::class)->validateRowBindings($entry, $prepared);
     }
 
     private function onlyKnownKeys(array $row): array
@@ -757,6 +769,7 @@ class LogbookEvidenceService
         $allowed = [
             'row_id', 'anotasi_comment_id', 'komentar_comment_id', 'halaman',
             'komentar_dosen', 'perbaikan', 'status', 'kategori', 'resolve_conflict',
+            'point_id', 'review_request_id',
         ];
 
         return array_intersect_key($row, array_flip($allowed));
@@ -1002,6 +1015,12 @@ class LogbookEvidenceService
             $this->fail(LogbookEntry::ANOTASI_EMPTY_MESSAGE);
         }
 
+        // G1b: binding poin/permintaan + kelengkapan jawaban per permintaan
+        // aktif pada induk/putaran berjalan (semua jalur submit memakai ini).
+        $rounds = app(ReviewRoundService::class);
+        $rounds->validateRowBindings($entry, $rows);
+        $rounds->assertCoverage($entry, $rows);
+
         foreach ($this->requirementHooks as $hook) {
             $hook($entry, $rows, $context);
         }
@@ -1126,6 +1145,8 @@ class LogbookEvidenceService
 
         return [
             'row_id' => $row['row_id'] ?? null,
+            'point_id' => isset($row['point_id']) && (int) $row['point_id'] > 0 ? (int) $row['point_id'] : null,
+            'review_request_id' => isset($row['review_request_id']) && (int) $row['review_request_id'] > 0 ? (int) $row['review_request_id'] : null,
             'anotasi_comment_id' => $annotationId,
             'komentar_comment_id' => isset($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : null,
             'perbaikan' => $rowText,

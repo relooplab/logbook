@@ -133,6 +133,8 @@ class LogbookEntry extends Model
         'file_version',
         'operation_id',
         'operation_actor_id',
+        'review_cycle',
+        'review_state_version',
         'operation_hash',
     ];
 
@@ -150,6 +152,8 @@ class LogbookEntry extends Model
             'review_opened_at' => 'datetime',
             'content_version' => 'integer',
             'file_version' => 'integer',
+            'review_cycle' => 'integer',
+            'review_state_version' => 'integer',
         ];
     }
 
