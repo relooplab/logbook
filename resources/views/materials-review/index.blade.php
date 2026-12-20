@@ -25,6 +25,12 @@
                 <p>Tidak ada logbook/revisi yang menunggu.</p>
             </div>
         @else
+            @php
+                $__batch = $batchPreview ?? ['summary' => ['siap' => 0, 'perlu_konfirmasi' => 0, 'terblokir' => 0, 'dilewati' => 0], 'entries' => []];
+                $__bs = $__batch['summary'] ?? [];
+                $__batchText = (int) ($__bs['siap'] ?? 0).' siap · '.(int) ($__bs['perlu_konfirmasi'] ?? 0).' perlu konfirmasi · '
+                    .(int) ($__bs['terblokir'] ?? 0).' terblokir · '.(int) ($__bs['dilewati'] ?? 0).' dilewati';
+            @endphp
             <form method="POST" action="{{ route('materials-review.bulk') }}" id="bulk-logbook">
                 @csrf
 
@@ -36,22 +42,43 @@
                         Pilih semua
                     </label>
                     <span class="text-xs text-text-secondary" id="jumlah-terpilih">0 dipilih</span>
+                    <span class="text-xs font-semibold text-text-primary" id="batch-preview-summary" role="status" aria-live="polite">{{ $__batchText }}</span>
                     <div class="ml-auto flex flex-wrap items-center gap-2">
                         <input type="text" name="archive_reason" maxlength="500"
                                placeholder="Alasan arsip (opsional)"
                                class="rounded-lg border border-border bg-bg-surface px-2 py-1 text-xs text-text-primary placeholder:text-text-secondary/70">
-                        <button type="submit" name="aksi" value="approve"
-                                class="inline-flex items-center gap-1.5 rounded-xl bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success hover:bg-status-success/25 disabled:opacity-40"
-                                onclick="return confirmBulk('Setujui semua entri yang dipilih?')">
+                        <button type="submit" name="aksi" value="approve" data-batch-action="approve"
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success hover:bg-status-success/25 disabled:opacity-40">
                             <span class="material-symbols-outlined icon-sm">task_alt</span> Setujui
                         </button>
-                        <button type="submit" name="aksi" value="archive"
-                                class="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-hover disabled:opacity-40"
-                                onclick="return confirmBulk('Arsipkan semua entri yang dipilih? Entri tidak dihapus, hanya dikeluarkan dari antrean review.')">
+                        <button type="submit" name="aksi" value="revisi" data-batch-action="revisi"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-status-pending/50 bg-status-pending/10 px-3 py-1.5 text-xs font-semibold text-status-pending hover:bg-status-pending/20 disabled:opacity-40">
+                            <span class="material-symbols-outlined icon-sm">undo</span> Minta Revisi
+                        </button>
+                        <button type="submit" name="aksi" value="archive" data-batch-action="archive"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-hover disabled:opacity-40">
                             <span class="material-symbols-outlined icon-sm">archive</span> Arsipkan
                         </button>
                     </div>
                 </div>
+
+                {{-- Dialog konfirmasi eksplisit (menyebut entri terdampak, bukan izin umum). --}}
+                <div id="batch-confirm-dialog" class="hidden mb-3 rounded-xl border border-brand/40 bg-bg-panel p-3" role="dialog" aria-modal="true" aria-labelledby="batch-dialog-title" data-batch-dialog>
+                    <h3 id="batch-dialog-title" class="font-heading text-sm font-semibold text-text-primary">Konfirmasi aksi massal</h3>
+                    <p id="batch-dialog-text" class="mt-1 text-xs text-text-secondary"></p>
+                    <ul id="batch-dialog-list" class="mt-1 list-disc pl-5 text-xs text-text-secondary"></ul>
+                    <label for="bulk-feedback" class="mt-2 block text-xs text-status-secondary">Pesan revisi untuk mahasiswa (wajib, min. 20 huruf)</label>
+                    <textarea id="bulk-feedback" name="feedback_dosen" rows="3" maxlength="5000"
+                              placeholder="Tulis pesan revisi bila memilih Minta Revisi…"
+                              class="mt-1 w-full rounded-lg border border-border bg-bg-surface px-2 py-1.5 text-xs text-text-primary"></textarea>
+                    <p id="batch-dialog-error" class="hidden mt-1 text-xs text-status-danger" role="alert"></p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <button type="button" id="batch-confirm-ok" class="rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white">Ya, lanjutkan</button>
+                        <button type="button" id="batch-confirm-cancel" class="rounded-xl bg-bg-surface px-3 py-1.5 text-xs font-semibold">Batal</button>
+                    </div>
+                </div>
+                <div id="batch-confirm-hidden" hidden></div>
+                <script type="application/json" id="review-batch-config">{!! json_encode($batchConfig ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
 
                 <div class="divide-y divide-border border border-border rounded-xl overflow-hidden">
                     @foreach ($logbook as $entry)
@@ -156,4 +183,5 @@
         @endif
     </div>
 </div>
+@vite(['resources/js/review-batch.js'])
 @endsection

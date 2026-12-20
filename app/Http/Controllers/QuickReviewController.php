@@ -73,7 +73,20 @@ class QuickReviewController extends Controller
                 ->pluck('logbook_entry_id')->unique()->values();
         }
 
-        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry'));
+        $reviewWorkspace = null;
+        if ($entry) {
+            $reviewWorkspace = app(\App\Support\Logbook\ReviewWorkspacePresenter::class)->config($entry, $request->user(), 'quick', [
+                'queueIndex' => (int) $queueIndex,
+                'queueCount' => (int) $queueCount,
+                'previousUrl' => $previousId ? route('quick-review.index', ['item' => $previousId]) : null,
+                'nextUrl' => $nextId ? route('quick-review.index', ['item' => $nextId]) : null,
+                'nextId' => $nextId ? (int) $nextId : null,
+                'itemUrl' => route('quick-review.index', ['item' => $entry->id]),
+                'finishUrl' => route('quick-review.index'),
+            ]);
+        }
+
+        return view('logbook.quick-review', compact('entry', 'templates', 'lastFeedback', 'feedbackDraft', 'reviewDraft', 'draftEntryIds', 'queueCount', 'queueIndex', 'previousId', 'nextId', 'nextEntry', 'reviewWorkspace'));
     }
 
     /**
@@ -97,7 +110,14 @@ class QuickReviewController extends Controller
 
         if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
             if ($request->expectsJson()) {
-                return response()->json($payload, 200);
+                // URL item berikutnya dihitung server setelah sukses; klien
+                // memakainya untuk pindah otomatis. Respons redirect lama utuh.
+                return response()->json(array_merge($payload, [
+                    'next' => $nextId ? [
+                        'id' => (int) $nextId,
+                        'url' => route('quick-review.index', ['item' => $nextId]),
+                    ] : null,
+                ]), 200);
             }
             $params = $nextId ? ['item' => $nextId] : [];
 

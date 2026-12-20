@@ -655,7 +655,15 @@ class LogbookController extends Controller
             ->where('cycle', app(\App\Services\Logbook\ReviewRoundService::class)->cycle($logbook))
             ->first();
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft'));
+        // Ruang kerja review baru hanya untuk reviewer sah entri submitted;
+        // mahasiswa & non-reviewer tetap memakai halaman lama tanpa data reviewer.
+        $reviewWorkspace = null;
+        if ($request->user()->can('review', $logbook)) {
+            $reviewWorkspace = app(\App\Support\Logbook\ReviewWorkspacePresenter::class)
+                ->config($logbook, $request->user(), 'detail');
+        }
+
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace'));
     }
 
     // ---------------------------------------------------------------- edit

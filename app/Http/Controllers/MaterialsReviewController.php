@@ -7,8 +7,10 @@ use App\Models\MahasiswaTa;
 use App\Models\ReviewDraft;
 use App\Services\BulkLogbookReview;
 use App\Services\MaterialsReviewQueue;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -52,11 +54,47 @@ class MaterialsReviewController extends Controller
             $unreadEntryIds = $unreadEntryIds->unique()->values();
         }
 
-        return view('materials-review.index', compact('logbook', 'seminar', 'draftEntryIds', 'unreadEntryIds'));
+        // Pratinjau klasifikasi batch dari server (sumber aturan sama dengan
+        // keputusan) untuk ringkasan & dialog konfirmasi per entri.
+        $batchPreview = app(BulkLogbookReview::class)->preview($logbook->pluck('id')->all(), $user);
+        $batchConfig = [
+            'urls' => [
+                'bulk' => route('materials-review.bulk'),
+                'preview' => route('materials-review.bulk-preview'),
+            ],
+            'preview' => $batchPreview,
+            'csrf' => csrf_token(),
+        ];
+
+        return view('materials-review.index', compact('logbook', 'seminar', 'draftEntryIds', 'unreadEntryIds', 'batchPreview', 'batchConfig'));
     }
 
     /**
-     * Aksi massal pada antrean: setujui atau arsipkan entri terpilih.
+     * Pratinjau klasifikasi batch (JSON + fallback session): siap /
+     * perlu_konfirmasi / terblokir / dilewati + alasan, poin terkait, dan
+     * review_token terkini. Aturan sama dengan ReviewRoundService (matriks).
+     */
+    public function bulkPreview(Request $request, BulkLogbookReview $bulk): JsonResponse|RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isDosen(), 403);
+
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $preview = $bulk->preview($data['ids'], $user);
+
+        if ($request->expectsJson()) {
+            return response()->json($preview, 200);
+        }
+
+        return back()->with('bulk_preview', $preview);
+    }
+
+    /**
+     * Aksi massal pada antrean: setujui, minta revisi, atau arsipkan entri terpilih.
      *
      * Entri yang sudah diproses reviewer lain atau bukan kewenangan dosen ini
      * dilewati (dihitung), bukan menggagalkan seluruh batch.
@@ -67,10 +105,11 @@ class MaterialsReviewController extends Controller
         abort_unless($user->isDosen(), 403);
 
         $data = $request->validate([
-            'aksi' => ['required', 'in:approve,archive'],
+            'aksi' => ['required', 'in:approve,archive,revisi'],
             'ids' => ['required', 'array', 'min:1', 'max:50'],
             'ids.*' => ['integer'],
             'archive_reason' => ['nullable', 'string', 'max:500'],
+            'feedback_dosen' => ['nullable', 'string', 'max:5000'],
             // Versi mutasi per entri (review_token terkini).
             'versions' => ['nullable', 'array'],
             'versions.*' => ['string', 'max:100'],
@@ -79,6 +118,16 @@ class MaterialsReviewController extends Controller
             'confirmations' => ['nullable', 'array'],
             'confirmations.*' => ['nullable'],
         ]);
+
+        if ($data['aksi'] === 'revisi') {
+            $feedback = trim((string) ($data['feedback_dosen'] ?? ''));
+            if (mb_strlen($feedback) < 20) {
+                throw ValidationException::withMessages([
+                    'feedback_dosen' => 'Pesan revisi wajib diisi minimal 20 karakter.',
+                ]);
+            }
+            $data['feedback_dosen'] = $feedback;
+        }
 
         $entries = LogbookEntry::with('mahasiswaTa')
             ->whereIn('id', $data['ids'])
@@ -123,6 +172,26 @@ class MaterialsReviewController extends Controller
             }
         };
 
+        $mapRevisiOutcome = function (LogbookEntry $entry, array $outcome) use (&$diproses, &$dilewati, &$rincian) {
+            $result = $outcome['result'];
+            if ($result === \App\Services\Logbook\ReviewDecisionService::RESULT_OK) {
+                $diproses++;
+                $rincian[$entry->id] = [
+                    'status' => 'diproses',
+                    'published_requests' => $outcome['payload']['published_requests'] ?? [],
+                ];
+            } else {
+                // Stale/replay/tanpa kewenangan tidak menggagalkan batch.
+                $dilewati++;
+                $rincian[$entry->id] = [
+                    'status' => 'dilewati',
+                    'alasan' => $result === \App\Services\Logbook\ReviewDecisionService::RESULT_FORBIDDEN
+                        ? 'bukan kewenangan Anda'
+                        : $outcome['message'],
+                ];
+            }
+        };
+
         foreach ($entries as $entry) {
             // Kewenangan & status program sama seperti aksi satuan.
             $bolehReview = $user->can('review', $entry);
@@ -148,6 +217,13 @@ class MaterialsReviewController extends Controller
                 $entryData['review_token'] = $versionToken;
             }
 
+            if ($data['aksi'] === 'revisi') {
+                $outcome = $bulk->attemptRevisi($entry, $user, $data['feedback_dosen'], $entryData['review_token'] ?? null);
+                $mapRevisiOutcome($entry, $outcome);
+
+                continue;
+            }
+
             if ($data['aksi'] === 'archive') {
                 $outcome = $bulk->attemptArchive($entry, $user, $data['archive_reason'] ?? null, $entryData);
                 $mapOutcome($entry, $outcome);
@@ -162,9 +238,11 @@ class MaterialsReviewController extends Controller
         // Entri yang tidak ditemukan / bukan milik dosen tetap dihitung lewat.
         $dilewati += max(0, count($data['ids']) - $entries->count());
 
-        $pesan = $data['aksi'] === 'approve'
-            ? $diproses.' entri disetujui'
-            : $diproses.' entri diarsipkan';
+        $pesan = match ($data['aksi']) {
+            'revisi' => $diproses.' entri diminta revisi',
+            'archive' => $diproses.' entri diarsipkan',
+            default => $diproses.' entri disetujui',
+        };
 
         $tambahan = [];
         if ($perluKonfirmasi > 0) {

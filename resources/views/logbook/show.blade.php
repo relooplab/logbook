@@ -46,6 +46,8 @@
         </div>
     </div>
 
+    @include('logbook.partials.review.workspace', ['reviewWorkspace' => $reviewWorkspace ?? null])
+
     <div class="detail-workspace-grid detail-workspace-grid--balanced">
     <div class="space-y-4 min-w-0">
     <div class="space-y-5">
@@ -178,6 +180,9 @@
 @endsection
 
 @section('scripts')
+@if (!empty($reviewWorkspace))
+    @vite(['resources/js/review-workspace.jsx'])
+@endif
 @include('logbook.partials.review.actions-script', ['logbook' => $logbook])
 @include('logbook.partials.review.decision-script')
 @endsection

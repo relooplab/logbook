@@ -32,6 +32,7 @@
         <div class="order-last w-full text-center sm:order-none sm:w-auto" aria-label="Item {{ $queueIndex + 1 }} dari {{ $queueCount }}"><p class="text-sm font-semibold tabular-nums text-text-primary">{{ $queueIndex + 1 }} dari {{ $queueCount }}</p><div class="mt-1.5 h-1.5 w-32 max-w-full overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-label="Posisi antrean" aria-valuemin="0" aria-valuemax="{{ $queueCount }}" aria-valuenow="{{ $queueIndex + 1 }}"><div class="h-full rounded-full bg-brand" style="width: {{ (int) round(($queueIndex + 1) / $queueCount * 100) }}%"></div></div></div>
         @if ($nextId)<a href="{{ route('quick-review.index', ['item' => $nextId]) }}" class="quick-review-navigation inline-flex min-h-10 items-center rounded-xl border border-brand/50 bg-brand/10 px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Berikutnya →</a>@else<span class="inline-flex min-h-10 items-center rounded-xl bg-bg-panel px-4 py-2 text-sm text-text-secondary opacity-60" aria-disabled="true">Berikutnya →</span>@endif
     </nav>
+    @include('logbook.partials.review.workspace', ['reviewWorkspace' => $reviewWorkspace ?? null])
     <div class="detail-workspace-grid">
         <div class="min-w-0 space-y-4">
             @include('logbook.partials.review.summary', ['logbook' => $entry])
@@ -84,6 +85,9 @@
 @endsection
 @section('scripts')
 @if ($entry)
+    @if (!empty($reviewWorkspace))
+        @vite(['resources/js/review-workspace.jsx'])
+    @endif
     @include('logbook.partials.review.actions-script', ['logbook' => $entry])
     @include('logbook.partials.review.decision-script')
 @endif
