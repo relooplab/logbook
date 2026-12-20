@@ -116,7 +116,9 @@ class StudentWorkspacePresenter
                     'viewer' => route('logbook.pdf-viewer', $entry),
                     'show' => route('logbook.show', $entry),
                     'edit' => route('logbook.edit', $entry),
-                    'pdf' => filled($entry->lampiran_path) ? route('logbook.pdf', $entry) : null,
+                    'pdf' => filled($entry->lampiran_path)
+                        ? route('logbook.pdf', ['logbook' => $entry, 'v' => (int) ($entry->file_version ?? 1)])
+                        : null,
                     'burn' => route('logbook.pdf.burn', ['logbook' => $entry, 'type' => '__TYPE__']),
                 ],
             ],

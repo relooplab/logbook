@@ -34,6 +34,32 @@ export function saveReducer(state, action) {
   }
 }
 
+/**
+ * Slot aksi gagal terakhir untuk tombol "Coba lagi".
+ * remember(fn) menyimpan thunk; take() mengambil lalu mengosongkan agar
+ * retry hanya sekali jalan (kegagalan berikutnya remember ulang).
+ */
+export function createRetrySlot() {
+  let action = null;
+  return {
+    remember(fn) {
+      if (typeof fn === 'function') action = fn;
+      return action;
+    },
+    take() {
+      const fn = action;
+      action = null;
+      return fn;
+    },
+    clear() {
+      action = null;
+    },
+    has() {
+      return action !== null;
+    },
+  };
+}
+
 export function canSubmitSave(state) {
   const status = state?.status || 'idle';
   return status === 'saved' || status === 'idle';

@@ -134,6 +134,30 @@ export function logbookCompletion({ cards = [], hasFile = false } = {}) {
   };
 }
 
+/**
+ * Apakah ada perubahan lokal yang belum disimpan:
+ * (a) kartu dalam mode edit dengan teks berbeda dari teks tersimpan;
+ * (b) status/alasan tanggapan permintaan revisi berbeda dari item tersimpan.
+ */
+export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } = {}) {
+  const cardDirty = (Array.isArray(cards) ? cards : []).some((card) => {
+    if (!card || typeof card !== 'object') return false;
+    if (card.editing === false) return false;
+    const text = String(card.text ?? '');
+    const original = String(card.original ?? card.savedText ?? card.cardText ?? '');
+    return text !== original;
+  });
+  if (cardDirty) return true;
+  return (Array.isArray(items) ? items : []).some((item) => {
+    if (!item) return false;
+    const key = item.requestId ?? item.id;
+    const draft = draftResponses?.[key] ?? draftResponses?.[String(key)];
+    if (!draft) return false;
+    return String(draft.status ?? '') !== String(item.status ?? '')
+      || String(draft.reason ?? '') !== String(item.reason ?? '');
+  });
+}
+
 export function submitGate({ mode = 'logbook', projection = null, cards = [], hasFile = false, saveStatus = 'saved' } = {}) {
   const reasons = [];
   const savingOk = saveStatus === 'saved' || saveStatus === 'idle';

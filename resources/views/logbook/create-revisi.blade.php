@@ -13,7 +13,7 @@
     $ws = $workspace ?? null;
     $annotationById = collect($ws['annotations'] ?? [])->keyBy('id');
     $fallbackRows = $ws['rows'] ?? [];
-    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile']] : null;
+    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile'], 'localDirty' => false] : null;
     $parentCommentPayload = $parentComments->map(fn ($c) => [
         'id' => $c->id, 'page_number' => $c->page_number, 'comment' => $c->comment, 'reply' => $c->reply,
     ])->values()->all();
@@ -259,6 +259,11 @@
                                     @endif
                                     <x-file-upload input="lampiran" title="Upload File Revisi" :hint="$fileHint"
                                         :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" />
+                                    @if ($draftLampiran)
+                                        <div id="file-replace-impact" class="hidden" data-file-replace
+                                            data-impact-template="Mengganti PDF dengan {name} mempertahankan teks {count} kartu, menandai semuanya Perlu anotasi, dan melepas tautan serta koordinat lama. Tandai ulang lokasinya pada PDF baru; koordinat versi lama tidak dipakai."
+                                            data-impact-empty="Mengganti PDF dengan {name}: belum ada kartu tersimpan, jadi tidak ada teks yang perlu ditandai ulang pada PDF baru."></div>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -581,6 +586,8 @@
     var draftHint = document.getElementById('draft-hint');
     var draftEntryId = @json($draft->id ?? null);
     var hasExistingFile = @json(!empty($draftLampiran));
+    var fileReplaceImpactEl = document.getElementById('file-replace-impact');
+    var replaceConfirmed = false;
     var savingDraft = false;
     var autoPullOnLoad = @json(!empty($autoPullOnLoad));
     var workspaceState = @json($workspaceStateJs);
@@ -590,6 +597,32 @@
     }
     function hasFile() {
         return !!(fileInputEl && fileInputEl.files && fileInputEl.files.length > 0);
+    }
+    function selectedReplacementFile() {
+        return hasExistingFile && hasFile() ? fileInputEl.files[0] : null;
+    }
+    function fileReplaceImpactMessage(file) {
+        if (!file || !fileReplaceImpactEl) return '';
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var count = rows.filter(Boolean).length;
+        var tpl = count > 0 ? fileReplaceImpactEl.dataset.impactTemplate : fileReplaceImpactEl.dataset.impactEmpty;
+        return String(tpl || '').replace(/\{name\}/g, file.name).replace(/\{count\}/g, String(count));
+    }
+    function confirmReplacementIfNeeded() {
+        var file = selectedReplacementFile();
+        if (!file) return true;
+        if (replaceConfirmed) return true;
+        var impact = fileReplaceImpactMessage(file);
+        var ok = window.confirm(impact + '\n\nLanjutkan mengganti PDF?');
+        if (!ok) {
+            fileInputEl.value = '';
+            replaceConfirmed = false;
+            if (uploadHintEl) uploadHintEl.classList.add('hidden');
+            renderSteps();
+            return false;
+        }
+        replaceConfirmed = true;
+        return true;
     }
     function fileValid() {
         if (hasFile()) return window.LbUpload ? window.LbUpload.isValid('lampiran') : true;
@@ -688,6 +721,7 @@
             if (!hasNote) reasons.push('tandai PDF dan tulis tanggapan beranotasi');
         }
         if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) reasons.push('tunggu perubahan terakhir tersimpan');
+        if (workspaceState && workspaceState.localDirty) reasons.push('simpan atau batalkan perubahan yang belum tersimpan');
         var kirim = document.getElementById('btn-kirim');
         if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
         var hint = document.getElementById('kirim-hint');
@@ -731,6 +765,7 @@
             if (fileInputEl) fileInputEl.focus();
             return;
         }
+        if (currentStep === 2 && !confirmReplacementIfNeeded()) return;
         if (currentStep === 2 && !draftEntryId) { saveDraftAndOpenWorkspace(); return; }
         if (currentStep === 3 && !stepComplete(3)) return;
         showStep(currentStep + 1);
@@ -765,6 +800,8 @@
     });
     if (fileInputEl) fileInputEl.addEventListener('change', function () {
         if (uploadHintEl) uploadHintEl.classList.add('hidden');
+        replaceConfirmed = false;
+        if (!confirmReplacementIfNeeded()) return;
         renderSteps();
     });
     var ubahPesan = document.querySelector('[data-ubah-pesan]');
@@ -786,6 +823,7 @@
             if (fileInputEl) fileInputEl.focus();
             return;
         }
+        if (!confirmReplacementIfNeeded()) return;
         if (savingDraft) return;
         savingDraft = true;
         var btn = document.getElementById('lanjut-anotasi');
@@ -846,6 +884,7 @@
         updateUploadGate();
         var kirim = document.getElementById('btn-kirim');
         if (kirim && kirim.disabled) return;
+        if (!confirmReplacementIfNeeded()) return;
         var entry = workspaceState.entry || {};
         var payload = {
             content_version: entry.content_version,
