@@ -5,6 +5,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import {
   trapTargetIndex,
   backgroundSiblings,
+  applyBackgroundInert,
+  focusScopeElement,
   FOCUSABLE_SELECTOR,
 } from '../../resources/js/components/pdf/annotationFocus.js';
 
@@ -53,13 +55,65 @@ test('backgroundSiblings: semua sibling leluhur sampai body, tanpa rantai room',
   }
 });
 
+test('applyBackgroundInert menandai sibling latar lalu memulihkan atribut persis', () => {
+  const attrs = new Map();
+  const make = (name) => ({
+    name,
+    parentElement: null,
+    children: [],
+    ownerDocument: null,
+    getAttribute: (k) => (attrs.has(name + ':' + k) ? attrs.get(name + ':' + k) : null),
+    setAttribute: (k, v) => { attrs.set(name + ':' + k, String(v)); },
+    removeAttribute: (k) => { attrs.delete(name + ':' + k); },
+    hasAttribute: (k) => attrs.has(name + ':' + k),
+  });
+  const body = make('body');
+  const root = make('root');
+  const mount = make('mount');
+  const sibling = make('page-content');
+  const room = make('room');
+  const script = make('scripts');
+  const link = (parent, child) => { child.parentElement = parent; parent.children.push(child); };
+  link(body, root);
+  link(body, script);
+  link(root, mount);
+  link(mount, sibling);
+  link(mount, room);
+  room.ownerDocument = { body };
+  script.setAttribute('aria-hidden', 'false');
+
+  const restore = applyBackgroundInert(room, body);
+  assert.equal(sibling.hasAttribute('inert'), true);
+  assert.equal(sibling.getAttribute('aria-hidden'), 'true');
+  assert.equal(script.hasAttribute('inert'), true);
+  assert.equal(script.getAttribute('aria-hidden'), 'true');
+  assert.equal(room.hasAttribute('inert'), false);
+
+  restore();
+  assert.equal(sibling.hasAttribute('inert'), false);
+  assert.equal(sibling.getAttribute('aria-hidden'), null);
+  assert.equal(script.hasAttribute('inert'), false);
+  // Nilai lama dikembalikan apa adanya, bukan sekadar dihapus.
+  assert.equal(script.getAttribute('aria-hidden'), 'false');
+});
+
+test('focusScopeElement memakai overlay room sebagai scope fokus bila ada', () => {
+  const overlay = { name: 'overlay' };
+  const shell = { name: 'shell', querySelector: (sel) => (sel === '[data-room-overlay]' ? overlay : null) };
+  assert.equal(focusScopeElement(shell), overlay);
+  const plain = { name: 'shell', querySelector: () => null };
+  assert.equal(focusScopeElement(plain), plain);
+  assert.equal(focusScopeElement(null), null);
+});
+
 test('AnnotationRoom: focus trap + latar inert/aria-hidden terpasang di shell modal', () => {
   assert.ok(existsSync(new URL('../../resources/js/components/pdf/annotationFocus.js', import.meta.url)));
   // Shell memakai helper focus trap dan inert (bukan hanya aria-modal).
   assert.match(shell, /import \{[^}]*applyBackgroundInert[^}]*getFocusableElements[^}]*trapTargetIndex[^}]*\} from '\.\/annotationFocus\.js'/);
   assert.match(shell, /role="dialog"/);
   assert.match(shell, /aria-modal="true"/);
-  assert.match(shell, /getFocusableElements\(shell\)/);
+  assert.match(shell, /getFocusableElements\(scope\)/);
+  assert.match(shell, /focusScopeElement\(shell\)/);
   assert.match(shell, /applyBackgroundInert\(shell\)/);
   assert.match(shell, /event\.key !== 'Tab'/);
   assert.match(shell, /event\.shiftKey/);

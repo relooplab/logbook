@@ -47,7 +47,10 @@ test('pintasan navigasi dan mode hanya aktif pada target non-ketik tanpa modifie
   assert.equal(resolveShortcut(ev('a', { target: body }), { hasSelectableText: true }), 'mode-area');
   assert.equal(resolveShortcut(ev('j', { target: body }), { hasSelectableText: true }), 'next-point');
   assert.equal(resolveShortcut(ev('k', { target: body }), { hasSelectableText: true }), 'prev-point');
-  assert.equal(resolveShortcut(ev('f', { target: body }), { hasSelectableText: true }), 'toggle-focus');
+  // Fitur fokus sudah dihapus dari UI/dokumen: F tidak lagi memetakan aksi apa pun.
+  assert.equal(resolveShortcut(ev('f', { target: body }), { hasSelectableText: true }), null);
+  // PDF pindaian (tanpa teks): T tidak mengaktifkan mode teks.
+  assert.equal(resolveShortcut(ev('t', { target: body }), { hasSelectableText: false }), null);
   assert.equal(resolveShortcut(ev('j', { target: body, ctrlKey: true }), { hasSelectableText: true }), null);
   assert.equal(resolveShortcut(ev('j', { target: body, isComposing: true }), { hasSelectableText: true }), null);
   assert.equal(resolveShortcut(ev('j', { target: body, defaultPrevented: true }), { hasSelectableText: true }), null);

@@ -68,12 +68,13 @@ test('satu shell dan kontrol PDF dipakai ruang mahasiswa, ruang dosen, dan viewe
   // Viewer mandiri memakai kontrol PDF bersama yang sama.
   assert.match(viewer, /import PdfTools from '\.\/pdf\/PdfTools\.jsx'/);
   assert.match(viewer, /<PdfTools/);
-  // Shell penuh: fixed viewport, panel dapat ditutup, kembali tanpa submit.
-  assert.match(shell, /position: fixed|annotation-room/);
+  // Shell penuh: panel dapat ditutup, kembali tanpa submit, overlay modal room.
   assert.match(shell, /data-tool="back"/);
   assert.match(shell, /data-tool="toggle-panel"/);
   assert.match(shell, /aria-expanded=\{panelOpen\}/);
   assert.match(shell, /defaultPanelOpen = false/);
+  assert.match(shell, /overlay = null/);
+  assert.match(shell, /\{overlay\}/);
   // Kontrol bersama: halaman, zoom, cari, Teks/Area.
   for (const token of ['page-prev', 'page-next', 'page-input', 'zoom-in', 'zoom-out', 'zoom-select', 'mode-text', 'mode-area', 'search-open', 'search-input']) {
     assert.match(tools, new RegExp(`data-tool="${token}"`));

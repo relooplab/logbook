@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Minus, Plus, Search, Square, Type, X,
 } from 'lucide-react';
-import { parseZoomPercent, ZOOM_OPTIONS } from './zoom.js';
-import { nextZoomScale, zoomLabel } from './annotationTools.js';
+import { ZOOM_OPTIONS } from './zoom.js';
+import { nextZoomScale, resolveZoomCommit, zoomBlurPlan, zoomInputKeyAction, zoomLabel } from './annotationTools.js';
 
 /**
  * Kontrol PDF bersama (ruang mahasiswa, ruang dosen, dan viewer mandiri):
@@ -49,6 +49,7 @@ export default function PdfTools({
 
   const [zoomText, setZoomText] = useState(() => zoomLabel(scale));
   const zoomFocusedRef = useRef(false);
+  const zoomCancelRef = useRef(false);
   const [pageText, setPageText] = useState(String(page || 1));
   const pageFocusedRef = useRef(false);
 
@@ -185,17 +186,13 @@ export default function PdfTools({
   };
 
   const commitZoom = (value) => {
-    const raw = String(value || '').trim().toLowerCase();
-    let next = null;
-    if (raw === 'lebar' || raw === 'pas' || raw === 'fit' || raw === 'pas lebar') next = 'page-width';
-    else if (raw === 'utuh' || raw === 'page' || raw === 'halaman penuh') next = 'page-fit';
-    else next = parseZoomPercent(value);
-    if (next === null) {
-      setZoomText(zoomLabel(scale));
+    const result = resolveZoomCommit(value, scale);
+    if (!result.apply) {
+      setZoomText(result.text);
       return;
     }
-    onScaleChange?.(next);
-    setZoomText(zoomLabel(next));
+    onScaleChange?.(result.scale);
+    setZoomText(result.text);
   };
 
   const stepZoom = (direction) => {
@@ -288,16 +285,28 @@ export default function PdfTools({
           aria-label="Zoom PDF dalam persen"
           title="10–400% · Lebar/Utuh · Ketik lalu Enter"
           value={zoomText}
-          onFocus={() => { zoomFocusedRef.current = true; }}
+          onFocus={() => { zoomFocusedRef.current = true; zoomCancelRef.current = false; }}
           onBlur={(event) => {
             zoomFocusedRef.current = false;
+            const cancelled = zoomCancelRef.current;
+            zoomCancelRef.current = false;
+            const plan = zoomBlurPlan({ cancelNext: cancelled, value: event.target.value, scale });
+            if (!plan.apply) {
+              setZoomText(plan.text);
+              return;
+            }
             commitZoom(event.target.value);
           }}
           onChange={(event) => setZoomText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-            if (event.key === 'Escape') {
+            const action = zoomInputKeyAction(event.key);
+            if (action === 'commit') {
               event.preventDefault();
+              zoomCancelRef.current = false;
+              event.currentTarget.blur();
+            } else if (action === 'cancel') {
+              event.preventDefault();
+              zoomCancelRef.current = true;
               zoomFocusedRef.current = false;
               setZoomText(zoomLabel(scale));
               event.currentTarget.blur();

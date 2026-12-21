@@ -58,6 +58,11 @@ import {
 } from './student/shortcuts.js';
 import { createEntryVersions } from './student/entryVersions.js';
 import { sourceContext } from './student/sourceContext.js';
+import {
+  applyPullResponse,
+  canPullAnnotations,
+  pullMessage,
+} from './student/pullState.js';
 
 const CATEGORIES = ['Progres', 'Pertanyaan', 'Kendala'];
 
@@ -337,6 +342,75 @@ function PdfReadyProbe({ pdfDocument, onPages, onTextDetect }) {
   return null;
 }
 
+function SourceContextDialog({ config, contextItem, onClose }) {
+  const context = sourceContext(config, contextItem);
+  const closeRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      onClose?.();
+    };
+    document.addEventListener('keydown', onKey, true);
+    closeRef.current?.focus?.({ preventScroll: true });
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-2"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Konteks lama hanya baca"
+      data-source-context
+      data-room-overlay
+      tabIndex={-1}
+    >
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-bg-surface shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-text-primary">Konteks Lama</h3>
+            <p className="text-xs text-text-secondary">
+              <span className="badge badge-neutral">Hanya baca</span>
+              {context.doc && (
+                <> · Versi berkas {context.doc.file_version ?? '—'}</>
+              )}
+              {context.page != null && <> · Hal. {context.page}</>}
+            </p>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            autoFocus
+            onClick={onClose}
+            className="rounded-md bg-bg-panel px-3 py-1 text-xs font-semibold"
+          >
+            Tutup
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <p className="mb-2 text-sm text-text-primary">{contextItem.text}</p>
+          {context.available ? (
+            <iframe
+              src={context.url}
+              title="Dokumen sumber (hanya baca)"
+              className="h-[60vh] w-full rounded-md border border-border bg-bg-panel"
+            />
+          ) : (
+            <div className="rounded-md border border-status-pending/40 bg-status-pending/10 p-3 text-xs text-text-secondary" role="status">
+              <p className="font-semibold text-text-primary">{context.reason}</p>
+              <p className="mt-1 whitespace-pre-wrap">Teks tersimpan: {context.text || contextItem.text}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StudentWorkspaceApp({ initialConfig }) {
   const [config, setConfig] = useState(initialConfig);
   const [annotations, setAnnotations] = useState(() => (initialConfig?.annotations || []).map(toAnnotation));
@@ -369,6 +443,21 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [busy, setBusy] = useState(false);
   const [cardEditStates, setCardEditStates] = useState({});
   const [contextItem, setContextItem] = useState(null);
+  const contextReturnRef = useRef(null);
+  const openContext = useCallback((item, opener) => {
+    contextReturnRef.current = opener || null;
+    setContextItem(item);
+  }, []);
+  const closeContext = useCallback(() => {
+    const target = contextReturnRef.current;
+    contextReturnRef.current = null;
+    setContextItem(null);
+    if (target && target.isConnected) {
+      window.requestAnimationFrame(() => {
+        if (target.isConnected) target.focus?.({ preventScroll: true });
+      });
+    }
+  }, []);
   const utilsRef = useRef(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -566,31 +655,33 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [urls.resolveComment, handleConflict, clearRetry, refresh]);
 
   const pullAnnotations = useCallback(async () => {
-    if (!urls.pull || pullState.busy) return;
-    setPullState({ busy: true, message: '', count: pullState.count });
+    if (!canPullAnnotations({ url: urls.pull, canEdit, busy: pullState.busy })) return;
+    setPullState((prev) => ({ busy: true, message: '', count: prev.count }));
     try {
       const res = await fetch(urls.pull, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': csrf,
+        },
+        body: JSON.stringify(versionPayload()),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
-      const skipped = data?.skipped_empty > 0 ? ` ${data.skipped_empty} yang kosong dilewati.` : '';
-      if (data?.pulled > 0) {
-        setPullState({
-          busy: false,
-          count: data.pulled,
-          message: `${data.pulled} ${mode === 'revision' ? 'jawaban' : 'poin'} sudah disalin. Kembali dan lengkapi.${skipped}`,
-        });
-        window.dispatchEvent(new CustomEvent('lb-workspace-state', { detail: { rows, summary, entry, saveStatus: save.status, localDirty, requiredItems: [] } }));
-      } else {
-        setPullState({ busy: false, count: 0, message: `Belum ada yang baru. Tandai dulu, lalu klik lagi.${skipped}` });
-      }
+      const applied = applyPullResponse({ rows, entry }, data);
+      if (Array.isArray(data?.rows)) setRows(applied.rows);
+      if (Object.keys(applied.versions).length) adoptVersions(data);
+      setPullState({
+        busy: false,
+        count: applied.pulled,
+        message: pullMessage({ mode, pulled: applied.pulled, skippedEmpty: applied.skippedEmpty }),
+      });
     } catch (e) {
-      setPullState({ busy: false, count: pullState.count, message: 'Gagal. Coba lagi.' });
+      setPullState((prev) => ({ busy: false, count: prev.count, message: 'Gagal. Coba lagi.' }));
     }
-  }, [urls.pull, pullState.busy, pullState.count, csrf, mode, rows, summary, entry, save.status, localDirty]);
+  }, [urls.pull, canEdit, pullState.busy, csrf, mode, versionPayload, rows, entry, adoptVersions]);
 
   // Sinkronkan status ke Blade (gerbang kirim + ringkasan).
   useEffect(() => {
@@ -942,11 +1033,10 @@ function StudentWorkspaceApp({ initialConfig }) {
   // Pintasan keyboard (diabaikan saat mengetik di input/textarea/contenteditable).
   useEffect(() => {
     const onKey = (event) => {
-      const action = resolveShortcut(event, { hasSelectableText: true });
+      const action = resolveShortcut(event, { hasSelectableText });
       if (!action) return;
       if (action === 'mode-text') { event.preventDefault(); setAreaMode(false); }
       if (action === 'mode-area') { event.preventDefault(); setAreaMode(true); }
-      if (action === 'toggle-focus') { event.preventDefault(); setFocusMode((v) => !v); }
       if (action === 'next-point' || action === 'prev-point') {
         const list = mode === 'revision' ? requiredItems.map((i) => i.requestId) : flatCards.map((c) => c.id).filter(Boolean);
         if (!list.length) return;
@@ -963,7 +1053,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint]);
+  }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint, hasSelectableText]);
 
   if (!config) return null;
 
@@ -1020,7 +1110,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                   className={`mb-3 rounded-lg border border-border bg-bg-panel p-3 ${active ? 'ring-2 ring-brand' : ''}`}
                 >
                   <button type="button"
-                    onClick={() => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); setContextItem(item); }}
+                    onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
                     className="block w-full text-left">
                     <p className="text-sm font-medium text-text-primary">{item.text}</p>
                   </button>
@@ -1031,7 +1121,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <button type="button"
-                      onClick={() => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); setContextItem(item); }}
+                      onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
                       className="text-[11px] font-semibold text-brand hover:underline">
                       Lihat konteks lama (hanya baca)
                     </button>
@@ -1187,48 +1277,9 @@ function StudentWorkspaceApp({ initialConfig }) {
     </div>
   );
 
-  const contextDialog = contextItem ? (() => {
-    const context = sourceContext(config, contextItem);
-    return (
-      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-2" role="dialog"
-        aria-modal="true" aria-label="Konteks lama hanya baca" data-source-context>
-        <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-bg-surface shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-text-primary">Konteks Lama</h3>
-              <p className="text-xs text-text-secondary">
-                <span className="badge badge-neutral">Hanya baca</span>
-                {context.doc && (
-                  <> · Versi berkas {context.doc.file_version ?? '—'}</>
-                )}
-                {context.page != null && <> · Hal. {context.page}</>}
-              </p>
-            </div>
-            <button type="button" autoFocus onClick={() => setContextItem(null)}
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setContextItem(null); } }}
-              className="rounded-md bg-bg-panel px-3 py-1 text-xs font-semibold">
-              Tutup
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            <p className="mb-2 text-sm text-text-primary">{contextItem.text}</p>
-            {context.available ? (
-              <iframe
-                src={context.url}
-                title="Dokumen sumber (hanya baca)"
-                className="h-[60vh] w-full rounded-md border border-border bg-bg-panel"
-              />
-            ) : (
-              <div className="rounded-md border border-status-pending/40 bg-status-pending/10 p-3 text-xs text-text-secondary" role="status">
-                <p className="font-semibold text-text-primary">{context.reason}</p>
-                <p className="mt-1 whitespace-pre-wrap">Teks tersimpan: {context.text || contextItem.text}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  })() : null;
+  const contextDialog = contextItem ? (
+    <SourceContextDialog config={config} contextItem={contextItem} onClose={closeContext} />
+  ) : null;
 
   // Saat ruang ditutup, formulir asal tetap utuh — tidak ada kirim/keputusan otomatis.
   const closedCard = (
@@ -1354,11 +1405,11 @@ function StudentWorkspaceApp({ initialConfig }) {
         T/A tandai teks/area · Enter komentar · Ctrl+F cari · Esc tutup panel
       </span>
       <span className="annotation-room__push" />
-      {urls.pull && (
+      {urls.pull && canEdit && (
         <button type="button" onClick={pullAnnotations} disabled={pullState.busy}
           className="annotation-room__btn" data-tool="pull-annotations">
           <ListTree className="h-4 w-4" aria-hidden="true" />
-          {pullState.busy ? 'Menyalin…' : `Salin ke ${mode === 'revision' ? 'Jawaban' : 'Jawaban'}${pullState.count > 0 ? ` (${pullState.count})` : ''}`}
+          {pullState.busy ? 'Menyalin…' : `Salin ke Jawaban${pullState.count > 0 ? ` (${pullState.count})` : ''}`}
         </button>
       )}
       <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-form">
@@ -1386,11 +1437,12 @@ function StudentWorkspaceApp({ initialConfig }) {
           panel={panel}
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
+          overlay={contextDialog}
         >
           {pdfPane}
         </AnnotationRoom>
       ) : closedCard}
-      {contextDialog}
+      {!roomOpen ? contextDialog : null}
     </>
   );
 }

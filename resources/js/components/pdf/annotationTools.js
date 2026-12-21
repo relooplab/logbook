@@ -3,10 +3,40 @@
  * Tidak bergantung pada React/Tailwind agar dapat diuji unit.
  */
 
+import { parseZoomPercent } from './zoom.js';
+
 export function zoomLabel(scale) {
   if (scale === 'page-width') return 'Lebar';
   if (scale === 'page-fit') return 'Utuh';
   return `${Math.round(Number(scale) * 100)}%`;
+}
+
+/**
+ * Keputusan murni untuk input zoom manual:
+ * - Enter → commit (nilai valid diterapkan; tidak valid reset ke label skala).
+ * - Escape → cancel (nilai ketikan dibatalkan, teks kembali ke skala aktif).
+ */
+export function zoomInputKeyAction(key) {
+  if (key === 'Enter') return 'commit';
+  if (key === 'Escape') return 'cancel';
+  return null;
+}
+
+export function resolveZoomCommit(value, scale) {
+  const raw = String(value || '').trim().toLowerCase();
+  let next = null;
+  if (raw === 'lebar' || raw === 'pas' || raw === 'fit' || raw === 'pas lebar') next = 'page-width';
+  else if (raw === 'utuh' || raw === 'page' || raw === 'halaman penuh') next = 'page-fit';
+  else next = parseZoomPercent(value);
+  if (next === null) {
+    return { apply: false, scale: null, text: zoomLabel(scale) };
+  }
+  return { apply: true, scale: next, text: zoomLabel(next) };
+}
+
+export function zoomBlurPlan({ cancelNext = false, value, scale } = {}) {
+  if (cancelNext) return { apply: false, scale: null, text: zoomLabel(scale) };
+  return resolveZoomCommit(value, scale);
 }
 
 export function nextZoomScale(scale, direction, viewerScale) {

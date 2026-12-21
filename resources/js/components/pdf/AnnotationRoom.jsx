@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Moon, PanelRight, Sun, X } from 'lucide-react';
-import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
+import { applyBackgroundInert, focusScopeElement, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 
 /**
  * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen).
@@ -94,6 +94,7 @@ export default function AnnotationRoom({
   defaultPanelOpen = false,
   onPanelOpenChange,
   children,
+  overlay = null,
   hidden = false,
 }) {
   const [internalOpen, setInternalOpen] = useState(defaultPanelOpen);
@@ -147,24 +148,28 @@ export default function AnnotationRoom({
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const shell = shellRef.current;
       if (!shell) return;
-      const list = getFocusableElements(shell);
+      const scope = focusScopeElement(shell);
+      if (!scope) return;
+      const list = getFocusableElements(scope);
       if (!list.length) {
         event.preventDefault();
-        shell.focus({ preventScroll: true });
+        scope.focus?.({ preventScroll: true });
         return;
       }
       const active = document.activeElement;
-      const activeIndex = shell.contains(active) ? list.indexOf(active) : -1;
+      const activeIndex = scope.contains(active) ? list.indexOf(active) : -1;
       const target = trapTargetIndex(list.length, activeIndex, event.shiftKey);
       if (target === null) return;
       event.preventDefault();
-      (list[target] || shell).focus({ preventScroll: true });
+      (list[target] || scope).focus?.({ preventScroll: true });
     };
     const onFocusIn = (event) => {
       const shell = shellRef.current;
-      if (!shell || shell.contains(event.target)) return;
-      const list = getFocusableElements(shell);
-      (list[0] || shell).focus({ preventScroll: true });
+      if (!shell) return;
+      const scope = focusScopeElement(shell);
+      if (!scope || scope.contains(event.target)) return;
+      const list = getFocusableElements(scope);
+      (list[0] || scope).focus?.({ preventScroll: true });
     };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn, true);
@@ -180,6 +185,8 @@ export default function AnnotationRoom({
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key !== 'Escape') return;
       if (isTyping(event.target)) return;
+      const shell = shellRef.current;
+      if (shell?.querySelector?.('[data-room-overlay]')) return;
       if (panelOpen) {
         event.preventDefault();
         setPanelOpen(false);
@@ -284,6 +291,7 @@ export default function AnnotationRoom({
         </div>
 
         {footer ? <footer className="annotation-room__footer">{footer}</footer> : null}
+        {overlay}
       </section>
     </RoomContext.Provider>
   );

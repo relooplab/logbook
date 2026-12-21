@@ -27,7 +27,6 @@ export function resolveShortcut(event, { hasSelectableText = true } = {}) {
   if (key === 'a') return 'mode-area';
   if (key === 'j') return 'next-point';
   if (key === 'k') return 'prev-point';
-  if (key === 'f') return 'toggle-focus';
   return null;
 }
 

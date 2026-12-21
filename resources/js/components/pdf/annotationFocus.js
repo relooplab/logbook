@@ -55,6 +55,22 @@ export function getFocusableElements(root) {
 }
 
 /**
+ * Ruang lingkup trap fokus: overlay modal yang dirender DI DALAM shell
+ * (mis. dialog Konteks Lama bertanda data-room-overlay) menjadi scope
+ * aktif selama terbuka; bila tidak ada, scope adalah shell room sendiri.
+ */
+export function focusScopeElement(scope) {
+  if (!scope) return null;
+  if (typeof scope.querySelector === 'function') {
+    try {
+      const overlay = scope.querySelector('[data-room-overlay]');
+      if (overlay) return overlay;
+    } catch (e) { /* abaikan */ }
+  }
+  return scope;
+}
+
+/**
  * Sibling latar di sepanjang rantai leluhur room sampai body. Rantai leluhur
  * yang memuat room sendiri tidak pernah dimasukkan.
  */
