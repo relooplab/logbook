@@ -24,6 +24,8 @@ class OperationFingerprint
 
     public const ACTION_LOGBOOK_SUBMIT = 'logbook.submit';
 
+    public const ACTION_FEEDBACK_DRAFT_APPEND = 'feedback.draft.append';
+
     public static function hash(array $parts): string
     {
         return hash('sha256', (string) json_encode(

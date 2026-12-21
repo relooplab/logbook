@@ -292,4 +292,299 @@ class FeedbackComposeTest extends AuditSmokeTest
             'reply' => 'Balasan sah di anak rantai.',
         ])->assertOk();
     }
+
+    public function test_operation_id_replay_tidak_menggandakan_dan_versi_tetap(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan idempoten satu.', ['page_number' => 2]);
+        $own2 = $this->comment($entry, $this->dosen->id, 'Catatan idempoten dua.', ['page_number' => 3]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-replay-1',
+            'source_ids' => ['comment:'.$own2->id, 'comment:'.$own->id, 'comment:'.$own2->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', false)
+            ->assertJsonPath('draft_version', 1);
+        $appended = $first->json('appended');
+        $this->assertSame(
+            "1. Catatan idempoten satu. | Hal. 2\n2. Catatan idempoten dua. | Hal. 3",
+            $appended
+        );
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($appended, $draft->feedback_dosen);
+        $this->assertSame(1, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+
+        // Majukan updated_at agar penulisan ulang saat replay pasti terlihat.
+        \Illuminate\Support\Facades\DB::table('review_drafts')->where('id', $draft->id)
+            ->update(['updated_at' => '2026-01-01 00:00:00']);
+        $beforeUpdated = $draft->fresh()->updated_at->toDateTimeString();
+        $this->assertSame('2026-01-01 00:00:00', $beforeUpdated);
+
+        $replay = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-replay-1',
+            'source_ids' => ['comment:'.$own->id, 'comment:'.$own2->id],
+        ])->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('appended', $appended)
+            ->assertJsonPath('feedback_dosen', $appended)
+            ->assertJsonPath('draft_version', 1)
+            ->assertJsonPath('review_cycle', 1);
+
+        $this->assertSame(1, ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->count());
+        $fresh = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($appended, $fresh->feedback_dosen);
+        $this->assertSame(1, $fresh->version);
+        $this->assertSame('2026-01-01 00:00:00', $fresh->updated_at->toDateTimeString());
+        $this->assertSame(1, \App\Models\ReviewDraftVersion::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->value('version'));
+        $this->assertSame(1, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+        $this->assertSame($appended, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->first()->appended);
+        $this->assertArrayHasKey('saved_at', $replay->json());
+    }
+
+    public function test_operation_id_replay_setelah_draf_disunting_mengembalikan_draf_saat_ini(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan awal.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-edit-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $appended = $first->json('appended');
+
+        $edited = "Suntingan manual baru setelah replay.";
+        $this->actingAs($this->dosen)->postJson(route('review-drafts.store'), [
+            'logbook_entry_id' => $entry->id,
+            'feedback_dosen' => $edited,
+            'draft_version' => 1,
+        ])->assertOk()->assertJsonPath('draft_version', 2);
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-edit-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('appended', $appended)
+            ->assertJsonPath('feedback_dosen', $edited)
+            ->assertJsonPath('draft_version', 2);
+
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($edited, $draft->feedback_dosen);
+        $this->assertSame(2, $draft->version);
+        $this->assertSame(2, \App\Models\ReviewDraftVersion::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->value('version'));
+    }
+
+    public function test_operation_id_replay_setelah_draf_dibuang_tidak_menghidupkan_lagi(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan sebelum buang.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-drop-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk();
+        $appended = $first->json('appended');
+
+        $this->actingAs($this->dosen)->deleteJson(route('review-drafts.destroy', $entry), [
+            'draft_version' => 1,
+        ])->assertOk()->assertJsonPath('draft_version', 2);
+        $this->assertNull(ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->first());
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-drop-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('appended', $appended)
+            ->assertJsonPath('feedback_dosen', '')
+            ->assertJsonPath('draft_version', 2);
+
+        $this->assertNull(ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->first());
+        $this->assertSame(2, \App\Models\ReviewDraftVersion::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->value('version'));
+        $this->assertSame($appended, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->where('operation_id', 'op-drop-1')->value('appended'));
+    }
+
+    public function test_operation_id_replay_tetap_berhasil_setelah_sumber_dihapus(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan akan dihapus.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-deleted-source',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk();
+        $appended = $first->json('appended');
+        $own->delete();
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-deleted-source',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('appended', $appended)
+            ->assertJsonPath('feedback_dosen', $appended)
+            ->assertJsonPath('draft_version', 1);
+
+        $this->assertSame(1, ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->count());
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($appended, $draft->feedback_dosen);
+        $this->assertSame(1, $draft->version);
+    }
+
+    public function test_operation_id_sama_isi_beda_409_tanpa_perubahan(): void
+    {
+        $entry = $this->makeEntry();
+        $a = $this->comment($entry, $this->dosen->id, 'Catatan A.', ['page_number' => 2]);
+        $b = $this->comment($entry, $this->dosen->id, 'Catatan B.', ['page_number' => 3]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-conflict-1',
+            'source_ids' => ['comment:'.$a->id],
+        ])->assertOk();
+        $appended = $first->json('appended');
+        $operation = \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->where('operation_id', 'op-conflict-1')->firstOrFail();
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-conflict-1',
+            'source_ids' => ['comment:'.$b->id],
+        ])->assertStatus(409)->assertJsonPath('ok', false)->assertJsonPath('conflict', true);
+
+        $this->assertSame(1, ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->count());
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($appended, $draft->feedback_dosen);
+        $this->assertSame(1, $draft->version);
+        $operation->refresh();
+        $this->assertSame($appended, $operation->appended);
+        $this->assertSame(1, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+    }
+
+    public function test_operation_id_milik_dosen_lain_tidak_bocor_dan_tidak_bentrok(): void
+    {
+        $entry = $this->makeEntry();
+        $mine = $this->comment($entry, $this->dosen->id, 'Catatan milik dosen satu.', ['page_number' => 2]);
+        $theirs = $this->comment($entry, $this->dosen2->id, 'Catatan milik dosen dua.', ['page_number' => 3]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-shared-id',
+            'source_ids' => ['comment:'.$mine->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $myAppended = $first->json('appended');
+
+        $theirsFirst = $this->actingAs($this->dosen2)->postJson($url, [
+            'operation_id' => 'op-shared-id',
+            'source_ids' => ['comment:'.$theirs->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $theirAppended = $theirsFirst->json('appended');
+        $this->assertNotSame($myAppended, $theirAppended);
+        $this->assertStringContainsString('Catatan milik dosen dua.', $theirAppended);
+        $this->assertStringNotContainsString('Catatan milik dosen satu.', $theirAppended);
+
+        $this->actingAs($this->dosen2)->postJson($url, [
+            'operation_id' => 'op-shared-id',
+            'source_ids' => ['comment:'.$theirs->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('appended', $theirAppended)
+            ->assertJsonPath('feedback_dosen', $theirAppended);
+
+        $myDraft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $theirDraft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen2->id)->firstOrFail();
+        $this->assertSame($myAppended, $myDraft->feedback_dosen);
+        $this->assertSame($theirAppended, $theirDraft->feedback_dosen);
+        $this->assertSame(1, $myDraft->version);
+        $this->assertSame(1, $theirDraft->version);
+        $this->assertSame(2, \App\Models\ReviewDraftOperation::where('operation_id', 'op-shared-id')->count());
+    }
+
+    public function test_operation_id_baru_dengan_sumber_sama_menambah_blok_kedua(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan sengaja dua kali.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-new-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $block = $first->json('appended');
+        $second = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-new-2',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false)->assertJsonPath('draft_version', 2);
+
+        $this->assertSame($block."\n\n".$block, $second->json('feedback_dosen'));
+        $this->assertSame(2, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+    }
+
+    public function test_tanpa_operation_id_perilaku_lama_persis_sama(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan tanpa operation id.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('ok', true);
+        $this->assertArrayNotHasKey('reused', $first->json());
+        $block = $first->json('appended');
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+
+        $second = $this->actingAs($this->dosen)->postJson($url, [
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('draft_version', 2);
+        $this->assertSame($block."\n\n".$block, $second->json('feedback_dosen'));
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+    }
+
+    public function test_operation_id_422_tidak_menyisakan_operasi_dan_id_sama_bisa_dipakai_lagi(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan valid setelah 422.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-after-422',
+            'source_ids' => ['comment:999999'],
+        ])->assertStatus(422)->assertJsonValidationErrors('source_ids');
+
+        $this->assertNull(ReviewDraft::where('logbook_entry_id', $entry->id)->first());
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-after-422',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false)->assertJsonPath('appended', '1. Catatan valid setelah 422. | Hal. 2');
+        $this->assertSame(1, \App\Models\ReviewDraftOperation::where('user_id', $this->dosen->id)->where('operation_id', 'op-after-422')->count());
+    }
+
+    public function test_operation_id_403_dan_409_tidak_menyisakan_operasi(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan untuk uji gagal.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $this->actingAs($this->mhs)->postJson($url, [
+            'operation_id' => 'op-forbidden-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertForbidden();
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('operation_id', 'op-forbidden-1')->count());
+
+        $outsider = $this->outsider();
+        $this->actingAs($outsider)->postJson($url, [
+            'operation_id' => 'op-forbidden-2',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertForbidden();
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('operation_id', 'op-forbidden-2')->count());
+
+        $draftEntry = $this->makeEntry(LogbookEntry::STATUS_DRAFT);
+        $this->actingAs($this->dosen)->postJson(route('quick-review.feedback-draft', $draftEntry), [
+            'operation_id' => 'op-conflict-status',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertStatus(409);
+        $this->assertSame(0, \App\Models\ReviewDraftOperation::where('operation_id', 'op-conflict-status')->count());
+        $this->assertNull(ReviewDraft::where('logbook_entry_id', $draftEntry->id)->first());
+    }
 }

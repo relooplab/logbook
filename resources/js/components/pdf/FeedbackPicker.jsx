@@ -5,8 +5,19 @@ import {
   toggleSelectedSource,
   orderedSelectedSourceIds,
   buildSelectionPreview,
+  DRAFT_UNCERTAIN_MESSAGE,
+  createOperationId,
+  classifyDraftOutcome,
 } from './feedbackModel.js';
 import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
+
+// Operasi tambah ke draf yang belum pasti, bertahan selama halaman yang sama
+// hidup (tutup-buka atau remount komponen). Kunci: draftUrl.
+const pendingOperations = new Map();
+
+function pendingKey(draftUrl) {
+  return String(draftUrl || '');
+}
 
 /**
  * Pemilih sumber umpan balik dosen.
@@ -41,14 +52,33 @@ export default function FeedbackPicker({
   const [replyNoteId, setReplyNoteId] = useState(null);
   const [replyText, setReplyText] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
+  const [pending, setPendingState] = useState(null);
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
   const requestSeq = useRef(0);
+  const pendingRef = useRef(null);
 
+  const setPending = useCallback((next) => {
+    pendingRef.current = next;
+    if (next) {
+      pendingOperations.set(pendingKey(draftUrl), next);
+    } else {
+      pendingOperations.delete(pendingKey(draftUrl));
+    }
+    setPendingState(next);
+  }, [draftUrl]);
+
+  const activeSelected = pending ? pending.ids : selected;
   const sources = catalog.sources || [];
   const studentNotes = catalog.student_notes || [];
-  const selectedCount = orderedSelectedSourceIds(sources, selected).length;
-  const previewText = useMemo(() => buildSelectionPreview(sources, selected), [sources, selected]);
+  const selectedCount = pending
+    ? pending.ids.length
+    : orderedSelectedSourceIds(sources, activeSelected).length;
+  const previewSources = pending ? (pending.sources || []) : sources;
+  const previewText = useMemo(
+    () => buildSelectionPreview(previewSources, activeSelected),
+    [previewSources, activeSelected]
+  );
 
   const reload = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -71,7 +101,11 @@ export default function FeedbackPicker({
         student_notes: Array.isArray(data.student_notes) ? data.student_notes : [],
         guidance: data.guidance || null,
       });
-      setSelected((prev) => prev.filter((id) => nextSources.some((s) => s.id === id)));
+      setSelected((prev) => {
+        const locked = pendingRef.current;
+        if (locked) return locked.ids;
+        return prev.filter((id) => nextSources.some((s) => s.id === id));
+      });
     } catch (e) {
       if (seq !== requestSeq.current) return;
       setError('Gagal memuat pilihan umpan balik. Periksa koneksi lalu coba lagi.');
@@ -83,8 +117,11 @@ export default function FeedbackPicker({
   useEffect(() => {
     if (!open) return undefined;
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setSelected([]);
-    setActionError(null);
+    const stored = draftUrl ? pendingOperations.get(pendingKey(draftUrl)) || null : null;
+    pendingRef.current = stored;
+    setPendingState(stored);
+    setSelected(stored ? stored.ids : []);
+    setActionError(stored ? (stored.message || DRAFT_UNCERTAIN_MESSAGE) : null);
     setNotice(null);
     setReplyNoteId(null);
     setReplyText('');
@@ -94,7 +131,7 @@ export default function FeedbackPicker({
       requestSeq.current += 1;
       openerRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, draftUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -170,21 +207,45 @@ export default function FeedbackPicker({
   }
 
   function toggle(id) {
+    if (pendingRef.current) return;
     setSelected((prev) => toggleSelectedSource(prev, id));
     setActionError(null);
   }
 
   async function addToDraft() {
     if (submitting) return;
-    const ids = orderedSelectedSourceIds(sources, selected);
-    if (!ids.length) {
-      setActionError('Belum ada pilihan. Centang minimal satu catatan atau tanggapan di atas.');
-      return;
+    let operation = pendingRef.current;
+    let operationId;
+    let ids;
+    if (operation) {
+      operationId = operation.operationId;
+      ids = operation.ids;
+    } else {
+      ids = orderedSelectedSourceIds(sources, selected);
+      if (!ids.length) {
+        setActionError('Belum ada pilihan. Centang minimal satu catatan atau tanggapan di atas.');
+        return;
+      }
+      operationId = createOperationId();
+      const sourcesById = new Map(sources.map((source) => [source.id, source]));
+      const snapshotSources = ids.map((id) => {
+        const source = sourcesById.get(id);
+        return { id, preview: source?.preview || source?.body || '' };
+      });
+      operation = { operationId, ids, sources: snapshotSources, message: '' };
+      // Simpan operasi tertunda SEBELUM fetch agar remount/retry memakai id yang sama.
+      setPending(operation);
+      setSelected(ids);
     }
     setSubmitting(true);
     setActionError(null);
     setNotice(null);
-    let success = null;
+
+    let status = 0;
+    let ok = false;
+    let parsed = false;
+    let data = null;
+    let networkError = false;
     try {
       const res = await fetch(draftUrl, {
         method: 'POST',
@@ -194,23 +255,36 @@ export default function FeedbackPicker({
           'Content-Type': 'application/json',
           'X-CSRF-TOKEN': csrf,
         },
-        body: JSON.stringify({ source_ids: ids }),
+        body: JSON.stringify({ source_ids: ids, operation_id: operationId }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
-        setActionError(data?.message || 'Gagal menambahkan ke draf. Coba lagi.');
-      } else {
-        success = data;
+      status = res.status;
+      ok = res.ok;
+      try {
+        data = await res.json();
+        parsed = true;
+      } catch (e) {
+        parsed = false;
       }
     } catch (e) {
-      setActionError('Gagal menambahkan ke draf. Periksa koneksi lalu coba lagi.');
-    } finally {
-      setSubmitting(false);
+      networkError = true;
     }
-    if (success) {
-      onAppended?.(success);
+    const outcome = classifyDraftOutcome({ networkError, status, ok, parsed, data });
+    setSubmitting(false);
+
+    if (outcome.kind === 'success') {
+      setPending(null);
+      onAppended?.(outcome.data);
       onClose?.();
+      return;
     }
+    if (outcome.kind === 'definite') {
+      setPending(null);
+      setActionError(outcome.serverMessage || 'Gagal menambahkan ke draf. Coba lagi.');
+      return;
+    }
+    const nextPending = { ...(pendingRef.current || operation), message: outcome.message };
+    setPending(nextPending);
+    setActionError(outcome.message);
   }
 
   async function sendReply(note) {
@@ -405,12 +479,12 @@ export default function FeedbackPicker({
               {sources.length > 0 && (
                 <div className="space-y-2" role="group" aria-label="Pilihan sumber umpan balik">
                   {sources.map((source) => {
-                    const checked = selected.includes(source.id);
+                    const checked = activeSelected.includes(source.id);
                     return (
                       <label key={source.id} data-feedback-source={source.id}
-                        className={`block cursor-pointer rounded-lg border p-2.5 transition-colors ${checked ? 'border-brand bg-brand/5' : 'border-border bg-bg-panel'}`}>
+                        className={`block rounded-lg border p-2.5 transition-colors ${checked ? 'border-brand bg-brand/5' : 'border-border bg-bg-panel'} ${pending ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}>
                         <div className="flex items-start gap-2">
-                          <input type="checkbox" checked={checked} onChange={() => toggle(source.id)}
+                          <input type="checkbox" checked={checked} disabled={!!pending} onChange={() => toggle(source.id)}
                             className="mt-0.5 h-4 w-4 accent-brand" data-feedback-checkbox={source.id} />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
@@ -431,7 +505,7 @@ export default function FeedbackPicker({
                 </div>
               )}
 
-              {sources.length > 0 && selectedCount > 0 && (
+              {(pending || sources.length > 0) && selectedCount > 0 && (
                 <div className="rounded-lg border border-border bg-bg-panel p-3" data-selection-preview>
                   <p className="text-xs font-semibold text-text-primary">Pratinjau {selectedCount} pilihan</p>
                   <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-text-secondary">{previewText}</pre>
@@ -453,17 +527,19 @@ export default function FeedbackPicker({
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border p-3 sm:p-4">
           <span className="mr-auto text-[11px] text-text-secondary" role="status" aria-live="polite">
-            {sources.length === 0 ? 'Belum ada sumber umpan balik.' : `${selectedCount} dari ${sources.length} pilihan dipilih.`}
+            {pending
+              ? `${selectedCount} pilihan dikunci menunggu konfirmasi.`
+              : (sources.length === 0 ? 'Belum ada sumber umpan balik.' : `${selectedCount} dari ${sources.length} pilihan dipilih.`)}
           </span>
           <button type="button" onClick={closeIfIdle} disabled={submitting}
             className="min-h-10 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
             Batal
           </button>
-          <button type="button" onClick={addToDraft} disabled={submitting || sources.length === 0}
+          <button type="button" onClick={addToDraft} disabled={submitting || (!pending && sources.length === 0)}
             data-picker-add
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
             <Check className="h-4 w-4" aria-hidden="true" />
-            {submitting ? 'Menambahkan…' : 'Tambahkan ke draf'}
+            {submitting ? 'Menambahkan…' : (pending ? 'Coba lagi' : 'Tambahkan ke draf')}
           </button>
         </div>
       </div>

@@ -62,3 +62,71 @@ export function appendDraftText(existing, addition) {
   if (base.trim() === '') return extra;
   return `${base}\n\n${extra}`;
 }
+
+/** Pesan saat hasil tambah ke draf belum pasti (respons hilang/5xx/body rusak). */
+export const DRAFT_UNCERTAIN_MESSAGE = 'Belum pasti tersimpan. Klik Coba lagi untuk memastikan; pilihan dikunci agar tidak ganda.';
+
+/**
+ * Buat operation id untuk satu percobaan tambah ke draf.
+ * Utamakan crypto.randomUUID; situs lewat http memakai cadangan getRandomValues.
+ */
+export function createOperationId(cryptoImpl = (typeof globalThis !== 'undefined' ? globalThis.crypto : null)) {
+  if (cryptoImpl && typeof cryptoImpl.randomUUID === 'function') {
+    return cryptoImpl.randomUUID();
+  }
+  if (cryptoImpl && typeof cryptoImpl.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoImpl.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  throw new Error('Crypto tidak tersedia untuk membuat operation id.');
+}
+
+function draftUncertainMessage(serverMessage) {
+  const extra = typeof serverMessage === 'string' ? serverMessage.trim() : '';
+  return extra ? `${DRAFT_UNCERTAIN_MESSAGE} ${extra}` : DRAFT_UNCERTAIN_MESSAGE;
+}
+
+/**
+ * Golangkan hasil tambah ke draf:
+ * - success (2xx + JSON ok:true) dan 409/422 = pasti (hapus operasi tertunda);
+ * - fetch gagal, 5xx, body bukan JSON/ok tak terbaca, status lain = belum pasti.
+ */
+export function classifyDraftOutcome({
+  networkError = false,
+  status = 0,
+  ok = false,
+  parsed = false,
+  data = null,
+} = {}) {
+  const numericStatus = Number(status) || 0;
+  const serverMessage = data && typeof data.message === 'string' ? data.message : '';
+  if (networkError) {
+    return { kind: 'uncertain', status: 0, data: null, serverMessage: '', message: DRAFT_UNCERTAIN_MESSAGE };
+  }
+  if (numericStatus === 409 || numericStatus === 422) {
+    return { kind: 'definite', status: numericStatus, data, serverMessage, message: serverMessage };
+  }
+  if (ok === true && numericStatus >= 200 && numericStatus < 300) {
+    if (parsed && data && data.ok === true) {
+      return { kind: 'success', status: numericStatus, data, serverMessage: '', message: '' };
+    }
+    return {
+      kind: 'uncertain',
+      status: numericStatus,
+      data,
+      serverMessage,
+      message: draftUncertainMessage(serverMessage),
+    };
+  }
+  return {
+    kind: 'uncertain',
+    status: numericStatus,
+    data,
+    serverMessage,
+    message: draftUncertainMessage(serverMessage),
+  };
+}

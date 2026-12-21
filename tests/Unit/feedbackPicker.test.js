@@ -10,6 +10,9 @@ import {
   orderedSelectedSourceIds,
   buildSelectionPreview,
   appendDraftText,
+  DRAFT_UNCERTAIN_MESSAGE,
+  createOperationId,
+  classifyDraftOutcome,
 } from '../../resources/js/components/pdf/feedbackModel.js';
 
 const picker = readFileSync(new URL('../../resources/js/components/pdf/FeedbackPicker.jsx', import.meta.url), 'utf8');
@@ -104,4 +107,84 @@ test('wiring: tombol Susun umpan balik di workspace dan viewer, label lama tidak
   assert.match(sidebar, /Ditinjau/);
   assert.match(sidebar, /Susun umpan balik/);
   assert.doesNotMatch(sidebar, /Jadikan Feedback/);
+});
+
+test('operation id: pakai crypto.randomUUID bila tersedia', () => {
+  let fallbackCalled = false;
+  const fake = {
+    randomUUID: () => '11111111-2222-4333-8444-555555555555',
+    getRandomValues: () => { fallbackCalled = true; },
+  };
+  assert.equal(createOperationId(fake), '11111111-2222-4333-8444-555555555555');
+  assert.equal(fallbackCalled, false);
+});
+
+test('operation id: cadangan crypto.getRandomValues saat randomUUID tidak ada', () => {
+  const bytes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  let filled = null;
+  const fake = {
+    getRandomValues: (arr) => {
+      for (let i = 0; i < arr.length; i += 1) arr[i] = bytes[i];
+      filled = arr;
+      return arr;
+    },
+  };
+  const id = createOperationId(fake);
+  assert.equal(filled.length, 16);
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(id, '00010203-0405-4607-8809-0a0b0c0d0e0f');
+  assert.match(createOperationId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(createOperationId(), createOperationId());
+});
+
+test('klasifikasi hasil tambah draf: sukses ok, 409, 422 = pasti (hapus operasi tertunda)', () => {
+  const ok = classifyDraftOutcome({
+    status: 200, ok: true, parsed: true, data: { ok: true, feedback_dosen: 'x', appended: '1. x', reused: true },
+  });
+  assert.equal(ok.kind, 'success');
+  assert.equal(ok.data.reused, true);
+  for (const status of [409, 422]) {
+    const outcome = classifyDraftOutcome({
+      status, ok: false, parsed: true, data: { ok: false, message: status === 409 ? 'konflik' : 'tidak sah' },
+    });
+    assert.equal(outcome.kind, 'definite');
+    assert.equal(outcome.status, status);
+    assert.equal(outcome.serverMessage, status === 409 ? 'konflik' : 'tidak sah');
+  }
+});
+
+test('klasifikasi hasil tambah draf: gagal jaringan, 5xx, body rusak, status lain = belum pasti (pertahankan)', () => {
+  const network = classifyDraftOutcome({ networkError: true });
+  assert.equal(network.kind, 'uncertain');
+  assert.equal(network.message, DRAFT_UNCERTAIN_MESSAGE);
+
+  const server = classifyDraftOutcome({
+    status: 503, ok: false, parsed: true, data: { ok: false, message: 'Gagal server uji. Coba lagi.' },
+  });
+  assert.equal(server.kind, 'uncertain');
+  assert.ok(server.message.includes(DRAFT_UNCERTAIN_MESSAGE));
+  assert.ok(server.message.includes('Gagal server uji. Coba lagi.'));
+
+  const badBody = classifyDraftOutcome({ status: 200, ok: true, parsed: false, data: null });
+  assert.equal(badBody.kind, 'uncertain');
+  assert.equal(badBody.message, DRAFT_UNCERTAIN_MESSAGE);
+
+  const notOkBody = classifyDraftOutcome({ status: 200, ok: true, parsed: true, data: { ok: false } });
+  assert.equal(notOkBody.kind, 'uncertain');
+
+  const forbidden = classifyDraftOutcome({ status: 403, ok: false, parsed: true, data: { message: 'Terlarang' } });
+  assert.equal(forbidden.kind, 'uncertain');
+
+  const teapot = classifyDraftOutcome({ status: 418, ok: false, parsed: false, data: null });
+  assert.equal(teapot.kind, 'uncertain');
+});
+
+test('pemilih umpan balik: kunci pilihan, tombol Coba lagi, operasi tertunda sebelum fetch', () => {
+  assert.match(picker, /createOperationId/);
+  assert.match(picker, /classifyDraftOutcome/);
+  assert.match(picker, /operation_id/);
+  assert.match(picker, /Coba lagi/);
+  assert.match(picker, /data-picker-add/);
+  assert.match(picker, /data-picker-error/);
+  assert.match(picker, /DRAFT_UNCERTAIN_MESSAGE|Belum pasti tersimpan/);
 });
