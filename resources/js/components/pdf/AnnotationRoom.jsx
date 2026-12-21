@@ -162,6 +162,7 @@ function ShortcutsDialog({ onClose }) {
 export default function AnnotationRoom({
   title,
   subtitle,
+  version = null,
   fileName,
   variant = 'mahasiswa',
   onBack,
@@ -372,6 +373,9 @@ export default function AnnotationRoom({
   const compareLabel = (compare && compare.label) || 'Bandingkan dengan versi lama';
   const downloadLabel = (download && download.label) || 'Unduh PDF bertanda';
   const hasMenu = compareAvailable || (download && download.href) || menuItems.length > 0 || true;
+  const fileTitle = fileName || title || 'Dokumen PDF';
+  const statusText = subtitle || title || '';
+  const versionText = version || statusText;
 
   const runMenuItem = (item) => {
     if (item.disabled) return;
@@ -407,8 +411,9 @@ export default function AnnotationRoom({
           <span className="annotation-room__sep annotation-room__sep--top" aria-hidden="true" />
           <div className="annotation-room__title">
             <span className="annotation-room__title-text">
-              <strong>{fileName || title || 'Dokumen PDF'}</strong>
-              <small>{subtitle || title || ''}</small>
+              <strong title={fileTitle}>{fileTitle}</strong>
+              {versionText ? <small className="annotation-room__title-version">{versionText}</small> : null}
+              {statusText ? <small className="annotation-room__title-status">{statusText}</small> : null}
             </span>
           </div>
           <div className="annotation-room__header-actions">
@@ -437,9 +442,10 @@ export default function AnnotationRoom({
                 data-tool={primaryAction.tool || 'primary-action'}
                 className={`annotation-room__btn annotation-room__btn--primary ${primaryAction.className || ''}`}
                 title={primaryAction.title || primaryAction.label}
+                aria-label={primaryAction.label}
               >
                 {primaryAction.icon || <Sparkles className="h-4 w-4" aria-hidden="true" />}
-                <span title={primaryAction.title || undefined}>{primaryAction.label}</span>
+                <span className="annotation-room__btn-label" title={primaryAction.title || undefined}>{primaryAction.label}</span>
               </button>
             ) : null}
             {hasMenu ? (

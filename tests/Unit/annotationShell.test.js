@@ -83,6 +83,19 @@ test('kontrol PDF: radiogroup Teks/Area dan kapsul tidak menggantikan PdfTools b
   }
 });
 
+test('ponsel: bilah atas memisahkan versi & status, tombol utama ikon punya aria-label; kapsul punya menu zoom', () => {
+  assert.match(shell, /annotation-room__title-version/);
+  assert.match(shell, /annotation-room__title-status/);
+  assert.match(shell, /aria-label=\{primaryAction\.label\}/);
+  assert.match(shell, /version = null/);
+  assert.match(tools, /data-tool="zoom-menu"/);
+  assert.match(tools, /data-zoom-menu/);
+  assert.match(tools, /data-tool="zoom-fit-width"/);
+  assert.match(tools, /data-tool="zoom-fit-page"/);
+  // Key internal legacy tetap, label tampilan Indonesia baku.
+  assert.match(readFileSync(new URL('../../resources/js/review/summary.js', import.meta.url), 'utf8'), /\{ key: 'legacy', label: 'Format lama' \}/);
+});
+
 test('viewer "Buka PDF", ruang mahasiswa, ruang dosen memakai shell & model yang sama', () => {
   for (const src of [viewer, student, review]) {
     assert.match(src, /<AnnotationRoom/);

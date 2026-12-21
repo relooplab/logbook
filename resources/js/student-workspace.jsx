@@ -1335,7 +1335,7 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   const headerActions = (
     <>
-      <span role="status" aria-live="polite" className={`px-2 text-xs ${saveTone}`} data-save-status={save.status}>
+      <span role="status" aria-live="polite" className={`annotation-room__header-status px-2 text-xs ${saveTone}`} data-save-status={save.status}>
         {saveText}
       </span>
       {save.status === 'error' && (
@@ -1430,6 +1430,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           variant="mahasiswa"
           title={mode === 'revision' ? 'Revisi' : `Logbook${config?.entry?.revision_round ? ` · ${config.entry.revision_round}` : ''}`}
           subtitle={`${summaryText}${canEdit ? '' : ' · hanya baca'}`}
+          version={`Versi ${config?.entry?.file_version ?? 1}${canEdit ? '' : ' · hanya baca'}`}
           fileName={config?.display?.fileName || (mode === 'revision' ? 'Revisi.pdf' : 'Logbook.pdf')}
           onBack={closeRoom}
           backLabel="Kembali ke logbook"

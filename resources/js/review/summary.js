@@ -11,7 +11,7 @@ export const REVIEW_FILTERS = [
   { key: 'accepted', label: 'Diterima' },
   { key: 'blocked', label: 'Perlu perbaikan' },
   { key: 'tinjau_nanti', label: 'Tinjau nanti' },
-  { key: 'legacy', label: 'Legacy' },
+  { key: 'legacy', label: 'Format lama' },
 ];
 
 function count(value) {

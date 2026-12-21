@@ -233,7 +233,7 @@ function PointCard({
           {point.point_id != null && <span>Poin #{point.point_id}</span>}
           <span>{point.page_number != null ? `Hal. ${point.page_number}` : 'Tanpa halaman'}</span>
           <span className={`badge ${statusKey === 'accepted' ? 'badge-success' : statusKey === 'blocked' ? 'badge-danger' : 'badge-pending'}`}>
-            {legacy ? 'Legacy' : verificationLabel(point.verification)}
+            {legacy ? 'Format lama' : verificationLabel(point.verification)}
           </span>
           {own?.decision === 'tinjau_nanti' && <span className="badge badge-neutral">Tinjau nanti</span>}
           {own?.decision === 'catatan' && <span className="badge badge-info">Catatan</span>}
@@ -1321,7 +1321,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const headerActions = (
     <>
-      <span className="text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
+      <span className="annotation-room__header-status text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
       <span className="hidden text-xs text-text-secondary xl:inline">{progressText}</span>
       {flowBusy && <span className="text-xs text-text-secondary" role="status">Menyiapkan umpan balik…</span>}
     </>
@@ -1480,7 +1480,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       {points.map((point, idx) => {
         const statusKey = pointStatusKey(point);
         const author = point.requests?.[0]?.author_name || 'Dosen';
-        const label = point.legacy ? 'Legacy' : verificationLabel(point.verification);
+        const label = point.legacy ? 'Format lama' : verificationLabel(point.verification);
         return (
           <button
             type="button"
@@ -1624,6 +1624,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
           subtitle={(compareOpen && compare.available)
             ? 'Bandingkan versi · lama ↔ baru'
             : `${mode === 'quick' ? 'Quick Review' : (entry.jenis === 'revisi' ? 'Revisi' : 'Logbook')} · ${showingOld ? 'versi lama · hanya baca' : 'versi aktif'}`}
+          version={showingOld
+            ? `Versi ${oldDoc?.file_version ?? 1} · versi lama`
+            : `Versi ${currentDoc?.file_version ?? entry.file_version ?? 1}${compareOpen && compare.available ? ' · bandingkan' : ''}`}
           fileName={activeDocLabel}
           onBack={closeRoom}
           backLabel={backLabel}

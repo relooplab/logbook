@@ -46,6 +46,8 @@ export default function PdfTools({
   queryRef.current = query;
   const [counts, setCounts] = useState(null);
   const searchInputRef = useRef(null);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  const zoomGroupRef = useRef(null);
 
   const [zoomText, setZoomText] = useState(() => zoomLabel(scale));
   const zoomFocusedRef = useRef(false);
@@ -65,7 +67,26 @@ export default function PdfTools({
     setQuery('');
     queryRef.current = '';
     setCounts(null);
+    setZoomMenuOpen(false);
   }, [activeKey]);
+
+  // Menu zoom ponsel: tutup saat klik di luar / Escape.
+  useEffect(() => {
+    if (!zoomMenuOpen) return undefined;
+    const onDown = (event) => {
+      if (zoomGroupRef.current?.contains(event.target)) return;
+      setZoomMenuOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') setZoomMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [zoomMenuOpen]);
 
   const applySearch = useCallback((value) => {
     const next = value;
@@ -268,7 +289,7 @@ export default function PdfTools({
 
       <span className="annotation-room__sep" aria-hidden="true" />
 
-      <div className="pdf-tools__group" role="group" aria-label="Zoom">
+      <div className="pdf-tools__group" role="group" aria-label="Zoom" ref={zoomGroupRef}>
         <button
           type="button"
           className="annotation-room__icon-btn"
@@ -313,6 +334,52 @@ export default function PdfTools({
             }
           }}
         />
+        <button
+          type="button"
+          className="annotation-room__icon-btn pdf-tools__zoom-btn"
+          data-tool="zoom-menu"
+          aria-haspopup="menu"
+          aria-expanded={zoomMenuOpen}
+          aria-label={`Pilihan zoom: ${zoomLabel(scale)}`}
+          title={`Pilihan zoom: ${zoomLabel(scale)}`}
+          onClick={() => setZoomMenuOpen((v) => !v)}
+        >
+          {zoomLabel(scale)}
+        </button>
+        {zoomMenuOpen ? (
+          <div className="pdf-tools__zoom-menu" role="menu" aria-label="Pilihan zoom" data-zoom-menu>
+            <button
+              type="button"
+              role="menuitem"
+              data-tool="zoom-fit-width"
+              onClick={() => { onScaleChange?.('page-width'); setZoomText(zoomLabel('page-width')); setZoomMenuOpen(false); }}
+              className={`pdf-tools__zoom-menu-item${scale === 'page-width' ? ' pdf-tools__zoom-menu-item--on' : ''}`}
+            >
+              Pas lebar
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-tool="zoom-fit-page"
+              onClick={() => { onScaleChange?.('page-fit'); setZoomText(zoomLabel('page-fit')); setZoomMenuOpen(false); }}
+              className={`pdf-tools__zoom-menu-item${scale === 'page-fit' ? ' pdf-tools__zoom-menu-item--on' : ''}`}
+            >
+              Halaman penuh
+            </button>
+            {ZOOM_OPTIONS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitem"
+                data-tool="zoom-option"
+                onClick={() => { const next = value / 100; onScaleChange?.(next); setZoomText(zoomLabel(next)); setZoomMenuOpen(false); }}
+                className={`pdf-tools__zoom-menu-item${Math.round(Number(scale) * 100) === value ? ' pdf-tools__zoom-menu-item--on' : ''}`}
+              >
+                {value}%
+              </button>
+            ))}
+          </div>
+        ) : null}
         <select
           className="pdf-tools__zoom-select"
           data-tool="zoom-select"

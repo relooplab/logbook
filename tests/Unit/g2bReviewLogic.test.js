@@ -120,7 +120,7 @@ test('reviewProgressText menyebut poin diterima/pending/blokir dari matriks serv
 test('filter hanya menyaring tampilan dan mempertahankan total ringkasan', () => {
   const keys = REVIEW_FILTERS.map((f) => f.key);
   assert.deepEqual(keys, ['semua', 'pending', 'accepted', 'blocked', 'tinjau_nanti', 'legacy']);
-  assert.deepEqual(REVIEW_FILTERS.map((f) => f.label), ['Semua', 'Perlu ditinjau', 'Diterima', 'Perlu perbaikan', 'Tinjau nanti', 'Legacy']);
+  assert.deepEqual(REVIEW_FILTERS.map((f) => f.label), ['Semua', 'Perlu ditinjau', 'Diterima', 'Perlu perbaikan', 'Tinjau nanti', 'Format lama']);
 
   const all = filterPoints(points, 'semua');
   assert.equal(all.length, 5);
