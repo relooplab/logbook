@@ -13,6 +13,7 @@ import {
 import SelectionTip from './pdf/SelectionTip.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
+import PdfTools from './pdf/PdfTools.jsx';
 import { capturePdfPosition, restorePdfPosition, captureSpreadAnchor, centerPdfSpread } from './pdf/viewPosition.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
 import { parseZoomPercent, ZOOM_OPTIONS } from './pdf/zoom.js';
@@ -1309,94 +1310,22 @@ function PdfViewerApp() {
         </button>
       )}
         <span className="w-px h-5 bg-border shrink-0" />
-        <div className="flex items-center gap-1 rounded-md bg-bg-panel p-0.5 shrink-0" role="search">
-          <Search className="h-3.5 w-3.5 mx-1 text-text-secondary" />
-          <input
-            value={searchQuery}
-            aria-label="Cari di PDF"
-            disabled={!searchReady || !!error}
-            onChange={(e) => doSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation();
-                clearSearchBox();
-              }
-              if (e.key === 'Enter' && searchCount?.total > 0) {
-                e.preventDefault();
-                e.shiftKey ? utilsRef.current?.findPrevious?.() : utilsRef.current?.findNext?.();
-              }
-            }}
-            placeholder="Cari di PDF…"
-            className="w-28 md:w-40 bg-transparent text-xs outline-none placeholder:text-text-secondary"
-          />
-          {searchQuery.trim() && (
-            <span role="status" aria-live="polite" className="text-xs tabular-nums text-text-secondary whitespace-nowrap">
-              {searchCount ? `${searchCount.current}/${searchCount.total}` : 'Mencari…'}
-            </span>
-          )}
-          <button onClick={() => utilsRef.current?.findPrevious?.()} disabled={!searchReady || !searchCount?.total || !!error}
-            title="Hasil sebelumnya" className="px-1 py-0.5 rounded hover:bg-bg-hover disabled:opacity-40">
-            <ChevronUp className="h-3.5 w-3.5" />
-          </button>
-          <button onClick={() => utilsRef.current?.findNext?.()} disabled={!searchReady || !searchCount?.total || !!error}
-            title="Hasil berikutnya" className="px-1 py-0.5 rounded hover:bg-bg-hover disabled:opacity-40">
-            <ChevronDown className="h-3.5 w-3.5" />
-          </button>
-          {searchQuery && (
-            <button onClick={clearSearchBox} title="Hapus pencarian" className="px-1 py-0.5 rounded hover:bg-bg-hover">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5 shrink-0" role="group" aria-label="Mode tandai">
-          <button onClick={() => setAreaMode(false)}
-            disabled={hasSelectableText === false}
-            aria-keyshortcuts="t"
-            aria-pressed={!areaMode}
-            aria-label="Tandai tulisan"
-            className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${!areaMode ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'} disabled:opacity-40`}>
-            <Type className="h-3.5 w-3.5" /> Teks
-          </button>
-          <button onClick={() => setAreaMode(true)}
-            aria-keyshortcuts="a"
-            aria-pressed={areaMode}
-            aria-label="Tandai area"
-            className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${areaMode ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-            <Square className="h-3.5 w-3.5" /> Area
-          </button>
-        </div>
-        <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5 shrink-0" aria-label="Zoom">
-          <button onClick={zoomOut} aria-label="Perkecil"
-            className="px-2 py-1 rounded text-xs font-bold leading-none hover:bg-bg-hover">−</button>
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label="Zoom PDF dalam persen"
-            value={zoomInput}
-            onChange={(e) => setZoomInput(e.target.value)}
-            onBlur={(e) => commitZoom(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.currentTarget.blur(); }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                setZoomInput(typeof scale === 'number' ? `${Math.round(scale * 100)}%` : 'Pas');
-              }
-            }}
-            className="w-16 rounded bg-transparent px-1 py-0.5 text-center text-xs font-medium tabular-nums outline-none focus:ring-2 focus:ring-brand"
-          />
-          <select
-            aria-label="Pilihan zoom PDF"
-            value={scale === 'page-width' ? 'Pas' : ZOOM_OPTIONS.includes(Math.round(scale * 100)) && Math.abs(scale * 100 - Math.round(scale * 100)) < 0.001 ? `${Math.round(scale * 100)}%` : ''}
-            onChange={(e) => commitZoom(e.target.value)}
-            className="w-5 bg-transparent text-xs outline-none cursor-pointer"
-          >
-            <option value="" disabled>Zoom</option>
-            <option value="Pas">Pas lebar</option>
-            {ZOOM_OPTIONS.map((n) => <option key={n} value={`${n}%`}>{n}%</option>)}
-          </select>
-          <button onClick={zoomIn} aria-label="Perbesar"
-            className="px-2 py-1 rounded text-xs font-bold leading-none hover:bg-bg-hover">+</button>
-        </div>
+        <PdfTools
+          getUtils={() => utilsRef.current}
+          utilsReady={mainViewerReady && searchReady}
+          activeKey={activeType}
+          page={pageA}
+          onPageChange={(p) => setPageA(p)}
+          numPages={numPages}
+          scale={scale}
+          onScaleChange={(value) => setScale(value)}
+          areaMode={areaMode}
+          onAreaModeChange={setAreaMode}
+          canEdit={!isFullscreen ? true : true}
+          hasSelectableText={hasSelectableText !== false}
+          searchDisabled={!!error}
+          compact
+        />
         <span className="hidden lg:inline text-xs text-text-secondary whitespace-nowrap shrink-0">{numPages || '…'} hal</span>
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
           {buildFeedbackUrl && (

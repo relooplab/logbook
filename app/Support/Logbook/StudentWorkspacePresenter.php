@@ -82,6 +82,11 @@ class StudentWorkspacePresenter
             'mode' => $mode,
             'canEdit' => $canEdit,
             'hasFile' => filled($entry->lampiran_path),
+            'display' => [
+                'fileName' => $entry->lampiran_original_name
+                    ?: ($mode === 'revision' ? 'Revisi.pdf' : 'Logbook.pdf'),
+                'title' => $mode === 'revision' ? 'Revisi' : 'Logbook',
+            ],
             'entryId' => (int) $entry->id,
             'entry' => $projection['entry'],
             'summary' => $projection['summary'],

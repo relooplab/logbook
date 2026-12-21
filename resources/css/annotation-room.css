@@ -1,0 +1,388 @@
+/* Ruang anotasi PDF layar penuh (mahasiswa & dosen).
+   Semua aturan terlingkup di .annotation-room / .pdf-tools agar tidak
+   mengubah halaman lain. Mengikuti token tema terang/gelap Logbook. */
+
+.annotation-room {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+    background: rgb(var(--bg-base));
+    color: rgb(var(--text-primary));
+    isolation: isolate;
+}
+
+.annotation-room--mahasiswa { --room-accent: var(--brand); }
+.annotation-room--dosen { --room-accent: var(--brand); }
+
+.annotation-room__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: rgb(var(--bg-surface));
+    border-bottom: 1px solid rgb(var(--border));
+    flex: none;
+}
+
+.annotation-room__btn,
+.annotation-room__icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgb(var(--text-primary));
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .13s ease, color .13s ease, border-color .13s ease;
+}
+
+.annotation-room__icon-btn {
+    width: 36px;
+    padding: 0;
+    border-color: rgb(var(--border));
+    background: rgb(var(--bg-panel));
+}
+
+.annotation-room__btn:hover:not(:disabled),
+.annotation-room__icon-btn:hover:not(:disabled) {
+    background: rgb(var(--bg-hover));
+}
+
+.annotation-room__btn:disabled,
+.annotation-room__icon-btn:disabled {
+    opacity: .42;
+    cursor: default;
+}
+
+.annotation-room__btn--on {
+    background: rgb(var(--brand-light));
+    color: rgb(var(--brand));
+    border-color: rgb(var(--brand) / .35);
+}
+
+.annotation-room__btn:focus-visible,
+.annotation-room__icon-btn:focus-visible,
+.annotation-room :is(button, input, select, textarea, a):focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+}
+
+.annotation-room__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 180px;
+}
+
+.annotation-room__docicon {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: rgb(var(--brand-light));
+    color: rgb(var(--brand));
+    flex: none;
+}
+
+.annotation-room__title-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.annotation-room__title-text strong,
+.annotation-room__title-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.annotation-room__title-text strong { font-size: 14px; font-weight: 700; }
+.annotation-room__title-text small { font-size: 12px; color: rgb(var(--text-secondary)); }
+.annotation-room__back-label { display: inline; }
+
+.annotation-room__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.annotation-room__toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    background: rgb(var(--bg-panel));
+    border-bottom: 1px solid rgb(var(--border));
+    flex: none;
+}
+
+.annotation-room__banners {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 12px 0;
+    flex: none;
+}
+
+.annotation-room__sep {
+    width: 1px;
+    height: 22px;
+    background: rgb(var(--border));
+    flex: none;
+}
+
+.annotation-room__main {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.annotation-room__stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px;
+    gap: 6px;
+    overflow: hidden;
+}
+
+.annotation-room__stage > * { min-height: 0; }
+
+.annotation-room__panel {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: 350px;
+    max-width: 100%;
+    min-height: 0;
+    background: rgb(var(--bg-surface));
+    border-left: 1px solid rgb(var(--border));
+    z-index: 4;
+}
+
+.annotation-room__panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgb(var(--border));
+    flex: none;
+}
+
+.annotation-room__panel-head h2 {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.annotation-room__panel-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 12px;
+    gap: 10px;
+}
+
+.annotation-room__footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    background: rgb(var(--bg-surface));
+    border-top: 1px solid rgb(var(--border));
+    font-size: 12px;
+    color: rgb(var(--text-secondary));
+    flex: none;
+}
+
+.annotation-room__hint { color: rgb(var(--text-secondary)); font-size: 12px; }
+.annotation-room__push { flex: 1 1 auto; }
+
+/* Kontrol PDF bersama */
+.pdf-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.pdf-tools__group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgb(var(--bg-base));
+    border: 1px solid rgb(var(--border));
+    flex: none;
+}
+
+.pdf-tools__num,
+.pdf-tools__zoom {
+    min-height: 32px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--text-primary));
+    text-align: center;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    border-radius: 6px;
+    padding: 4px;
+    outline: none;
+}
+
+.pdf-tools__num { width: 42px; }
+.pdf-tools__zoom { width: 62px; }
+.pdf-tools__total { font-size: 12px; color: rgb(var(--text-secondary)); padding-right: 4px; }
+
+.pdf-tools__zoom-select {
+    min-height: 32px;
+    max-width: 96px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgb(var(--text-secondary));
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.pdf-tools__search {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 180px;
+    justify-content: flex-start;
+}
+
+.pdf-tools__search-input {
+    min-height: 34px;
+    min-width: 80px;
+    flex: 1 1 140px;
+    max-width: 260px;
+    padding: 4px 8px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 8px;
+    background: rgb(var(--bg-base));
+    color: rgb(var(--text-primary));
+    font-size: 13px;
+}
+
+.pdf-tools__search-input::placeholder { color: rgb(var(--text-secondary)); }
+.pdf-tools__search-icon { color: rgb(var(--text-secondary)); }
+.pdf-tools__count { font-size: 12px; color: rgb(var(--text-secondary)); min-width: 44px; white-space: nowrap; }
+
+/* Panel mobile/tablet: overlay kanan lalu bottom sheet */
+@media (max-width: 960px) {
+    .annotation-room__panel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(375px, 100%);
+        box-shadow: -12px 0 36px rgb(0 0 0 / .35);
+    }
+    .annotation-room__back-label { display: none; }
+}
+
+@media (max-width: 760px) {
+    .annotation-room__header { padding: 6px 8px; gap: 4px; }
+    .annotation-room__toolbar { padding: 5px 8px; gap: 5px; }
+    .annotation-room__stage { padding: 4px; }
+    .annotation-room__footer { padding: 5px 8px; font-size: 11px; }
+    .annotation-room__hint { display: none; }
+    .annotation-room [data-tool="download-burn"] span { display: none; }
+    .annotation-room__btn, .annotation-room__icon-btn { min-height: 38px; }
+    .annotation-room__icon-btn { width: 38px; }
+    .pdf-tools__search { flex: 0 0 auto; justify-content: flex-start; }
+    .pdf-tools__search:has(input) { flex: 1 1 100%; }
+    .pdf-tools__search-input { max-width: none; font-size: 16px; }
+    .annotation-room .annotation-room__panel-body :is(input, textarea, select) { font-size: 16px; }
+    .annotation-room__toolbar .pdf-tools > .annotation-room__sep { display: none; }
+}
+
+@media (max-width: 540px) {
+    .annotation-room__panel {
+        inset: auto 0 0;
+        top: auto;
+        width: 100%;
+        max-height: 74%;
+        height: auto;
+        border-left: 0;
+        border-top: 1px solid rgb(var(--border));
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -12px 36px rgb(0 0 0 / .4);
+    }
+    .annotation-room__docicon { display: none; }
+    .annotation-room__title-text strong { font-size: 13px; }
+    .annotation-room__title-text small { font-size: 11px; }
+    .annotation-room__stage { padding: 4px 2px; }
+    .pdf-tools__num { width: 32px; }
+    .pdf-tools__zoom { width: 50px; }
+    .pdf-tools__zoom-select { max-width: 104px; }
+    .annotation-room__btn span { font-size: 12px; }
+    .annotation-room__icon-btn { width: 38px; }
+}
+
+@media (max-width: 370px) {
+    .annotation-room__title { flex-basis: 120px; }
+    .annotation-room__btn { padding-inline: 7px; }
+    .annotation-room__header-actions { gap: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .annotation-room *,
+    .annotation-room *::before,
+    .annotation-room *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Teks hasil sorotan/komentar panjang tidak boleh meluber dari kartu panel. */
+.annotation-room__panel-body p,
+.annotation-room__panel-body blockquote {
+    overflow-wrap: anywhere;
+}
+.annotation-room__panel-body pre-wrap,
+.annotation-room__panel-body .whitespace-pre-wrap {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

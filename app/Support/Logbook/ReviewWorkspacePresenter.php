@@ -42,6 +42,7 @@ class ReviewWorkspacePresenter
             'revisi' => $isQuick ? route('quick-review.revisi-next', $entryId) : route('logbook.request-revisi', $entryId),
             'archive' => $isQuick ? route('quick-review.archive-next', $entryId) : route('logbook.archive', $entryId),
             'storeComment' => route('logbook.pdf.store-comment', $entryId),
+            'burn' => route('logbook.pdf.burn', ['logbook' => $entryId, 'type' => '__TYPE__']),
             'buildFeedback' => route('quick-review.build-feedback', $entryId),
             'draftStore' => route('review-drafts.store'),
             'draftDestroy' => route('review-drafts.destroy', $entryId),

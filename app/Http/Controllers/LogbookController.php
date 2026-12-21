@@ -1447,9 +1447,11 @@ class LogbookController extends Controller
             $pdf->SetFont('Helvetica', '', 9);
 
             // Jadikan seluruh baris klik-tabuh → lompat ke anotasi tujuan.
+            // Margin FPDF bersifat protected; gunakan margin eksplisit yang sama
+            // dengan tata letak tabel di atas (10 mm kiri/kanan).
             $rowTopY = $y0;
-            $rowW = $pdf->GetPageWidth() - $pdf->lMargin - $pdf->rMargin;
-            $pdf->Link($pdf->lMargin, $rowTopY, $rowW, $rowH, $link);
+            $rowW = $pdf->GetPageWidth() - 20;
+            $pdf->Link(10, $rowTopY, max(0, $rowW), $rowH, $link);
 
             if ($pdf->GetY() > 270) {
                 $pdf->AddPage();

@@ -14,18 +14,18 @@ import {
   AlertTriangle,
   Archive,
   Check,
+  Download,
   FileText,
-  List,
-  MessageSquare,
   RefreshCw,
   Save,
   Send,
-  Square,
   Trash2,
-  Type,
 } from 'lucide-react';
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
+import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import PdfTools from './components/pdf/PdfTools.jsx';
+import useCompareSync from './components/pdf/useCompareSync.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -132,12 +132,14 @@ function HighlightBody({ metaById, onOpen }) {
 
 function PdfPane({
   docKey, url, highlights, metaById, readOnly, areaMode, utilsRefs, paneRefs, onOpenPoint, selectionTip,
+  scale, onScaleChange, onPageChange, onUtilsReady,
 }) {
+  const readyRef = useRef(null);
   return (
     <div
       ref={(el) => { if (paneRefs) paneRefs.current[docKey] = el; }}
       data-pane-doc={docKey}
-      className="relative flex min-h-[55vh] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface"
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface"
     >
       {!url ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-sm text-text-secondary">
@@ -159,19 +161,30 @@ function PdfPane({
           }}
         >
           {(pdfDocument) => (
-            <PdfHighlighter
-              pdfDocument={pdfDocument}
-              highlights={highlights}
-              enableAreaSelection={() => !readOnly && !!areaMode}
-              areaSelectionMode={!readOnly && !!areaMode}
-              pdfScaleValue="page-width"
-              onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
-              utilsRef={(u) => { if (utilsRefs) utilsRefs.current[docKey] = u; }}
-              selectionTip={readOnly ? null : selectionTip}
-              style={{ height: '100%' }}
-            >
-              <HighlightBody metaById={metaById} onOpen={onOpenPoint} />
-            </PdfHighlighter>
+            <>
+              <PdfPagesProbe pdfDocument={pdfDocument} onPages={(n) => onPageChange?.(docKey, 1, n)} />
+              <PdfHighlighter
+                pdfDocument={pdfDocument}
+                highlights={highlights}
+                enableAreaSelection={() => !readOnly && !!areaMode}
+                areaSelectionMode={!readOnly && !!areaMode}
+                pdfScaleValue={scale}
+                onPageChange={(p) => onPageChange?.(docKey, Number(p) || 1, pdfDocument.numPages || 0)}
+                onZoomChange={(value) => onScaleChange?.(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
+                onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
+                utilsRef={(u) => {
+                  if (utilsRefs) utilsRefs.current[docKey] = u;
+                  if (u && readyRef.current !== u) {
+                    readyRef.current = u;
+                    onUtilsReady?.(docKey);
+                  }
+                }}
+                selectionTip={readOnly ? null : selectionTip}
+                style={{ height: '100%' }}
+              >
+                <HighlightBody metaById={metaById} onOpen={onOpenPoint} />
+              </PdfHighlighter>
+            </>
           )}
         </PdfLoader>
       )}
@@ -182,6 +195,13 @@ function PdfPane({
       )}
     </div>
   );
+}
+
+function PdfPagesProbe({ pdfDocument, onPages }) {
+  useEffect(() => {
+    if (pdfDocument) onPages?.(pdfDocument.numPages || 0);
+  }, [pdfDocument]);
+  return null;
 }
 
 function PointCard({
@@ -349,13 +369,26 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [pointErrors, setPointErrors] = useState({});
   const retryRef = useRef({});
   const [reloadNote, setReloadNote] = useState(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [roomOpen, setRoomOpen] = useState(true);
+  const [scale, setScale] = useState('page-width');
+  const [pageMeta, setPageMeta] = useState({});
+  const [utilsTick, setUtilsTick] = useState(0);
+  const [showOldMarks, setShowOldMarks] = useState(true);
+  const [syncOn, setSyncOn] = useState(true);
+  const [lockInputA, setLockInputA] = useState('');
+  const [lockInputB, setLockInputB] = useState('');
+  const [flowBusy, setFlowBusy] = useState(false);
+  const reopenRef = useRef(null);
+  const dialogReturnRef = useRef(null);
+  const dialogRef = useRef(null);
   const [isNarrow, setIsNarrow] = useState(() => {
     try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; }
   });
   const [areaMode, setAreaMode] = useState(false);
   const [activeDoc, setActiveDoc] = useState(entryId);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [docReadyTick, setDocReadyTick] = useState(0);
   const [pendingAnnotation, setPendingAnnotation] = useState(null);
   const [newPoint, setNewPoint] = useState({ decision: 'perlu_perbaikan', note: '' });
   const [newPointError, setNewPointError] = useState(null);
@@ -396,6 +429,24 @@ function ReviewWorkspaceApp({ initialConfig }) {
     () => (activePointId != null ? compareTargets(points.find((p) => Number(p.point_id) === Number(activePointId)), documents, entryId) : null),
     [activePointId, points, documents, entryId],
   );
+  const oldId = oldDoc ? Number(oldDoc.entry_id) : null;
+  const compareEnabled = compareOpen && compare.available && !isNarrow;
+  const sync = useCompareSync({
+    enabled: compareEnabled,
+    syncOn,
+    onSyncChange: setSyncOn,
+    getNewViewer: () => utilsRefs.current[Number(entryId)]?.getViewer?.(),
+    getOldViewer: () => (oldId != null ? utilsRefs.current[oldId]?.getViewer?.() : null),
+    readyNew: utilsTick + docReadyTick,
+    readyOld: utilsTick + docReadyTick,
+    rebaseKey: scale,
+  });
+  const activeKeyDoc = showingOld ? oldId : (compareOpen && !isNarrow ? Number(entryId) : Number(activeDoc));
+  const activeUtils = activeKeyDoc != null ? utilsRefs.current[activeKeyDoc] : utilsRefs.current[Number(entryId)];
+  const activePage = pageMeta[activeKeyDoc]?.page || 1;
+  const activeNumPages = pageMeta[activeKeyDoc]?.numPages || 0;
+  const pageA = pageMeta[Number(entryId)]?.page || 1;
+  const pageB = oldId != null ? (pageMeta[oldId]?.page || 1) : 1;
 
   const summaryText = useMemo(() => formatReviewSummary(summary, review), [summary, review]);
   const progressText = useMemo(() => reviewProgressText(review), [review]);
@@ -1051,308 +1102,552 @@ function ReviewWorkspaceApp({ initialConfig }) {
     <SelectionTip onSave={createReviewAnnotation} />
   );
 
-  return (
-    <div className="space-y-3" data-review-workspace data-mode={mode}>
-      {/* Header: ringkasan server + antrean Quick + tema/tombol panel */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">
+  const updatePageMeta = useCallback((docKey, page, numPages) => {
+    setPageMeta((prev) => {
+      const key = Number(docKey);
+      const current = prev[key] || {};
+      const next = {
+        ...current,
+        page: Number.isFinite(Number(page)) ? Number(page) : (current.page || 1),
+        numPages: numPages || current.numPages || 0,
+      };
+      if (current.page === next.page && current.numPages === next.numPages) return prev;
+      return { ...prev, [key]: next };
+    });
+  }, []);
+  const onUtilsReady = useCallback(() => setUtilsTick((v) => v + 1), []);
+
+  const closeRoom = useCallback(() => {
+    setRoomOpen(false);
+    window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
+  }, []);
+
+  const buildFeedbackFlow = useCallback(async () => {
+    if (!urls.buildFeedback || flowBusy) return;
+    setFlowBusy(true);
+    setDecisionError(null);
+    const { res, data } = await fetchJson(urls.buildFeedback, { method: 'POST' });
+    setFlowBusy(false);
+    if (!res.ok) {
+      setDecisionError(data?.message || `Gagal membuat feedback (HTTP ${res.status}). Pastikan Anda adalah pembimbing entri ini.`);
+      return;
+    }
+    if (!data?.feedback) {
+      setDecisionError('Tidak ada komentar yang belum resolve untuk dijadikan umpan balik.');
+      return;
+    }
+    bypassUnloadRef.current = true;
+    window.location.href = urls.quickReview || '/quick-review';
+  }, [urls.buildFeedback, urls.quickReview, flowBusy, fetchJson]);
+
+  // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
+  // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
+  useEffect(() => {
+    if (!dialog) return undefined;
+    dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const timer = window.setTimeout(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusable = el.querySelector('textarea, button, input, select, [tabindex]');
+      focusable?.focus?.({ preventScroll: true });
+    }, 0);
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !decisionBusy) {
+        event.preventDefault();
+        setDialog(null);
+        setNavIntent(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('keydown', onKey);
+      dialogReturnRef.current?.focus?.({ preventScroll: true });
+    };
+  }, [dialog]);
+
+  const activeHighlightCount = (showOldMarks ? oldHighlights.highlights.length : 0) + currentHighlights.highlights.length;
+  const comparePaneVisible = compareOpen && compare.available;
+  const compareSingleVisible = isNarrow && comparePaneVisible;
+
+  const pointPanel = (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Filter poin">
+        {REVIEW_FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            data-filter={f.key}
+            aria-pressed={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+              filter === f.key ? 'border-brand bg-brand text-white' : 'border-border bg-bg-panel hover:bg-bg-hover'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-text-secondary">
+        Menampilkan {visiblePoints.length} dari {points.length} poin · total &amp; syarat persetujuan tidak berubah oleh filter.
+      </p>
+      {visiblePoints.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+          Tidak ada poin pada filter ini.
+        </p>
+      )}
+      {visiblePoints.map((point, idx) => (
+        <PointCard
+          key={point.point_id ?? `legacy-${idx}`}
+          point={point}
+          active={activePointId != null && Number(point.point_id) === Number(activePointId)}
+          draft={point.point_id != null ? drafts[point.point_id] : null}
+          onSelect={selectPoint}
+          onDraftChange={onDraftChange}
+          onSave={savePointAssessment}
+          onRetry={retryPointAssessment}
+          saveState={point.point_id != null ? (saveStates[point.point_id] || 'idle') : 'idle'}
+          error={point.point_id != null ? pointErrors[point.point_id] : null}
+        />
+      ))}
+    </div>
+  );
+
+  const pointFlowNotice = pendingAnnotation ? (
+    <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-new-point-panel>
+      <p className="text-xs font-semibold text-text-primary">Poin baru dari anotasi Anda</p>
+      <p className="mt-1 text-xs text-text-secondary">Teks anotasi: {pendingAnnotation.text}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Jenis poin baru">
+        {['perlu_perbaikan', 'catatan'].map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={newPoint.decision === d}
+            onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
+            className={`rounded-md px-2 py-1 text-xs font-semibold ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
+          >
+            {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
+          </button>
+        ))}
+      </div>
+      <label htmlFor="new-point-note" className="mt-2 block text-[11px] text-text-secondary">
+        Catatan / instruksi (wajib) — Tinjau nanti tidak menerbitkan tugas.
+      </label>
+      <textarea
+        id="new-point-note"
+        rows={2}
+        maxLength={2000}
+        value={newPoint.note}
+        onChange={(e) => setNewPoint((prev) => ({ ...prev, note: e.target.value }))}
+        className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+      />
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" disabled={annotationBusy} onClick={saveNewPoint}
+          className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+          Simpan poin
+        </button>
+        <button type="button" onClick={() => { setPendingAnnotation(null); setNewPointError(null); }}
+          className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">
+          Batal
+        </button>
+      </div>
+      {newPointError && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointError}</p>}
+    </div>
+  ) : null;
+
+  // Bilah keputusan (dipakai saat ruang anotasi ditutup = kembali ke review ringkas).
+  const decisionBar = (
+    <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan review" data-decision-bar>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-heading text-sm font-semibold text-text-primary">Keputusan Review</h3>
+        <span className="text-[11px] text-text-secondary">{progressText}</span>
+      </div>
+
+      {state === 'blocked' && (
+        <div className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs" role="alert">
+          <p className="font-semibold text-text-primary">Persetujuan diblokir: {blocking.length} poin berstatus Perlu perbaikan.</p>
+          <ul className="mt-1 list-disc pl-4">
+            {blocking.map((p) => <li key={p.point_id}>Poin #{p.point_id}: {p.text}</li>)}
+          </ul>
+        </div>
+      )}
+      {state === 'confirmation' && (
+        <p className="text-xs text-text-secondary" role="status">
+          Masih ada {Number(review?.pending || 0)} poin belum ditinjau/ditunda. Persetujuan memerlukan konfirmasi eksplisit.
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => setPanelOpen((v) => !v)}
-          aria-pressed={panelOpen}
-          aria-label="Tampilkan atau sembunyikan panel poin"
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${panelOpen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}
+          data-decision="approve"
+          disabled={decisionBusy || state === 'unavailable'}
+          onClick={startApprove}
+          title={approveHint}
+          aria-label={approveHint}
+          className="flex items-center gap-1 rounded-md bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <List className="h-3.5 w-3.5" /> Poin ({points.length})
+          <Check className="h-3.5 w-3.5" /> {mode === 'quick' && quick?.nextUrl ? 'Simpan & Berikutnya' : (mode === 'quick' ? 'Selesai' : 'Setujui')}
         </button>
-        {compare.available && (
+        <button
+          type="button"
+          data-decision="revisi"
+          disabled={decisionBusy}
+          onClick={() => { setDecisionError(null); setDialog({ type: 'revisi' }); }}
+          className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          <Send className="h-3.5 w-3.5" /> Minta Revisi
+        </button>
+        <button
+          type="button"
+          data-decision="archive"
+          disabled={decisionBusy}
+          onClick={() => { setDecisionError(null); setDialog({ type: 'archive' }); }}
+          className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          <Archive className="h-3.5 w-3.5" /> Arsipkan
+        </button>
+        <span className="text-[11px] text-text-secondary">Simpan penilaian poin bukan keputusan akhir dan tidak mengubah status entri.</span>
+      </div>
+    </section>
+  );
+
+  const activeStatusKey = showingOld ? 'lama' : 'baru';
+  const currentFileLabel = currentDoc?.file_name || `dokumen v${currentDoc?.file_version ?? 1}`;
+  const activeDocLabel = (activeKeyDoc === oldId && oldId != null ? (oldDoc?.file_name || `Versi lama v${oldDoc?.file_version ?? 1}`) : currentFileLabel);
+
+  const headerActions = (
+    <>
+      <span className="text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
+      <span className="hidden text-xs text-text-secondary xl:inline">{progressText}</span>
+      {flowBusy && <span className="text-xs text-text-secondary" role="status">Menyiapkan umpan balik…</span>}
+    </>
+  );
+
+  const toolbar = (
+    <PdfTools
+      getUtils={() => (activeKeyDoc != null ? utilsRefs.current[activeKeyDoc] : null)}
+      utilsReady={!!activeUtils && utilsTick >= 0}
+      activeKey={activeKeyDoc}
+      page={activePage}
+      onPageChange={(p) => updatePageMeta(activeKeyDoc, p, activeNumPages)}
+      numPages={activeNumPages}
+      scale={scale}
+      onScaleChange={setScale}
+      areaMode={areaMode}
+      onAreaModeChange={setAreaMode}
+      canEdit={!showingOld}
+      hasSelectableText
+      searchDisabled={!activeUtils}
+      leading={compare.available ? (
+        <div className="pdf-tools__group" role="group" aria-label="Bandingkan versi">
           <button
             type="button"
+            data-tool="toggle-compare"
+            aria-pressed={compareOpen}
             onClick={() => {
               const next = !compareOpen;
               setCompareOpen(next);
               if (!next) setActiveDoc(entryId);
-              else if (Number(activeDoc) === Number(entryId)) setActiveDoc(entryId);
               requestScroll();
             }}
-            aria-pressed={compareOpen}
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${compareOpen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}
+            className={`annotation-room__btn ${compareOpen ? 'annotation-room__btn--on' : ''}`}
+            title="Bandingkan dengan versi sebelumnya"
           >
-            <FileText className="h-3.5 w-3.5" /> Bandingkan
-          </button>
-        )}
-        {compare.available && (
-          <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5" role="group" aria-label="Pilih versi dokumen">
-            <button
-              type="button"
-              onClick={() => { setActiveDoc(Number(oldDoc.entry_id)); requestScroll(); }}
-              aria-pressed={Number(activeDoc) === Number(oldDoc.entry_id)}
-              className={`rounded px-2 py-1 text-xs font-semibold ${Number(activeDoc) === Number(oldDoc.entry_id) ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}
-            >
-              Versi lama
-            </button>
-            <button
-              type="button"
-              onClick={() => { setActiveDoc(entryId); requestScroll(); }}
-              aria-pressed={Number(activeDoc) === Number(entryId)}
-              className={`rounded px-2 py-1 text-xs font-semibold ${Number(activeDoc) === Number(entryId) ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}
-            >
-              Versi baru
-            </button>
-          </div>
-        )}
-        <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5" role="group" aria-label="Mode tandai">
-          <button type="button" onClick={() => setAreaMode(false)} aria-pressed={!areaMode}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold ${!areaMode ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}>
-            <Type className="h-3.5 w-3.5" /> Teks
-          </button>
-          <button type="button" onClick={() => setAreaMode(true)} aria-pressed={areaMode}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold ${areaMode ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}>
-            <Square className="h-3.5 w-3.5" /> Area
+            <FileText className="h-4 w-4" aria-hidden="true" /><span>Bandingkan</span>
           </button>
         </div>
-        <span className="text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
-        <span className="hidden text-xs text-text-secondary sm:inline">{progressText}</span>
-      </div>
-
-      {reloadNote && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {reloadNote}</span>
-          <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white">Muat ulang halaman</button>
-        </div>
+      ) : null}
+      extra={(
+        <>
+          {compare.available && compareOpen && (
+            <div className="pdf-tools__group pdf-compare-tools" role="group" aria-label="Kontrol perbandingan">
+              {isNarrow ? (
+                <>
+                  <button type="button" data-tool="show-old"
+                    aria-pressed={showingOld}
+                    onClick={() => { setActiveDoc(oldId); requestScroll(); }}
+                    className={`annotation-room__btn ${showingOld ? 'annotation-room__btn--on' : ''}`}>Versi lama</button>
+                  <button type="button" data-tool="show-new"
+                    aria-pressed={!showingOld}
+                    onClick={() => { setActiveDoc(entryId); requestScroll(); }}
+                    className={`annotation-room__btn ${!showingOld ? 'annotation-room__btn--on' : ''}`}>Versi baru</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" data-tool="toggle-old-marks"
+                    aria-pressed={showOldMarks}
+                    onClick={() => setShowOldMarks((v) => !v)}
+                    className={`annotation-room__btn ${showOldMarks ? 'annotation-room__btn--on' : ''}`}
+                    title="Tampilkan anotasi lama">Tandai lama</button>
+                  <button type="button" data-tool="toggle-sync"
+                    aria-pressed={syncOn}
+                    onClick={sync.toggleSync}
+                    className={`annotation-room__btn ${syncOn ? 'annotation-room__btn--on' : ''}`}
+                    title="Gulir sinkron dua arah">Sinkron</button>
+                  <span className="pdf-tools__total" aria-live="off">
+                    Hal. {pageA} ↔ {pageB}
+                  </span>
+                  {sync.pageLock ? (
+                    <>
+                      <span className="pdf-tools__total" data-lock-label title="Halaman terkunci">
+                        Terkunci: {sync.pageLock.aPage} ↔ {sync.pageLock.bPage}{sync.lockLoose ? ' · longgar' : ''}
+                      </span>
+                      <button type="button" data-tool="unlock-pair" onClick={sync.unlock}
+                        className="annotation-room__btn">Buka</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" data-tool="lock-current"
+                        onClick={() => sync.lockCurrent(pageA, pageB)}
+                        className="annotation-room__btn"
+                        title="Kunci pasangan halaman yang tampil">Kunci pasangan ini</button>
+                      <input
+                        value={lockInputA}
+                        onChange={(e) => setLockInputA(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lockManual(); } }}
+                        aria-label="Halaman baru"
+                        placeholder={String(pageA)}
+                        inputMode="numeric"
+                        className="pdf-tools__num"
+                        data-tool="pair-new"
+                      />
+                      <span className="pdf-tools__total">↔</span>
+                      <input
+                        value={lockInputB}
+                        onChange={(e) => setLockInputB(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lockManual(); } }}
+                        aria-label="Halaman lama"
+                        placeholder={String(pageB)}
+                        inputMode="numeric"
+                        className="pdf-tools__num"
+                        data-tool="pair-old"
+                      />
+                      <button type="button" data-tool="lock-manual"
+                        onClick={lockManual}
+                        className="annotation-room__btn">Kunci</button>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {urls.burn && (
+            <a
+              href={String(urls.burn).replace('__TYPE__', 'draft')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="annotation-room__btn"
+              data-tool="download-burn"
+              title="Unduh PDF beserta tanda"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" /><span>Unduh PDF</span>
+            </a>
+          )}
+        </>
       )}
+    />
+  );
 
-      {decisionError && (
+  function lockManual() {
+    const a = lockInputA ? Number(lockInputA) : pageA;
+    const b = lockInputB ? Number(lockInputB) : pageB;
+    const maxA = pageMeta[Number(entryId)]?.numPages || 0;
+    const maxB = oldId != null ? (pageMeta[oldId]?.numPages || 0) : 0;
+    if (!Number.isInteger(a) || a < 1 || (maxA > 0 && a > maxA) || !Number.isInteger(b) || b < 1 || (maxB > 0 && b > maxB)) {
+      setDecisionError(`Nomor halaman tidak valid. Baru: 1–${maxA || '?'} · Lama: 1–${maxB || '?'}`);
+      return;
+    }
+    sync.lockManual(a, b);
+    setLockInputA('');
+    setLockInputB('');
+  }
+
+  const banners = (
+    <>
+      {(decisionError) && (
         <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
           {decisionError}
         </div>
       )}
+      {reloadNote && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
+          <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {reloadNote}</span>
+          <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang halaman</button>
+        </div>
+      )}
+      {!compare.available && (entry.parent_entry_id != null || entry.jenis === 'revisi' || documents.length > 1) && (
+        <p className="text-[11px] text-text-secondary">{compare.reason}</p>
+      )}
+      {pointFlowNotice}
+      {!pendingAnnotation && annotationBusy && (
+        <p className="text-[11px] text-text-secondary" role="status">Menyimpan anotasi…</p>
+      )}
+    </>
+  );
 
-      <div className="flex flex-col gap-2 md:flex-row">
-        {/* Panel kiri: filter + daftar poin */}
-        <aside
-          aria-label="Daftar poin review"
-          className={`${panelOpen ? 'flex' : 'hidden'} max-h-[75vh] w-full flex-col overflow-hidden rounded-lg border border-border bg-bg-surface md:flex md:w-80 md:shrink-0`}
-        >
-          <div className="border-b border-border p-2">
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Filter poin">
-              {REVIEW_FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  data-filter={f.key}
-                  aria-pressed={filter === f.key}
-                  onClick={() => setFilter(f.key)}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
-                    filter === f.key ? 'border-brand bg-brand text-white' : 'border-border bg-bg-panel hover:bg-bg-hover'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1 text-[11px] text-text-secondary">
-              Menampilkan {visiblePoints.length} dari {points.length} poin · total & syarat persetujuan tidak berubah oleh filter.
-            </p>
-          </div>
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-            {visiblePoints.length === 0 && (
-              <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-                Tidak ada poin pada filter ini.
-              </p>
-            )}
-            {visiblePoints.map((point, idx) => (
-              <PointCard
-                key={point.point_id ?? `legacy-${idx}`}
-                point={point}
-                active={activePointId != null && Number(point.point_id) === Number(activePointId)}
-                draft={point.point_id != null ? drafts[point.point_id] : null}
-                onSelect={selectPoint}
-                onDraftChange={onDraftChange}
-                onSave={savePointAssessment}
-                onRetry={retryPointAssessment}
-                saveState={point.point_id != null ? (saveStates[point.point_id] || 'idle') : 'idle'}
-                error={point.point_id != null ? pointErrors[point.point_id] : null}
-              />
-            ))}
-          </div>
-        </aside>
+  const footer = (
+    <>
+      <span className="annotation-room__hint">
+        Alt+←/→ pindah poin · T/A mode · Ctrl+F cari · Esc tutup panel
+      </span>
+      <span className="annotation-room__push" />
+      {urls.buildFeedback && (
+        <button type="button" onClick={buildFeedbackFlow} disabled={flowBusy}
+          className="annotation-room__btn" data-tool="build-feedback">
+          {flowBusy ? 'Menyiapkan…' : 'Jadikan Umpan Balik'}
+        </button>
+      )}
+      <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-review">
+        {mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke Review'}
+      </button>
+    </>
+  );
 
-        {/* Area utama: PDF (Bandingkan = dua pane di desktop, satu pane di ponsel) */}
-        <div className="flex min-h-[55vh] min-w-0 flex-1 flex-col gap-2">
-          {!compare.available && (entry.parent_entry_id != null || entry.jenis === 'revisi' || documents.length > 1) && (
-            <p className="text-[11px] text-text-secondary">{compare.reason}</p>
-          )}
-          {compareOpen && compare.available ? (
-            <div className={`grid min-h-[55vh] grid-cols-1 gap-2 ${isNarrow ? '' : 'md:grid-cols-2'}`}>
-              {(!isNarrow || showingOld) && (
-              <div className="flex min-h-[50vh] flex-col">
-                <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi lama (hanya baca) · berkas v{oldDoc.file_version ?? 1}</p>
-                <PdfPane
-                  docKey={Number(oldDoc.entry_id)}
-                  url={oldDoc.has_file ? oldDoc.pdf_url : null}
-                  highlights={oldHighlights.highlights}
-                  metaById={oldHighlights.metaById}
-                  readOnly
-                  areaMode={false}
-                  utilsRefs={utilsRefs}
-                  paneRefs={paneRefs}
-                  onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
-                />
-              </div>
-              )}
-              {(!isNarrow || !showingOld) && (
-              <div className="flex min-h-[50vh] flex-col">
-                <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi baru · berkas v{currentDoc?.file_version ?? 1}</p>
-                <PdfPane
-                  docKey={entryId}
-                  url={currentDoc?.has_file ? currentDoc.pdf_url : null}
-                  highlights={currentHighlights.highlights}
-                  metaById={currentHighlights.metaById}
-                  readOnly={false}
-                  areaMode={areaMode}
-                  utilsRefs={utilsRefs}
-                  paneRefs={paneRefs}
-                  onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
-                  selectionTip={selectionTip}
-                />
-              </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex min-h-[55vh] flex-col">
-              {showingOld && (
-                <p className="mb-1 text-[11px] text-text-secondary">Versi lama · hanya baca</p>
-              )}
+  const roomContent = (
+    <>
+      {comparePaneVisible ? (
+        <div className={`min-h-0 flex-1 grid gap-2 overflow-hidden ${isNarrow ? 'grid-cols-1' : 'grid-cols-2'}`} data-compare-mode={isNarrow ? 'single' : 'dual'}>
+          {(!isNarrow || showingOld) && (
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi lama (hanya baca) · {oldDoc?.file_name || `berkas v${oldDoc?.file_version ?? 1}`}</p>
               <PdfPane
-                docKey={showingOld ? Number(oldDoc.entry_id) : entryId}
-                url={showingOld ? (oldDoc.has_file ? oldDoc.pdf_url : null) : (currentDoc?.has_file ? currentDoc.pdf_url : null)}
-                highlights={showingOld ? oldHighlights.highlights : currentHighlights.highlights}
-                metaById={showingOld ? oldHighlights.metaById : currentHighlights.metaById}
-                readOnly={showingOld}
-                areaMode={showingOld ? false : areaMode}
+                docKey={oldId}
+                url={oldDoc.has_file ? oldDoc.pdf_url : null}
+                highlights={showOldMarks ? oldHighlights.highlights : []}
+                metaById={showOldMarks ? oldHighlights.metaById : {}}
+                readOnly
+                areaMode={false}
                 utilsRefs={utilsRefs}
                 paneRefs={paneRefs}
+                scale={scale}
+                onScaleChange={setScale}
+                onPageChange={updatePageMeta}
+                onUtilsReady={onUtilsReady}
                 onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
-                selectionTip={showingOld ? null : selectionTip}
               />
             </div>
           )}
-
-          {activeTargets && compareOpen && compare.available && (
-            <div className="rounded-lg border border-border bg-bg-panel p-2 text-[11px] text-text-secondary" role="status">
-              <p className="font-semibold text-text-primary">Arah tiap versi untuk poin aktif</p>
-              <p>Versi lama: {activeTargets.old.available ? `Hal. ${activeTargets.old.page ?? '—'} · v${activeTargets.old.doc?.file_version ?? '—'}` : `tidak tersedia — ${activeTargets.old.reason} · teks tersimpan: ${activeTargets.old.text}`}</p>
-              <p>Versi baru: {activeTargets.new.available ? `Hal. ${activeTargets.new.page ?? '—'} · v${activeTargets.new.doc?.file_version ?? '—'}` : `belum tersedia — ${activeTargets.new.reason} · teks tersimpan: ${activeTargets.new.text}`}</p>
-            </div>
-          )}
-
-          {pendingAnnotation && (
-            <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-new-point-panel>
-              <p className="text-xs font-semibold text-text-primary">Poin baru dari anotasi Anda</p>
-              <p className="mt-1 text-xs text-text-secondary">Teks anotasi: {pendingAnnotation.text}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Jenis poin baru">
-                {['perlu_perbaikan', 'catatan'].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={newPoint.decision === d}
-                    onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
-                    className={`rounded-md px-2 py-1 text-xs font-semibold ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
-                  >
-                    {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
-                  </button>
-                ))}
-              </div>
-              <label htmlFor="new-point-note" className="mt-2 block text-[11px] text-text-secondary">
-                Catatan / instruksi (wajib) — Tinjau nanti tidak menerbitkan tugas.
-              </label>
-              <textarea
-                id="new-point-note"
-                rows={2}
-                maxLength={2000}
-                value={newPoint.note}
-                onChange={(e) => setNewPoint((prev) => ({ ...prev, note: e.target.value }))}
-                className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+          {(!isNarrow || !showingOld) && (
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi baru · {currentDoc?.file_name || `berkas v${currentDoc?.file_version ?? 1}`}</p>
+              <PdfPane
+                docKey={Number(entryId)}
+                url={currentDoc?.has_file ? currentDoc.pdf_url : null}
+                highlights={currentHighlights.highlights}
+                metaById={currentHighlights.metaById}
+                readOnly={false}
+                areaMode={areaMode}
+                utilsRefs={utilsRefs}
+                paneRefs={paneRefs}
+                scale={scale}
+                onScaleChange={setScale}
+                onPageChange={updatePageMeta}
+                onUtilsReady={onUtilsReady}
+                onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
+                selectionTip={selectionTip}
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <button type="button" disabled={annotationBusy} onClick={saveNewPoint}
-                  className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
-                  Simpan poin
-                </button>
-                <button type="button" onClick={() => { setPendingAnnotation(null); setNewPointError(null); }}
-                  className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">
-                  Batal
-                </button>
-              </div>
-              {newPointError && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointError}</p>}
             </div>
           )}
-          {!pendingAnnotation && annotationBusy && (
-            <p className="text-[11px] text-text-secondary" role="status">Menyimpan anotasi…</p>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col" data-single-mode>
+          {showingOld && (
+            <p className="mb-1 text-[11px] text-text-secondary">Versi lama · hanya baca</p>
           )}
+          <PdfPane
+            docKey={showingOld ? oldId : Number(entryId)}
+            url={showingOld ? (oldDoc.has_file ? oldDoc.pdf_url : null) : (currentDoc?.has_file ? currentDoc.pdf_url : null)}
+            highlights={showingOld ? (showOldMarks ? oldHighlights.highlights : []) : currentHighlights.highlights}
+            metaById={showingOld ? (showOldMarks ? oldHighlights.metaById : {}) : currentHighlights.metaById}
+            readOnly={showingOld}
+            areaMode={showingOld ? false : areaMode}
+            utilsRefs={utilsRefs}
+            paneRefs={paneRefs}
+            scale={scale}
+            onScaleChange={setScale}
+            onPageChange={updatePageMeta}
+            onUtilsReady={onUtilsReady}
+            onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
+            selectionTip={showingOld ? null : selectionTip}
+          />
         </div>
-      </div>
+      )}
 
-      {/* Bilah keputusan: tidak menutupi isi PDF (di alur dokumen). */}
-      <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan review" data-decision-bar>
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-heading text-sm font-semibold text-text-primary">Keputusan Review</h3>
-          <span className="text-[11px] text-text-secondary">{progressText}</span>
+      {activeTargets && comparePaneVisible && (
+        <div className="shrink-0 rounded-lg border border-border bg-bg-panel p-2 text-[11px] text-text-secondary" role="status">
+          <p className="font-semibold text-text-primary">Arah tiap versi untuk poin aktif</p>
+          <p>Versi lama: {activeTargets.old.available ? `Hal. ${activeTargets.old.page ?? '—'} · v${activeTargets.old.doc?.file_version ?? '—'}` : `tidak tersedia — ${activeTargets.old.reason} · teks tersimpan: ${activeTargets.old.text}`}</p>
+          <p>Versi baru: {activeTargets.new.available ? `Hal. ${activeTargets.new.page ?? '—'} · v${activeTargets.new.doc?.file_version ?? '—'}` : `belum tersedia — ${activeTargets.new.reason} · teks tersimpan: ${activeTargets.new.text}`}</p>
         </div>
+      )}
+    </>
+  );
 
-        {state === 'blocked' && (
-          <div className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs" role="alert">
-            <p className="font-semibold text-text-primary">Persetujuan diblokir: {blocking.length} poin berstatus Perlu perbaikan.</p>
-            <ul className="mt-1 list-disc pl-4">
-              {blocking.map((p) => <li key={p.point_id}>Poin #{p.point_id}: {p.text}</li>)}
-            </ul>
+  return (
+    <>
+      {roomOpen ? (
+        <AnnotationRoom
+          variant="dosen"
+          title={mode === 'quick' ? 'Quick Review' : (entry.jenis === 'revisi' ? 'Revisi' : 'Logbook')}
+          subtitle={(compareOpen && compare.available)
+            ? 'Bandingkan versi · lama ↔ baru'
+            : `${mode === 'quick' ? 'Quick Review' : (entry.jenis === 'revisi' ? 'Revisi' : 'Logbook')} · ${showingOld ? 'versi lama · hanya baca' : 'versi aktif'}`}
+          fileName={activeDocLabel}
+          onBack={closeRoom}
+          backLabel={mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke Review'}
+          headerActions={headerActions}
+          toolbar={toolbar}
+          banners={banners}
+          footer={footer}
+          panelTitle="Poin review"
+          panelCount={points.length}
+          panel={pointPanel}
+          panelOpen={panelOpen}
+          onPanelOpenChange={setPanelOpen}
+        >
+          {roomContent}
+        </AnnotationRoom>
+      ) : (
+        <div className="space-y-3" data-review-workspace data-mode={mode}>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
+            <div className="min-w-0">
+              <h3 className="font-heading text-sm font-semibold text-text-primary">Ruang anotasi PDF ditutup</h3>
+              <p className="mt-1 text-xs text-text-secondary" data-review-summary-text>{summaryText} · {progressText}</p>
+              <p className="mt-1 text-[11px] text-text-secondary">Tidak ada penilaian, draf, atau keputusan yang dikirim karena membuka/menutup ruang.</p>
+            </div>
+            <button
+              ref={reopenRef}
+              type="button"
+              onClick={() => setRoomOpen(true)}
+              className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              Buka Ruang Anotasi
+            </button>
           </div>
-        )}
-        {state === 'confirmation' && (
-          <p className="text-xs text-text-secondary" role="status">
-            Masih ada {Number(review?.pending || 0)} poin belum ditinjau/ditunda. Persetujuan memerlukan konfirmasi eksplisit.
-          </p>
-        )}
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            data-decision="approve"
-            disabled={decisionBusy || state === 'unavailable'}
-            onClick={startApprove}
-            title={approveHint}
-            aria-label={approveHint}
-            className="flex items-center gap-1 rounded-md bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <Check className="h-3.5 w-3.5" /> {mode === 'quick' && quick?.nextUrl ? 'Simpan & Berikutnya' : (mode === 'quick' ? 'Selesai' : 'Setujui')}
-          </button>
-          <button
-            type="button"
-            data-decision="revisi"
-            disabled={decisionBusy}
-            onClick={() => { setDecisionError(null); setDialog({ type: 'revisi' }); }}
-            className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <Send className="h-3.5 w-3.5" /> Minta Revisi
-          </button>
-          <button
-            type="button"
-            data-decision="archive"
-            disabled={decisionBusy}
-            onClick={() => { setDecisionError(null); setDialog({ type: 'archive' }); }}
-            className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <Archive className="h-3.5 w-3.5" /> Arsipkan
-          </button>
-          <span className="text-[11px] text-text-secondary">Simpan penilaian poin bukan keputusan akhir dan tidak mengubah status entri.</span>
+          {reloadNote && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
+              <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {reloadNote}</span>
+              <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang halaman</button>
+            </div>
+          )}
+
+          {decisionError && (
+            <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
+              {decisionError}
+            </div>
+          )}
+
+          {decisionBar}
         </div>
-      </section>
+      )}
 
       {/* Dialog konfirmasi / blokir / revisi / arsip */}
       {dialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true"
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true"
           aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : dialog.type === 'unsaved' ? 'Draf penilaian belum disimpan' : dialog.type === 'leave' ? 'Draf belum tersimpan' : 'Arsipkan entri'}>
-          <div className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
+          <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
             {dialog.type === 'leave' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Draf Belum Tersimpan</h3>
@@ -1538,7 +1833,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

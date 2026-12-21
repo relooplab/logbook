@@ -1085,6 +1085,7 @@ class ReviewRoundService
                 'file_version' => (int) ($doc->file_version ?? 1),
                 'content_version' => (int) ($doc->content_version ?? 1),
                 'has_file' => filled($doc->lampiran_path),
+                'file_name' => $doc->lampiran_original_name ?: ('dokumen-' . $doc->id . '.pdf'),
                 'pdf_url' => route('logbook.pdf', ['logbook' => $doc->id, 'v' => (int) ($doc->file_version ?? 1)]),
                 'viewer_url' => route('logbook.pdf-viewer', ['logbook' => $doc->id, 'v' => (int) ($doc->file_version ?? 1)]),
                 'comments_url' => route('logbook.pdf.comments', ['logbook' => $doc->id, 'file_version' => (int) ($doc->file_version ?? 1)]),

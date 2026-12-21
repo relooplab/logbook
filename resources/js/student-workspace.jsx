@@ -11,22 +11,20 @@ import {
   useHighlightContainerContext,
 } from 'react-pdf-highlighter-plus';
 import {
-  AlertTriangle,
-  Check,
+  CheckCheck,
+  Copy,
+  Download,
   FileText,
-  Maximize2,
-  MessageSquare,
-  Minimize2,
-  PanelLeft,
+  ListTree,
   RefreshCw,
+  RotateCcw,
   Save,
-  Send,
-  Square,
   Trash2,
-  Type,
 } from 'lucide-react';
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
+import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import PdfTools from './components/pdf/PdfTools.jsx';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -109,9 +107,15 @@ function HighlightBody({ annotationsById, onOpen }) {
   );
 }
 
-function CardItem({ card, cardKey, active, canEdit, onOpen, onSaveText, onDelete, onRelink, onResolveConflict, onEditState, busy }) {
+function CardItem({
+  card, cardKey, active, canEdit, canReply, onOpen, onSaveText, onDelete, onRelink,
+  onResolveConflict, onEditState, onReply, onToggleResolve, busy,
+}) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(card.text || '');
+  const [replying, setReplying] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [copied, setCopied] = useState(false);
   useEffect(() => { setText(card.text || ''); }, [card.text]);
   const originalText = card.text || '';
   useEffect(() => {
@@ -122,19 +126,55 @@ function CardItem({ card, cardKey, active, canEdit, onOpen, onSaveText, onDelete
     if (typeof onEditState === 'function') onEditState(cardKey, null);
   }, [cardKey, onEditState]);
   const needAnnotation = card.needsAnnotation;
+  const ann = card.ann || null;
+  const resolved = ann?.resolutionStatus === 'resolved' || ann?.resolutionStatus === 'addressed';
+  const statusLabel = ann?.resolutionStatus === 'resolved'
+    ? 'Selesai'
+    : ann?.resolutionStatus === 'addressed' ? 'Dibalas' : 'Baru';
+  const statusClass = ann?.resolutionStatus === 'resolved'
+    ? 'badge badge-success'
+    : ann?.resolutionStatus === 'addressed' ? 'badge badge-pending' : 'badge badge-neutral';
+  const ownAnnotation = ann ? !ann.isDosen : true;
+  const replies = ann?.replies?.length
+    ? ann.replies
+    : (ann?.reply ? [{ id: 'legacy', user: 'Mahasiswa', body: ann.reply }] : []);
   const submitText = () => {
     Promise.resolve(onSaveText(card, text)).then((ok) => { if (ok) setEditing(false); });
+  };
+  const submitReply = () => {
+    const value = replyText.trim();
+    if (!value || typeof onReply !== 'function') return;
+    Promise.resolve(onReply(card, value)).then((ok) => {
+      if (ok) { setReplyText(''); setReplying(false); }
+    });
+  };
+  const copyValue = () => {
+    const value = card.text || ann?.quote || '';
+    const fallback = () => {
+      try { setCopied(false); } catch (e) { /* abaikan */ }
+    };
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(fallback);
+      } else {
+        fallback();
+      }
+    } catch (e) { fallback(); }
+    window.setTimeout(() => setCopied(false), 2200);
   };
   return (
     <div
       className={`rounded-lg border border-border bg-bg-surface p-3 ${active ? 'ring-2 ring-brand' : ''}`}
       data-workspace-card={card.id || ''}
+      data-annotation-status={ann?.resolutionStatus || ''}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1.5">
         <span className="rounded bg-bg-panel px-1.5 py-0.5 text-[11px] text-text-secondary">
           {card.page ? `Hal. ${card.page}` : 'Tanpa halaman'}
         </span>
         {card.category && <span className="badge badge-neutral">{card.category}</span>}
+        {ann && <span className={statusClass}>{statusLabel}</span>}
+        {ann?.isDosen && <span className="badge badge-info">Dosen</span>}
         {needAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
         {!needAnnotation && !isCardComplete(card.row || {}) && card.row && (
           <span className="badge badge-pending">Belum lengkap</span>
@@ -164,10 +204,57 @@ function CardItem({ card, cardKey, active, canEdit, onOpen, onSaveText, onDelete
         </div>
       ) : (
         <button type="button" onClick={() => onOpen(card)} className="block w-full text-left">
+          {ann?.quote ? (
+            <blockquote className="mb-1 border-l-2 border-brand pl-2 text-xs text-text-secondary">
+              “{String(ann.quote).slice(0, 240)}”
+            </blockquote>
+          ) : null}
           <p className="whitespace-pre-wrap break-words text-sm text-text-primary">
             {card.text || <span className="text-text-secondary">Belum ada teks catatan</span>}
           </p>
         </button>
+      )}
+      {ann?.user && (
+        <p className="mt-1 text-[11px] text-text-secondary">{ann.user}</p>
+      )}
+      {replies.length > 0 && (
+        <div className="mt-2 space-y-1" aria-label="Balasan anotasi">
+          {replies.map((message, index) => (
+            <div key={message.id ?? `reply-${index}`} className="rounded-md border-l-2 border-brand bg-bg-panel/50 p-2">
+              <p className="text-[11px] font-semibold text-text-secondary">
+                {message.user || 'Pengguna'}
+                {message.created_at && <span className="ml-1 font-normal">· {new Date(message.created_at).toLocaleString('id-ID')}</span>}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-xs text-text-primary">{message.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {replying && (
+        <div className="mt-2">
+          <textarea
+            rows={2}
+            autoFocus
+            value={replyText}
+            maxLength={2000}
+            onChange={(e) => setReplyText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitReply(); }
+              if (e.key === 'Escape') { setReplying(false); setReplyText(''); }
+            }}
+            placeholder="Tulis balasan… (Enter simpan, Shift+Enter baris baru)"
+            aria-label="Tulis balasan"
+            className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+          />
+          <div className="mt-1 flex gap-2">
+            <button type="button" disabled={busy || !replyText.trim()} onClick={submitReply}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+              {busy ? 'Mengirim…' : 'Kirim balasan'}
+            </button>
+            <button type="button" onClick={() => { setReplying(false); setReplyText(''); }}
+              className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
+          </div>
+        </div>
       )}
       {card.row?.konflik_teks && (
         <div className="mt-2 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" role="alert">
@@ -183,14 +270,33 @@ function CardItem({ card, cardKey, active, canEdit, onOpen, onSaveText, onDelete
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {card.id && canEdit && !editing && (
+        {card.id && ownAnnotation && canEdit && !editing && (
           <button type="button" onClick={() => setEditing(true)} disabled={busy}
             className="rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">Ubah teks</button>
         )}
-        {card.id && canEdit && (
+        {card.id && ownAnnotation && canEdit && (
           <button type="button" onClick={() => onDelete(card)} disabled={busy}
             className="flex items-center gap-1 rounded-md bg-status-danger px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">
             <Trash2 className="h-3 w-3" /> Hapus
+          </button>
+        )}
+        {card.id && canReply && !replying && (
+          <button type="button" onClick={() => setReplying(true)} disabled={busy}
+            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
+            Balas
+          </button>
+        )}
+        {card.id && canReply && !ownAnnotation && (
+          <button type="button" onClick={() => onToggleResolve(card)} disabled={busy}
+            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
+            {resolved ? <RotateCcw className="h-3 w-3" /> : <CheckCheck className="h-3 w-3" />}
+            {resolved ? 'Buka kembali' : 'Sudah dibetulkan'}
+          </button>
+        )}
+        {card.id && (
+          <button type="button" onClick={copyValue} title="Salin komentar"
+            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold">
+            <Copy className="h-3 w-3" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
         )}
         {!card.id && card.row?.row_id && canEdit && (
@@ -203,6 +309,32 @@ function CardItem({ card, cardKey, active, canEdit, onOpen, onSaveText, onDelete
       </div>
     </div>
   );
+}
+
+function PdfReadyProbe({ pdfDocument, onPages, onTextDetect }) {
+  useEffect(() => {
+    if (!pdfDocument) return undefined;
+    onPages?.(pdfDocument.numPages || 0);
+    let cancelled = false;
+    (async () => {
+      try {
+        const count = Math.min(pdfDocument.numPages || 0, 3);
+        let found = 0;
+        for (let p = 1; p <= count && found === 0; p++) {
+          const page = await pdfDocument.getPage(p);
+          if (cancelled) return;
+          const tc = await page.getTextContent();
+          if (cancelled) return;
+          found += (tc.items || []).filter((it) => (it.str || '').trim()).length;
+        }
+        if (!cancelled) onTextDetect?.(found > 0);
+      } catch (e) {
+        if (!cancelled) onTextDetect?.(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pdfDocument]);
+  return null;
 }
 
 function StudentWorkspaceApp({ initialConfig }) {
@@ -225,8 +357,15 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [draftResponses, setDraftResponses] = useState({});
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [roomOpen, setRoomOpen] = useState(true);
+  const [scale, setScale] = useState('page-width');
+  const [pdfPage, setPdfPage] = useState(1);
+  const [numPages, setNumPages] = useState(0);
+  const [utilsReady, setUtilsReady] = useState(false);
+  const [hasSelectableText, setHasSelectableText] = useState(true);
+  const [pullState, setPullState] = useState({ busy: false, message: '', count: 0 });
+  const reopenRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [cardEditStates, setCardEditStates] = useState({});
   const [contextItem, setContextItem] = useState(null);
@@ -297,6 +436,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       return {
         id: row.anotasi_comment_id ? Number(row.anotasi_comment_id) : null,
         row,
+        ann,
         text: row.perbaikan || ann?.comment || row.anotasi_text || '',
         page: ann?.page || (String(row.halaman || '').match(/(\d+)/)?.[1] ?? null),
         category: row.kategori || null,
@@ -307,6 +447,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const orphans = annotations.filter((a) => !linkedIds.has(String(a.id))).map((a) => ({
       id: Number(a.id),
       row: { anotasi_comment_id: a.id, tautan_valid: true, perbaikan: a.comment, halaman: a.page ? `Hal. ${a.page}` : null },
+      ann: a,
       text: a.comment,
       page: a.page,
       category: null,
@@ -370,6 +511,86 @@ function StudentWorkspaceApp({ initialConfig }) {
     setConflictNote(null);
     dispatch({ type: 'SAVE_OK' });
   }, [pendingReload, applyConfig, refresh]);
+
+  // Balasan diskusi & status selesai/buka kembali pada anotasi (endpoint lama).
+  const saveReply = useCallback(async (card, text) => {
+    if (!card?.id) return false;
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return false;
+    const url = String(urls.replyComment || '').replace('{id}', card.id);
+    if (!url) return false;
+    clearRetry();
+    dispatch({ type: 'SAVE_START' });
+    const { res, data } = await requestJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+    if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (!res.ok) {
+      const msg = data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal mengirim balasan.';
+      setPanelError(msg);
+      dispatch({ type: 'SAVE_FAIL', error: msg });
+      return false;
+    }
+    setAnnotations((prev) => prev.map((a) => (String(a.id) === String(card.id) ? {
+      ...a,
+      reply: data?.reply ?? a.reply,
+      replies: data?.replies || a.replies || [],
+      resolutionStatus: data?.resolution_status || a.resolutionStatus,
+      resolved: (data?.resolution_status || a.resolutionStatus) === 'resolved',
+    } : a)));
+    await refresh();
+    dispatch({ type: 'SAVE_OK' });
+    return true;
+  }, [urls.replyComment, handleConflict, clearRetry, refresh]);
+
+  const toggleResolveAnnotation = useCallback(async (card) => {
+    if (!card?.id) return false;
+    const url = String(urls.resolveComment || '').replace('{id}', card.id);
+    if (!url) return false;
+    clearRetry();
+    dispatch({ type: 'SAVE_START' });
+    const { res, data } = await requestJson(url, { method: 'POST' });
+    if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (!res.ok) {
+      const msg = data?.message || 'Gagal mengubah status anotasi.';
+      setPanelError(msg);
+      dispatch({ type: 'SAVE_FAIL', error: msg });
+      return false;
+    }
+    setAnnotations((prev) => prev.map((a) => (String(a.id) === String(card.id) ? {
+      ...a,
+      resolutionStatus: data?.resolution_status || a.resolutionStatus,
+      resolved: data?.resolution_status === 'resolved' || !!data?.is_resolved,
+    } : a)));
+    await refresh();
+    dispatch({ type: 'SAVE_OK' });
+    return true;
+  }, [urls.resolveComment, handleConflict, clearRetry, refresh]);
+
+  const pullAnnotations = useCallback(async () => {
+    if (!urls.pull || pullState.busy) return;
+    setPullState({ busy: true, message: '', count: pullState.count });
+    try {
+      const res = await fetch(urls.pull, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      const skipped = data?.skipped_empty > 0 ? ` ${data.skipped_empty} yang kosong dilewati.` : '';
+      if (data?.pulled > 0) {
+        setPullState({
+          busy: false,
+          count: data.pulled,
+          message: `${data.pulled} ${mode === 'revision' ? 'jawaban' : 'poin'} sudah disalin. Kembali dan lengkapi.${skipped}`,
+        });
+        window.dispatchEvent(new CustomEvent('lb-workspace-state', { detail: { rows, summary, entry, saveStatus: save.status, localDirty, requiredItems: [] } }));
+      } else {
+        setPullState({ busy: false, count: 0, message: `Belum ada yang baru. Tandai dulu, lalu klik lagi.${skipped}` });
+      }
+    } catch (e) {
+      setPullState({ busy: false, count: pullState.count, message: 'Gagal. Coba lagi.' });
+    }
+  }, [urls.pull, pullState.busy, pullState.count, csrf, mode, rows, summary, entry, save.status, localDirty]);
 
   // Sinkronkan status ke Blade (gerbang kirim + ringkasan).
   useEffect(() => {
@@ -759,22 +980,11 @@ function StudentWorkspaceApp({ initialConfig }) {
   };
 
   const panel = (
-    <aside
-      aria-label="Panel catatan dan permintaan"
-      id="workspace-panel-aside"
-      className={`${panelOpen ? 'flex' : 'hidden'} flex-col overflow-hidden rounded-lg border border-border bg-bg-surface md:flex md:w-80 md:shrink-0`}
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-border p-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold">{mode === 'revision' ? 'Tanggapi Permintaan' : 'Catatan'}</h3>
-          <p className="text-xs text-text-secondary">{summaryText}</p>
-        </div>
-        <button type="button" onClick={() => setPanelOpen(false)} aria-label="Tutup panel"
-          className="rounded-md bg-bg-panel px-2 py-1 text-xs md:hidden">Tutup</button>
-      </div>
+    <div className="space-y-3" id="workspace-panel-aside">
+      <p className="text-xs text-text-secondary">{summaryText}</p>
 
       {mode === 'logbook' && (
-        <div className="border-b border-border p-3">
+        <div>
           <label htmlFor="workspace-category" className="mb-1 block text-xs text-text-secondary">
             Kategori catatan baru (opsional)
           </label>
@@ -790,7 +1000,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" id="workspace-request-list-panel">
+      <div className="space-y-3" id="workspace-request-list-panel">
         {mode === 'revision' && (
           <div id="workspace-request-list">
             {requiredItems.length === 0 && (
@@ -906,10 +1116,13 @@ function StudentWorkspaceApp({ initialConfig }) {
                   cardKey={cardKey}
                   active={String(activeId) === String(card.id)}
                   canEdit={canEdit}
+                  canReply={canEdit}
                   busy={anyBusy}
                   onOpen={(c) => { if (c.id) scrollToAnnotation(c.id); }}
                   onSaveText={saveCardText}
                   onDelete={deleteCard}
+                  onReply={saveReply}
+                  onToggleResolve={toggleResolveAnnotation}
                   onRelink={(c) => { setPendingRowId(c.row?.row_id || null); setPanelError(null); setAreaMode(true); }}
                   onResolveConflict={resolveTextConflict}
                   onEditState={onCardEditState}
@@ -919,11 +1132,11 @@ function StudentWorkspaceApp({ initialConfig }) {
           })}
         </div>
       </div>
-    </aside>
+    </div>
   );
 
   const pdfPane = (
-    <div className="relative flex min-h-[60vh] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
       {!hasFile || !urls.pdf ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-sm text-text-secondary">
           PDF belum tersedia — unggah PDF di langkah 2 lalu buka ruang kerja ini.
@@ -940,130 +1153,245 @@ function StudentWorkspaceApp({ initialConfig }) {
           )}
         >
           {(pdfDocument) => (
-            <PdfHighlighter
-              pdfDocument={pdfDocument}
-              highlights={highlights}
-              enableAreaSelection={() => canEdit && areaMode}
-              areaSelectionMode={canEdit && areaMode}
-              pdfScaleValue="page-width"
-              onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
-              utilsRef={(u) => { utilsRef.current = u; }}
-              selectionTip={canEdit ? <SelectionTip onSave={createAnnotation} /> : null}
-              style={{ height: '100%' }}
-            >
-              <HighlightBody annotationsById={annotationsById} onOpen={scrollToAnnotation} />
-            </PdfHighlighter>
+            <>
+              <PdfReadyProbe
+                pdfDocument={pdfDocument}
+                onPages={setNumPages}
+                onTextDetect={(hasText) => {
+                  setHasSelectableText(hasText);
+                  if (!hasText) setAreaMode(true);
+                }}
+              />
+              <PdfHighlighter
+                pdfDocument={pdfDocument}
+                highlights={highlights}
+                enableAreaSelection={() => canEdit && areaMode}
+                areaSelectionMode={canEdit && areaMode}
+                pdfScaleValue={scale}
+                onPageChange={(p) => setPdfPage(Number(p) || 1)}
+                onZoomChange={(value) => setScale(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
+                onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
+                utilsRef={(u) => {
+                  utilsRef.current = u;
+                  if (u) setUtilsReady(true);
+                }}
+                selectionTip={canEdit ? <SelectionTip onSave={createAnnotation} /> : null}
+                style={{ height: '100%' }}
+              >
+                <HighlightBody annotationsById={annotationsById} onOpen={scrollToAnnotation} />
+              </PdfHighlighter>
+            </>
           )}
         </PdfLoader>
       )}
     </div>
   );
 
-  return (
-    <div className={focusMode ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-bg-base p-2' : 'flex flex-col gap-2'}>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-bg-surface px-2 py-1.5">
-        <button type="button" onClick={() => setPanelOpen((v) => !v)}
-          aria-pressed={panelOpen} aria-label="Tampilkan atau sembunyikan panel catatan"
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${panelOpen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}>
-          <PanelLeft className="h-3.5 w-3.5" /> Panel ({mode === 'revision' ? requiredItems.length : flatCards.length})
-        </button>
-        <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5" role="group" aria-label="Mode tandai">
-          <button type="button" onClick={() => setAreaMode(false)} disabled={!canEdit}
-            aria-pressed={!areaMode} aria-keyshortcuts="t"
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold disabled:opacity-40 ${!areaMode ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}>
-            <Type className="h-3.5 w-3.5" /> Teks
-          </button>
-          <button type="button" onClick={() => setAreaMode(true)} disabled={!canEdit}
-            aria-pressed={areaMode} aria-keyshortcuts="a"
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold disabled:opacity-40 ${areaMode ? 'bg-brand text-white' : 'hover:bg-bg-hover'}`}>
-            <Square className="h-3.5 w-3.5" /> Area
-          </button>
+  const contextDialog = contextItem ? (() => {
+    const context = sourceContext(config, contextItem);
+    return (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-2" role="dialog"
+        aria-modal="true" aria-label="Konteks lama hanya baca" data-source-context>
+        <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-bg-surface shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-text-primary">Konteks Lama</h3>
+              <p className="text-xs text-text-secondary">
+                <span className="badge badge-neutral">Hanya baca</span>
+                {context.doc && (
+                  <> · Versi berkas {context.doc.file_version ?? '—'}</>
+                )}
+                {context.page != null && <> · Hal. {context.page}</>}
+              </p>
+            </div>
+            <button type="button" autoFocus onClick={() => setContextItem(null)}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setContextItem(null); } }}
+              className="rounded-md bg-bg-panel px-3 py-1 text-xs font-semibold">
+              Tutup
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <p className="mb-2 text-sm text-text-primary">{contextItem.text}</p>
+            {context.available ? (
+              <iframe
+                src={context.url}
+                title="Dokumen sumber (hanya baca)"
+                className="h-[60vh] w-full rounded-md border border-border bg-bg-panel"
+              />
+            ) : (
+              <div className="rounded-md border border-status-pending/40 bg-status-pending/10 p-3 text-xs text-text-secondary" role="status">
+                <p className="font-semibold text-text-primary">{context.reason}</p>
+                <p className="mt-1 whitespace-pre-wrap">Teks tersimpan: {context.text || contextItem.text}</p>
+              </div>
+            )}
+          </div>
         </div>
-        <button type="button" onClick={() => setFocusMode((v) => !v)}
-          aria-pressed={focusMode} aria-keyshortcuts="f"
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${focusMode ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}>
-          {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />} Fokus
-        </button>
-        <span role="status" aria-live="polite" className={`text-xs ${saveTone}`} data-save-status={save.status}>
-          {saveText}
-        </span>
-        {save.status === 'error' && (
-          <button type="button" onClick={retryLastAction}
-            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold">
-            <RefreshCw className="h-3 w-3" /> Coba lagi
-          </button>
-        )}
-        {mode === 'revision' && !canEdit && <span className="text-xs text-text-secondary">Sudah dikirim — hanya baca.</span>}
       </div>
+    );
+  })() : null;
 
-      {(panelError || error) && (
-        <p role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">
-          {panelError || error}
-        </p>
+  // Saat ruang ditutup, formulir asal tetap utuh — tidak ada kirim/keputusan otomatis.
+  const closedCard = (
+    <div className="rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-text-primary">Ruang anotasi PDF ditutup</h3>
+          <p className="mt-1 text-xs text-text-secondary">{summaryText} · {saveText}</p>
+        </div>
+        <button
+          ref={reopenRef}
+          type="button"
+          onClick={() => setRoomOpen(true)}
+          className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          Buka Ruang Anotasi
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-text-secondary">Tidak ada yang dikirim atau diputuskan. Isian formulir dan draf tersimpan tetap utuh.</p>
+    </div>
+  );
+
+  const closeRoom = () => {
+    setRoomOpen(false);
+    window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
+  };
+
+  const panelTitle = mode === 'revision' ? 'Jawaban' : 'Tandaan';
+  const panelCount = mode === 'revision' ? requiredItems.length : flatCards.length;
+
+  const headerActions = (
+    <>
+      <span role="status" aria-live="polite" className={`px-2 text-xs ${saveTone}`} data-save-status={save.status}>
+        {saveText}
+      </span>
+      {save.status === 'error' && (
+        <button type="button" onClick={retryLastAction}
+          className="annotation-room__btn" data-tool="retry-save">
+          <RefreshCw className="h-4 w-4" aria-hidden="true" /> Coba lagi
+        </button>
       )}
+      {mode === 'revision' && !canEdit && <span className="text-xs text-text-secondary">Sudah dikirim — hanya baca.</span>}
+    </>
+  );
 
-      {conflictNote && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {conflictNote}</span>
-          <button type="button" onClick={reloadFromServer}
-            className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white">Muat ulang dari server</button>
+  const banners = (
+    <>
+      {!hasSelectableText && hasFile && (
+        <div className="rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs" role="status">
+          PDF pindaian terdeteksi — teks tidak bisa diblok, mode Area aktif otomatis. Seret kotak pada halaman untuk menandai.
         </div>
       )}
-
       {pendingRequest && (
         <div className="rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-xs" role="status">
           Menanggapi permintaan #{pendingRequest.requestId}: tandai bagian terkait di PDF baru, lalu tulis tanggapan pada tip.
           <button type="button" onClick={() => setPendingRequest(null)} className="ml-2 font-semibold underline">Batal</button>
         </div>
       )}
+      {(panelError || error) && (
+        <p role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">
+          {panelError || error}
+        </p>
+      )}
+      {conflictNote && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
+          <span>{conflictNote}</span>
+          <button type="button" onClick={reloadFromServer}
+            className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang dari server</button>
+        </div>
+      )}
+      {pullState.message && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs" role="status">
+          <span>{pullState.message}</span>
+          {pullState.count > 0 && (
+            <button type="button" onClick={closeRoom}
+              className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">
+              Kembali &amp; lengkapi
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
 
-      <div className={`flex min-h-[60vh] flex-1 gap-2 overflow-hidden ${focusMode ? '' : ''}`}>
-        {panel}
-        {pdfPane}
-      </div>
+  const toolbar = (
+    <PdfTools
+      getUtils={() => utilsRef.current}
+      utilsReady={utilsReady && hasFile && !!urls.pdf}
+      activeKey={`${entryId}-${version}-${mode}`}
+      page={pdfPage}
+      onPageChange={setPdfPage}
+      numPages={numPages}
+      scale={scale}
+      onScaleChange={setScale}
+      areaMode={areaMode}
+      onAreaModeChange={setAreaMode}
+      canEdit={canEdit}
+      hasSelectableText={hasSelectableText}
+      searchDisabled={!hasFile || !urls.pdf}
+      extra={(
+        <>
+          {urls.burn && (
+            <a
+              href={String(urls.burn).replace('__TYPE__', 'draft')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="annotation-room__btn"
+              data-tool="download-burn"
+              title="Unduh PDF beserta tanda"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Unduh PDF</span>
+            </a>
+          )}
+        </>
+      )}
+    />
+  );
 
-      {contextItem && (() => {
-        const context = sourceContext(config, contextItem);
-        return (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-2" role="dialog"
-            aria-modal="true" aria-label="Konteks lama hanya baca" data-source-context>
-            <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-bg-surface shadow-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-text-primary">Konteks Lama</h3>
-                  <p className="text-xs text-text-secondary">
-                    <span className="badge badge-neutral">Hanya baca</span>
-                    {context.doc && (
-                      <> · Versi berkas {context.doc.file_version ?? '—'}</>
-                    )}
-                    {context.page != null && <> · Hal. {context.page}</>}
-                  </p>
-                </div>
-                <button type="button" onClick={() => setContextItem(null)}
-                  className="rounded-md bg-bg-panel px-3 py-1 text-xs font-semibold">
-                  Tutup
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-3">
-                <p className="mb-2 text-sm text-text-primary">{contextItem.text}</p>
-                {context.available ? (
-                  <iframe
-                    src={context.url}
-                    title="Dokumen sumber (hanya baca)"
-                    className="h-[60vh] w-full rounded-md border border-border bg-bg-panel"
-                  />
-                ) : (
-                  <div className="rounded-md border border-status-pending/40 bg-status-pending/10 p-3 text-xs text-text-secondary" role="status">
-                    <p className="font-semibold text-text-primary">{context.reason}</p>
-                    <p className="mt-1 whitespace-pre-wrap">Teks tersimpan: {context.text || contextItem.text}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-    </div>
+  const footer = (
+    <>
+      <span className="annotation-room__hint">
+        T/A tandai teks/area · Enter komentar · Ctrl+F cari · Esc tutup panel
+      </span>
+      <span className="annotation-room__push" />
+      {urls.pull && (
+        <button type="button" onClick={pullAnnotations} disabled={pullState.busy}
+          className="annotation-room__btn" data-tool="pull-annotations">
+          <ListTree className="h-4 w-4" aria-hidden="true" />
+          {pullState.busy ? 'Menyalin…' : `Salin ke ${mode === 'revision' ? 'Jawaban' : 'Jawaban'}${pullState.count > 0 ? ` (${pullState.count})` : ''}`}
+        </button>
+      )}
+      <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-form">
+        {mode === 'revision' ? 'Kembali & Lengkapi' : 'Kembali & Salin'}
+      </button>
+    </>
+  );
+
+  return (
+    <>
+      {roomOpen ? (
+        <AnnotationRoom
+          variant="mahasiswa"
+          title={mode === 'revision' ? 'Revisi' : `Logbook${config?.entry?.revision_round ? ` · ${config.entry.revision_round}` : ''}`}
+          subtitle={`${summaryText}${canEdit ? '' : ' · hanya baca'}`}
+          fileName={config?.display?.fileName || (mode === 'revision' ? 'Revisi.pdf' : 'Logbook.pdf')}
+          onBack={closeRoom}
+          backLabel={mode === 'revision' ? 'Kembali & Lengkapi' : 'Kembali & Salin'}
+          headerActions={headerActions}
+          toolbar={toolbar}
+          banners={banners}
+          footer={footer}
+          panelTitle={panelTitle}
+          panelCount={panelCount}
+          panel={panel}
+          panelOpen={panelOpen}
+          onPanelOpenChange={setPanelOpen}
+        >
+          {pdfPane}
+        </AnnotationRoom>
+      ) : closedCard}
+      {contextDialog}
+    </>
   );
 }
 
