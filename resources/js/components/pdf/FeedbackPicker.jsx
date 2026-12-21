@@ -6,6 +6,7 @@ import {
   orderedSelectedSourceIds,
   buildSelectionPreview,
   DRAFT_UNCERTAIN_MESSAGE,
+  DRAFT_BLOCK_MISSING_MESSAGE,
   createOperationId,
   classifyDraftOutcome,
 } from './feedbackModel.js';
@@ -57,6 +58,8 @@ export default function FeedbackPicker({
   const openerRef = useRef(null);
   const requestSeq = useRef(0);
   const pendingRef = useRef(null);
+  const addButtonRef = useRef(null);
+  const restoreFocusRef = useRef(false);
 
   const setPending = useCallback((next) => {
     pendingRef.current = next;
@@ -127,11 +130,24 @@ export default function FeedbackPicker({
     setReplyText('');
     setBusyNote(null);
     setSubmitting(false);
+    restoreFocusRef.current = false;
     return () => {
       requestSeq.current += 1;
       openerRef.current?.focus?.({ preventScroll: true });
     };
   }, [open, draftUrl]);
+
+  // Tombol kirim menjadi disabled selama menunggu; setelah hasil gagal/belum
+  // pasti/blok hilang, kembalikan fokus ke tombol itu bila fokus jatuh ke body.
+  useEffect(() => {
+    if (submitting || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const active = document.activeElement;
+    if (active && dialog.contains(active)) return;
+    addButtonRef.current?.focus?.({ preventScroll: true });
+  }, [submitting, actionError, pending]);
 
   useEffect(() => {
     if (!open) return;
@@ -226,7 +242,14 @@ export default function FeedbackPicker({
         setActionError('Belum ada pilihan. Centang minimal satu catatan atau tanggapan di atas.');
         return;
       }
-      operationId = createOperationId();
+      let newOperationId;
+      try {
+        newOperationId = createOperationId();
+      } catch (e) {
+        setActionError('Peramban ini tidak dapat membuat penanda operasi. Muat ulang halaman atau gunakan peramban lain.');
+        return;
+      }
+      operationId = newOperationId;
       const sourcesById = new Map(sources.map((source) => [source.id, source]));
       const snapshotSources = ids.map((id) => {
         const source = sourcesById.get(id);
@@ -269,12 +292,20 @@ export default function FeedbackPicker({
       networkError = true;
     }
     const outcome = classifyDraftOutcome({ networkError, status, ok, parsed, data });
+    if (outcome.kind !== 'success') restoreFocusRef.current = true;
     setSubmitting(false);
 
     if (outcome.kind === 'success') {
       setPending(null);
       onAppended?.(outcome.data);
       onClose?.();
+      return;
+    }
+    if (outcome.kind === 'missing') {
+      setPending(null);
+      const catalogIds = new Set(sources.map((source) => source.id));
+      setSelected(ids.filter((id) => catalogIds.has(id)));
+      setActionError(outcome.message || DRAFT_BLOCK_MISSING_MESSAGE);
       return;
     }
     if (outcome.kind === 'definite') {
@@ -458,7 +489,7 @@ export default function FeedbackPicker({
             </div>
           )}
           {actionError && (
-            <p role="alert" data-picker-error className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">{actionError}</p>
+            <p id="feedback-picker-error" role="alert" data-picker-error className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">{actionError}</p>
           )}
 
           {loading ? (
@@ -477,7 +508,7 @@ export default function FeedbackPicker({
               )}
 
               {sources.length > 0 && (
-                <div className="space-y-2" role="group" aria-label="Pilihan sumber umpan balik">
+                <div className="space-y-2" role="group" aria-label="Pilihan sumber umpan balik" aria-describedby={actionError ? 'feedback-picker-error' : undefined}>
                   {sources.map((source) => {
                     const checked = activeSelected.includes(source.id);
                     return (
@@ -535,7 +566,7 @@ export default function FeedbackPicker({
             className="min-h-10 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
             Batal
           </button>
-          <button type="button" onClick={addToDraft} disabled={submitting || (!pending && sources.length === 0)}
+          <button type="button" ref={addButtonRef} onClick={addToDraft} disabled={submitting || (!pending && sources.length === 0)}
             data-picker-add
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
             <Check className="h-4 w-4" aria-hidden="true" />

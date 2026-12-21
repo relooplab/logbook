@@ -14,14 +14,18 @@ return new class extends Migration
     {
         Schema::create('review_draft_operations', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('logbook_entry_id')->constrained('logbook_entries')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('logbook_entry_id');
+            $table->foreignId('user_id');
             $table->unsignedInteger('cycle')->default(1);
             $table->string('operation_id', 100);
             $table->string('fingerprint', 64);
             $table->longText('appended');
             $table->timestamps();
 
+            $table->foreign('logbook_entry_id', 'rdo_entry_fk')
+                ->references('id')->on('logbook_entries')->cascadeOnDelete();
+            $table->foreign('user_id', 'rdo_user_fk')
+                ->references('id')->on('users')->cascadeOnDelete();
             $table->unique(['user_id', 'operation_id'], 'rdo_user_operation_unique');
         });
     }

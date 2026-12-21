@@ -15,6 +15,7 @@ use App\Services\Logbook\OperationFingerprint;
 use App\Services\Logbook\ReviewRoundService;
 use App\Support\Logbook\FeedbackSourceCatalog;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -326,10 +327,13 @@ class QuickReviewController extends Controller
                 if ($opId !== null) {
                     $operation = ReviewDraftOperation::where('user_id', $user->id)
                         ->where('operation_id', $opId)
-                        ->lockForUpdate()
                         ->first();
                     if ($operation) {
                         if (! hash_equals((string) $operation->fingerprint, $fingerprint)) {
+                            if ((int) $operation->logbook_entry_id === (int) $fresh->id
+                                && (int) $operation->cycle < $cycle) {
+                                throw new LogbookConflictException('Penambahan ini milik siklus review sebelumnya. Pilih ulang catatan bila masih diperlukan.');
+                            }
                             throw new LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
                         }
                         $replayDraft = ReviewDraft::where('logbook_entry_id', $fresh->id)
@@ -345,14 +349,16 @@ class QuickReviewController extends Controller
                             (int) ($replayVersion?->version ?? 0),
                             (int) ($replayDraft?->version ?? 0)
                         );
+                        $currentDraftText = (string) ($replayDraft?->feedback_dosen ?? '');
 
                         return [
                             'appended' => (string) $operation->appended,
-                            'feedback_dosen' => (string) ($replayDraft?->feedback_dosen ?? ''),
+                            'feedback_dosen' => $currentDraftText,
                             'draft_version' => $replayVersionNumber,
                             'review_cycle' => $cycle,
                             'saved_at' => $replayDraft?->updated_at?->toIso8601String(),
                             'reused' => true,
+                            'block_present' => $this->draftContainsAppendedBlock($currentDraftText, (string) $operation->appended),
                         ];
                     }
                 }
@@ -430,7 +436,7 @@ class QuickReviewController extends Controller
                 }
 
                 return $result;
-            });
+            }, 3);
         } catch (LogbookConflictException $e) {
             $fresh = $logbook->fresh() ?? $logbook;
 
@@ -442,9 +448,37 @@ class QuickReviewController extends Controller
                 'draft_version' => $catalog->draftSnapshot($fresh, $user)['draft_version'],
                 'review_cycle' => $rounds->cycle($fresh),
             ], 409);
+        } catch (UniqueConstraintViolationException $e) {
+            $fresh = $logbook->fresh() ?? $logbook;
+
+            return response()->json([
+                'ok' => false,
+                'conflict' => true,
+                'message' => 'Permintaan yang sama sedang diproses. Coba lagi.',
+                'entry_id' => $fresh->id,
+                'draft_version' => $catalog->draftSnapshot($fresh, $user)['draft_version'],
+                'review_cycle' => $rounds->cycle($fresh),
+            ], 409);
         }
 
         return response()->json(array_merge(['ok' => true], $result));
+    }
+
+    /** Apakah teks blok operasi masih utuh di draf (CRLF/LF sama, spasi ujung diabaikan). */
+    private function draftContainsAppendedBlock(string $draft, string $appended): bool
+    {
+        $normalize = static function (string $text): string {
+            $text = str_replace(["\r\n", "\r"], "\n", $text);
+            $lines = array_map(static fn (string $line) => rtrim($line), explode("\n", $text));
+
+            return trim(implode("\n", $lines));
+        };
+        $needle = $normalize($appended);
+        if ($needle === '') {
+            return false;
+        }
+
+        return str_contains($normalize($draft), $needle);
     }
 
     /**

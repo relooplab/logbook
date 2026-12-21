@@ -65,6 +65,7 @@ export function appendDraftText(existing, addition) {
 
 /** Pesan saat hasil tambah ke draf belum pasti (respons hilang/5xx/body rusak). */
 export const DRAFT_UNCERTAIN_MESSAGE = 'Belum pasti tersimpan. Klik Coba lagi untuk memastikan; pilihan dikunci agar tidak ganda.';
+export const DRAFT_BLOCK_MISSING_MESSAGE = 'Catatan ini sudah pernah ditambahkan, tetapi tidak ditemukan utuh di draf saat ini karena draf sudah diubah. Klik Tambahkan ke draf bila masih diperlukan.';
 
 /**
  * Buat operation id untuk satu percobaan tambah ke draf.
@@ -111,6 +112,15 @@ export function classifyDraftOutcome({
     return { kind: 'definite', status: numericStatus, data, serverMessage, message: serverMessage };
   }
   if (ok === true && numericStatus >= 200 && numericStatus < 300) {
+    if (parsed && data && data.reused === true && data.block_present === false) {
+      return {
+        kind: 'missing',
+        status: numericStatus,
+        data,
+        serverMessage: '',
+        message: DRAFT_BLOCK_MISSING_MESSAGE,
+      };
+    }
     if (parsed && data && data.ok === true) {
       return { kind: 'success', status: numericStatus, data, serverMessage: '', message: '' };
     }

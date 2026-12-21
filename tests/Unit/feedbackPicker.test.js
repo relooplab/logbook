@@ -119,6 +119,11 @@ test('operation id: pakai crypto.randomUUID bila tersedia', () => {
   assert.equal(fallbackCalled, false);
 });
 
+test('operation id: melempar bila crypto tidak tersedia', () => {
+  assert.throws(() => createOperationId(null), /Crypto tidak tersedia/);
+  assert.throws(() => createOperationId({}), /Crypto tidak tersedia/);
+});
+
 test('operation id: cadangan crypto.getRandomValues saat randomUUID tidak ada', () => {
   const bytes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   let filled = null;
@@ -177,6 +182,53 @@ test('klasifikasi hasil tambah draf: gagal jaringan, 5xx, body rusak, status lai
 
   const teapot = classifyDraftOutcome({ status: 418, ok: false, parsed: false, data: null });
   assert.equal(teapot.kind, 'uncertain');
+});
+
+test('klasifikasi hasil tambah draf: replay tanpa blok utuh = missing (pasti), blok ada = sukses', () => {
+  const missing = classifyDraftOutcome({
+    status: 200,
+    ok: true,
+    parsed: true,
+    data: { ok: true, reused: true, block_present: false, appended: '1. x', feedback_dosen: 'manual' },
+  });
+  assert.equal(missing.kind, 'missing');
+  assert.equal(
+    missing.message,
+    'Catatan ini sudah pernah ditambahkan, tetapi tidak ditemukan utuh di draf saat ini karena draf sudah diubah. Klik Tambahkan ke draf bila masih diperlukan.'
+  );
+
+  const present = classifyDraftOutcome({
+    status: 200,
+    ok: true,
+    parsed: true,
+    data: { ok: true, reused: true, block_present: true, appended: '1. x', feedback_dosen: 'manual\n\n1. x' },
+  });
+  assert.equal(present.kind, 'success');
+
+  const fresh = classifyDraftOutcome({
+    status: 200,
+    ok: true,
+    parsed: true,
+    data: { ok: true, reused: false, appended: '1. x', feedback_dosen: 'manual\n\n1. x' },
+  });
+  assert.equal(fresh.kind, 'success');
+
+  const uncertain = classifyDraftOutcome({
+    status: 503,
+    ok: false,
+    parsed: true,
+    data: { ok: false, reused: true, block_present: false },
+  });
+  assert.equal(uncertain.kind, 'uncertain');
+});
+
+test('pemilih umpan balik: missing tetap buka & tak panggil onAppended, crypto gagal tak kirim, aria-describedby', () => {
+  assert.match(picker, /kind === 'missing'/);
+  assert.match(picker, /onAppended/);
+  assert.match(picker, /Peramban ini tidak dapat membuat penanda operasi\. Muat ulang halaman atau gunakan peramban lain\./);
+  assert.match(picker, /aria-describedby=\{actionError \?/);
+  assert.match(picker, /data-picker-error/);
+  assert.match(picker, /focus\?\.\(\{ preventScroll: true \}\)|focus\(\)/);
 });
 
 test('pemilih umpan balik: kunci pilihan, tombol Coba lagi, operasi tertunda sebelum fetch', () => {
