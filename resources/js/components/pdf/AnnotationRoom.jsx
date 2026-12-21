@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Moon, PanelRight, Sun, X } from 'lucide-react';
+import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 
 /**
  * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen).
@@ -104,6 +105,7 @@ export default function AnnotationRoom({
 
   const narrow = useIsNarrow(960);
   const isMobile = useIsNarrow(767);
+  const shellRef = useRef(null);
   const toggleRef = useRef(null);
   const closeRef = useRef(null);
   const wasOpenRef = useRef(panelOpen);
@@ -121,9 +123,56 @@ export default function AnnotationRoom({
   }, [panelOpen]);
 
   // Fokus awal di tombol kembali saat room dibuka (kecuali ada dialog lain).
-  useEffect(() => {
+  // Layout effect agar fokus sudah masuk room sebelum latar dijadikan inert.
+  useLayoutEffect(() => {
     backRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // Latar tidak dapat difokus/dioperasikan selama room terbuka; dipulihkan
+  // persis saat room ditutup/unmount (layout cleanup sinkron sebelum rAF
+  // pengembali fokus milik halaman asal).
+  useLayoutEffect(() => {
+    if (hidden) return undefined;
+    const shell = shellRef.current;
+    if (!shell) return undefined;
+    return applyBackgroundInert(shell);
+  }, [hidden]);
+
+  // Focus trap penuh: Tab/Shift+Tab berputar di dalam room, dan fokus yang
+  // entah bagaimana berada di luar room ditarik kembali ke dalam.
+  useEffect(() => {
+    if (hidden) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const shell = shellRef.current;
+      if (!shell) return;
+      const list = getFocusableElements(shell);
+      if (!list.length) {
+        event.preventDefault();
+        shell.focus({ preventScroll: true });
+        return;
+      }
+      const active = document.activeElement;
+      const activeIndex = shell.contains(active) ? list.indexOf(active) : -1;
+      const target = trapTargetIndex(list.length, activeIndex, event.shiftKey);
+      if (target === null) return;
+      event.preventDefault();
+      (list[target] || shell).focus({ preventScroll: true });
+    };
+    const onFocusIn = (event) => {
+      const shell = shellRef.current;
+      if (!shell || shell.contains(event.target)) return;
+      const list = getFocusableElements(shell);
+      (list[0] || shell).focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+    };
+  }, [hidden]);
 
   useEffect(() => {
     if (hidden) return undefined;
@@ -154,6 +203,8 @@ export default function AnnotationRoom({
   return (
     <RoomContext.Provider value={ctx}>
       <section
+        ref={shellRef}
+        tabIndex={-1}
         className={`annotation-room annotation-room--${variant}${panelOpen ? ' annotation-room--panel-open' : ''}`}
         data-annotation-room
         data-variant={variant}
