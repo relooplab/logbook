@@ -53,6 +53,13 @@ return new class extends Migration
             }
         });
 
+        // Buat indeks pengganti dulu agar MySQL tidak menolak drop indeks lama yang masih dipakai FK (error 1553).
+        if (! $this->hasIndex('review_drafts', 'rd_entry_user_cycle_unique')) {
+            Schema::table('review_drafts', function (Blueprint $table) {
+                $table->unique(['logbook_entry_id', 'user_id', 'cycle'], 'rd_entry_user_cycle_unique');
+            });
+        }
+
         // Satu draf per reviewer per entri per siklus; data siklus lama tetap.
         foreach (Schema::getIndexes('review_drafts') as $meta) {
             $name = $meta['name'] ?? null;
@@ -62,11 +69,6 @@ return new class extends Migration
                     Schema::table('review_drafts', fn (Blueprint $t) => $t->dropUnique($name));
                 }
             }
-        }
-        if (! $this->hasIndex('review_drafts', 'rd_entry_user_cycle_unique')) {
-            Schema::table('review_drafts', function (Blueprint $table) {
-                $table->unique(['logbook_entry_id', 'user_id', 'cycle'], 'rd_entry_user_cycle_unique');
-            });
         }
 
         if (! Schema::hasTable('review_draft_versions')) {
@@ -87,6 +89,13 @@ return new class extends Migration
     {
         Schema::dropIfExists('review_draft_versions');
 
+        // Buat ulang indeks lama dulu sebelum drop indeks pengganti dan kolom yang dipakainya (hindari error 1553 MySQL).
+        if (! $this->hasIndex('review_drafts', 'review_drafts_logbook_entry_id_user_id_unique')) {
+            Schema::table('review_drafts', function (Blueprint $table) {
+                $table->unique(['logbook_entry_id', 'user_id'], 'review_drafts_logbook_entry_id_user_id_unique');
+            });
+        }
+
         Schema::table('review_drafts', function (Blueprint $table) {
             if ($this->hasIndex('review_drafts', 'rd_entry_user_cycle_unique')) {
                 $table->dropUnique('rd_entry_user_cycle_unique');
@@ -98,11 +107,6 @@ return new class extends Migration
                 $table->dropColumn('cycle');
             }
         });
-        if (! $this->hasIndex('review_drafts', 'review_drafts_logbook_entry_id_user_id_unique')) {
-            Schema::table('review_drafts', function (Blueprint $table) {
-                $table->unique(['logbook_entry_id', 'user_id'], 'review_drafts_logbook_entry_id_user_id_unique');
-            });
-        }
 
         Schema::table('logbook_review_requests', function (Blueprint $table) {
             if ($this->hasIndex('logbook_review_requests', 'lrr_source_entry_idx')) {

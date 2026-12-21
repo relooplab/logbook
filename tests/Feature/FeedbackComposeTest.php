@@ -7,8 +7,10 @@ use App\Models\PdfComment;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftOperation;
 use App\Policies\LogbookEntryPolicy;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 /**
  * HOM-174 feedback-1: memilih sumber umpan balik (catatan dosen selesai/belum,
@@ -346,6 +348,59 @@ class FeedbackComposeTest extends AuditSmokeTest
         $this->assertArrayHasKey('saved_at', $replay->json());
     }
 
+    public function test_block_present_per_baris_tidak_tertipu_substring_dan_menoleransi_penomoran_ulang(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan A.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-match',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $this->assertSame('1. Catatan A. | Hal. 2', $first->json('appended'));
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+
+        // "11. Catatan A. | Hal. 20" dulu lolos karena substring; per baris harus false.
+        $draft->update(['feedback_dosen' => '11. Catatan A. | Hal. 20']);
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-match',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', true)->assertJsonPath('block_present', false);
+
+        // Penomoran ulang, indentasi, spasi beruntun, dan NBSP tetap cocok.
+        $draft->update(['feedback_dosen' => "  7.  Catatan\u{00A0}A.   |  Hal. 2  "]);
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-match',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', true)->assertJsonPath('block_present', true);
+    }
+
+    public function test_block_present_menolak_baris_blok_yang_disunting(): void
+    {
+        $entry = $this->makeEntry();
+        $a = $this->comment($entry, $this->dosen->id, 'Catatan satu.', ['page_number' => 2]);
+        $b = $this->comment($entry, $this->dosen->id, 'Catatan dua.', ['page_number' => 3]);
+        $url = route('quick-review.feedback-draft', $entry);
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-edit',
+            'source_ids' => ['comment:'.$a->id, 'comment:'.$b->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $this->assertSame("1. Catatan satu. | Hal. 2\n2. Catatan dua. | Hal. 3", $first->json('appended'));
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+
+        $draft->update(['feedback_dosen' => "Catatan pembuka.\n\n1. Catatan satu. | Hal. 2\n2. Catatan dua diubah. | Hal. 3"]);
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-edit',
+            'source_ids' => ['comment:'.$a->id, 'comment:'.$b->id],
+        ])->assertOk()->assertJsonPath('reused', true)->assertJsonPath('block_present', false);
+
+        $draft->update(['feedback_dosen' => "Catatan pembuka.\n\n1. Catatan satu. | Hal. 2\n2. Catatan dua. | Hal. 3\n\nCatatan penutup."]);
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-line-edit',
+            'source_ids' => ['comment:'.$a->id, 'comment:'.$b->id],
+        ])->assertOk()->assertJsonPath('reused', true)->assertJsonPath('block_present', true);
+    }
+
     public function test_operation_id_replay_setelah_draf_disunting_mengembalikan_draf_saat_ini(): void
     {
         $entry = $this->makeEntry();
@@ -674,11 +729,13 @@ class FeedbackComposeTest extends AuditSmokeTest
         $url = route('quick-review.feedback-draft', $entry);
 
         $inserted = false;
-        ReviewDraftOperation::creating(function (ReviewDraftOperation $operation) use (&$inserted) {
+        $attempts = 0;
+        ReviewDraftOperation::creating(function (ReviewDraftOperation $operation) use (&$inserted, &$attempts) {
             if ($operation->operation_id !== 'op-unique-race') {
                 return;
             }
             $inserted = true;
+            $attempts++;
             DB::table('review_draft_operations')->insert([
                 'logbook_entry_id' => $operation->logbook_entry_id,
                 'user_id' => $operation->user_id,
@@ -700,16 +757,98 @@ class FeedbackComposeTest extends AuditSmokeTest
         }
 
         $this->assertTrue($inserted, 'Model event creating harus menyisipkan baris bentrok.');
+        $this->assertSame(2, $attempts, 'Transaksi harus diulang tepat satu kali saat unique violation.');
         $response->assertStatus(409)
             ->assertJsonPath('ok', false)
             ->assertJsonPath('conflict', true)
-            ->assertJsonStructure(['ok', 'conflict', 'message', 'entry_id', 'draft_version', 'review_cycle']);
+            ->assertJsonPath('retryable', true)
+            ->assertJsonStructure(['ok', 'conflict', 'message', 'entry_id', 'draft_version', 'review_cycle', 'retryable']);
 
         $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
         $this->assertSame('Teks manual tetap.', $draft->feedback_dosen);
         $this->assertSame(1, $draft->version);
         $this->assertSame(1, \App\Models\ReviewDraftVersion::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->value('version'));
         $this->assertSame(0, ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
+    }
+
+    public function test_unique_constraint_violation_pertama_lalu_pemenang_tersedia_menjadi_replay_200(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan untuk pemenang unik.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        $winner = null;
+        $winnerArmed = false;
+        ReviewDraftOperation::creating(function (ReviewDraftOperation $operation) use (&$winner, &$winnerArmed) {
+            if ($operation->operation_id !== 'op-unique-winner') {
+                return;
+            }
+            $winnerArmed = true;
+            $winner = [
+                'logbook_entry_id' => $operation->logbook_entry_id,
+                'user_id' => $operation->user_id,
+                'cycle' => $operation->cycle,
+                'operation_id' => $operation->operation_id,
+                'fingerprint' => $operation->fingerprint,
+                'appended' => $operation->appended,
+            ];
+            DB::table('review_draft_operations')->insert($winner + [
+                'created_at' => now()->toDateTimeString(),
+                'updated_at' => now()->toDateTimeString(),
+            ]);
+        });
+        Event::listen(TransactionRolledBack::class, function () use (&$winnerArmed, &$winner) {
+            if (! $winnerArmed || ! $winner) {
+                return;
+            }
+            $winnerArmed = false;
+            $now = now()->toDateTimeString();
+            DB::table('review_draft_operations')->insert($winner + ['created_at' => $now, 'updated_at' => $now]);
+            DB::table('review_drafts')->insert([
+                'logbook_entry_id' => $winner['logbook_entry_id'],
+                'user_id' => $winner['user_id'],
+                'cycle' => $winner['cycle'],
+                'version' => 1,
+                'feedback_dosen' => $winner['appended'],
+                'review_decision' => null,
+                'archive_reason' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('review_draft_versions')->insert([
+                'logbook_entry_id' => $winner['logbook_entry_id'],
+                'user_id' => $winner['user_id'],
+                'cycle' => $winner['cycle'],
+                'version' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+        try {
+            $response = $this->actingAs($this->dosen)->postJson($url, [
+                'operation_id' => 'op-unique-winner',
+                'source_ids' => ['comment:'.$own->id],
+            ]);
+        } finally {
+            ReviewDraftOperation::flushEventListeners();
+            Event::forget(TransactionRolledBack::class);
+        }
+
+        $appended = '1. Catatan untuk pemenang unik. | Hal. 2';
+        $response->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('block_present', true)
+            ->assertJsonPath('appended', $appended)
+            ->assertJsonPath('feedback_dosen', $appended)
+            ->assertJsonPath('draft_version', 1);
+        $this->assertSame(1, ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->count());
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $this->assertSame($appended, $draft->feedback_dosen);
+        $this->assertSame(1, $draft->version);
+        $this->assertSame(1, \App\Models\ReviewDraftVersion::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->value('version'));
+        $this->assertSame(1, ReviewDraftOperation::where('user_id', $this->dosen->id)->where('operation_id', 'op-unique-winner')->count());
+        $this->assertSame(1, substr_count($draft->feedback_dosen, 'Catatan untuk pemenang unik.'));
     }
 
     public function test_operation_id_dari_siklus_sebelumnya_409_dengan_pesan_khusus(): void

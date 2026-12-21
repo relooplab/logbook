@@ -13,6 +13,8 @@ import {
   DRAFT_UNCERTAIN_MESSAGE,
   createOperationId,
   classifyDraftOutcome,
+  idsAfterMissing,
+  missingDraftVersion,
 } from '../../resources/js/components/pdf/feedbackModel.js';
 
 const picker = readFileSync(new URL('../../resources/js/components/pdf/FeedbackPicker.jsx', import.meta.url), 'utf8');
@@ -229,6 +231,47 @@ test('pemilih umpan balik: missing tetap buka & tak panggil onAppended, crypto g
   assert.match(picker, /aria-describedby=\{actionError \?/);
   assert.match(picker, /data-picker-error/);
   assert.match(picker, /focus\?\.\(\{ preventScroll: true \}\)|focus\(\)/);
+});
+
+test('klasifikasi hasil tambah draf: 409 retryable = belum pasti dengan pesan server, 409 lain pasti', () => {
+  const retryable = classifyDraftOutcome({
+    status: 409,
+    ok: false,
+    parsed: true,
+    data: {
+      ok: false,
+      conflict: true,
+      retryable: true,
+      message: 'Permintaan yang sama sedang diproses. Coba lagi.',
+    },
+  });
+  assert.equal(retryable.kind, 'uncertain');
+  assert.equal(retryable.status, 409);
+  assert.ok(retryable.message.includes(DRAFT_UNCERTAIN_MESSAGE));
+  assert.ok(retryable.message.includes('Permintaan yang sama sedang diproses. Coba lagi.'));
+
+  const definite = classifyDraftOutcome({
+    status: 409,
+    ok: false,
+    parsed: true,
+    data: { ok: false, conflict: true, message: 'operation_id sudah dipakai untuk operasi lain.' },
+  });
+  assert.equal(definite.kind, 'definite');
+  assert.equal(definite.serverMessage, 'operation_id sudah dipakai untuk operasi lain.');
+});
+
+test('missing: id dipertahankan selama katalog belum dimuat; versi hanya bila teks server sama dengan tersimpan', () => {
+  assert.deepEqual(idsAfterMissing(false, ['a', 'b'], []), ['a', 'b']);
+  assert.deepEqual(idsAfterMissing(false, ['a', 'b'], ['a']), ['a', 'b']);
+  assert.deepEqual(idsAfterMissing(true, ['a', 'b', 'x'], ['a', 'b']), ['a', 'b']);
+  assert.deepEqual(idsAfterMissing(true, ['a'], []), []);
+
+  assert.equal(missingDraftVersion({ feedback_dosen: 'manual', draft_version: 3 }, 'manual'), 3);
+  assert.equal(missingDraftVersion({ feedback_dosen: 'manual', draft_version: '4' }, 'manual'), 4);
+  assert.equal(missingDraftVersion({ feedback_dosen: 'tab lain', draft_version: 3 }, 'manual'), null);
+  assert.equal(missingDraftVersion({ feedback_dosen: 'manual' }, 'manual'), null);
+  assert.equal(missingDraftVersion(null, 'manual'), null);
+  assert.equal(missingDraftVersion({ feedback_dosen: 'manual', draft_version: 3 }, ''), null);
 });
 
 test('pemilih umpan balik: kunci pilihan, tombol Coba lagi, operasi tertunda sebelum fetch', () => {

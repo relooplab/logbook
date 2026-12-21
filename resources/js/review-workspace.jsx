@@ -26,7 +26,7 @@ import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
-import { appendDraftText } from './components/pdf/feedbackModel.js';
+import { appendDraftText, missingDraftVersion } from './components/pdf/feedbackModel.js';
 import { primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
@@ -1156,6 +1156,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setDecisionError(null);
   }, [revisiMessage, revisiSaved]);
 
+  const onDraftVersion = useCallback((data) => {
+    const nextVersion = missingDraftVersion(data, revisiSaved);
+    if (nextVersion != null) setDraftVersion(nextVersion);
+  }, [revisiSaved]);
+
   // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
   useEffect(() => {
@@ -1625,6 +1630,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       csrf={csrf}
       currentDraft={revisiMessage}
       onAppended={onFeedbackAppended}
+      onDraftVersion={onDraftVersion}
     />
   );
 

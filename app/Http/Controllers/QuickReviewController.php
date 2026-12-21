@@ -298,145 +298,160 @@ class QuickReviewController extends Controller
             $opId = null;
         }
 
+        $uniqueAttempts = 0;
         try {
-            $result = DB::transaction(function () use ($logbook, $user, $validated, $rounds, $catalog, $opId) {
-                $programId = (int) $logbook->mahasiswa_ta_id;
-                $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
-                $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+            while (true) {
+                try {
+                    $result = DB::transaction(function () use ($logbook, $user, $validated, $rounds, $catalog, $opId) {
+                        $programId = (int) $logbook->mahasiswa_ta_id;
+                        $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
+                        $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
+                        // Permintaan per entri sudah diserialkan lock program & entri; query versi
+                        // sengaja tanpa lockForUpdate agar baris baru tidak memicu gap lock. Jangan
+                        // menambah SELECT tanpa lock sebelum kedua lock di atas (snapshot REPEATABLE
+                        // READ harus terbentuk sesudahnya).
 
-                if (! app(\App\Policies\LogbookEntryPolicy::class)->isReviewer($user, $fresh)) {
-                    abort(403);
-                }
-                if (! $ta || ! in_array($ta->status_ta, ['aktif', 'pending_approval'], true)) {
-                    abort(403, 'Program belum aktif atau ditolak.');
-                }
-                if ($fresh->status !== LogbookEntry::STATUS_SUBMITTED) {
-                    throw new LogbookConflictException('Entri sudah diputuskan.');
-                }
-
-                $cycle = $rounds->cycle($fresh);
-                $fingerprintIds = array_values(array_unique(array_map('strval', $validated['source_ids'])));
-                sort($fingerprintIds, SORT_STRING);
-                $fingerprint = OperationFingerprint::hash([
-                    'action' => OperationFingerprint::ACTION_FEEDBACK_DRAFT_APPEND,
-                    'entry_id' => (int) $fresh->id,
-                    'cycle' => $cycle,
-                    'source_ids' => $fingerprintIds,
-                ]);
-
-                if ($opId !== null) {
-                    $operation = ReviewDraftOperation::where('user_id', $user->id)
-                        ->where('operation_id', $opId)
-                        ->first();
-                    if ($operation) {
-                        if (! hash_equals((string) $operation->fingerprint, $fingerprint)) {
-                            if ((int) $operation->logbook_entry_id === (int) $fresh->id
-                                && (int) $operation->cycle < $cycle) {
-                                throw new LogbookConflictException('Penambahan ini milik siklus review sebelumnya. Pilih ulang catatan bila masih diperlukan.');
-                            }
-                            throw new LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+                        if (! app(\App\Policies\LogbookEntryPolicy::class)->isReviewer($user, $fresh)) {
+                            abort(403);
                         }
-                        $replayDraft = ReviewDraft::where('logbook_entry_id', $fresh->id)
-                            ->where('user_id', $user->id)
-                            ->where('cycle', $cycle)
-                            ->first();
-                        $replayVersion = \App\Models\ReviewDraftVersion::where('logbook_entry_id', $fresh->id)
-                            ->where('user_id', $user->id)
-                            ->where('cycle', $cycle)
-                            ->lockForUpdate()
-                            ->first();
-                        $replayVersionNumber = max(
-                            (int) ($replayVersion?->version ?? 0),
-                            (int) ($replayDraft?->version ?? 0)
-                        );
-                        $currentDraftText = (string) ($replayDraft?->feedback_dosen ?? '');
+                        if (! $ta || ! in_array($ta->status_ta, ['aktif', 'pending_approval'], true)) {
+                            abort(403, 'Program belum aktif atau ditolak.');
+                        }
+                        if ($fresh->status !== LogbookEntry::STATUS_SUBMITTED) {
+                            throw new LogbookConflictException('Entri sudah diputuskan.');
+                        }
 
-                        return [
-                            'appended' => (string) $operation->appended,
-                            'feedback_dosen' => $currentDraftText,
-                            'draft_version' => $replayVersionNumber,
+                        $cycle = $rounds->cycle($fresh);
+                        $fingerprintIds = array_values(array_unique(array_map('strval', $validated['source_ids'])));
+                        sort($fingerprintIds, SORT_STRING);
+                        $fingerprint = OperationFingerprint::hash([
+                            'action' => OperationFingerprint::ACTION_FEEDBACK_DRAFT_APPEND,
+                            'entry_id' => (int) $fresh->id,
+                            'cycle' => $cycle,
+                            'source_ids' => $fingerprintIds,
+                        ]);
+
+                        if ($opId !== null) {
+                            $operation = ReviewDraftOperation::where('user_id', $user->id)
+                                ->where('operation_id', $opId)
+                                ->first();
+                            if ($operation) {
+                                if (! hash_equals((string) $operation->fingerprint, $fingerprint)) {
+                                    if ((int) $operation->logbook_entry_id === (int) $fresh->id
+                                        && (int) $operation->cycle < $cycle) {
+                                        throw new LogbookConflictException('Penambahan ini milik siklus review sebelumnya. Pilih ulang catatan bila masih diperlukan.');
+                                    }
+                                    throw new LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+                                }
+                                $replayDraft = ReviewDraft::where('logbook_entry_id', $fresh->id)
+                                    ->where('user_id', $user->id)
+                                    ->where('cycle', $cycle)
+                                    ->first();
+                                $replayVersion = \App\Models\ReviewDraftVersion::where('logbook_entry_id', $fresh->id)
+                                    ->where('user_id', $user->id)
+                                    ->where('cycle', $cycle)
+                                    ->first();
+                                $replayVersionNumber = max(
+                                    (int) ($replayVersion?->version ?? 0),
+                                    (int) ($replayDraft?->version ?? 0)
+                                );
+                                $currentDraftText = (string) ($replayDraft?->feedback_dosen ?? '');
+
+                                return [
+                                    'appended' => (string) $operation->appended,
+                                    'feedback_dosen' => $currentDraftText,
+                                    'draft_version' => $replayVersionNumber,
+                                    'review_cycle' => $cycle,
+                                    'saved_at' => $replayDraft?->updated_at?->toIso8601String(),
+                                    'reused' => true,
+                                    'block_present' => $this->draftContainsAppendedBlock($currentDraftText, (string) $operation->appended),
+                                ];
+                            }
+                        }
+
+                        $fresh->setRelation('mahasiswaTa', $ta);
+                        $fresh->loadMissing('parentEntry');
+
+                        $available = $catalog->catalog($fresh, $user);
+                        $selected = $catalog->selected($available['sources'], $validated['source_ids']);
+                        $composed = $catalog->compose($selected);
+
+                        $draft = ReviewDraft::where('logbook_entry_id', $fresh->id)
+                            ->where('user_id', $user->id)
+                            ->where('cycle', $cycle)
+                            ->first();
+                        $versionRow = \App\Models\ReviewDraftVersion::where('logbook_entry_id', $fresh->id)
+                            ->where('user_id', $user->id)
+                            ->where('cycle', $cycle)
+                            ->first();
+                        $currentVersion = max((int) ($versionRow?->version ?? 0), (int) ($draft?->version ?? 0));
+                        $newVersion = $currentVersion + 1;
+                        if ($versionRow) {
+                            $versionRow->update(['version' => $newVersion]);
+                        } else {
+                            \App\Models\ReviewDraftVersion::create([
+                                'logbook_entry_id' => $fresh->id,
+                                'user_id' => $user->id,
+                                'cycle' => $cycle,
+                                'version' => $newVersion,
+                            ]);
+                        }
+
+                        $existing = (string) ($draft?->feedback_dosen ?? '');
+                        $kept = rtrim($existing);
+                        $nextText = $kept === '' ? $composed : $kept."\n\n".$composed;
+
+                        if ($draft) {
+                            $draft->update([
+                                'feedback_dosen' => $nextText,
+                                'version' => $newVersion,
+                            ]);
+                        } else {
+                            $draft = ReviewDraft::create([
+                                'logbook_entry_id' => $fresh->id,
+                                'user_id' => $user->id,
+                                'cycle' => $cycle,
+                                'version' => $newVersion,
+                                'feedback_dosen' => $nextText,
+                                'review_decision' => null,
+                                'archive_reason' => null,
+                            ]);
+                        }
+
+                        if ($opId !== null) {
+                            ReviewDraftOperation::create([
+                                'logbook_entry_id' => $fresh->id,
+                                'user_id' => $user->id,
+                                'cycle' => $cycle,
+                                'operation_id' => $opId,
+                                'fingerprint' => $fingerprint,
+                                'appended' => $composed,
+                            ]);
+                        }
+
+                        $result = [
+                            'appended' => $composed,
+                            'feedback_dosen' => $nextText,
+                            'draft_version' => $newVersion,
                             'review_cycle' => $cycle,
-                            'saved_at' => $replayDraft?->updated_at?->toIso8601String(),
-                            'reused' => true,
-                            'block_present' => $this->draftContainsAppendedBlock($currentDraftText, (string) $operation->appended),
+                            'saved_at' => $draft->fresh()?->updated_at?->toIso8601String(),
                         ];
+                        if ($opId !== null) {
+                            $result['reused'] = false;
+                        }
+
+                        return $result;
+                    }, 3);
+                    break;
+                } catch (UniqueConstraintViolationException $e) {
+                    $uniqueAttempts++;
+                    if ($uniqueAttempts >= 2) {
+                        throw $e;
                     }
+                    // Ulangi seluruh transaksi sekali: pemenang mungkin sudah commit sehingga
+                    // percobaan berikutnya menjadi replay 200 atau 409 konflik biasa.
                 }
-
-                $fresh->setRelation('mahasiswaTa', $ta);
-                $fresh->loadMissing('parentEntry');
-
-                $available = $catalog->catalog($fresh, $user);
-                $selected = $catalog->selected($available['sources'], $validated['source_ids']);
-                $composed = $catalog->compose($selected);
-
-                $draft = ReviewDraft::where('logbook_entry_id', $fresh->id)
-                    ->where('user_id', $user->id)
-                    ->where('cycle', $cycle)
-                    ->first();
-                $versionRow = \App\Models\ReviewDraftVersion::where('logbook_entry_id', $fresh->id)
-                    ->where('user_id', $user->id)
-                    ->where('cycle', $cycle)
-                    ->lockForUpdate()
-                    ->first();
-                $currentVersion = max((int) ($versionRow?->version ?? 0), (int) ($draft?->version ?? 0));
-                $newVersion = $currentVersion + 1;
-                if ($versionRow) {
-                    $versionRow->update(['version' => $newVersion]);
-                } else {
-                    \App\Models\ReviewDraftVersion::create([
-                        'logbook_entry_id' => $fresh->id,
-                        'user_id' => $user->id,
-                        'cycle' => $cycle,
-                        'version' => $newVersion,
-                    ]);
-                }
-
-                $existing = (string) ($draft?->feedback_dosen ?? '');
-                $kept = rtrim($existing);
-                $nextText = $kept === '' ? $composed : $kept."\n\n".$composed;
-
-                if ($draft) {
-                    $draft->update([
-                        'feedback_dosen' => $nextText,
-                        'version' => $newVersion,
-                    ]);
-                } else {
-                    $draft = ReviewDraft::create([
-                        'logbook_entry_id' => $fresh->id,
-                        'user_id' => $user->id,
-                        'cycle' => $cycle,
-                        'version' => $newVersion,
-                        'feedback_dosen' => $nextText,
-                        'review_decision' => null,
-                        'archive_reason' => null,
-                    ]);
-                }
-
-                if ($opId !== null) {
-                    ReviewDraftOperation::create([
-                        'logbook_entry_id' => $fresh->id,
-                        'user_id' => $user->id,
-                        'cycle' => $cycle,
-                        'operation_id' => $opId,
-                        'fingerprint' => $fingerprint,
-                        'appended' => $composed,
-                    ]);
-                }
-
-                $result = [
-                    'appended' => $composed,
-                    'feedback_dosen' => $nextText,
-                    'draft_version' => $newVersion,
-                    'review_cycle' => $cycle,
-                    'saved_at' => $draft->fresh()?->updated_at?->toIso8601String(),
-                ];
-                if ($opId !== null) {
-                    $result['reused'] = false;
-                }
-
-                return $result;
-            }, 3);
+            }
         } catch (LogbookConflictException $e) {
             $fresh = $logbook->fresh() ?? $logbook;
 
@@ -458,27 +473,53 @@ class QuickReviewController extends Controller
                 'entry_id' => $fresh->id,
                 'draft_version' => $catalog->draftSnapshot($fresh, $user)['draft_version'],
                 'review_cycle' => $rounds->cycle($fresh),
+                'retryable' => true,
             ], 409);
         }
 
         return response()->json(array_merge(['ok' => true], $result));
     }
 
-    /** Apakah teks blok operasi masih utuh di draf (CRLF/LF sama, spasi ujung diabaikan). */
+    /** Apakah baris-baris blok operasi masih utuh berurutan & bersambung di draf. */
     private function draftContainsAppendedBlock(string $draft, string $appended): bool
     {
-        $normalize = static function (string $text): string {
+        $lines = static function (string $text): array {
             $text = str_replace(["\r\n", "\r"], "\n", $text);
-            $lines = array_map(static fn (string $line) => rtrim($line), explode("\n", $text));
+            $normalized = [];
+            foreach (explode("\n", $text) as $line) {
+                $line = str_replace("\u{00A0}", ' ', $line);
+                $line = preg_replace('/\s+/u', ' ', $line) ?? $line;
+                $line = trim($line);
+                $line = preg_replace('/^\d+\.\s+/u', '', $line) ?? $line;
+                $line = trim($line);
+                if ($line !== '') {
+                    $normalized[] = $line;
+                }
+            }
 
-            return trim(implode("\n", $lines));
+            return $normalized;
         };
-        $needle = $normalize($appended);
-        if ($needle === '') {
+        $needle = $lines($appended);
+        if ($needle === []) {
             return false;
         }
+        $haystack = $lines($draft);
+        $needed = count($needle);
+        $total = count($haystack);
+        for ($start = 0; $start <= $total - $needed; $start++) {
+            $matches = true;
+            for ($offset = 0; $offset < $needed; $offset++) {
+                if ($haystack[$start + $offset] !== $needle[$offset]) {
+                    $matches = false;
+                    break;
+                }
+            }
+            if ($matches) {
+                return true;
+            }
+        }
 
-        return str_contains($normalize($draft), $needle);
+        return false;
     }
 
     /**

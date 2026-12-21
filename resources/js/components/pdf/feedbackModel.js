@@ -92,9 +92,33 @@ function draftUncertainMessage(serverMessage) {
 }
 
 /**
+ * Id yang dipertahankan setelah hasil missing: selama katalog belum berhasil
+ * dimuat, jangan buang pilihan; buang id yang hilang hanya setelah dimuat.
+ */
+export function idsAfterMissing(catalogLoaded, selectedIds, catalogSourceIds) {
+  const ids = Array.isArray(selectedIds) ? selectedIds : [];
+  if (!catalogLoaded) return ids;
+  const available = new Set(Array.isArray(catalogSourceIds) ? catalogSourceIds : []);
+  return ids.filter((id) => available.has(id));
+}
+
+/**
+ * Versi draf dari hasil missing hanya boleh diteruskan bila teks server sama
+ * dengan teks tersimpan terakhir yang diketahui klien (bukan perubahan tab lain).
+ */
+export function missingDraftVersion(data, lastSavedText) {
+  if (!data || typeof data !== 'object') return null;
+  if (typeof data.feedback_dosen !== 'string') return null;
+  if (data.feedback_dosen !== String(lastSavedText ?? '')) return null;
+  if (data.draft_version == null) return null;
+  const version = Number(data.draft_version);
+  return Number.isFinite(version) ? version : null;
+}
+
+/**
  * Golangkan hasil tambah ke draf:
- * - success (2xx + JSON ok:true) dan 409/422 = pasti (hapus operasi tertunda);
- * - fetch gagal, 5xx, body bukan JSON/ok tak terbaca, status lain = belum pasti.
+ * - success (2xx + JSON ok:true) dan 409 biasa/422 = pasti (hapus operasi tertunda);
+ * - 409 retryable: true, fetch gagal, 5xx, body bukan JSON/ok tak terbaca, status lain = belum pasti.
  */
 export function classifyDraftOutcome({
   networkError = false,
@@ -107,6 +131,15 @@ export function classifyDraftOutcome({
   const serverMessage = data && typeof data.message === 'string' ? data.message : '';
   if (networkError) {
     return { kind: 'uncertain', status: 0, data: null, serverMessage: '', message: DRAFT_UNCERTAIN_MESSAGE };
+  }
+  if (numericStatus === 409 && data && data.retryable === true) {
+    return {
+      kind: 'uncertain',
+      status: numericStatus,
+      data,
+      serverMessage,
+      message: draftUncertainMessage(serverMessage),
+    };
   }
   if (numericStatus === 409 || numericStatus === 422) {
     return { kind: 'definite', status: numericStatus, data, serverMessage, message: serverMessage };

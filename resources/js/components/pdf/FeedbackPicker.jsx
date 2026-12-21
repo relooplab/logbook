@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, RefreshCw, Reply, RotateCcw, X } from 'lucide-react';
 import {
   annotationStatusLabel,
@@ -9,6 +9,7 @@ import {
   DRAFT_BLOCK_MISSING_MESSAGE,
   createOperationId,
   classifyDraftOutcome,
+  idsAfterMissing,
 } from './feedbackModel.js';
 import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 
@@ -41,9 +42,11 @@ export default function FeedbackPicker({
   csrf = '',
   currentDraft = '',
   onAppended,
+  onDraftVersion,
 }) {
   const [loading, setLoading] = useState(false);
   const [catalog, setCatalog] = useState({ sources: [], student_notes: [], guidance: null });
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [selected, setSelected] = useState([]);
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -59,7 +62,9 @@ export default function FeedbackPicker({
   const requestSeq = useRef(0);
   const pendingRef = useRef(null);
   const addButtonRef = useRef(null);
+  const errorRef = useRef(null);
   const restoreFocusRef = useRef(false);
+  const errorId = `feedback-picker-error-${useId()}`;
 
   const setPending = useCallback((next) => {
     pendingRef.current = next;
@@ -104,6 +109,7 @@ export default function FeedbackPicker({
         student_notes: Array.isArray(data.student_notes) ? data.student_notes : [],
         guidance: data.guidance || null,
       });
+      setCatalogLoaded(true);
       setSelected((prev) => {
         const locked = pendingRef.current;
         if (locked) return locked.ids;
@@ -146,8 +152,13 @@ export default function FeedbackPicker({
     if (!dialog) return;
     const active = document.activeElement;
     if (active && dialog.contains(active)) return;
-    addButtonRef.current?.focus?.({ preventScroll: true });
-  }, [submitting, actionError, pending]);
+    const add = addButtonRef.current;
+    if (add && !add.disabled) {
+      add.focus?.({ preventScroll: true });
+    } else {
+      errorRef.current?.focus?.({ preventScroll: true });
+    }
+  }, [submitting, actionError, pending, catalogLoaded, sources.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -303,8 +314,14 @@ export default function FeedbackPicker({
     }
     if (outcome.kind === 'missing') {
       setPending(null);
-      const catalogIds = new Set(sources.map((source) => source.id));
-      setSelected(ids.filter((id) => catalogIds.has(id)));
+      const catalogIds = sources.map((source) => source.id);
+      setSelected(idsAfterMissing(catalogLoaded, ids, catalogIds));
+      onDraftVersion?.({
+        feedback_dosen: outcome.data && typeof outcome.data.feedback_dosen === 'string'
+          ? outcome.data.feedback_dosen
+          : null,
+        draft_version: outcome.data ? outcome.data.draft_version : null,
+      });
       setActionError(outcome.message || DRAFT_BLOCK_MISSING_MESSAGE);
       return;
     }
@@ -489,7 +506,7 @@ export default function FeedbackPicker({
             </div>
           )}
           {actionError && (
-            <p id="feedback-picker-error" role="alert" data-picker-error className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">{actionError}</p>
+            <p id={errorId} ref={errorRef} tabIndex={-1} role="alert" data-picker-error className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger focus:outline-none">{actionError}</p>
           )}
 
           {loading ? (
@@ -508,7 +525,7 @@ export default function FeedbackPicker({
               )}
 
               {sources.length > 0 && (
-                <div className="space-y-2" role="group" aria-label="Pilihan sumber umpan balik" aria-describedby={actionError ? 'feedback-picker-error' : undefined}>
+                <div className="space-y-2" role="group" aria-label="Pilihan sumber umpan balik" aria-describedby={actionError ? errorId : undefined}>
                   {sources.map((source) => {
                     const checked = activeSelected.includes(source.id);
                     return (
@@ -567,7 +584,7 @@ export default function FeedbackPicker({
             Batal
           </button>
           <button type="button" ref={addButtonRef} onClick={addToDraft} disabled={submitting || (!pending && sources.length === 0)}
-            data-picker-add
+            data-picker-add aria-describedby={actionError ? errorId : undefined}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
             <Check className="h-4 w-4" aria-hidden="true" />
             {submitting ? 'Menambahkan…' : (pending ? 'Coba lagi' : 'Tambahkan ke draf')}
