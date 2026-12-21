@@ -1,8 +1,10 @@
-/* Ruang anotasi PDF layar penuh (mahasiswa & dosen).
+/* Ruang anotasi PDF layar penuh bersama (mahasiswa & dosen, viewer + formulir).
    Semua aturan terlingkup di .annotation-room / .pdf-tools agar tidak
    mengubah halaman lain. Mengikuti token tema terang/gelap Logbook. */
 
 .annotation-room {
+    --room-stage: 232 232 229;
+    --room-radius: 12px;
     position: fixed;
     inset: 0;
     z-index: 70;
@@ -13,20 +15,24 @@
     background: rgb(var(--bg-base));
     color: rgb(var(--text-primary));
     isolation: isolate;
+    font-family: var(--font-sans, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
 }
+.dark .annotation-room { --room-stage: 14 16 21; }
 
 .annotation-room--mahasiswa { --room-accent: var(--brand); }
 .annotation-room--dosen { --room-accent: var(--brand); }
 
+/* ---------- Bilah atas tunggal 56 px ---------- */
 .annotation-room__header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 8px 12px;
+    gap: 10px;
+    height: 56px;
+    padding: 0 12px;
     background: rgb(var(--bg-surface));
     border-bottom: 1px solid rgb(var(--border));
     flex: none;
+    min-width: 0;
 }
 
 .annotation-room__btn,
@@ -34,10 +40,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
+    height: 36px;
     min-height: 36px;
-    padding: 6px 10px;
-    border-radius: 8px;
+    padding: 0 11px;
+    border-radius: 10px;
     border: 1px solid transparent;
     background: transparent;
     color: rgb(var(--text-primary));
@@ -48,99 +55,39 @@
     cursor: pointer;
     transition: background-color .13s ease, color .13s ease, border-color .13s ease;
 }
+.annotation-room__btn svg,
+.annotation-room__icon-btn svg { width: 16px; height: 16px; flex: none; }
 
-.annotation-room__icon-btn {
-    width: 36px;
-    padding: 0;
-    border-color: rgb(var(--border));
-    background: rgb(var(--bg-panel));
+.annotation-room__icon-btn { width: 36px; padding: 0; }
+.annotation-room__btn--ghost,
+.annotation-room__icon-btn--ghost { color: rgb(var(--text-secondary)); }
+.annotation-room__btn--outline { border-color: rgb(var(--border)); background: rgb(var(--bg-surface)); }
+.annotation-room__btn--primary {
+    background: rgb(var(--brand));
+    color: #0b1420;
+    padding: 0 14px;
 }
+.annotation-room__btn--primary:hover:not(:disabled) { filter: brightness(1.06); background: rgb(var(--brand)); }
 
 .annotation-room__btn:hover:not(:disabled),
-.annotation-room__icon-btn:hover:not(:disabled) {
-    background: rgb(var(--bg-hover));
-}
-
+.annotation-room__icon-btn:hover:not(:disabled) { background: rgb(var(--bg-hover)); }
+.annotation-room__btn--ghost:hover:not(:disabled),
+.annotation-room__icon-btn--ghost:hover:not(:disabled) { color: rgb(var(--text-primary)); }
 .annotation-room__btn:disabled,
-.annotation-room__icon-btn:disabled {
-    opacity: .42;
-    cursor: default;
-}
+.annotation-room__icon-btn:disabled { opacity: .42; cursor: default; }
 
-.annotation-room__btn--on {
-    background: rgb(var(--brand-light));
+.annotation-room__btn--on,
+.annotation-room__icon-btn.annotation-room__btn--on {
+    background: rgb(var(--brand) / .14);
     color: rgb(var(--brand));
     border-color: rgb(var(--brand) / .35);
 }
 
 .annotation-room__btn:focus-visible,
 .annotation-room__icon-btn:focus-visible,
-.annotation-room :is(button, input, select, textarea, a):focus-visible {
+.annotation-room :is(button, input, select, textarea, a, [tabindex]):focus-visible {
     outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;
-}
-
-.annotation-room__title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    flex: 1 1 180px;
-}
-
-.annotation-room__docicon {
-    display: inline-grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: rgb(var(--brand-light));
-    color: rgb(var(--brand));
-    flex: none;
-}
-
-.annotation-room__title-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    line-height: 1.25;
-}
-
-.annotation-room__title-text strong,
-.annotation-room__title-text small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.annotation-room__title-text strong { font-size: 14px; font-weight: 700; }
-.annotation-room__title-text small { font-size: 12px; color: rgb(var(--text-secondary)); }
-.annotation-room__back-label { display: inline; }
-
-.annotation-room__header-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.annotation-room__toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 6px 12px;
-    background: rgb(var(--bg-panel));
-    border-bottom: 1px solid rgb(var(--border));
-    flex: none;
-}
-
-.annotation-room__banners {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 6px 12px 0;
-    flex: none;
 }
 
 .annotation-room__sep {
@@ -149,7 +96,133 @@
     background: rgb(var(--border));
     flex: none;
 }
+.annotation-room__sep--top { display: none; }
+.annotation-room__back-label { display: inline; }
 
+.annotation-room__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.annotation-room__title-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+}
+.annotation-room__title-text strong,
+.annotation-room__title-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.annotation-room__title-text strong { font-size: 14px; font-weight: 700; }
+.annotation-room__title-text small { font-size: 12px; color: rgb(var(--text-secondary)); }
+
+.annotation-room__header-actions {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.annotation-room__badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: rgb(var(--brand) / .16);
+    color: rgb(var(--brand));
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-grid;
+    place-items: center;
+}
+
+.annotation-room__dots { display: inline-flex; gap: 2px; align-items: center; }
+.annotation-room__dots span { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+
+/* ---------- Menu ⋯ ---------- */
+.annotation-room__menu {
+    position: absolute;
+    top: 42px;
+    right: 0;
+    width: 270px;
+    max-width: calc(100vw - 24px);
+    z-index: 40;
+    padding: 6px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 12px;
+    background: rgb(var(--bg-surface));
+    box-shadow: 0 16px 40px rgb(0 0 0 / .22);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    overscroll-behavior: contain;
+}
+.annotation-room__menu-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgb(var(--text-primary));
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.annotation-room__menu-item:hover:not(:disabled),
+.annotation-room__menu-item:focus-visible { background: rgb(var(--bg-hover)); }
+.annotation-room__menu-item:disabled { opacity: .45; cursor: default; }
+.annotation-room__menu-item--on { color: rgb(var(--brand)); font-weight: 600; }
+.annotation-room__menu-item kbd {
+    margin-left: auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    color: rgb(var(--text-secondary));
+}
+.annotation-room__menu-sep { border: 0; border-top: 1px solid rgb(var(--border)); margin: 5px 4px; }
+
+/* ---------- Banner di bawah bilah atas ---------- */
+.annotation-room__banners:empty { display: none; padding: 0; }
+.annotation-room__banners {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 0;
+    flex: none;
+    max-height: 34vh;
+    overflow-y: auto;
+}
+.annotation-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 10px;
+    background: rgb(var(--bg-surface));
+    padding: 8px 12px;
+    font-size: 12px;
+}
+.annotation-banner--success { border-color: rgb(var(--status-success) / .4); background: rgb(var(--status-success) / .1); }
+.annotation-banner--pending { border-color: rgb(var(--status-pending) / .4); background: rgb(var(--status-pending) / .1); }
+.annotation-banner--info { border-color: rgb(var(--brand) / .35); background: rgb(var(--brand) / .08); }
+
+/* ---------- Area utama: PDF + panel kanan ---------- */
 .annotation-room__main {
     position: relative;
     display: flex;
@@ -165,45 +238,129 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
-    padding: 8px;
-    gap: 6px;
+    padding: 24px 24px 96px;
+    background: rgb(var(--room-stage));
+}
+.annotation-room__stage-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
     overflow: hidden;
 }
+.annotation-room__stage-body > * { min-height: 0; min-width: 0; }
+.annotation-room__stage .page {
+    box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 8px 28px rgb(0 0 0 / .12);
+    border-radius: 4px;
+}
+.dark .annotation-room__stage .page { box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 10px 32px rgb(0 0 0 / .45); }
+/* Ruang gulir bawah agar halaman terakhir bebas dari kapsul. */
+.annotation-room__stage .PdfHighlighter { padding-bottom: 88px; box-sizing: border-box; }
+.annotation-room__stage [data-pane-doc] { border: 0; border-radius: 0; background: transparent; }
+.annotation-room__stage [data-pane-doc] > .PdfHighlighter { padding-bottom: 88px; }
 
-.annotation-room__stage > * { min-height: 0; }
+/* ---------- Kapsul mengambang alat PDF ---------- */
+.annotation-room__capsule {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    padding: 2px;
+    border-radius: 12px;
+    background: rgb(var(--bg-surface));
+    border: 1px solid rgb(var(--border));
+    box-shadow: 0 10px 30px rgb(0 0 0 / .22);
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+}
+.annotation-room__capsule::-webkit-scrollbar { display: none; }
+.annotation-room__capsule > .pdf-tools { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+.annotation-room__capsule-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    border-left: 1px solid rgb(var(--border));
+    flex: none;
+}
 
+/* ---------- Panel kanan ---------- */
 .annotation-room__panel {
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 350px;
+    width: 380px;
     max-width: 100%;
     min-height: 0;
     background: rgb(var(--bg-surface));
     border-left: 1px solid rgb(var(--border));
     z-index: 4;
 }
-
 .annotation-room__panel-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 4px;
+    padding: 8px 10px 0 12px;
     border-bottom: 1px solid rgb(var(--border));
     flex: none;
+    position: relative;
 }
-
-.annotation-room__panel-head h2 {
-    margin: 0;
-    flex: 1;
+.annotation-room__tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 auto;
     min-width: 0;
-    font-size: 14px;
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
-
+.annotation-room__tabs::-webkit-scrollbar { display: none; }
+.annotation-room__tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 10px 11px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--text-secondary));
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.annotation-room__tab--on { color: rgb(var(--text-primary)); }
+.annotation-room__tab--on::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: rgb(var(--brand));
+}
+.annotation-room__tab-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: rgb(var(--brand) / .14);
+    color: rgb(var(--brand));
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-grid;
+    place-items: center;
+}
 .annotation-room__panel-body {
     display: flex;
     flex-direction: column;
@@ -211,159 +368,540 @@
     flex: 1 1 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 10px 12px;
+    padding: 12px;
     gap: 10px;
 }
+.annotation-room__panel-body--flush { padding: 0; gap: 0; overflow: hidden; }
+.annotation-room__grab {
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgb(var(--border));
+    margin: 8px auto 0;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 0;
+}
+.annotation-room__panel-head .annotation-room__grab + .annotation-room__tabs { margin-top: 8px; }
 
-.annotation-room__footer {
+/* ---------- Komponen panel: pencarian, chip, kartu, poin ---------- */
+.annotation-sidebar {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+.annotation-sidebar__filters {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 12px 10px;
+    border-bottom: 1px solid rgb(var(--border));
+    position: relative;
+}
+.annotation-sidebar__search {
     display: flex;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 6px 12px;
-    background: rgb(var(--bg-surface));
-    border-top: 1px solid rgb(var(--border));
-    font-size: 12px;
+    gap: 7px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 10px;
     color: rgb(var(--text-secondary));
-    flex: none;
+    background: rgb(var(--bg-panel));
 }
-
-.annotation-room__hint { color: rgb(var(--text-secondary)); font-size: 12px; }
-.annotation-room__push { flex: 1 1 auto; }
-
-/* Kontrol PDF bersama */
-.pdf-tools {
+.annotation-sidebar__search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--text-primary));
+    font-size: 13px;
+    outline: none;
+}
+.annotation-sidebar__search-input::placeholder { color: rgb(var(--text-secondary)); }
+.annotation-sidebar__chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.annotation-chip {
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 18px;
+    border: 1px solid rgb(var(--border));
+    background: transparent;
+    color: rgb(var(--text-secondary));
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+.annotation-chip--on {
+    background: rgb(var(--text-primary));
+    color: rgb(var(--bg-surface));
+    border-color: transparent;
+}
+.annotation-sidebar__filter-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 10px;
+    background: rgb(var(--bg-panel));
+}
+.annotation-sidebar__filter-label { font-size: 11px; font-weight: 700; color: rgb(var(--text-secondary)); text-transform: uppercase; letter-spacing: .04em; }
+.annotation-sidebar__list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 12px 16px;
+}
+.annotation-group { margin-bottom: 10px; }
+.annotation-group__head {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: wrap;
+    width: 100%;
+    padding: 6px 2px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--text-secondary));
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.annotation-group__head .annotation-group__count { margin-left: auto; }
+.annotation-group__chev { transition: transform .15s ease; }
+.annotation-group__chev--closed { transform: rotate(-90deg); }
+.annotation-group__cards { display: flex; flex-direction: column; gap: 8px; }
+.annotation-sidebar__cards { display: flex; flex-direction: column; gap: 8px; }
+
+.annotation-card {
+    border: 1px solid rgb(var(--border));
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: rgb(var(--bg-surface));
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+    transition: border-color .13s ease, box-shadow .13s ease;
+    display: block;
+    width: 100%;
+}
+.annotation-card--button { font: inherit; }
+.annotation-card:hover { border-color: rgb(var(--text-secondary) / .5); }
+.annotation-card--sel {
+    border-color: rgb(var(--brand));
+    box-shadow: 0 0 0 3px rgb(var(--brand) / .14);
+}
+.annotation-card__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    color: rgb(var(--text-secondary));
+}
+.annotation-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fff;
+    flex: none;
+    text-transform: uppercase;
+}
+.annotation-avatar--d { background: rgb(var(--accent-orange)); }
+.annotation-avatar--m { background: rgb(var(--accent-blue)); }
+.annotation-card__author {
+    color: rgb(var(--text-primary));
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+.annotation-card__meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.annotation-pill {
+    margin-left: auto;
+    flex: none;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.annotation-pill--baru { background: rgb(var(--status-pending) / .16); color: rgb(var(--status-pending)); }
+.annotation-pill--dibalas { background: rgb(var(--accent-blue) / .14); color: rgb(var(--accent-blue)); }
+.annotation-pill--ditinjau { background: rgb(var(--status-success) / .15); color: rgb(var(--status-success)); }
+.annotation-card__text { display: block; margin: 7px 0 0; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; color: rgb(var(--text-primary)); }
+.annotation-card__quote { margin: 7px 0 0; padding-left: 8px; border-left: 2px solid rgb(var(--brand)); color: rgb(var(--text-secondary)); font-size: 12px; font-style: italic; overflow-wrap: anywhere; white-space: pre-wrap; }
+.annotation-card__body { min-width: 0; }
+.annotation-card__hint { font-size: 11px; color: rgb(var(--text-secondary)); margin-top: 4px; }
+.annotation-card__reply,
+.annotation-card__reply-form { margin-top: 9px; padding: 8px 10px; border-radius: 9px; background: rgb(var(--bg-panel)); font-size: 13px; }
+.annotation-card__reply { display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.annotation-card__reply b { font-size: 11.5px; color: rgb(var(--text-secondary)); font-weight: 600; }
+.annotation-card__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 8px; margin-left: -8px; }
+.annotation-card__form-actions { display: flex; gap: 4px; margin-top: 4px; }
+.annotation-text-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgb(var(--text-secondary));
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.annotation-text-btn:hover:not(:disabled) { color: rgb(var(--text-primary)); background: rgb(var(--bg-hover)); }
+.annotation-text-btn:disabled { opacity: .45; cursor: default; }
+.annotation-text-btn--pos { color: rgb(var(--brand)); }
+.annotation-text-btn--icon { width: 36px; padding: 0; justify-content: center; font-size: 16px; }
+.annotation-card__more { position: relative; display: inline-flex; }
+details:not([open]) > .annotation-card__menu { display: none; }
+.annotation-card__menu {
+    position: absolute;
+    right: 0;
+    top: 32px;
+    z-index: 30;
+    min-width: 132px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 10px;
+    background: rgb(var(--bg-surface));
+    box-shadow: 0 10px 26px rgb(0 0 0 / .22);
+}
+.annotation-card__menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: rgb(var(--text-primary));
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+.annotation-card__menu-item:hover:not(:disabled) { background: rgb(var(--bg-hover)); }
+.annotation-card__menu-item--danger { color: rgb(var(--status-danger)); }
+.annotation-field {
+    width: 100%;
+    max-width: 100%;
+    resize: vertical;
+    max-height: 12rem;
+    border: 1px solid rgb(var(--border));
+    border-radius: 8px;
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-primary));
+    padding: 6px 8px;
+    font-size: 13px;
+}
+.annotation-field:focus { outline: none; box-shadow: 0 0 0 2px rgb(var(--brand)); }
+.annotation-empty {
+    margin: 40px 16px;
+    text-align: center;
+    color: rgb(var(--text-secondary));
+    font-size: 13px;
+}
+.annotation-empty__icon {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 10px;
+    border-radius: 12px;
+    background: rgb(var(--bg-panel));
+    display: grid;
+    place-items: center;
+}
+.annotation-empty b { display: block; color: rgb(var(--text-primary)); font-size: 14px; margin-bottom: 4px; }
+.annotation-sidebar__footer { padding: 10px 12px; border-top: 1px solid rgb(var(--border)); }
+.annotation-sidebar__footer-btn { width: 100%; }
+
+/* ---------- Kontrol PDF bersama ---------- */
+.pdf-tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
     min-width: 0;
     flex: 1 1 auto;
 }
-
 .pdf-tools__group {
     display: inline-flex;
     align-items: center;
     gap: 2px;
     padding: 2px;
-    border-radius: 8px;
-    background: rgb(var(--bg-base));
-    border: 1px solid rgb(var(--border));
+    border-radius: 9px;
+    background: transparent;
+    border: 0;
     flex: none;
 }
-
 .pdf-tools__num,
 .pdf-tools__zoom {
-    min-height: 32px;
+    min-height: 36px;
     border: 0;
     background: transparent;
     color: rgb(var(--text-primary));
     text-align: center;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 4px;
     outline: none;
 }
-
-.pdf-tools__num { width: 42px; }
-.pdf-tools__zoom { width: 62px; }
-.pdf-tools__total { font-size: 12px; color: rgb(var(--text-secondary)); padding-right: 4px; }
-
+.pdf-tools__num { width: 40px; }
+.pdf-tools__zoom { width: 56px; }
+.pdf-tools__total { font-size: 12px; color: rgb(var(--text-secondary)); padding: 0 4px; white-space: nowrap; }
 .pdf-tools__zoom-select {
-    min-height: 32px;
-    max-width: 96px;
+    min-height: 36px;
+    max-width: 92px;
     padding: 2px 4px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: rgb(var(--text-secondary));
     font-size: 12px;
     cursor: pointer;
 }
-
+.pdf-tools .annotation-room__icon-btn { width: 36px; min-height: 36px; height: 36px; border-color: transparent; background: transparent; }
+.pdf-tools .annotation-room__icon-btn:hover:not(:disabled) { background: rgb(var(--bg-hover)); }
+.pdf-tools .annotation-room__btn { height: 36px; min-height: 36px; padding: 0 9px; border-radius: 9px; }
+.pdf-tools__seg { gap: 2px; }
 .pdf-tools__search {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
-    flex: 1 1 180px;
+    flex: 0 0 auto;
     justify-content: flex-start;
 }
-
 .pdf-tools__search-input {
-    min-height: 34px;
+    min-height: 36px;
     min-width: 80px;
-    flex: 1 1 140px;
-    max-width: 260px;
+    flex: 0 1 180px;
+    max-width: 220px;
     padding: 4px 8px;
     border: 1px solid rgb(var(--border));
     border-radius: 8px;
-    background: rgb(var(--bg-base));
+    background: rgb(var(--bg-panel));
     color: rgb(var(--text-primary));
     font-size: 13px;
 }
-
 .pdf-tools__search-input::placeholder { color: rgb(var(--text-secondary)); }
 .pdf-tools__search-icon { color: rgb(var(--text-secondary)); }
 .pdf-tools__count { font-size: 12px; color: rgb(var(--text-secondary)); min-width: 44px; white-space: nowrap; }
 
-/* Panel mobile/tablet: overlay kanan lalu bottom sheet */
+/* ---------- Dialog pintasan ---------- */
+.annotation-room__dialog-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgb(0 0 0 / .5);
+}
+.annotation-room__dialog {
+    width: min(520px, 100%);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgb(var(--border));
+    border-radius: 16px;
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-primary));
+    box-shadow: 0 24px 60px rgb(0 0 0 / .35);
+}
+.annotation-room__dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 16px;
+    border-bottom: 1px solid rgb(var(--border));
+}
+.annotation-room__dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; }
+.annotation-room__shortcuts { margin: 0; padding: 10px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.annotation-room__shortcut-row { display: flex; gap: 12px; align-items: baseline; }
+.annotation-room__shortcut-row dt { flex: none; min-width: 110px; }
+.annotation-room__shortcut-row kbd {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 6px;
+    background: rgb(var(--bg-panel));
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    color: rgb(var(--text-primary));
+}
+.annotation-room__shortcut-row dd { margin: 0; font-size: 13px; color: rgb(var(--text-secondary)); }
+
+.annotation-room__hint { color: rgb(var(--text-secondary)); font-size: 12px; }
+.annotation-room__push { flex: 1 1 auto; }
+
+.viewer-compare-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    height: 100%;
+    min-height: 0;
+}
+.viewer-compare-label {
+    flex: none;
+    margin: 0 0 4px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgb(var(--bg-surface));
+    border: 1px solid rgb(var(--border));
+    font-size: 12px;
+    color: rgb(var(--text-secondary));
+}
+
+/* Nomor penanda highlight di PDF */
+.annotation-room .page { position: relative; }
+.annotation-pin {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgb(var(--brand));
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgb(0 0 0 / .25);
+}
+.annotation-pin--dom::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+}
+.annotation-pin--dom {
+    position: absolute;
+    z-index: 6;
+    border: 2px solid rgb(var(--bg-surface));
+    cursor: pointer;
+    font-family: var(--font-sans, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
+}
+
+/* ---------- Ponsel / tablet: panel bottom sheet, kapsul bawah ---------- */
 @media (max-width: 960px) {
     .annotation-room__panel {
         position: absolute;
-        top: 0;
+        left: 0;
         right: 0;
         bottom: 0;
-        width: min(375px, 100%);
-        box-shadow: -12px 0 36px rgb(0 0 0 / .35);
-    }
-    .annotation-room__back-label { display: none; }
-}
-
-@media (max-width: 760px) {
-    .annotation-room__header { padding: 6px 8px; gap: 4px; }
-    .annotation-room__toolbar { padding: 5px 8px; gap: 5px; }
-    .annotation-room__stage { padding: 4px; }
-    .annotation-room__footer { padding: 5px 8px; font-size: 11px; }
-    .annotation-room__hint { display: none; }
-    .annotation-room [data-tool="download-burn"] span { display: none; }
-    .annotation-room__btn, .annotation-room__icon-btn { min-height: 38px; }
-    .annotation-room__icon-btn { width: 38px; }
-    .pdf-tools__search { flex: 0 0 auto; justify-content: flex-start; }
-    .pdf-tools__search:has(input) { flex: 1 1 100%; }
-    .pdf-tools__search-input { max-width: none; font-size: 16px; }
-    .annotation-room .annotation-room__panel-body :is(input, textarea, select) { font-size: 16px; }
-    .annotation-room__toolbar .pdf-tools > .annotation-room__sep { display: none; }
-}
-
-@media (max-width: 540px) {
-    .annotation-room__panel {
-        inset: auto 0 0;
         top: auto;
         width: 100%;
-        max-height: 74%;
+        max-height: 72%;
         height: auto;
         border-left: 0;
         border-top: 1px solid rgb(var(--border));
-        border-radius: 16px 16px 0 0;
-        box-shadow: 0 -12px 36px rgb(0 0 0 / .4);
+        border-radius: 18px 18px 0 0;
+        box-shadow: 0 -14px 40px rgb(0 0 0 / .28);
+        z-index: 30;
     }
-    .annotation-room__docicon { display: none; }
+    .annotation-room__panel-body { max-height: 60vh; }
+    .annotation-room__panel-body--flush { max-height: none; height: 60vh; }
+}
+@media (max-width: 767px) {
+    .annotation-room__header { height: 52px; padding: 0 8px; gap: 6px; }
+    .annotation-room__back-label { display: none; }
+    .annotation-room__back { width: 44px; padding: 0; }
+    .annotation-room__btn, .annotation-room__icon-btn { min-height: 44px; height: 44px; }
+    .annotation-room__icon-btn { width: 44px; }
+    .pdf-tools .annotation-room__btn,
+    .pdf-tools .annotation-room__icon-btn { min-height: 44px; height: 44px; }
+    .pdf-tools .annotation-room__icon-btn,
+    .pdf-tools__mode-btn { width: 44px; }
+    .pdf-tools__num, .pdf-tools__zoom, .pdf-tools__search-input { min-height: 44px; }
+    .annotation-room__tab { min-height: 44px; }
+    .annotation-room__panel-btn-label { display: none; }
     .annotation-room__title-text strong { font-size: 13px; }
     .annotation-room__title-text small { font-size: 11px; }
-    .annotation-room__stage { padding: 4px 2px; }
-    .pdf-tools__num { width: 32px; }
-    .pdf-tools__zoom { width: 50px; }
-    .pdf-tools__zoom-select { max-width: 104px; }
-    .annotation-room__btn span { font-size: 12px; }
-    .annotation-room__icon-btn { width: 38px; }
+    .annotation-room__stage { padding: 14px 10px 84px; }
+    .annotation-room__stage .PdfHighlighter,
+    .annotation-room__stage [data-pane-doc] > .PdfHighlighter { padding-bottom: 76px; }
+    .annotation-room__capsule {
+        left: 8px;
+        right: 8px;
+        bottom: 12px;
+        transform: none;
+        max-width: none;
+        height: 48px;
+        justify-content: flex-start;
+        padding: 2px 4px;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    .annotation-room__capsule > .pdf-tools { flex: 0 0 auto; justify-content: flex-start; }
+    .annotation-room__capsule-group { max-width: 100%; overflow-x: auto; }
+    .pdf-tools__btn-label { display: none; }
+    .pdf-tools__mode-btn { width: 40px; padding: 0; }
+    .pdf-tools__num { width: 30px; }
+    .pdf-tools__zoom { width: 46px; }
+    .pdf-tools__search:has(input) {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 68px;
+        z-index: 25;
+        padding: 6px;
+        border: 1px solid rgb(var(--border));
+        border-radius: 12px;
+        background: rgb(var(--bg-surface));
+        box-shadow: 0 10px 30px rgb(0 0 0 / .22);
+        flex: 1 1 auto;
+        max-width: none;
+    }
+    .pdf-tools__search-input { max-width: none; font-size: 16px; flex: 1 1 auto; }
+    .annotation-room .annotation-room__panel-body :is(input, textarea, select) { font-size: 16px; }
+    .annotation-room__dialog { width: 100%; max-height: 92%; border-radius: 18px 18px 0 0; align-self: flex-end; }
+    .annotation-room__dialog-scrim { align-items: flex-end; padding: 0; }
+    .annotation-room__header-actions { gap: 4px; flex-wrap: nowrap; }
+    .annotation-room__menu { top: 48px; right: 0; }
+    .annotation-room__btn--primary { padding: 0 10px; }
+    .annotation-room__btn--primary span { max-width: 128px; overflow: hidden; text-overflow: ellipsis; }
+    .viewer-compare-grid { grid-template-columns: minmax(0, 1fr); }
+    .annotation-text-btn { min-height: 44px; }
+    .annotation-text-btn--icon { width: 44px; }
+    .annotation-card__menu-item { min-height: 44px; }
+    .annotation-chip { height: 44px; }
+    .annotation-sidebar__search { height: 44px; }
 }
-
+@media (max-width: 540px) {
+    .annotation-room__title-text small { max-width: 150px; }
+    .annotation-room__panel { max-height: 74%; }
+    .annotation-room__stage { padding: 12px 8px 84px; }
+}
 @media (max-width: 370px) {
-    .annotation-room__title { flex-basis: 120px; }
+    .annotation-room__title-text small { display: none; }
     .annotation-room__btn { padding-inline: 7px; }
-    .annotation-room__header-actions { gap: 3px; }
+    .annotation-room__btn--primary span { max-width: 94px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -378,11 +916,6 @@
 
 /* Teks hasil sorotan/komentar panjang tidak boleh meluber dari kartu panel. */
 .annotation-room__panel-body p,
-.annotation-room__panel-body blockquote {
-    overflow-wrap: anywhere;
-}
-.annotation-room__panel-body pre-wrap,
-.annotation-room__panel-body .whitespace-pre-wrap {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
+.annotation-room__panel-body blockquote { overflow-wrap: anywhere; }
+.annotation-room__panel-body pre,
+.annotation-room__panel-body .whitespace-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }

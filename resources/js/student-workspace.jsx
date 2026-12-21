@@ -25,6 +25,8 @@ import {
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
+import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs } from './components/pdf/shellModel.js';
+import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -114,7 +116,7 @@ function HighlightBody({ annotationsById, onOpen }) {
 
 function CardItem({
   card, cardKey, active, canEdit, canReply, onOpen, onSaveText, onDelete, onRelink,
-  onResolveConflict, onEditState, onReply, onToggleResolve, busy,
+  onResolveConflict, onEditState, onReply, onToggleResolve, busy, markerNumber = null,
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(card.text || '');
@@ -174,11 +176,13 @@ function CardItem({
       data-annotation-status={ann?.resolutionStatus || ''}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1.5">
-        <span className="rounded bg-bg-panel px-1.5 py-0.5 text-[11px] text-text-secondary">
-          {card.page ? `Hal. ${card.page}` : 'Tanpa halaman'}
+        <span className={`annotation-avatar annotation-avatar--${ann?.isDosen ? 'd' : 'm'}`} aria-hidden="true">
+          {String(ann?.user || (ann?.isDosen ? 'Dosen' : 'Catatan')).trim().slice(0, 2).toUpperCase()}
         </span>
-        {card.category && <span className="badge badge-neutral">{card.category}</span>}
+        {ann?.user && <span className="annotation-card__author">{ann.user}</span>}
+        <span className="annotation-card__meta">· {card.page ? `Hal. ${card.page}` : 'Tanpa halaman'}{markerNumber != null ? ` · ${ann?.type === 'text' ? 'Teks' : 'Area'} #${markerNumber}` : ''}</span>
         {ann && <span className={statusClass}>{statusLabel}</span>}
+        {card.category && <span className="badge badge-neutral">{card.category}</span>}
         {ann?.isDosen && <span className="badge badge-info">Dosen</span>}
         {needAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
         {!needAnnotation && !isCardComplete(card.row || {}) && card.row && (
@@ -218,9 +222,6 @@ function CardItem({
             {card.text || <span className="text-text-secondary">Belum ada teks catatan</span>}
           </p>
         </button>
-      )}
-      {ann?.user && (
-        <p className="mt-1 text-[11px] text-text-secondary">{ann.user}</p>
       )}
       {replies.length > 0 && (
         <div className="mt-2 space-y-1" aria-label="Tanggapan anotasi">
@@ -274,39 +275,44 @@ function CardItem({
           </div>
         </div>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className="annotation-card__acts mt-2">
         {card.id && ownAnnotation && canEdit && !editing && (
           <button type="button" onClick={() => setEditing(true)} disabled={busy}
-            className="rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">Ubah teks</button>
-        )}
-        {card.id && ownAnnotation && canEdit && (
-          <button type="button" onClick={() => onDelete(card)} disabled={busy}
-            className="flex items-center gap-1 rounded-md bg-status-danger px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">
-            <Trash2 className="h-3 w-3" /> Hapus
-          </button>
+            className="annotation-text-btn disabled:opacity-50">Ubah teks</button>
         )}
         {card.id && canReply && !replying && (
           <button type="button" onClick={() => setReplying(true)} disabled={busy}
-            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
+            className="annotation-text-btn annotation-text-btn--pos disabled:opacity-50">
             Beri tanggapan
           </button>
         )}
         {card.id && canReply && !ownAnnotation && (
           <button type="button" onClick={() => onToggleResolve(card)} disabled={busy}
-            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
-            {resolved ? <RotateCcw className="h-3 w-3" /> : <CheckCheck className="h-3 w-3" />}
+            className="annotation-text-btn disabled:opacity-50">
+            {resolved ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5" />}
             {resolved ? 'Buka kembali' : 'Tandai sudah ditanggapi'}
           </button>
         )}
         {card.id && (
           <button type="button" onClick={copyValue} title="Salin komentar"
-            className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold">
-            <Copy className="h-3 w-3" /> {copied ? 'Tersalin' : 'Salin'}
+            className="annotation-text-btn">
+            <Copy className="h-3.5 w-3.5" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
+        )}
+        {card.id && ownAnnotation && canEdit && (
+          <details className="annotation-card__more">
+            <summary className="annotation-text-btn annotation-text-btn--icon" aria-label="Lainnya: hapus catatan">⋯</summary>
+            <span className="annotation-card__menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => onDelete(card)} disabled={busy}
+                className="annotation-card__menu-item annotation-card__menu-item--danger disabled:opacity-50">
+                <Trash2 className="h-3.5 w-3.5" /> Hapus
+              </button>
+            </span>
+          </details>
         )}
         {!card.id && card.row?.row_id && canEdit && (
           <button type="button" onClick={() => onRelink(card)} disabled={busy}
-            className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">
+            className="annotation-room__btn annotation-room__btn--primary disabled:opacity-50">
             Tandai untuk baris ini
           </button>
         )}
@@ -1055,6 +1061,10 @@ function StudentWorkspaceApp({ initialConfig }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint, hasSelectableText]);
 
+  const pinItems = useMemo(() => annotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })), [annotations]);
+  const openPin = useCallback((item) => scrollToAnnotation(item.id), [scrollToAnnotation]);
+  useMarkerPins({ scopeSelector: '[data-room-stage]', items: pinItems, onOpen: openPin });
+
   if (!config) return null;
 
   const summaryText = formatSummary(summary);
@@ -1068,6 +1078,116 @@ function StudentWorkspaceApp({ initialConfig }) {
     const doc = (config.documents || []).find((d) => Number(d.entry_id) === Number(item.source?.source_entry_id));
     return doc?.viewer_url || null;
   };
+
+  const requestPanel = (
+    <div className="space-y-3" id="workspace-request-list-panel">
+      {mode === 'revision' ? (
+        <div id="workspace-request-list">
+          {requiredItems.length === 0 && (
+            <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+              Tidak ada permintaan wajib terstruktur. Bila dosen hanya mengirim pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi.
+            </p>
+          )}
+          {requiredItems.map((item) => {
+            const draft = draftResponses[item.requestId] || { status: item.status || '', reason: item.reason || '' };
+            const active = String(activeRequestId) === String(item.requestId);
+            const sourceUrl = sourceUrlFor(item);
+            return (
+              <div
+                key={item.requestId}
+                data-workspace-request={item.requestId}
+                data-point-id={item.pointId ?? ''}
+                className={`mb-3 rounded-xl border border-border bg-bg-panel p-3 ${active ? 'annotation-card--sel' : ''}`}
+              >
+                <button type="button"
+                  onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
+                  className="block w-full text-left">
+                  <p className="text-sm font-medium text-text-primary">{item.text}</p>
+                </button>
+                <p className="mt-1 text-[11px] text-text-secondary">
+                  {item.source.source_link_valid
+                    ? `Konteks lama: Hal. ${item.source.page_number ?? '—'} · versi berkas ${item.source.source_file_version ?? '—'}`
+                    : `Bukti lama tidak tersedia — teks tersimpan: ${item.text}`}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  <button type="button"
+                    onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
+                    className="annotation-text-btn annotation-text-btn--pos">
+                    Lihat konteks lama (hanya baca)
+                  </button>
+                  {item.source.source_link_valid && sourceUrl && (
+                    <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
+                      className="annotation-text-btn">
+                      Buka di tab baru ↗
+                    </a>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {item.done ? (
+                    <span className="badge badge-success">{item.status}</span>
+                  ) : (
+                    <span className="badge badge-pending">Belum lengkap</span>
+                  )}
+                  {item.needsAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  <label className="block text-xs text-text-secondary" htmlFor={`status-${item.requestId}`}>Status tanggapan</label>
+                  <select
+                    id={`status-${item.requestId}`}
+                    value={draft.status}
+                    onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, status: e.target.value } }))}
+                    className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="">— Pilih status —</option>
+                    <option value="Sudah">Sudah</option>
+                    <option value="Sebagian">Sebagian</option>
+                    <option value="Belum">Belum</option>
+                  </select>
+                  <label className="block text-xs text-text-secondary" htmlFor={`reason-${item.requestId}`}>
+                    {draft.status === 'Sebagian' || draft.status === 'Belum'
+                      ? 'Alasan (wajib untuk Sebagian/Belum)'
+                      : 'Tanggapan'}
+                  </label>
+                  <textarea
+                    id={`reason-${item.requestId}`}
+                    rows={2}
+                    value={draft.reason}
+                    maxLength={2000}
+                    onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
+                    className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                    placeholder={draft.status === 'Sebagian' || draft.status === 'Belum' ? 'Jelaskan alasan…' : 'Tulis tanggapan…'}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button"
+                      onClick={() => { setPendingRequest(item); setPanelError(null); setAreaMode(true); }}
+                      className="annotation-room__btn annotation-room__btn--primary">
+                      Tandai di PDF baru
+                    </button>
+                    {item.annotationId && (
+                      <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
+                        className="annotation-text-btn disabled:opacity-50">
+                        <Save className="h-3.5 w-3.5" /> Simpan tanggapan
+                      </button>
+                    )}
+                    {item.annotationId && (
+                      <button type="button" onClick={() => scrollToAnnotation(item.annotationId)}
+                        className="annotation-text-btn">Lihat di PDF</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+          Belum ada permintaan perbaikan dari dosen untuk logbook baru. Tandai bagian PDF di tab Catatan.
+        </p>
+      )}
+    </div>
+  );
+
+  const cardMarkers = markerNumbers(annotations);
 
   const panel = (
     <div className="space-y-3" id="workspace-panel-aside">
@@ -1090,140 +1210,43 @@ function StudentWorkspaceApp({ initialConfig }) {
         </div>
       )}
 
-      <div className="space-y-3" id="workspace-request-list-panel">
-        {mode === 'revision' && (
-          <div id="workspace-request-list">
-            {requiredItems.length === 0 && (
-              <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-                Tidak ada permintaan wajib terstruktur. Bila dosen hanya mengirim pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi.
-              </p>
-            )}
-            {requiredItems.map((item) => {
-              const draft = draftResponses[item.requestId] || { status: item.status || '', reason: item.reason || '' };
-              const active = String(activeRequestId) === String(item.requestId);
-              const sourceUrl = sourceUrlFor(item);
-              return (
-                <div
-                  key={item.requestId}
-                  data-workspace-request={item.requestId}
-                  data-point-id={item.pointId ?? ''}
-                  className={`mb-3 rounded-lg border border-border bg-bg-panel p-3 ${active ? 'ring-2 ring-brand' : ''}`}
-                >
-                  <button type="button"
-                    onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
-                    className="block w-full text-left">
-                    <p className="text-sm font-medium text-text-primary">{item.text}</p>
-                  </button>
-                  <p className="mt-1 text-[11px] text-text-secondary">
-                    {item.source.source_link_valid
-                      ? `Konteks lama: Hal. ${item.source.page_number ?? '—'} · versi berkas ${item.source.source_file_version ?? '—'}`
-                      : `Bukti lama tidak tersedia — teks tersimpan: ${item.text}`}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    <button type="button"
-                      onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
-                      className="text-[11px] font-semibold text-brand hover:underline">
-                      Lihat konteks lama (hanya baca)
-                    </button>
-                    {item.source.source_link_valid && sourceUrl && (
-                      <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                        className="text-[11px] font-semibold text-text-secondary hover:underline">
-                        Buka di tab baru ↗
-                      </a>
-                    )}
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {item.done ? (
-                      <span className="badge badge-success">{item.status}</span>
-                    ) : (
-                      <span className="badge badge-pending">Belum lengkap</span>
-                    )}
-                    {item.needsAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
-                  </div>
-                  <div className="mt-2 space-y-1.5">
-                    <label className="block text-xs text-text-secondary" htmlFor={`status-${item.requestId}`}>Status tanggapan</label>
-                    <select
-                      id={`status-${item.requestId}`}
-                      value={draft.status}
-                      onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, status: e.target.value } }))}
-                      className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                    >
-                      <option value="">— Pilih status —</option>
-                      <option value="Sudah">Sudah</option>
-                      <option value="Sebagian">Sebagian</option>
-                      <option value="Belum">Belum</option>
-                    </select>
-                    <label className="block text-xs text-text-secondary" htmlFor={`reason-${item.requestId}`}>
-                      {draft.status === 'Sebagian' || draft.status === 'Belum'
-                        ? 'Alasan (wajib untuk Sebagian/Belum)'
-                        : 'Tanggapan'}
-                    </label>
-                    <textarea
-                      id={`reason-${item.requestId}`}
-                      rows={2}
-                      value={draft.reason}
-                      maxLength={2000}
-                      onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
-                      className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                      placeholder={draft.status === 'Sebagian' || draft.status === 'Belum' ? 'Jelaskan alasan…' : 'Tulis tanggapan…'}
-                    />
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button"
-                        onClick={() => { setPendingRequest(item); setPanelError(null); setAreaMode(true); }}
-                        className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white">
-                        Tandai di PDF baru
-                      </button>
-                      {item.annotationId && (
-                        <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
-                          className="flex items-center gap-1 rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50">
-                          <Save className="h-3 w-3" /> Simpan tanggapan
-                        </button>
-                      )}
-                      {item.annotationId && (
-                        <button type="button" onClick={() => scrollToAnnotation(item.annotationId)}
-                          className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">Lihat di PDF</button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      <div id="workspace-cards" className="space-y-2">
+        {flatCards.length === 0 && (
+          <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+            Belum ada catatan — tandai bagian PDF untuk membuat kartu beranotasi.
+          </p>
         )}
-
-        <div id="workspace-cards">
-          {flatCards.length === 0 && (
-            <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-              Belum ada catatan — tandai bagian PDF untuk membuat kartu beranotasi.
-            </p>
-          )}
-          {flatCards.map((card, index) => {
-            const cardKey = String(card.id ?? card.row?.row_id ?? `card-${index}`);
-            return (
-              <div key={cardKey} className="mb-2">
-                <CardItem
-                  card={card}
-                  cardKey={cardKey}
-                  active={String(activeId) === String(card.id)}
-                  canEdit={canEdit}
-                  canReply={canEdit}
-                  busy={anyBusy}
-                  onOpen={(c) => { if (c.id) scrollToAnnotation(c.id); }}
-                  onSaveText={saveCardText}
-                  onDelete={deleteCard}
-                  onReply={saveReply}
-                  onToggleResolve={toggleResolveAnnotation}
-                  onRelink={(c) => { setPendingRowId(c.row?.row_id || null); setPanelError(null); setAreaMode(true); }}
-                  onResolveConflict={resolveTextConflict}
-                  onEditState={onCardEditState}
-                />
-              </div>
-            );
-          })}
-        </div>
+        {flatCards.map((card, index) => {
+          const cardKey = String(card.id ?? card.row?.row_id ?? `card-${index}`);
+          return (
+            <div key={cardKey}>
+              <CardItem
+                card={card}
+                cardKey={cardKey}
+                active={String(activeId) === String(card.id)}
+                canEdit={canEdit}
+                canReply={canEdit}
+                busy={anyBusy}
+                markerNumber={card.id ? cardMarkers[String(card.id)] : null}
+                onOpen={(c) => { if (c.id) scrollToAnnotation(c.id); }}
+                onSaveText={saveCardText}
+                onDelete={deleteCard}
+                onReply={saveReply}
+                onToggleResolve={toggleResolveAnnotation}
+                onRelink={(c) => { setPendingRowId(c.row?.row_id || null); setPanelError(null); setAreaMode(true); }}
+                onResolveConflict={resolveTextConflict}
+                onEditState={onCardEditState}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );
+  const panelTabs = shellTabs('mahasiswa', { catatanCount: flatCards.length, secondCount: requiredItems.length }).map((tab) => ({
+    ...tab,
+    content: tab.id === 'catatan' ? panel : requestPanel,
+  }));
 
   const pdfPane = (
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
@@ -1379,44 +1402,26 @@ function StudentWorkspaceApp({ initialConfig }) {
       canEdit={canEdit}
       hasSelectableText={hasSelectableText}
       searchDisabled={!hasFile || !urls.pdf}
-      extra={(
-        <>
-          {urls.burn && (
-            <a
-              href={String(urls.burn).replace('__TYPE__', 'draft')}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="annotation-room__btn"
-              data-tool="download-burn"
-              title="Unduh PDF beserta tanda"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Unduh PDF</span>
-            </a>
-          )}
-        </>
-      )}
     />
   );
 
-  const footer = (
-    <>
-      <span className="annotation-room__hint">
-        T/A tandai teks/area · Enter komentar · Ctrl+F cari · Esc tutup panel
-      </span>
-      <span className="annotation-room__push" />
-      {urls.pull && canEdit && (
-        <button type="button" onClick={pullAnnotations} disabled={pullState.busy}
-          className="annotation-room__btn" data-tool="pull-annotations">
-          <ListTree className="h-4 w-4" aria-hidden="true" />
-          {pullState.busy ? 'Menyalin…' : `Salin ke Jawaban${pullState.count > 0 ? ` (${pullState.count})` : ''}`}
-        </button>
-      )}
-      <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-form">
-        {mode === 'revision' ? 'Kembali & Lengkapi' : 'Kembali & Salin'}
-      </button>
-    </>
-  );
+  const primarySpec = resolvePrimaryAction({ role: 'mahasiswa', finishLabel: 'Selesai menandai' });
+  const primaryAction = primarySpec ? {
+    ...primarySpec,
+    icon: <CheckCheck className="h-4 w-4" aria-hidden="true" />,
+    onClick: closeRoom,
+  } : null;
+  const menuItems = [];
+  if (urls.pull && canEdit) {
+    menuItems.push({
+      key: 'pull',
+      label: pullState.busy ? 'Menyalin…' : `Salin ke Jawaban${pullState.count > 0 ? ` (${pullState.count})` : ''}`,
+      tool: 'pull-annotations',
+      icon: <ListTree className="h-4 w-4" aria-hidden="true" />,
+      onClick: pullAnnotations,
+      disabled: pullState.busy,
+    });
+  }
 
   return (
     <>
@@ -1427,16 +1432,19 @@ function StudentWorkspaceApp({ initialConfig }) {
           subtitle={`${summaryText}${canEdit ? '' : ' · hanya baca'}`}
           fileName={config?.display?.fileName || (mode === 'revision' ? 'Revisi.pdf' : 'Logbook.pdf')}
           onBack={closeRoom}
-          backLabel={mode === 'revision' ? 'Kembali & Lengkapi' : 'Kembali & Salin'}
+          backLabel="Kembali ke logbook"
+          primaryAction={primaryAction}
           headerActions={headerActions}
-          toolbar={toolbar}
           banners={banners}
-          footer={footer}
-          panelTitle={panelTitle}
-          panelCount={panelCount}
-          panel={panel}
+          panelTitle="Catatan"
+          panelCount={flatCards.length}
+          panelTabs={panelTabs}
+          defaultPanelTab="catatan"
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
+          download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
+          menuItems={menuItems}
+          toolbar={toolbar}
           overlay={contextDialog}
         >
           {pdfPane}

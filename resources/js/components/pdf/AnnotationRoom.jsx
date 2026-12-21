@@ -1,17 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileText, Moon, PanelRight, Sun, X } from 'lucide-react';
+import {
+  ArrowLeft, Check, Download, FileText, Keyboard, ListTree, Maximize, Minimize, Moon, PanelRight, Search,
+  Sparkles, Sun, X,
+} from 'lucide-react';
 import { applyBackgroundInert, focusScopeElement, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
+import { SHORTCUT_ITEMS } from './shellModel.js';
 
 /**
- * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen).
+ * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen, viewer
+ * "Buka PDF" dan ruang anotasi formulir/peninjauan).
  *
- * - Menutup seluruh viewport tanpa sidebar global (bukan sekadar fullscreen
- *   browser). Halaman asal/form tetap hidup di belakang; menutup room tidak
- *   mengirim atau memutuskan apa pun.
- * - Header padat: kembali, judul, aksi status, tema, tombol panel.
- * - Toolbar berada di luar area PDF (baris sendiri), tidak menutupi teks/halaman.
- * - Panel kanan (desktop) / bottom sheet (ponsel), default TERTUTUP agar PDF
- *   mendapat lebar penuh sejak awal.
+ * - Bilah atas tunggal 56 px: kembali, nama berkas + versi/status, tombol
+ *   panel Catatan + jumlah, satu tombol utama sesuai peran, menu ⋯.
+ * - Bilah alat PDF berupa kapsul mengambang di bawah tengah area PDF.
+ * - Panel kanan (desktop) / bottom sheet (ponsel) yang dapat ditutup.
+ * - Tanpa footer; pintasan papan ketik di dialog dari menu ⋯ / tombol ?.
  */
 
 const RoomContext = createContext({
@@ -20,6 +23,7 @@ const RoomContext = createContext({
   closePanel: () => {},
   togglePanel: () => {},
   isMobile: false,
+  narrow: false,
 });
 
 export function useAnnotationRoom() {
@@ -50,29 +54,108 @@ function useIsNarrow(breakpoint = 960) {
   return narrow;
 }
 
-function ThemeToggle() {
+function useTheme() {
   const [light, setLight] = useState(() => {
     try { return !document.documentElement.classList.contains('dark'); } catch (e) { return false; }
   });
-  const toggle = () => {
+  useEffect(() => {
+    const sync = () => {
+      try { setLight(!document.documentElement.classList.contains('dark')); } catch (e) { /* abaikan */ }
+    };
+    document.addEventListener('lbta-theme-change', sync);
+    return () => document.removeEventListener('lbta-theme-change', sync);
+  }, []);
+  const toggle = useCallback(() => {
     const next = !light;
     setLight(next);
     try {
       document.documentElement.classList.toggle('dark', !next);
       window.localStorage.setItem('lbta-theme', next ? 'light' : 'dark');
+      document.dispatchEvent(new CustomEvent('lbta-theme-change', { detail: { light: next } }));
     } catch (e) { /* abaikan */ }
-  };
+  }, [light]);
+  return { light, toggle };
+}
+
+function useFullscreen() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const onChange = () => {
+      try { setFull(!!document.fullscreenElement); } catch (e) { /* abaikan */ }
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggle = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.();
+      } else {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch (e) { /* abaikan */ }
+  }, []);
+  return { full, toggle };
+}
+
+function ShortcutsDialog({ onClose }) {
+  const ref = useRef(null);
+  const closeRef = useRef(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      (closeRef.current || getFocusableElements(ref.current)[0])?.focus?.({ preventScroll: true });
+    }, 0);
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      closeRef.current?.focus?.();
+      onClose?.();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [onClose]);
+
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      data-tool="theme"
-      aria-label={light ? 'Gunakan tema gelap' : 'Gunakan tema terang'}
-      title={light ? 'Tema gelap' : 'Tema terang'}
-      className="annotation-room__icon-btn"
+    <div
+      ref={ref}
+      className="annotation-room__dialog-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pintasan papan ketik"
+      data-room-overlay
+      data-shortcuts-dialog
+      tabIndex={-1}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
     >
-      {light ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
-    </button>
+      <div className="annotation-room__dialog">
+        <div className="annotation-room__dialog-head">
+          <h2><Keyboard className="h-4 w-4" aria-hidden="true" /> Pintasan papan ketik</h2>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            data-tool="shortcuts-close"
+            aria-label="Tutup pintasan papan ketik"
+            className="annotation-room__icon-btn"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <dl className="annotation-room__shortcuts">
+          {SHORTCUT_ITEMS.map((item) => (
+            <div key={item.keys} className="annotation-room__shortcut-row">
+              <dt><kbd>{item.keys}</kbd></dt>
+              <dd>{item.label}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
   );
 }
 
@@ -83,16 +166,24 @@ export default function AnnotationRoom({
   variant = 'mahasiswa',
   onBack,
   backLabel = 'Kembali',
+  backIcon = null,
+  primaryAction = null,
   headerActions = null,
   toolbar = null,
+  capsuleExtra = null,
   banners = null,
-  footer = null,
-  panelTitle = 'Tandaan',
+  panelTitle = 'Catatan',
   panelCount = null,
   panel = null,
+  panelTabs = null,
+  defaultPanelTab = null,
+  panelFlush = false,
   panelOpen: controlledOpen,
   defaultPanelOpen = false,
   onPanelOpenChange,
+  compare = null,
+  download = null,
+  menuItems = [],
   children,
   overlay = null,
   hidden = false,
@@ -104,13 +195,35 @@ export default function AnnotationRoom({
     onPanelOpenChange?.(next);
   }, [controlledOpen, onPanelOpenChange]);
 
+  const tabs = useMemo(() => {
+    if (Array.isArray(panelTabs) && panelTabs.length) return panelTabs;
+    return [{ id: 'single', label: panelTitle, count: panelCount ?? null, content: panel }];
+  }, [panelTabs, panelTitle, panelCount, panel]);
+  const [activeTab, setActiveTab] = useState(() => {
+    const wanted = defaultPanelTab || tabs[0]?.id;
+    return tabs.some((t) => t.id === wanted) ? wanted : tabs[0]?.id;
+  });
+  useEffect(() => {
+    if (!tabs.some((t) => t.id === activeTab)) {
+      const wanted = defaultPanelTab && tabs.some((t) => t.id === defaultPanelTab) ? defaultPanelTab : tabs[0]?.id;
+      setActiveTab(wanted);
+    }
+  }, [tabs, activeTab, defaultPanelTab]);
+  const active = tabs.find((t) => t.id === activeTab) || tabs[0];
+
   const narrow = useIsNarrow(960);
   const isMobile = useIsNarrow(767);
   const shellRef = useRef(null);
   const toggleRef = useRef(null);
   const closeRef = useRef(null);
-  const wasOpenRef = useRef(panelOpen);
   const backRef = useRef(null);
+  const menuRef = useRef(null);
+  const menuBtnRef = useRef(null);
+  const wasOpenRef = useRef(panelOpen);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const theme = useTheme();
+  const fullscreen = useFullscreen();
 
   // Kembalikan fokus ke tombol pembuka saat panel ditutup; ke tombol tutup saat dibuka.
   useEffect(() => {
@@ -123,15 +236,13 @@ export default function AnnotationRoom({
     }
   }, [panelOpen]);
 
-  // Fokus awal di tombol kembali saat room dibuka (kecuali ada dialog lain).
-  // Layout effect agar fokus sudah masuk room sebelum latar dijadikan inert.
+  // Fokus awal di tombol kembali saat room dibuka.
   useLayoutEffect(() => {
     backRef.current?.focus({ preventScroll: true });
   }, []);
 
   // Latar tidak dapat difokus/dioperasikan selama room terbuka; dipulihkan
-  // persis saat room ditutup/unmount (layout cleanup sinkron sebelum rAF
-  // pengembali fokus milik halaman asal).
+  // persis saat room ditutup/unmount.
   useLayoutEffect(() => {
     if (hidden) return undefined;
     const shell = shellRef.current;
@@ -139,8 +250,7 @@ export default function AnnotationRoom({
     return applyBackgroundInert(shell);
   }, [hidden]);
 
-  // Focus trap penuh: Tab/Shift+Tab berputar di dalam room, dan fokus yang
-  // entah bagaimana berada di luar room ditarik kembali ke dalam.
+  // Focus trap penuh: Tab/Shift+Tab berputar di dalam room (atau overlay).
   useEffect(() => {
     if (hidden) return undefined;
     const onKeyDown = (event) => {
@@ -156,8 +266,8 @@ export default function AnnotationRoom({
         scope.focus?.({ preventScroll: true });
         return;
       }
-      const active = document.activeElement;
-      const activeIndex = scope.contains(active) ? list.indexOf(active) : -1;
+      const activeEl = document.activeElement;
+      const activeIndex = scope.contains(activeEl) ? list.indexOf(activeEl) : -1;
       const target = trapTargetIndex(list.length, activeIndex, event.shiftKey);
       if (target === null) return;
       event.preventDefault();
@@ -179,6 +289,7 @@ export default function AnnotationRoom({
     };
   }, [hidden]);
 
+  // Escape: tutup dialog/pencarian/panel. Overlay modal menangani Escape sendiri.
   useEffect(() => {
     if (hidden) return undefined;
     const onKey = (event) => {
@@ -187,6 +298,12 @@ export default function AnnotationRoom({
       if (isTyping(event.target)) return;
       const shell = shellRef.current;
       if (shell?.querySelector?.('[data-room-overlay]')) return;
+      if (menuOpen) {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuBtnRef.current?.focus?.({ preventScroll: true });
+        return;
+      }
       if (panelOpen) {
         event.preventDefault();
         setPanelOpen(false);
@@ -194,7 +311,51 @@ export default function AnnotationRoom({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [panelOpen, setPanelOpen, hidden]);
+  }, [panelOpen, setPanelOpen, hidden, menuOpen]);
+
+  // Menu ⋯: tutup saat klik di luar / Escape / pilihan.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDown = (event) => {
+      const root = menuRef.current;
+      const btn = menuBtnRef.current;
+      if (root?.contains(event.target) || btn?.contains(event.target)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown, true);
+    return () => document.removeEventListener('mousedown', onDown, true);
+  }, [menuOpen]);
+
+  // Pintasan ? membuka dialog pintasan (tidak saat mengetik).
+  useEffect(() => {
+    if (hidden) return undefined;
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== '?' || isTyping(event.target)) return;
+      const shell = shellRef.current;
+      if (shell?.querySelector?.('[data-room-overlay]')) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      setShortcutsOpen(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [hidden]);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    menuBtnRef.current?.focus?.({ preventScroll: true });
+  }, []);
+
+  const openShortcuts = useCallback(() => {
+    setMenuOpen(false);
+    setShortcutsOpen(true);
+  }, []);
+
+  const closeShortcuts = useCallback(() => {
+    setShortcutsOpen(false);
+    window.requestAnimationFrame(() => menuBtnRef.current?.focus?.({ preventScroll: true }));
+  }, []);
 
   const ctx = useMemo(() => ({
     panelOpen,
@@ -207,12 +368,23 @@ export default function AnnotationRoom({
 
   if (hidden) return null;
 
+  const compareAvailable = !!(compare && compare.available);
+  const compareLabel = (compare && compare.label) || 'Bandingkan dengan versi lama';
+  const downloadLabel = (download && download.label) || 'Unduh PDF bertanda';
+  const hasMenu = compareAvailable || (download && download.href) || menuItems.length > 0 || true;
+
+  const runMenuItem = (item) => {
+    if (item.disabled) return;
+    setMenuOpen(false);
+    item.onClick?.();
+  };
+
   return (
     <RoomContext.Provider value={ctx}>
       <section
         ref={shellRef}
         tabIndex={-1}
-        className={`annotation-room annotation-room--${variant}${panelOpen ? ' annotation-room--panel-open' : ''}`}
+        className={`annotation-room annotation-room--${variant}${panelOpen ? ' annotation-room--panel-open' : ''}${narrow ? ' annotation-room--narrow' : ''}`}
         data-annotation-room
         data-variant={variant}
         role="dialog"
@@ -224,16 +396,16 @@ export default function AnnotationRoom({
             ref={backRef}
             type="button"
             onClick={onBack}
-            className="annotation-room__btn"
+            className="annotation-room__btn annotation-room__btn--ghost annotation-room__back"
             data-tool="back"
             aria-label={backLabel}
             title={backLabel}
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {backIcon || <ArrowLeft className="h-4 w-4" aria-hidden="true" />}
             <span className="annotation-room__back-label">{backLabel}</span>
           </button>
+          <span className="annotation-room__sep annotation-room__sep--top" aria-hidden="true" />
           <div className="annotation-room__title">
-            <span className="annotation-room__docicon" aria-hidden="true"><FileText className="h-4 w-4" /></span>
             <span className="annotation-room__title-text">
               <strong>{fileName || title || 'Dokumen PDF'}</strong>
               <small>{subtitle || title || ''}</small>
@@ -241,56 +413,191 @@ export default function AnnotationRoom({
           </div>
           <div className="annotation-room__header-actions">
             {headerActions}
-            <ThemeToggle />
             <button
               ref={toggleRef}
               type="button"
               onClick={() => setPanelOpen(!panelOpen)}
               aria-expanded={panelOpen}
+              aria-pressed={panelOpen}
               aria-controls="annotation-room-panel"
               data-tool="toggle-panel"
-              className={`annotation-room__btn ${panelOpen ? 'annotation-room__btn--on' : ''}`}
+              className={`annotation-room__btn annotation-room__btn--outline ${panelOpen ? 'annotation-room__btn--on' : ''}`}
               title={panelTitle}
+              aria-label="Panel catatan"
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
-              <span>{panelTitle}{panelCount != null ? ` (${panelCount})` : ''}</span>
+              <span className="annotation-room__panel-btn-label">Catatan</span>
+              {panelCount != null && <span className="annotation-room__badge">{panelCount}</span>}
             </button>
+            {primaryAction ? (
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                disabled={!!primaryAction.disabled}
+                data-tool={primaryAction.tool || 'primary-action'}
+                className={`annotation-room__btn annotation-room__btn--primary ${primaryAction.className || ''}`}
+                title={primaryAction.title || primaryAction.label}
+              >
+                {primaryAction.icon || <Sparkles className="h-4 w-4" aria-hidden="true" />}
+                <span title={primaryAction.title || undefined}>{primaryAction.label}</span>
+              </button>
+            ) : null}
+            {hasMenu ? (
+              <>
+                <button
+                  ref={menuBtnRef}
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  data-tool="menu-toggle"
+                  aria-label="Menu lainnya"
+                  title="Menu lainnya"
+                  className="annotation-room__icon-btn annotation-room__icon-btn--ghost"
+                >
+                  <span className="annotation-room__dots" aria-hidden="true">
+                    <span /><span /><span />
+                  </span>
+                </button>
+                {menuOpen ? (
+                  <div ref={menuRef} className="annotation-room__menu" role="menu" aria-label="Menu lainnya" data-room-menu>
+                    {compareAvailable ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-tool="toggle-compare"
+                        aria-pressed={!!compare.active}
+                        onClick={() => { setMenuOpen(false); compare.onToggle?.(); }}
+                        className={`annotation-room__menu-item${compare.active ? ' annotation-room__menu-item--on' : ''}`}
+                      >
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        <span>{compareLabel}</span>
+                      </button>
+                    ) : null}
+                    {download && download.href ? (
+                      <a
+                        role="menuitem"
+                        data-tool="download-burn"
+                        href={download.href}
+                        target={download.target || '_blank'}
+                        rel="noopener"
+                        onClick={() => setMenuOpen(false)}
+                        className="annotation-room__menu-item"
+                        title={downloadLabel}
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        <span>{downloadLabel}</span>
+                      </a>
+                    ) : null}
+                    {menuItems.map((item, idx) => {
+                      if (item.type === 'separator') return <hr key={`sep-${idx}`} className="annotation-room__menu-sep" />;
+                      if (item.href) {
+                        return (
+                          <a
+                            key={item.key || item.label}
+                            role="menuitem"
+                            data-tool={item.tool}
+                            href={item.href}
+                            target={item.target || undefined}
+                            rel="noopener"
+                            onClick={() => setMenuOpen(false)}
+                            className="annotation-room__menu-item"
+                            title={item.title || item.label}
+                          >
+                            {item.icon}<span>{item.label}</span>
+                          </a>
+                        );
+                      }
+                      return (
+                        <button
+                          key={item.key || item.label}
+                          type="button"
+                          role={item.pressed != null ? 'menuitemcheckbox' : 'menuitem'}
+                          aria-checked={item.pressed != null ? !!item.pressed : undefined}
+                          aria-pressed={item.pressed != null ? !!item.pressed : undefined}
+                          data-tool={item.tool}
+                          disabled={!!item.disabled}
+                          onClick={() => runMenuItem(item)}
+                          className={`annotation-room__menu-item${item.on ? ' annotation-room__menu-item--on' : ''}`}
+                          title={item.title || item.label}
+                        >
+                          {item.icon}<span>{item.label}</span>
+                          {item.hint ? <kbd>{item.hint}</kbd> : null}
+                        </button>
+                      );
+                    })}
+                    {(compareAvailable || (download && download.href) || menuItems.length) ? <hr className="annotation-room__menu-sep" /> : null}
+                    <button type="button" role="menuitem" data-tool="fullscreen" onClick={() => { setMenuOpen(false); fullscreen.toggle(); }} className="annotation-room__menu-item">
+                      {fullscreen.full ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
+                      <span>{fullscreen.full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
+                    </button>
+                    <button type="button" role="menuitem" data-tool="theme" onClick={() => { setMenuOpen(false); theme.toggle(); }} className="annotation-room__menu-item">
+                      {theme.light ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+                      <span>Tema {theme.light ? 'gelap' : 'terang'}</span>
+                    </button>
+                    <button type="button" role="menuitem" data-tool="shortcuts" onClick={openShortcuts} className="annotation-room__menu-item">
+                      <Keyboard className="h-4 w-4" aria-hidden="true" />
+                      <span>Pintasan papan ketik</span><kbd>?</kbd>
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
           </div>
         </header>
-
-        {toolbar ? (
-          <div className="annotation-room__toolbar" role="toolbar" aria-label="Alat PDF">
-            {toolbar}
-          </div>
-        ) : null}
 
         {banners ? <div className="annotation-room__banners">{banners}</div> : null}
 
         <div className="annotation-room__main">
           <div className="annotation-room__stage" data-room-stage>
-            {children}
+            <div className="annotation-room__stage-body">{children}</div>
+            {toolbar ? (
+              <div className="annotation-room__capsule" role="toolbar" aria-label="Alat PDF" data-room-capsule>
+                {toolbar}
+                {capsuleExtra}
+              </div>
+            ) : null}
           </div>
           {panelOpen && (
             <aside id="annotation-room-panel" className="annotation-room__panel" aria-label={panelTitle}>
               <div className="annotation-room__panel-head">
-                <h2>{panelTitle}{panelCount != null ? ` (${panelCount})` : ''}</h2>
+                {isMobile ? <div className="annotation-room__grab" aria-hidden="true" /> : null}
+                <div className="annotation-room__tabs" role="tablist" aria-label="Panel catatan">
+                  {tabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active?.id === tab.id}
+                      data-panel-tab={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`annotation-room__tab${active?.id === tab.id ? ' annotation-room__tab--on' : ''}`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.count != null && <span className="annotation-room__tab-count">{tab.count}</span>}
+                    </button>
+                  ))}
+                </div>
                 <button
                   ref={closeRef}
                   type="button"
                   onClick={() => setPanelOpen(false)}
-                  aria-label={`Tutup ${panelTitle}`}
+                  aria-label="Tutup panel (Esc)"
+                  title="Tutup panel (Esc)"
                   data-tool="close-panel"
-                  className="annotation-room__icon-btn"
+                  className="annotation-room__icon-btn annotation-room__icon-btn--ghost"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="annotation-room__panel-body">{panel}</div>
+              <div className={`annotation-room__panel-body${panelFlush ? ' annotation-room__panel-body--flush' : ''}`} role="tabpanel">
+                {active?.content}
+              </div>
             </aside>
           )}
         </div>
 
-        {footer ? <footer className="annotation-room__footer">{footer}</footer> : null}
+        {shortcutsOpen ? <ShortcutsDialog onClose={closeShortcuts} /> : null}
         {overlay}
       </section>
     </RoomContext.Provider>

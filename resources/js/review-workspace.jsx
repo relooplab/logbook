@@ -26,6 +26,8 @@ import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
+import { primaryAction as resolvePrimaryAction, shellTabs } from './components/pdf/shellModel.js';
+import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
   buildPayloadFromSelection,
@@ -1340,25 +1342,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
       canEdit={!showingOld}
       hasSelectableText
       searchDisabled={!activeUtils}
-      leading={compare.available ? (
-        <div className="pdf-tools__group" role="group" aria-label="Bandingkan versi">
-          <button
-            type="button"
-            data-tool="toggle-compare"
-            aria-pressed={compareOpen}
-            onClick={() => {
-              const next = !compareOpen;
-              setCompareOpen(next);
-              if (!next) setActiveDoc(entryId);
-              requestScroll();
-            }}
-            className={`annotation-room__btn ${compareOpen ? 'annotation-room__btn--on' : ''}`}
-            title="Bandingkan dengan versi sebelumnya"
-          >
-            <FileText className="h-4 w-4" aria-hidden="true" /><span>Bandingkan</span>
-          </button>
-        </div>
-      ) : null}
       extra={(
         <>
           {compare.available && compareOpen && (
@@ -1433,18 +1416,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
               )}
             </div>
           )}
-          {urls.burn && (
-            <a
-              href={String(urls.burn).replace('__TYPE__', 'draft')}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="annotation-room__btn"
-              data-tool="download-burn"
-              title="Unduh PDF beserta tanda"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" /><span>Unduh PDF</span>
-            </a>
-          )}
         </>
       )}
     />
@@ -1487,23 +1458,68 @@ function ReviewWorkspaceApp({ initialConfig }) {
     </>
   );
 
-  const footer = (
-    <>
-      <span className="annotation-room__hint">
-        Alt+←/→ pindah poin · T/A mode · Ctrl+F cari · Esc tutup panel
-      </span>
-      <span className="annotation-room__push" />
-      {(urls.feedbackSources && urls.feedbackDraft) && (
-        <button type="button" onClick={buildFeedbackFlow} disabled={flowBusy}
-          className="annotation-room__btn" data-tool="build-feedback">
-          {flowBusy ? 'Menyiapkan…' : 'Susun umpan balik'}
-        </button>
+  const pinItems = useMemo(() => points
+    .filter((pt) => pt && pt.point_id != null && pt.page_number != null && pt.location && pt.location_available !== false)
+    .map((pt) => ({
+      id: pt.point_id,
+      page: Number(pt.page_number),
+      x1: pt.location.x1, y1: pt.location.y1, x2: pt.location.x2, y2: pt.location.y2,
+      point: pt,
+    })), [points]);
+  const openPin = useCallback((item) => selectPoint(item.point), [selectPoint]);
+  const pinLabel = useCallback((item) => item.id, []);
+  useMarkerPins({ scopeSelector: '[data-room-stage]', items: pinItems, onOpen: openPin, labelFor: pinLabel });
+
+  const notesPanel = (
+    <div className="space-y-2" data-review-notes>
+      {points.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+          Belum ada catatan anotasi pada entri ini.
+        </p>
       )}
-      <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-review">
-        {mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan'}
-      </button>
-    </>
+      {points.map((point, idx) => {
+        const statusKey = pointStatusKey(point);
+        const author = point.requests?.[0]?.author_name || 'Dosen';
+        const label = point.legacy ? 'Legacy' : verificationLabel(point.verification);
+        return (
+          <button
+            type="button"
+            key={point.point_id ?? `note-${idx}`}
+            onClick={() => selectPoint(point)}
+            className={`annotation-card annotation-card--button${activePointId != null && Number(point.point_id) === Number(activePointId) ? ' annotation-card--sel' : ''}`}
+            data-note-point={point.point_id ?? 'legacy'}
+          >
+            <span className="annotation-card__head">
+              <span className="annotation-avatar annotation-avatar--d" aria-hidden="true">{String(author || 'D').trim().slice(0, 2).toUpperCase()}</span>
+              <span className="annotation-card__author">{author}</span>
+              <span className="annotation-card__meta">· {point.page_number != null ? `Hal. ${point.page_number}` : 'Tanpa halaman'} · Area #{point.point_id ?? idx + 1}</span>
+              <span className={`annotation-pill annotation-pill--${statusKey === 'accepted' ? 'ditinjau' : statusKey === 'blocked' ? 'baru' : 'dibalas'}`}>{label}</span>
+            </span>
+            <span className="annotation-card__text">{point.text || 'Tanpa teks tersimpan.'}</span>
+            {point.responses && point.responses.length > 0 && (
+              <span className="annotation-card__reply">
+                <b>Tanggapan{point.responses[0].status ? ` · ${point.responses[0].status}` : ''}</b>
+                <span>{point.responses[0].reason || point.responses[0].anotasi_text || 'Tanpa teks'}</span>
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
+  const panelTabs = shellTabs('dosen', { catatanCount: points.length, secondCount: points.length }).map((tab) => ({
+    ...tab,
+    content: tab.id === 'catatan' ? notesPanel : pointPanel,
+  }));
+  const primarySpec = resolvePrimaryAction({ role: 'dosen', hasFeedback: !!(urls.feedbackSources && urls.feedbackDraft) });
+  const primaryAction = primarySpec ? {
+    ...primarySpec,
+    label: flowBusy ? 'Menyiapkan…' : 'Susun umpan balik',
+    icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    disabled: flowBusy,
+    onClick: buildFeedbackFlow,
+  } : null;
+  const backLabel = mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan';
 
   const roomContent = (
     <>
@@ -1610,16 +1626,29 @@ function ReviewWorkspaceApp({ initialConfig }) {
             : `${mode === 'quick' ? 'Quick Review' : (entry.jenis === 'revisi' ? 'Revisi' : 'Logbook')} · ${showingOld ? 'versi lama · hanya baca' : 'versi aktif'}`}
           fileName={activeDocLabel}
           onBack={closeRoom}
-          backLabel={mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan'}
+          backLabel={backLabel}
+          primaryAction={primaryAction}
           headerActions={headerActions}
-          toolbar={toolbar}
           banners={banners}
-          footer={footer}
-          panelTitle="Poin peninjauan"
+          panelTitle="Catatan"
           panelCount={points.length}
-          panel={pointPanel}
+          panelTabs={panelTabs}
+          defaultPanelTab="second"
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
+          compare={compare.available ? {
+            available: true,
+            active: compareOpen,
+            label: 'Bandingkan dengan versi lama',
+            onToggle: () => {
+              const next = !compareOpen;
+              setCompareOpen(next);
+              if (!next) setActiveDoc(entryId);
+              requestScroll();
+            },
+          } : null}
+          download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
+          toolbar={toolbar}
           overlay={feedbackPicker}
         >
           {roomContent}

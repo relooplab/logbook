@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+
+import {
+  SHELL_TAB_LABELS,
+  shellTabs,
+  primaryAction,
+  markerNumbers,
+  SHORTCUT_ITEMS,
+} from '../../resources/js/components/pdf/shellModel.js';
+
+const shell = readFileSync(new URL('../../resources/js/components/pdf/AnnotationRoom.jsx', import.meta.url), 'utf8');
+const tools = readFileSync(new URL('../../resources/js/components/pdf/PdfTools.jsx', import.meta.url), 'utf8');
+const viewer = readFileSync(new URL('../../resources/js/components/PdfViewerApp.jsx', import.meta.url), 'utf8');
+const student = readFileSync(new URL('../../resources/js/student-workspace.jsx', import.meta.url), 'utf8');
+const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
+const pins = readFileSync(new URL('../../resources/js/components/pdf/useMarkerPins.js', import.meta.url), 'utf8');
+
+test('tab panel per peran: Catatan + Poin peninjauan (dosen) / Permintaan perbaikan (mahasiswa)', () => {
+  assert.deepEqual(shellTabs('dosen', { catatanCount: 3, secondCount: 2 }).map((t) => t.label), ['Catatan', 'Poin peninjauan']);
+  assert.deepEqual(shellTabs('mahasiswa', { catatanCount: 2, secondCount: 1 }).map((t) => t.label), ['Catatan', 'Permintaan perbaikan']);
+  const tabs = shellTabs('dosen', { catatanCount: 3, secondCount: 2 });
+  assert.equal(tabs[0].count, 3);
+  assert.equal(tabs[1].count, 2);
+  assert.equal(SHELL_TAB_LABELS.dosen.second, 'Poin peninjauan');
+  assert.equal(SHELL_TAB_LABELS.mahasiswa.second, 'Permintaan perbaikan');
+});
+
+test('aksi utama per peran: dosen Susun umpan balik, mahasiswa selesai/kembali, tanpa aksi baru ubah data', () => {
+  const d = primaryAction({ role: 'dosen', hasFeedback: true });
+  assert.equal(d.label, 'Susun umpan balik');
+  assert.equal(d.tool, 'build-feedback');
+  assert.equal(primaryAction({ role: 'dosen', hasFeedback: false }), null);
+  const m = primaryAction({ role: 'mahasiswa', finishLabel: 'Selesai menandai' });
+  assert.equal(m.label, 'Selesai menandai');
+  assert.equal(m.tool, 'return-form');
+  assert.equal(primaryAction({ role: 'mahasiswa', finishLabel: null }), null);
+});
+
+test('nomor penanda PDF = nomor kartu: urut halaman lalu atas-kiri, stabil per ID', () => {
+  const map = markerNumbers([
+    { id: 'c', page: 2, x1: 0.2, y1: 0.1 },
+    { id: 'b', page: 1, x1: 0.6, y1: 0.4 },
+    { id: 'a', page: 1, x1: 0.1, y1: 0.2 },
+  ]);
+  assert.deepEqual(map, { a: 1, b: 2, c: 3 });
+});
+
+test('dialog pintasan memuat T, A, Ctrl+F, J/K, Alt+arrow, Esc, ?', () => {
+  const keys = SHORTCUT_ITEMS.map((item) => item.keys).join(' | ');
+  for (const token of ['T', 'A', 'Ctrl+F', 'J / K', 'Alt+← / Alt+→', 'Esc', '?']) {
+    assert.ok(keys.includes(token), token);
+  }
+});
+
+test('shell bersama: bilah atas tunggal, kapsul mengambang, panel tab kanan, tanpa footer', () => {
+  // Kapsul PDF di dalam area PDF (bukan baris toolbar di atas).
+  assert.match(shell, /data-room-capsule/);
+  assert.match(shell, /role="toolbar" aria-label="Alat PDF"/);
+  assert.doesNotMatch(shell, /className="annotation-room__footer"/);
+  // Menu ⋯: bandingkan, unduh, layar penuh, tema, pintasan; dialog pintasan modal.
+  for (const tool of ['menu-toggle', 'toggle-compare', 'download-burn', 'fullscreen', 'theme', 'shortcuts']) {
+    assert.match(shell, new RegExp(`data-tool="${tool}"`));
+  }
+  assert.match(shell, /data-shortcuts-dialog/);
+  assert.match(shell, /role="tablist"/);
+  assert.match(shell, /data-panel-tab=/);
+  // Panel di kanan (setelah stage di DOM).
+  assert.ok(shell.indexOf('className="annotation-room__stage"') < shell.indexOf('className="annotation-room__panel"'));
+  // Toolbar lama 2 baris & footer sudah tidak dirender.
+  assert.match(shell, /defaultPanelOpen = false/);
+  assert.match(shell, /overlay = null/);
+});
+
+test('kontrol PDF: radiogroup Teks/Area dan kapsul tidak menggantikan PdfTools bersama', () => {
+  assert.match(tools, /role="radiogroup"/);
+  assert.match(tools, /role="radio"/);
+  assert.match(tools, /aria-checked=/);
+  // Alat lama tetap dapat dijangkau (pencarian, zoom pas lebar/utuh).
+  for (const tool of ['search-open', 'zoom-in', 'zoom-out', 'zoom-input', 'zoom-select', 'mode-text', 'mode-area']) {
+    assert.match(tools, new RegExp(`data-tool="${tool}"`));
+  }
+});
+
+test('viewer "Buka PDF", ruang mahasiswa, ruang dosen memakai shell & model yang sama', () => {
+  for (const src of [viewer, student, review]) {
+    assert.match(src, /<AnnotationRoom/);
+    assert.match(src, /<PdfTools/);
+    assert.match(src, /panelTabs=/);
+  }
+  assert.match(viewer, /import AnnotationRoom from '\.\/pdf\/AnnotationRoom\.jsx'/);
+  assert.match(viewer, /resolvePrimaryAction/);
+  assert.match(viewer, /shellTabs/);
+  assert.match(student, /shellTabs/);
+  assert.match(review, /shellTabs/);
+  // Penanda nomor di PDF memakai nomor kartu.
+  assert.match(pins, /markerNumbers/);
+  assert.match(pins, /annotation-pin/);
+  // Tidak ada footer ruang yang dirender di ketiga pintu masuk.
+  for (const src of [viewer, student, review]) {
+    assert.doesNotMatch(src, /\bfooter=\{(?!null)/);
+  }
+});

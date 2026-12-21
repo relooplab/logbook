@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ChevronDown, ChevronUp, Download, ListTree, Maximize, Minimize, PanelLeft, Search, Square, Type, X, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Download, FileText, ListTree, Zap } from 'lucide-react';
 
 import {
   AreaHighlight,
@@ -15,6 +15,9 @@ import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import FeedbackPicker from './pdf/FeedbackPicker.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
+import AnnotationRoom from './pdf/AnnotationRoom.jsx';
+import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs } from './pdf/shellModel.js';
+import { useMarkerPins } from './pdf/useMarkerPins.js';
 import { capturePdfPosition, restorePdfPosition, captureSpreadAnchor, centerPdfSpread } from './pdf/viewPosition.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
 import { parseZoomPercent, ZOOM_OPTIONS } from './pdf/zoom.js';
@@ -71,9 +74,10 @@ const resetHash = () => {
 // Mode readOnly (panel berkas sebelumnya): sorotan polos tanpa toolbar,
 // klik (bukan saat memblok teks) menggulir ke anotasi tersebut.
 // ---------------------------------------------------------------------------
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, onOpenOld }) {
+function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, onOpenOld, markers = {} }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
+  const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
   const color = statusColor(meta?.resolutionStatus);
   if (readOnly) {
     const tip = meta?.comment || highlight.content?.text || '';
@@ -90,6 +94,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
             highlight={highlight}
             isScrolledTo={isScrolledTo}
             highlightColor={color}
+            extraButtons={pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : undefined}
           />
         </div>
       );
@@ -100,6 +105,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
           highlight={highlight}
           isScrolledTo={isScrolledTo}
           highlightColor={color}
+          extraButtons={pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : undefined}
         />
       </div>
     );
@@ -118,6 +124,12 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
   });
   const copyText = highlight.type === 'text' ? highlight.content?.text : meta?.comment || highlight.content?.text;
 
+  const extra = (
+    <>
+      {pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : null}
+      {controls.button}
+    </>
+  );
   if (highlight.type === 'text') {
     return (
       <TextHighlight
@@ -125,7 +137,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
         isScrolledTo={isScrolledTo}
         highlightColor={color}
         copyText={copyText}
-        extraButtons={controls.button}
+        extraButtons={extra}
         extraPanel={controls.panel}
       />
     );
@@ -136,7 +148,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
       isScrolledTo={isScrolledTo}
       highlightColor={color}
       copyText={copyText}
-      extraButtons={controls.button}
+      extraButtons={extra}
       extraPanel={controls.panel}
     />
   );
@@ -166,6 +178,7 @@ function HighlighterView({
   utilsRef,
   readOnly,
   onOpenHighlight,
+  markers = {},
 }) {
   const [utilsReady, setUtilsReady] = useState(false);
   const readyRef = useRef(false);
@@ -252,6 +265,7 @@ function HighlighterView({
             hasNext={hasNext}
             readOnly={readOnly}
             onOpenOld={onOpenHighlight}
+            markers={markers}
           />
         </PdfHighlighter>
       </div>
@@ -778,7 +792,7 @@ function PdfViewerApp() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [getAnnotationById, scrollToAnnotation]);
 
-  function openAnnotation(a) {
+  const openAnnotation = useCallback((a) => {
     pendingRestoreRef.current = null;
     const next = `#highlight-${a.id}`;
     if (document.location.hash === next) {
@@ -788,7 +802,7 @@ function PdfViewerApp() {
       document.location.hash = next; // memicu hashchange -> scroll + ring
     }
     if (isMobile) setSidebarOpen(false);
-  }
+  }, [scrollToAnnotation, isMobile]);
 
   // ---------------------------------------------------------------- antrean tanggapan
   const unrespondedDosen = useMemo(() => (canReply
@@ -1009,55 +1023,20 @@ function PdfViewerApp() {
     setFeedbackNotice('Umpan balik ditambahkan ke draf.');
   }
 
-  const sidebarClass = isMobile
-    ? `absolute inset-y-0 left-0 z-40 w-80 max-w-[85vw] bg-bg-surface border-r border-border transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
-    : `flex-shrink-0 border-r border-border transition-all duration-300 overflow-hidden ${sidebarOpen ? 'w-80' : 'w-0 border-r-0'}`;
+  const markers = useMemo(() => markerNumbers(annotations), [annotations]);
+  const parentMarkerNumbers = useMemo(() => markerNumbers(parentAnnotations), [parentAnnotations]);
+  const mainPinItems = useMemo(() => annotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })), [annotations]);
+  const parentPinItems = useMemo(() => parentAnnotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })), [parentAnnotations]);
+  useMarkerPins({ scopeSelector: '[data-viewer-main]', items: mainPinItems, onOpen: openAnnotation });
+  useMarkerPins({ scopeSelector: compareOpen ? '[data-viewer-compare]' : null, items: parentPinItems, onOpen: scrollParentTo });
 
   const showCompare = compareOpen && canCompare && !isMobile;
 
   const mainPane = (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-bg-surface">
-      {isMobile && sidebarOpen && (
-        <div className="absolute inset-0 z-30 bg-black/40" onClick={() => setSidebarOpen(false)} />
-      )}
-      {isMobile && sidebarOpen && (
-        <button
-          ref={sidebarCloseRef}
-          type="button"
-          onClick={() => setSidebarOpen(false)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setSidebarOpen(false); }}
-          aria-label="Tutup panel anotasi"
-          className="absolute right-2 top-2 z-50 rounded-lg bg-bg-surface px-3 py-2 text-xs font-semibold shadow-lg border border-border"
-        >
-          Tutup ✕ (Esc)
-        </button>
-      )}
-
-      <div className={sidebarClass}>
-        <div className="h-full w-80 max-w-[85vw]">
-          <AnnotationSidebar
-            annotations={annotations}
-            scrolledId={scrolledId}
-            canReview={canReview}
-            canReply={canReply}
-            canDiscuss={canDiscuss}
-            currentUserId={currentUserId}
-            unrespondedCount={unrespondedDosen.length}
-            onOpen={openAnnotation}
-            onReply={saveReply}
-            onToggleResolve={toggleResolve}
-            onDelete={removeAnnotation}
-            onEdit={saveEdit}
-            onBuildFeedback={openFeedbackPicker}
-            // Footer pemilih disembunyikan: tombolnya sudah ada di bar compact.
-            buildFeedbackUrl={null}
-          />
-        </div>
-      </div>
-
+    <div className="relative flex min-h-0 flex-1 overflow-hidden" data-viewer-main>
       <div className="relative min-w-0 flex-1 flex flex-col">
         {showCompare && (
-          <p className="shrink-0 border-b border-border bg-bg-panel px-3 py-1 text-xs">
+          <p className="viewer-compare-label">
             <span className="font-semibold">Berkas baru</span>
           </p>
         )}
@@ -1111,6 +1090,7 @@ function PdfViewerApp() {
                 onLeftOpenChange={setLeftOpen}
                 isMobile={isMobile}
                 utilsRef={utilsRef}
+                markers={markers}
               />
             )}
           </PdfLoader>
@@ -1121,8 +1101,8 @@ function PdfViewerApp() {
   );
 
   const comparePane = showCompare ? (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
-      <p className="shrink-0 border-b border-border bg-bg-panel px-3 py-1 text-xs">
+    <div className="flex min-h-0 flex-col overflow-hidden" data-viewer-compare>
+      <p className="viewer-compare-label">
         <span className="font-semibold">Berkas sebelumnya</span>
       </p>
       <div className="relative min-h-0 flex-1">
@@ -1163,6 +1143,7 @@ function PdfViewerApp() {
               isMobile={isMobile}
               utilsRef={parentUtilsRef}
               onOpenHighlight={scrollParentTo}
+              markers={parentMarkerNumbers}
             />
           )}
         </PdfLoader>
@@ -1170,137 +1151,189 @@ function PdfViewerApp() {
     </div>
   ) : null;
 
-  return (
-    <div className={isFullscreen
-      ? 'fixed inset-0 z-[60] bg-bg-base flex flex-col gap-2 p-2'
-      : 'h-full flex flex-col gap-2 p-2 md:p-3'}>
-      {/* Bar compact: kembali | judul | anotasi | outline | file | mode | zoom || aksi */}
-      <div className="flex items-center gap-1.5 md:gap-2 rounded-lg border border-border bg-bg-surface px-2 py-1.5 overflow-x-auto shrink-0">
-        {fromCreateRevisi ? (
-          <button onClick={goBackFromWizard}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-bg-panel hover:bg-bg-hover shrink-0">
-            <ArrowLeft className="h-3.5 w-3.5" /><span className="hidden sm:inline">Kembali</span>
+  const role = canReview ? 'dosen' : 'mahasiswa';
+  const hasFeedback = !!(feedbackSourcesUrl && feedbackDraftUrl);
+  const finishLabel = fromCreateRevisi ? (returnLabel || 'Kembali') : (role === 'dosen' ? null : 'Selesai menandai');
+  const primarySpec = resolvePrimaryAction({ role, hasFeedback, finishLabel });
+  const backLabel = role === 'dosen' ? 'Kembali ke peninjauan' : (fromCreateRevisi ? 'Kembali' : 'Kembali ke logbook');
+  const goBack = () => {
+    if (fromCreateRevisi) goBackFromWizard();
+    else if (returnUrl) window.location.href = returnUrl;
+  };
+  const primary = primarySpec ? {
+    ...primarySpec,
+    label: primarySpec.kind === 'feedback' ? 'Susun umpan balik' : primarySpec.label,
+    icon: primarySpec.kind === 'feedback' ? <Zap className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />,
+    onClick: primarySpec.kind === 'feedback' ? openFeedbackPicker : goBack,
+  } : null;
+
+  const tabs = shellTabs(role, { catatanCount: annotations.length, secondCount: 0 }).map((tab) => ({
+    ...tab,
+    content: tab.id === 'catatan' ? (
+      <AnnotationSidebar
+        annotations={annotations}
+        scrolledId={scrolledId}
+        canReview={canReview}
+        canReply={canReply}
+        canDiscuss={canDiscuss}
+        currentUserId={currentUserId}
+        unrespondedCount={unrespondedDosen.length}
+        onOpen={openAnnotation}
+        onReply={saveReply}
+        onToggleResolve={toggleResolve}
+        onDelete={removeAnnotation}
+        onEdit={saveEdit}
+        onBuildFeedback={openFeedbackPicker}
+        buildFeedbackUrl={null}
+      />
+    ) : (
+      <div className="annotation-empty">
+        <div className="annotation-empty__icon"><FileText className="h-5 w-5" aria-hidden="true" /></div>
+        <b>{canReview ? 'Poin peninjauan' : 'Permintaan perbaikan'}</b>
+        <p>{canReview ? 'Buka Ruang Kerja Peninjauan untuk menilai poin per poin.' : 'Tidak ada permintaan perbaikan pada dokumen ini.'}</p>
+      </div>
+    ),
+  }));
+
+  const menuItems = [];
+  if (hasCatatan) {
+    menuItems.push({
+      key: 'switch-draft', label: 'Berkas utama (Draf)', tool: 'switch-file-draft', pressed: activeType === 'draft',
+      on: activeType === 'draft', onClick: () => switchFile('draft'),
+      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    });
+    menuItems.push({
+      key: 'switch-catatan', label: 'Berkas catatan', tool: 'switch-file-catatan', pressed: activeType === 'catatan',
+      on: activeType === 'catatan', onClick: () => switchFile('catatan'),
+      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    });
+    menuItems.push({ type: 'separator' });
+  }
+  menuItems.push({
+    key: 'outline', label: 'Daftar isi & halaman', tool: 'toggle-outline', pressed: leftOpen,
+    on: leftOpen, onClick: () => setLeftOpen((v) => !v),
+    icon: <ListTree className="h-4 w-4" aria-hidden="true" />,
+  });
+  if (!isMobile) {
+    menuItems.push({
+      key: 'spread', label: 'Dua halaman', tool: 'toggle-spread', pressed: spreadOn,
+      on: spreadOn,
+      disabled: showCompare,
+      title: showCompare ? 'Matikan mode banding dulu untuk memakai dua halaman' : 'Tampilkan dua halaman berdampingan',
+      onClick: () => { if (!spreadOn) setCompareOpen(false); setSpreadOn((v) => !v); },
+      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    });
+  }
+  if (canPullAnnotations) {
+    menuItems.push({
+      key: 'pull', label: pulling ? 'Menyalin…' : ('Salin ke Jawaban' + (pullCount > 0 ? ' (' + pullCount + ')' : '')),
+      tool: 'pull-annotations', onClick: pullToTable, disabled: pulling,
+      icon: <ListTree className="h-4 w-4" aria-hidden="true" />,
+    });
+  }
+
+  const capsuleExtra = showCompare ? (
+    <div className="annotation-room__capsule-group" role="group" aria-label="Bandingkan berkas">
+      <button type="button" onClick={() => compareOpen && setCompareAnn((v) => !v)} disabled={!compareOpen}
+        aria-pressed={compareAnn} data-tool="toggle-compare-ann"
+        className={`annotation-room__btn ${compareAnn ? 'annotation-room__btn--on' : ''}`}>
+        Anotasi lama: {compareAnn ? 'Tampil' : 'Sembunyi'}
+      </button>
+      <button type="button" onClick={() => { if (!compareOpen) return; if (syncOn) unlockPair(); setSyncOn(!syncOn); }}
+        disabled={!compareOpen} aria-pressed={syncOn} data-tool="toggle-sync"
+        className={`annotation-room__btn ${syncOn ? 'annotation-room__btn--on' : ''}`}>
+        Sinkron: {syncOn ? 'Aktif' : 'Nonaktif'}
+      </button>
+      <span className="pdf-tools__total" aria-live="off">
+        Hal. {pageA}{numPages ? `/${numPages}` : ''} ↔ {pageB}{parentNumPages ? `/${parentNumPages}` : ''}
+      </span>
+      {pageLock ? (
+        <>
+          <span className="pdf-tools__total" data-lock-label title="Halaman terkunci">
+            Terkunci: {pageLock.aPage} ↔ {pageLock.bPage}{lockLoose ? ' • longgar' : ''}
+          </span>
+          <button type="button" onClick={unlockPair} data-tool="unlock-pair" className="annotation-room__btn">Buka</button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={() => compareOpen && lockCurrentPair()} data-tool="lock-current" className="annotation-room__btn">Kunci pasangan ini</button>
+          <input value={lockInputA} onChange={(e) => setLockInputA(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+            aria-label="Nomor halaman berkas baru" data-tool="pair-new" placeholder={`${pageA}`} inputMode="numeric" className="pdf-tools__num" />
+          <input value={lockInputB} onChange={(e) => setLockInputB(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+            aria-label="Nomor halaman berkas sebelumnya" data-tool="pair-old" placeholder={`${pageB}`} inputMode="numeric" className="pdf-tools__num" />
+          <button type="button" onClick={() => compareOpen && lockManualPair()} data-tool="lock-manual"
+            className="annotation-room__btn">Kunci</button>
+        </>
+      )}
+    </div>
+  ) : null;
+
+  const banners = (
+    <>
+      {feedbackNotice && (
+        <div className="annotation-banner annotation-banner--success" role="status">
+          <span>{feedbackNotice}</span>
+          {returnUrl && (
+            <a href={returnUrl} className="annotation-room__btn annotation-room__btn--outline">Kembali ke peninjauan</a>
+          )}
+        </div>
+      )}
+      {canReply && allResponded && (
+        <div className="annotation-banner annotation-banner--success">
+          <p className="text-sm">
+            <span className="font-semibold">Semua komentar dosen telah Anda tanggapi. </span>
+            <span className="text-text-secondary">{unrespondedDosen.length === 0 ? 'Tidak ada lagi yang menunggu tanggapan.' : 'Anda dapat menanggapi sisa komentar.'}</span>
+          </p>
+          <button onClick={goBackToRevision} className="annotation-room__btn annotation-room__btn--primary">
+            Kembali ke Revisi
           </button>
-        ) : (
-          <a href={returnUrl} title="Kembali ke detail"
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-bg-panel hover:bg-bg-hover shrink-0">
-            <ArrowLeft className="h-3.5 w-3.5" /><span className="hidden sm:inline">Kembali</span>
-          </a>
-        )}
-        <span className="text-sm font-bold whitespace-nowrap truncate">
-          Anotasi PDF · {title}
-        </span>
-        <button onClick={() => setSidebarOpen((v) => !v)}
-          aria-label="Tampilkan/sembunyikan panel anotasi"
-          aria-pressed={sidebarOpen}
-          className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 ${sidebarOpen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}>
-          <PanelLeft className="h-3.5 w-3.5" /> {annotations.length}
-        </button>
-        <button
-          onClick={() => setLeftOpen((v) => !v)}
-          aria-label="Daftar isi dan halaman"
-          className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 ${leftOpen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}
-        >
-          <ListTree className="h-3.5 w-3.5" />
-        </button>
-        <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5 shrink-0" role="group" aria-label="File">
-          <button onClick={() => switchFile('draft')}
-            className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${activeType === 'draft' ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-            Draf
-          </button>
-          {hasCatatan && (
-            <button onClick={() => switchFile('catatan')}
-              className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${activeType === 'catatan' ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-              Catatan
+        </div>
+      )}
+      {pullMessage && (
+        <div className="annotation-banner annotation-banner--info" role="status">
+          <span>{pullMessage}</span>
+          {pullCount > 0 && (returnUrl || fromCreateRevisi) && (
+            <button onClick={fromCreateRevisi ? goBackFromWizard : () => { window.location.href = returnUrl; }} className="annotation-room__btn annotation-room__btn--outline">
+              {returnLabel || 'Kembali & lengkapi'} →
             </button>
           )}
         </div>
-      {canCompare && !isMobile && (
-        <>
-          <span className="w-px h-5 bg-border shrink-0" />
-                    <div className="flex items-center gap-0.5 rounded-md bg-bg-panel p-0.5 shrink-0" role="group" aria-label="Banding berkas baru dan berkas sebelumnya">
-            <button onClick={() => { if (!compareOpen) setSpreadOn(false); setCompareOpen((v) => !v); }}
-              aria-pressed={compareOpen}
-              title="Tampilkan berkas sebelumnya di samping"
-              className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${compareOpen ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-              Berkas sebelumnya: {compareOpen ? 'Tampil' : 'Sembunyi'}
-            </button>
-            <button onClick={() => compareOpen && setCompareAnn((v) => !v)}
-              disabled={!compareOpen}
-              aria-pressed={compareAnn}
-              title="Tampilkan anotasi pada berkas sebelumnya"
-              className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap disabled:opacity-40 ${compareAnn ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-              Anotasi lama: {compareAnn ? 'Tampil' : 'Sembunyi'}
-            </button>
-              <button onClick={() => { if (!compareOpen) return; if (syncOn) unlockPair(); setSyncOn(!syncOn); }}
-                      disabled={!compareOpen}
-                      aria-pressed={syncOn}
-                      title="Gulir kedua berkas berbarengan"
-                      className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap disabled:opacity-40 ${syncOn ? 'bg-brand text-white shadow' : 'hover:bg-bg-hover'}`}>
-                      Scroll Sync: {syncOn ? 'Aktif' : 'Nonaktif'}
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1 rounded-md bg-bg-panel p-0.5 shrink-0" role="group" aria-label="Kunci halaman">
-                    <span className="px-2 py-1 text-xs text-text-secondary whitespace-nowrap" aria-live="off">
-                      Hal. {pageA}{numPages ? `/${numPages}` : ''} ↔ {pageB}{parentNumPages ? `/${parentNumPages}` : ''}
-                    </span>
-                    {pageLock ? (
-                      <>
-                        <span className="px-1 py-1 text-xs font-semibold whitespace-nowrap" title={lockLoose ? 'Salah satu sisi mentok — akan tersambung lagi saat kembali ke jangkauan' : 'Halaman terkunci mengikuti scroll'}>
-                          Terkunci: {pageLock.aPage} ↔ {pageLock.bPage}{lockLoose ? ' • longgar' : ''}
-                        </span>
-                        <button onClick={unlockPair}
-                          title="Lepas kunci halaman"
-                          className="px-2 py-1 rounded text-xs font-semibold whitespace-nowrap hover:bg-bg-hover">
-                          Buka
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button onClick={() => compareOpen && lockCurrentPair()}
-                          disabled={!compareOpen}
-                          title="Kunci pasangan halaman yang sedang tampil"
-                          className="px-2 py-1 rounded text-xs font-semibold whitespace-nowrap disabled:opacity-40 hover:bg-bg-hover">
-                          Kunci pasangan ini
-                        </button>
-                        <input value={lockInputA} onChange={(e) => setLockInputA(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                          disabled={!compareOpen}
-                          aria-label="Nomor halaman berkas baru"
-                          title="Nomor halaman berkas baru"
-                          placeholder={`${pageA}`}
-                          inputMode="numeric"
-                          className="w-10 rounded bg-bg-surface px-1 py-1 text-center text-xs outline-none focus:ring-2 focus:ring-brand disabled:opacity-40" />
-                        <input value={lockInputB} onChange={(e) => setLockInputB(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                          disabled={!compareOpen}
-                          aria-label="Nomor halaman berkas sebelumnya"
-                          title="Nomor halaman berkas sebelumnya"
-                          placeholder={`${pageB}`}
-                          inputMode="numeric"
-                          className="w-10 rounded bg-bg-surface px-1 py-1 text-center text-xs outline-none focus:ring-2 focus:ring-brand disabled:opacity-40" />
-                        <button onClick={() => compareOpen && lockManualPair()}
-                          disabled={!compareOpen || (() => {
-                            const pa = parseInt(lockInputA, 10);
-                            const pb = parseInt(lockInputB, 10);
-                            return !(Number.isInteger(pa) && pa >= 1 && (numPages <= 0 || pa <= numPages) && Number.isInteger(pb) && pb >= 1 && (parentNumPages <= 0 || pb <= parentNumPages));
-                          })()}
-                          title="Kunci ke nomor halaman yang diketik"
-                          className="px-2 py-1 rounded text-xs font-semibold whitespace-nowrap bg-brand text-white shadow disabled:opacity-40 disabled:bg-bg-panel disabled:text-text-secondary disabled:shadow-none">
-                          Kunci
-                        </button>
-                      </>
-                    )}
-                  </div>
-        </>
       )}
-      {!isMobile && (
-        <button onClick={() => { if (!spreadOn) setCompareOpen(false); setSpreadOn((v) => !v); }}
-          aria-pressed={spreadOn}
-          title={showCompare ? 'Matikan mode banding dulu untuk memakai dua halaman' : 'Tampilkan dua halaman berdampingan'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 ${spreadOn ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}>
-          Dua halaman: {spreadOn ? 'Aktif' : 'Nonaktif'}
-        </button>
+      {hasSelectableText === false && !error && (
+        <div className="annotation-banner annotation-banner--pending" role="status">
+          <span className="font-semibold">PDF ini tampaknya hasil pindaian (gambar)</span>
+          <span className="text-text-secondary"> — teks tidak dapat diblok. Mode Area sudah diaktifkan otomatis; seret kotak pada halaman untuk menandai.</span>
+        </div>
       )}
-        <span className="w-px h-5 bg-border shrink-0" />
+    </>
+  );
+
+  return (
+    <AnnotationRoom
+      variant={role}
+      title={title}
+      fileName={DATA.fileName || title || 'Dokumen PDF'}
+      subtitle={`${activeType === 'catatan' ? 'Catatan perbaikan' : 'Draf'} · ${title}`}
+      onBack={goBack}
+      backLabel={backLabel}
+      primaryAction={primary}
+      banners={banners}
+      panelTitle="Catatan"
+      panelCount={annotations.length}
+      panelTabs={tabs}
+      defaultPanelTab="catatan"
+      panelFlush
+      panelOpen={sidebarOpen}
+      onPanelOpenChange={setSidebarOpen}
+      compare={canCompare && !isMobile ? {
+        available: true,
+        active: compareOpen,
+        label: 'Bandingkan dengan versi lama',
+        onToggle: () => { if (!compareOpen) setSpreadOn(false); setCompareOpen((v) => !v); },
+      } : null}
+      download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
+      menuItems={menuItems}
+      toolbar={(
         <PdfTools
           getUtils={() => utilsRef.current}
           utilsReady={mainViewerReady && searchReady}
@@ -1312,101 +1345,35 @@ function PdfViewerApp() {
           onScaleChange={(value) => setScale(value)}
           areaMode={areaMode}
           onAreaModeChange={setAreaMode}
-          canEdit={!isFullscreen ? true : true}
+          canEdit
           hasSelectableText={hasSelectableText !== false}
           searchDisabled={!!error}
           compact
         />
-        <span className="hidden lg:inline text-xs text-text-secondary whitespace-nowrap shrink-0">{numPages || '…'} hal</span>
-        <div className="ml-auto flex items-center gap-1.5 shrink-0">
-          {(feedbackSourcesUrl && feedbackDraftUrl) && (
-            <button onClick={openFeedbackPicker}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-brand-fill hover:bg-brand-fill-hover text-white text-xs font-semibold whitespace-nowrap">
-              <Zap className="h-3.5 w-3.5" /><span className="hidden md:inline" title="Pilih catatan atau tanggapan untuk ditambahkan ke draf">Susun umpan balik</span>
-            </button>
-          )}
-          {canPullAnnotations && (
-            <button onClick={pullToTable} disabled={pulling}
-              className="flex min-h-11 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/10 px-3 py-2 text-xs font-semibold text-brand whitespace-nowrap disabled:opacity-50">
-              <ListTree className="h-3.5 w-3.5" /><span className="hidden md:inline">{pulling ? 'Menyalin…' : 'Salin ke Jawaban' + (pullCount > 0 ? ' (' + pullCount + ')' : '')}</span><span className="md:hidden">{pulling ? '…' : 'Salin' + (pullCount > 0 ? ' (' + pullCount + ')' : '')}</span>
-            </button>
-          )}
-          {burnUrl && (
-            <a href={burnUrl.replace('__TYPE__', activeType)} target="_blank" rel="noopener" aria-label="Unduh PDF beserta tandanya"
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-bg-panel hover:bg-bg-hover text-xs font-semibold whitespace-nowrap">
-              <Download className="h-3.5 w-3.5" /><span className="hidden md:inline">Unduh PDF</span>
-            </a>
-          )}
-          <button onClick={() => setIsFullscreen((v) => !v)}
-            aria-label={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
-            className={`flex items-center px-2 py-1 rounded-md text-xs font-semibold ${isFullscreen ? 'bg-brand text-white' : 'bg-bg-panel hover:bg-bg-hover'}`}>
-            {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {feedbackNotice && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs shrink-0" role="status">
-          <span>{feedbackNotice}</span>
-          {returnUrl && (
-            <a href={returnUrl} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white">Kembali ke peninjauan</a>
-          )}
-        </div>
       )}
-
-      {/* Banner sukses menanggapi */}
-      {canReply && allResponded && (
-        <div className="rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <p className="text-sm">
-            <span className="font-semibold">Semua komentar dosen telah Anda tanggapi. </span>
-            <span className="text-text-secondary">{unrespondedDosen.length === 0 ? 'Tidak ada lagi yang menunggu tanggapan.' : 'Anda dapat menanggapi sisa komentar.'}</span>
-          </p>
-          <button onClick={goBackToRevision}
-            className="px-3 py-1.5 rounded-lg bg-brand text-[#0b1420] text-xs font-semibold hover:opacity-90">
-            Kembali ke Revisi
-          </button>
-        </div>
+      capsuleExtra={capsuleExtra}
+      overlay={(
+        <FeedbackPicker
+          open={feedbackPickerOpen}
+          onClose={() => setFeedbackPickerOpen(false)}
+          optionsUrl={feedbackSourcesUrl}
+          draftUrl={feedbackDraftUrl}
+          resolveUrl={resolveUrl}
+          replyUrl={replyUrl}
+          csrf={csrf}
+          onAppended={onFeedbackAppended}
+        />
       )}
-
-      {pullMessage && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs shrink-0" role="status">
-          <span>{pullMessage}</span>
-          {pullCount > 0 && (returnUrl || fromCreateRevisi) && (
-            <button onClick={fromCreateRevisi ? goBackFromWizard : () => { window.location.href = returnUrl; }} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand px-3 py-2 font-semibold text-[#0b1420] hover:opacity-90">
-              {returnLabel || 'Kembali & lengkapi'} →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* PDF pindaian: tidak ada teks yang bisa diblok */}
-      {hasSelectableText === false && !error && (
-        <div className="rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs shrink-0" role="status">
-          <span className="font-semibold">PDF ini tampaknya hasil pindaian (gambar)</span>
-          <span className="text-text-secondary"> — teks tidak dapat diblok. Mode Area sudah diaktifkan otomatis; seret kotak pada halaman untuk menandai.</span>
-        </div>
-      )}
-
+    >
       {showCompare ? (
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-hidden">
+        <div className="viewer-compare-grid">
           {mainPane}
           {comparePane}
         </div>
       ) : (
         mainPane
       )}
-
-      <FeedbackPicker
-        open={feedbackPickerOpen}
-        onClose={() => setFeedbackPickerOpen(false)}
-        optionsUrl={feedbackSourcesUrl}
-        draftUrl={feedbackDraftUrl}
-        resolveUrl={resolveUrl}
-        replyUrl={replyUrl}
-        csrf={csrf}
-        onAppended={onFeedbackAppended}
-      />
-    </div>
+    </AnnotationRoom>
   );
 }
 

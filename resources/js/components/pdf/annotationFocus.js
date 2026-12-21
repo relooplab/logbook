@@ -39,6 +39,14 @@ export function isElementFocusable(el) {
   if (typeof el.closest === 'function' && el.closest('[inert]')) return false;
   if (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'hidden') return false;
   if (el.hasAttribute('hidden')) return false;
+  if (typeof el.closest === 'function') {
+    if (el.closest('[hidden]')) return false;
+    const closedDetails = el.closest('details:not([open])');
+    if (closedDetails) {
+      const summary = closedDetails.querySelector(':scope > summary');
+      if (!summary || !summary.contains(el)) return false;
+    }
+  }
   const tabindex = el.getAttribute('tabindex');
   if (tabindex != null && Number(tabindex) < 0) return false;
   if (typeof window !== 'undefined' && window.getComputedStyle) {

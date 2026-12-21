@@ -11,6 +11,7 @@
         parentTitle: @json($parentTitle ?? null),
         parentEntryId: @json($parentEntryId ?? null),
         title: @json($logbook->jenis === "revisi" ? "Revisi" : "Sesi " . $logbook->sesi_ke),
+        fileName: @json($logbook->lampiran_original_name ?: basename((string) ($logbook->lampiran_path ?: $logbook->catatan_perbaikan_path))),
         draftUrl: @if ($logbook->lampiran_path)
             @json(route("logbook.pdf", $logbook))
         @else

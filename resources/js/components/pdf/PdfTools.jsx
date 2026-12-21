@@ -350,30 +350,36 @@ export default function PdfTools({
 
       <span className="annotation-room__sep" aria-hidden="true" />
 
-      <div className="pdf-tools__group" role="group" aria-label="Mode tandai">
+      <div className="pdf-tools__group pdf-tools__seg" role="radiogroup" aria-label="Mode anotasi">
         <button
           type="button"
-          className={`annotation-room__btn ${!areaMode ? 'annotation-room__btn--on' : ''}`}
+          role="radio"
+          className={`annotation-room__btn pdf-tools__mode-btn ${!areaMode ? 'annotation-room__btn--on' : ''}`}
           data-tool="mode-text"
           onClick={() => onAreaModeChange?.(false)}
           disabled={!canEdit || hasSelectableText === false}
           aria-pressed={!areaMode}
+          aria-checked={!areaMode}
           aria-keyshortcuts="t"
+          aria-label="Teks"
           title="Tandai teks · blok tulisan (T)"
         >
-          <Type className="h-4 w-4" aria-hidden="true" /><span>Teks</span>
+          <Type className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Teks</span>
         </button>
         <button
           type="button"
-          className={`annotation-room__btn ${areaMode ? 'annotation-room__btn--on' : ''}`}
+          role="radio"
+          className={`annotation-room__btn pdf-tools__mode-btn ${areaMode ? 'annotation-room__btn--on' : ''}`}
           data-tool="mode-area"
           onClick={() => onAreaModeChange?.(true)}
           disabled={!canEdit}
           aria-pressed={areaMode}
+          aria-checked={areaMode}
           aria-keyshortcuts="a"
+          aria-label="Area"
           title="Tandai area · seret kotak (A)"
         >
-          <Square className="h-4 w-4" aria-hidden="true" /><span>Area</span>
+          <Square className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Area</span>
         </button>
       </div>
 
