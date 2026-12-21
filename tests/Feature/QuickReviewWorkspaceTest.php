@@ -155,12 +155,12 @@ class QuickReviewWorkspaceTest extends AuditSmokeTest
         $html = $this->actingAs($this->dosen)->get(route('quick-review.index', ['item' => $revision->id]))
             ->assertOk()->getContent();
 
-        foreach (['Pesan Dosen', 'Jawaban Mahasiswa', 'Komentar Lalu', 'Keputusan Review'] as $heading) {
+        foreach (['Pesan Dosen', 'Jawaban Mahasiswa', 'Komentar Lalu', 'Keputusan Peninjauan'] as $heading) {
             $this->assertStringContainsString($heading, $html);
         }
         $this->assertTrue(strpos($html, 'Pesan Dosen') < strpos($html, '>Jawaban Mahasiswa</h2>'));
-        $this->assertTrue(strpos($html, '>Jawaban Mahasiswa</h2>') < strpos($html, 'Keputusan Review'));
-        $this->assertStringContainsString('Perlu tindak lanjut', $html);
+        $this->assertTrue(strpos($html, '>Jawaban Mahasiswa</h2>') < strpos($html, 'Keputusan Peninjauan'));
+        $this->assertStringContainsString('>Baru</td>', $html);
         $this->assertStringNotContainsString('(open)</span>', $html);
         $this->assertStringContainsString('Berikutnya dalam antrean', $html);
         $this->assertStringContainsString(route('quick-review.index', ['item' => $next->id]), $html);

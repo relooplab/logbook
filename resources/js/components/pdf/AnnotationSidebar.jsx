@@ -179,7 +179,7 @@ function HighlightCard({ annotation: a, isActive, canReview, canDiscuss, current
                 setReplying(false);
               }
             }}
-                    placeholder="Tulis balasan… lalu Enter"
+                    placeholder="Tulis tanggapan… lalu Enter"
                     className="w-full resize max-h-48 max-w-full rounded-md border border-border bg-bg-surface px-2.5 py-1.5 text-sm placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand"
           />
           <div className="mt-1 flex gap-2">
@@ -189,7 +189,7 @@ function HighlightCard({ annotation: a, isActive, canReview, canDiscuss, current
               disabled={busy === 'reply' || !draft.trim()}
               className="px-2.5 py-1 rounded-md bg-brand text-white text-xs font-semibold disabled:opacity-50"
             >
-              {busy === 'reply' ? 'Mengirim…' : 'Kirim'}
+              {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
             <button type="button" onClick={() => setReplying(false)} className="px-2.5 py-1 rounded-md bg-bg-panel text-xs">
               Batal
@@ -204,7 +204,7 @@ function HighlightCard({ annotation: a, isActive, canReview, canDiscuss, current
               onClick={() => setReplying(true)}
               className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-brand text-white text-xs font-semibold"
             >
-              <Reply className="h-3 w-3" /> Balas
+              <Reply className="h-3 w-3" /> Beri tanggapan
             </button>
           )}
           <button
@@ -256,6 +256,7 @@ export default function AnnotationSidebar({
   onToggleResolve,
   onDelete,
   onEdit,
+  onBuildFeedback,
   buildFeedbackUrl,
 }) {
   const [query, setQuery] = useState('');
@@ -354,7 +355,7 @@ export default function AnnotationSidebar({
             ['all', 'Semua status'],
             ['open', 'Baru'],
             ['addressed', 'Dibalas'],
-            ['resolved', 'Selesai'],
+            ['resolved', 'Ditinjau'],
           ].map(([v, label]) => (
             <button key={v} type="button" onClick={() => setStatusFilter(v)} className={chip(statusFilter === v)}>
               {label}
@@ -433,9 +434,10 @@ export default function AnnotationSidebar({
           <button
             type="button"
             onClick={onBuildFeedback}
+            data-tool="open-feedback-picker"
             className="w-full px-3 py-2 rounded-md bg-brand-fill hover:bg-brand-fill-hover text-white text-sm font-semibold"
           >
-            ⚡ Jadikan Feedback
+            Susun umpan balik
           </button>
         </div>
       )}

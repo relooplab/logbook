@@ -23,7 +23,7 @@
 <section class="card p-5 space-y-4 detail-workspace-card" aria-labelledby="decision-heading">
     <div>
         <div class="flex flex-wrap items-center gap-2">
-            <h2 id="decision-heading" class="font-heading font-semibold text-text-primary">Keputusan Review</h2>
+            <h2 id="decision-heading" class="font-heading font-semibold text-text-primary">Keputusan Peninjauan</h2>
             @if ($reviewDraft)
                 <span class="badge badge-neutral">Dimuat dari draf</span>
             @endif
@@ -62,7 +62,7 @@
         @if ($templates !== null)
             <div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <label for="template-select" class="text-sm font-semibold text-text-primary">Template Feedback</label>
+                    <label for="template-select" class="text-sm font-semibold text-text-primary">Template Pesan</label>
                     <button type="button" id="new-tpl" class="text-xs font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">+ Simpan sebagai Template</button>
                 </div>
                 <select id="template-select" class="mt-2 w-full min-w-0 rounded-xl border border-border bg-bg-panel px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand/40">
@@ -82,10 +82,10 @@
             @else <p id="feedback-error" class="mt-2 hidden text-xs text-status-danger" role="alert">Pesan revisi min. 20 huruf.</p>
             @enderror
             @if ($buildUrl)
-                <button type="button" id="build-feedback" data-build-url="{{ $buildUrl }}" class="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm font-medium text-brand hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span>Buat dari Anotasi</button>
+                <button type="button" id="build-feedback" data-build-url="{{ $buildUrl }}" class="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm font-medium text-brand hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span>Susun umpan balik</button>
             @endif
             @if ($useButtons && $lastFeedback)
-                <button type="button" class="use-last-feedback mt-2 ml-2 text-xs font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" data-body="{{ $lastFeedback }}">Gunakan feedback terakhir</button>
+                <button type="button" class="use-last-feedback mt-2 ml-2 text-xs font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" data-body="{{ $lastFeedback }}">Pakai pesan terakhir</button>
             @endif
             <div class="mt-3 flex flex-wrap items-center gap-2">
                 <button type="button" id="save-review-draft"

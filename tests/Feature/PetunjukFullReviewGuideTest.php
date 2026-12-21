@@ -68,7 +68,7 @@ class PetunjukFullReviewGuideTest extends TestCase
         $d = $this->userWithRole('dosen');
 
         $c4 = $this->actingAs($d)->get('/petunjuk/c4')->assertOk();
-        foreach (['Keputusan Review', 'Konfirmasi Persetujuan', 'Persetujuan diblokir', 'Susun dari poin aktif',
+        foreach (['Keputusan Peninjauan', 'Konfirmasi Persetujuan', 'Persetujuan diblokir', 'Susun dari poin aktif',
                   'Draf Penilaian Belum Disimpan', 'Pilih semua', 'perlu konfirmasi', 'terblokir', 'dilewati'] as $label) {
             $c4->assertSee($label);
         }

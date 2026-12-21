@@ -134,7 +134,7 @@ function CardItem({
   const ann = card.ann || null;
   const resolved = ann?.resolutionStatus === 'resolved' || ann?.resolutionStatus === 'addressed';
   const statusLabel = ann?.resolutionStatus === 'resolved'
-    ? 'Selesai'
+    ? 'Ditinjau'
     : ann?.resolutionStatus === 'addressed' ? 'Dibalas' : 'Baru';
   const statusClass = ann?.resolutionStatus === 'resolved'
     ? 'badge badge-success'
@@ -223,7 +223,7 @@ function CardItem({
         <p className="mt-1 text-[11px] text-text-secondary">{ann.user}</p>
       )}
       {replies.length > 0 && (
-        <div className="mt-2 space-y-1" aria-label="Balasan anotasi">
+        <div className="mt-2 space-y-1" aria-label="Tanggapan anotasi">
           {replies.map((message, index) => (
             <div key={message.id ?? `reply-${index}`} className="rounded-md border-l-2 border-brand bg-bg-panel/50 p-2">
               <p className="text-[11px] font-semibold text-text-secondary">
@@ -247,14 +247,14 @@ function CardItem({
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitReply(); }
               if (e.key === 'Escape') { setReplying(false); setReplyText(''); }
             }}
-            placeholder="Tulis balasan… (Enter simpan, Shift+Enter baris baru)"
-            aria-label="Tulis balasan"
+            placeholder="Tulis tanggapan… (Enter simpan, Shift+Enter baris baru)"
+            aria-label="Tulis tanggapan"
             className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
           />
           <div className="mt-1 flex gap-2">
             <button type="button" disabled={busy || !replyText.trim()} onClick={submitReply}
               className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
-              {busy ? 'Mengirim…' : 'Kirim balasan'}
+              {busy ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
             <button type="button" onClick={() => { setReplying(false); setReplyText(''); }}
               className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
@@ -288,14 +288,14 @@ function CardItem({
         {card.id && canReply && !replying && (
           <button type="button" onClick={() => setReplying(true)} disabled={busy}
             className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
-            Balas
+            Beri tanggapan
           </button>
         )}
         {card.id && canReply && !ownAnnotation && (
           <button type="button" onClick={() => onToggleResolve(card)} disabled={busy}
             className="flex items-center gap-1 rounded-md bg-bg-panel px-2 py-1 text-xs font-semibold disabled:opacity-50">
             {resolved ? <RotateCcw className="h-3 w-3" /> : <CheckCheck className="h-3 w-3" />}
-            {resolved ? 'Buka kembali' : 'Sudah dibetulkan'}
+            {resolved ? 'Buka kembali' : 'Tandai sudah ditanggapi'}
           </button>
         )}
         {card.id && (

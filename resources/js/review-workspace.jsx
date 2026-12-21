@@ -24,6 +24,7 @@ import {
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
@@ -378,7 +379,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [syncOn, setSyncOn] = useState(true);
   const [lockInputA, setLockInputA] = useState('');
   const [lockInputB, setLockInputB] = useState('');
-  const [flowBusy, setFlowBusy] = useState(false);
+  const [flowBusy] = useState(false);
+  const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
   const reopenRef = useRef(null);
   const dialogReturnRef = useRef(null);
   const dialogRef = useRef(null);
@@ -1122,23 +1124,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
     window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
   }, []);
 
-  const buildFeedbackFlow = useCallback(async () => {
-    if (!urls.buildFeedback || flowBusy) return;
-    setFlowBusy(true);
+  const buildFeedbackFlow = useCallback(() => {
+    if (!urls.feedbackSources || !urls.feedbackDraft) return;
     setDecisionError(null);
-    const { res, data } = await fetchJson(urls.buildFeedback, { method: 'POST' });
-    setFlowBusy(false);
-    if (!res.ok) {
-      setDecisionError(data?.message || `Gagal membuat feedback (HTTP ${res.status}). Pastikan Anda adalah pembimbing entri ini.`);
-      return;
+    setFeedbackPickerOpen(true);
+  }, [urls.feedbackSources, urls.feedbackDraft]);
+
+  const onFeedbackAppended = useCallback((data) => {
+    if (!data) return;
+    if (typeof data.feedback_dosen === 'string') {
+      setRevisiMessage(data.feedback_dosen);
+      setRevisiSaved(data.feedback_dosen);
     }
-    if (!data?.feedback) {
-      setDecisionError('Tidak ada komentar yang belum resolve untuk dijadikan umpan balik.');
-      return;
-    }
-    bypassUnloadRef.current = true;
-    window.location.href = urls.quickReview || '/quick-review';
-  }, [urls.buildFeedback, urls.quickReview, flowBusy, fetchJson]);
+    if (data.draft_version != null) setDraftVersion(Number(data.draft_version));
+    setDraftStatus('Draf tersimpan');
+    setDecisionError(null);
+  }, []);
 
   // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
@@ -1257,9 +1258,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   // Bilah keputusan (dipakai saat ruang anotasi ditutup = kembali ke review ringkas).
   const decisionBar = (
-    <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan review" data-decision-bar>
+    <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan peninjauan" data-decision-bar>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-heading text-sm font-semibold text-text-primary">Keputusan Review</h3>
+        <h3 className="font-heading text-sm font-semibold text-text-primary">Keputusan Peninjauan</h3>
         <span className="text-[11px] text-text-secondary">{progressText}</span>
       </div>
 
@@ -1492,14 +1493,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
         Alt+←/→ pindah poin · T/A mode · Ctrl+F cari · Esc tutup panel
       </span>
       <span className="annotation-room__push" />
-      {urls.buildFeedback && (
+      {(urls.feedbackSources && urls.feedbackDraft) && (
         <button type="button" onClick={buildFeedbackFlow} disabled={flowBusy}
           className="annotation-room__btn" data-tool="build-feedback">
-          {flowBusy ? 'Menyiapkan…' : 'Jadikan Umpan Balik'}
+          {flowBusy ? 'Menyiapkan…' : 'Susun umpan balik'}
         </button>
       )}
       <button type="button" onClick={closeRoom} className="annotation-room__btn" data-tool="return-review">
-        {mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke Review'}
+        {mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan'}
       </button>
     </>
   );
@@ -1584,6 +1585,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
     </>
   );
 
+  const feedbackPicker = (
+    <FeedbackPicker
+      open={feedbackPickerOpen}
+      onClose={() => setFeedbackPickerOpen(false)}
+      optionsUrl={urls.feedbackSources}
+      draftUrl={urls.feedbackDraft}
+      resolveUrl={urls.commentResolve}
+      replyUrl={urls.commentReply}
+      csrf={csrf}
+      currentDraft={revisiMessage}
+      onAppended={onFeedbackAppended}
+    />
+  );
+
   return (
     <>
       {roomOpen ? (
@@ -1595,16 +1610,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
             : `${mode === 'quick' ? 'Quick Review' : (entry.jenis === 'revisi' ? 'Revisi' : 'Logbook')} · ${showingOld ? 'versi lama · hanya baca' : 'versi aktif'}`}
           fileName={activeDocLabel}
           onBack={closeRoom}
-          backLabel={mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke Review'}
+          backLabel={mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan'}
           headerActions={headerActions}
           toolbar={toolbar}
           banners={banners}
           footer={footer}
-          panelTitle="Poin review"
+          panelTitle="Poin peninjauan"
           panelCount={points.length}
           panel={pointPanel}
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
+          overlay={feedbackPicker}
         >
           {roomContent}
         </AnnotationRoom>

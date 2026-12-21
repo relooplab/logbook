@@ -12,6 +12,7 @@ import {
 } from 'react-pdf-highlighter-plus';
 import SelectionTip from './pdf/SelectionTip.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
+import FeedbackPicker from './pdf/FeedbackPicker.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
 import { capturePdfPosition, restorePdfPosition, captureSpreadAnchor, centerPdfSpread } from './pdf/viewPosition.js';
@@ -39,7 +40,7 @@ import {
  */
 
 const DATA = window.PDF_VIEWER_DATA || {};
-const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, buildFeedbackUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
+const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, buildFeedbackUrl, feedbackSourcesUrl, feedbackDraftUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
 const canCompare = !!parentPdfUrl;
 
 const parseIdFromHash = () => {
@@ -281,6 +282,8 @@ function PdfViewerApp() {
   const [pulling, setPulling] = useState(false);
   const [pullMessage, setPullMessage] = useState(null);
   const [pullCount, setPullCount] = useState(0);
+  const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
+  const [feedbackNotice, setFeedbackNotice] = useState(null);
   // Mode banding berkas sebelumnya (hanya bila induk ber-PDF & boleh dilihat).
   const readPref = (key, def) => {
     try {
@@ -994,28 +997,16 @@ function PdfViewerApp() {
     if (returnUrl) window.location.href = returnUrl;
   }
 
-  // ---------------------------------------------------------------- build feedback
-  async function buildFeedback() {
-    if (!buildFeedbackUrl) return;
-    try {
-      const res = await fetch(buildFeedbackUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-        credentials: 'same-origin',
-      });
-      if (!res.ok) {
-        alert('Gagal membuat feedback. Status: ' + res.status + '. Pastikan Anda adalah pembimbing entri ini.');
-        return;
-      }
-      const d = await res.json();
-      if (!d.feedback) {
-        alert('Tidak ada komentar yang belum resolve.');
-        return;
-      }
-      window.location.href = quickReviewUrl || '/quick-review';
-    } catch (e) {
-      alert('Gagal membuat feedback. Periksa koneksi atau coba lagi.');
-    }
+  // ---------------------------------------------------------------- susun umpan balik
+  function openFeedbackPicker() {
+    if (!feedbackSourcesUrl || !feedbackDraftUrl) return;
+    setFeedbackNotice(null);
+    setFeedbackPickerOpen(true);
+  }
+
+  function onFeedbackAppended(data) {
+    if (!data) return;
+    setFeedbackNotice('Umpan balik ditambahkan ke draf.');
   }
 
   const sidebarClass = isMobile
@@ -1057,8 +1048,8 @@ function PdfViewerApp() {
             onToggleResolve={toggleResolve}
             onDelete={removeAnnotation}
             onEdit={saveEdit}
-            onBuildFeedback={buildFeedback}
-            // Footer feedback sidebar disembunyikan: tombolnya sudah ada di bar compact.
+            onBuildFeedback={openFeedbackPicker}
+            // Footer pemilih disembunyikan: tombolnya sudah ada di bar compact.
             buildFeedbackUrl={null}
           />
         </div>
@@ -1328,10 +1319,10 @@ function PdfViewerApp() {
         />
         <span className="hidden lg:inline text-xs text-text-secondary whitespace-nowrap shrink-0">{numPages || '…'} hal</span>
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
-          {buildFeedbackUrl && (
-            <button onClick={buildFeedback}
+          {(feedbackSourcesUrl && feedbackDraftUrl) && (
+            <button onClick={openFeedbackPicker}
               className="flex items-center gap-1 px-2 py-1 rounded-md bg-brand-fill hover:bg-brand-fill-hover text-white text-xs font-semibold whitespace-nowrap">
-              <Zap className="h-3.5 w-3.5" /><span className="hidden md:inline" title="Susun draf umpan balik dari anotasi yang belum selesai">Jadikan Umpan Balik</span>
+              <Zap className="h-3.5 w-3.5" /><span className="hidden md:inline" title="Pilih catatan atau tanggapan untuk ditambahkan ke draf">Susun umpan balik</span>
             </button>
           )}
           {canPullAnnotations && (
@@ -1353,6 +1344,15 @@ function PdfViewerApp() {
           </button>
         </div>
       </div>
+
+      {feedbackNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs shrink-0" role="status">
+          <span>{feedbackNotice}</span>
+          {returnUrl && (
+            <a href={returnUrl} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white">Kembali ke peninjauan</a>
+          )}
+        </div>
+      )}
 
       {/* Banner sukses menanggapi */}
       {canReply && allResponded && (
@@ -1395,6 +1395,17 @@ function PdfViewerApp() {
       ) : (
         mainPane
       )}
+
+      <FeedbackPicker
+        open={feedbackPickerOpen}
+        onClose={() => setFeedbackPickerOpen(false)}
+        optionsUrl={feedbackSourcesUrl}
+        draftUrl={feedbackDraftUrl}
+        resolveUrl={resolveUrl}
+        replyUrl={replyUrl}
+        csrf={csrf}
+        onAppended={onFeedbackAppended}
+      />
     </div>
   );
 }

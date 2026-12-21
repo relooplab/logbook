@@ -1,25 +1,24 @@
 import React, { useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import AnnotationConversation from './AnnotationConversation.jsx';
+import { ANNOTATION_STATUS_LABELS, feedbackToggleLabel } from './feedbackModel.js';
 
 /**
  * Kontrol komentar ala example-app yang menempel pada toolbar bawaan
  * highlight via slot `extraButtons` / `extraPanel` (TextHighlight & AreaHighlight).
  *
- * Panel berisi detail anotasi kampus: penulis, komentar dosen, balasan
- * mahasiswa, form balas (pemilik), tombol Selesai/Buka kembali & Hapus.
+ * Panel berisi detail anotasi kampus: penulis, komentar dosen, tanggapan
+ * mahasiswa, form tanggapan (pemilik), tombol Tandai sebagai ditinjau/Buka kembali & Hapus.
  */
 
 export const STATUS_META = {
-  open: { label: 'Baru', bg: '#C9A97E' },
-  addressed: { label: 'Dibalas', bg: '#D97706' },
-  resolved: { label: 'Selesai', bg: '#7C9473' },
+  open: { label: ANNOTATION_STATUS_LABELS.open, bg: '#C9A97E' },
+  addressed: { label: ANNOTATION_STATUS_LABELS.addressed, bg: '#D97706' },
+  resolved: { label: ANNOTATION_STATUS_LABELS.resolved, bg: '#7C9473' },
 };
 
 export function resolveButtonLabel(meta, canReview) {
-  if (!meta) return 'Selesai';
-  if (meta.resolutionStatus === 'resolved' || meta.resolutionStatus === 'addressed') return 'Buka kembali';
-  return canReview ? 'Selesai' : 'Sudah dibetulkan';
+  return feedbackToggleLabel(meta, canReview);
 }
 
 export function useAnnotationControls(highlight, meta, { canReview, canReply, canDiscuss, currentUserId, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext }) {
@@ -77,7 +76,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
   const button = (
     <button
       type="button"
-      aria-label="Komentar"
+      aria-label="Tanggapan pada tandaan"
       
       onClick={(e) => {
         e.stopPropagation();
@@ -164,7 +163,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
                 handleReply();
               }
             }}
-                    placeholder="Tulis balasan… lalu Enter"
+                    placeholder="Tulis tanggapan… lalu Enter"
                     className="w-full resize max-h-48 max-w-full rounded-md border border-border bg-bg-surface px-2.5 py-1.5 text-sm placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand"
           />
           <div className="mt-1 flex items-center gap-2">
@@ -174,7 +173,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
               disabled={busy === 'reply' || !draft.trim()}
               className="px-2.5 py-1 rounded-md bg-brand text-white text-xs font-semibold disabled:opacity-50"
             >
-              {busy === 'reply' ? 'Mengirim…' : 'Kirim balasan'}
+              {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
             {hasNext && (
               <button type="button" onClick={() => onSkipNext?.(meta.id)} className="text-xs text-text-secondary hover:underline">

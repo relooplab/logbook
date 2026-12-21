@@ -9,11 +9,14 @@ use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
 use App\Models\ReviewDraft;
 use App\Services\AchievementService;
-use App\Services\LogbookReviewTransition;
+use App\Services\Logbook\LogbookConflictException;
+use App\Services\Logbook\ReviewRoundService;
+use App\Support\Logbook\FeedbackSourceCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class QuickReviewController extends Controller
@@ -248,70 +251,154 @@ class QuickReviewController extends Controller
     }
 
     /**
-     * Compile feedback otomatis dari anotasi PDF milik reviewer yang login
-     * (bukan anotasi mahasiswa/dosen lain) yang belum resolve, beserta
-     * thread balasannya yang dua arah, lalu simpan ke session untuk
-     * dipakai di quick review.
+     * Katalog sumber umpan balik untuk pemilih checkbox: catatan dosen
+     * reviewer sendiri (selesai maupun belum) dan tanggapan dosen pada
+     * catatan mahasiswa, beserta konteks catatan mahasiswa (tanpa memasukkan
+     * otomatis). Milik dosen lain tidak pernah dikembalikan.
      */
-    public function buildFeedbackFromComments(Request $request, LogbookEntry $logbook): JsonResponse
+    public function feedbackSources(Request $request, LogbookEntry $logbook, FeedbackSourceCatalog $catalog): JsonResponse
     {
         $this->authorize('review', $logbook);
 
-        $entryIds = [$logbook->id];
-        $cursor = $logbook->parentEntry;
-        while ($cursor) {
-            $entryIds[] = $cursor->id;
-            $cursor = $cursor->parentEntry;
+        $fresh = $logbook->fresh() ?? $logbook;
+        $fresh->loadMissing(['mahasiswaTa.mahasiswa', 'parentEntry']);
+        $data = $catalog->catalog($fresh, $request->user());
+
+        return response()->json([
+            'ok' => true,
+            'sources' => $data['sources'],
+            'student_notes' => $data['student_notes'],
+            'guidance' => $data['guidance'],
+            'draft' => $catalog->draftSnapshot($fresh, $request->user()),
+        ]);
+    }
+
+    /**
+     * Tambahkan hanya sumber terpilih ke draf keputusan reviewer (draf
+     * privat, bukan kirim/keputusan). Teks manual yang sudah ada dipertahankan;
+     * ID palsu/usang/milik dosen lain/lintas entri ditolak 422 oleh server.
+     */
+    public function feedbackDraft(Request $request, LogbookEntry $logbook, ReviewRoundService $rounds, FeedbackSourceCatalog $catalog): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->isDosen() || ! app(\App\Policies\LogbookEntryPolicy::class)->isReviewer($user, $logbook)) {
+            abort(403);
         }
 
-        $comments = PdfComment::whereIn('logbook_entry_id', $entryIds)
-            ->with(['user', 'replies.user'])
-            ->where('user_id', $request->user()->id)
-            ->whereIn('resolution_status', [PdfComment::STATUS_OPEN, PdfComment::STATUS_ADDRESSED])
-            ->orderBy('page_number')
-            ->get();
+        $validated = $request->validate([
+            'source_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'source_ids.*' => ['required', 'string', 'max:120'],
+        ]);
 
-        // Format: konten dulu, halaman di belakang (`komentar | Hal. N`).
-        $pageLabel = fn ($page) => filled($page) ? 'Hal. '.$page : 'Tanpa halaman';
-        $lines = $comments->map(function ($c, $i) use ($pageLabel) {
-            $line = ($i + 1).'. '.$c->comment.' | '.$pageLabel($c->page_number);
-            // Thread balasan dua arah (model replies + kolom legacy `reply`
-            // untuk balasan mahasiswa pertama) agar tanya-jawab tidak hilang.
-            // Urutan & dedupe mengikuti repliesForViewer() agar sama dengan viewer.
-            $seenBodies = [];
-            foreach ($c->replies as $reply) {
-                $replyRole = $reply->user && $reply->user->isDosen() ? 'dosen' : 'mahasiswa';
-                $line .= "\n".'   → dibalas '.$replyRole.': '.$reply->body;
-                $seenBodies[] = [$reply->user_id, $reply->body];
-            }
-            if ($c->reply && ! collect($seenBodies)->contains(fn ($seen) => $seen[1] === $c->reply)) {
-                $line .= "\n".'   → dibalas mahasiswa: '.$c->reply;
-            }
+        try {
+            $result = DB::transaction(function () use ($logbook, $user, $validated, $rounds, $catalog) {
+                $programId = (int) $logbook->mahasiswa_ta_id;
+                $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
+                $fresh = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
 
-            return $line;
-        });
+                if (! app(\App\Policies\LogbookEntryPolicy::class)->isReviewer($user, $fresh)) {
+                    abort(403);
+                }
+                if (! $ta || ! in_array($ta->status_ta, ['aktif', 'pending_approval'], true)) {
+                    abort(403, 'Program belum aktif atau ditolak.');
+                }
+                if ($fresh->status !== LogbookEntry::STATUS_SUBMITTED) {
+                    throw new LogbookConflictException('Entri sudah diputuskan.');
+                }
+                $fresh->setRelation('mahasiswaTa', $ta);
+                $fresh->loadMissing('parentEntry');
 
-        // Balasan dosen per baris kartu Jawaban Mahasiswa (lihat
-        // LogbookController::saveJawabanReply) ikut dirangkum.
-        $lineNo = $comments->count();
-        foreach (collect($logbook->riwayat_perbaikan ?? [])->values() as $row) {
-            if (empty($row['dosen_reply'])) {
-                continue;
-            }
-            $lineNo++;
-            $lines->push($lineNo.'. '.($row['komentar_dosen'] ?? '—')
-                .' → '.($row['perbaikan'] ?? '—')
-                .' → '.$row['dosen_reply']
-                .' | '.$pageLabel($row['halaman'] ?? null));
+                $available = $catalog->catalog($fresh, $user);
+                $selected = $catalog->selected($available['sources'], $validated['source_ids']);
+                $composed = $catalog->compose($selected);
+                $cycle = $rounds->cycle($fresh);
+
+                $draft = ReviewDraft::where('logbook_entry_id', $fresh->id)
+                    ->where('user_id', $user->id)
+                    ->where('cycle', $cycle)
+                    ->first();
+                $versionRow = \App\Models\ReviewDraftVersion::where('logbook_entry_id', $fresh->id)
+                    ->where('user_id', $user->id)
+                    ->where('cycle', $cycle)
+                    ->lockForUpdate()
+                    ->first();
+                $currentVersion = max((int) ($versionRow?->version ?? 0), (int) ($draft?->version ?? 0));
+                $newVersion = $currentVersion + 1;
+                if ($versionRow) {
+                    $versionRow->update(['version' => $newVersion]);
+                } else {
+                    \App\Models\ReviewDraftVersion::create([
+                        'logbook_entry_id' => $fresh->id,
+                        'user_id' => $user->id,
+                        'cycle' => $cycle,
+                        'version' => $newVersion,
+                    ]);
+                }
+
+                $existing = (string) ($draft?->feedback_dosen ?? '');
+                $kept = rtrim($existing);
+                $nextText = $kept === '' ? $composed : $kept."\n\n".$composed;
+
+                if ($draft) {
+                    $draft->update([
+                        'feedback_dosen' => $nextText,
+                        'version' => $newVersion,
+                    ]);
+                } else {
+                    $draft = ReviewDraft::create([
+                        'logbook_entry_id' => $fresh->id,
+                        'user_id' => $user->id,
+                        'cycle' => $cycle,
+                        'version' => $newVersion,
+                        'feedback_dosen' => $nextText,
+                        'review_decision' => null,
+                        'archive_reason' => null,
+                    ]);
+                }
+
+                return [
+                    'appended' => $composed,
+                    'feedback_dosen' => $nextText,
+                    'draft_version' => $newVersion,
+                    'review_cycle' => $cycle,
+                    'saved_at' => $draft->fresh()?->updated_at?->toIso8601String(),
+                ];
+            });
+        } catch (LogbookConflictException $e) {
+            $fresh = $logbook->fresh() ?? $logbook;
+
+            return response()->json([
+                'ok' => false,
+                'conflict' => true,
+                'message' => $e->getMessage(),
+                'entry_id' => $fresh->id,
+                'draft_version' => $catalog->draftSnapshot($fresh, $user)['draft_version'],
+                'review_cycle' => $rounds->cycle($fresh),
+            ], 409);
         }
 
-        if ($lines->isEmpty()) {
+        return response()->json(array_merge(['ok' => true], $result));
+    }
+
+    /**
+     * Kontrak lama: compile feedback otomatis dari anotasi PDF milik reviewer
+     * yang login (bukan anotasi mahasiswa/dosen lain), kini termasuk catatan
+     * berstatus selesai, tangent dosen pada catatan mahasiswa, serta balasan
+     * per baris — disimpan ke session untuk halaman Quick Review lama.
+     */
+    public function buildFeedbackFromComments(Request $request, LogbookEntry $logbook, FeedbackSourceCatalog $catalog): JsonResponse
+    {
+        $this->authorize('review', $logbook);
+
+        $fresh = $logbook->fresh() ?? $logbook;
+        $fresh->loadMissing(['mahasiswaTa.mahasiswa', 'parentEntry']);
+        $feedback = $catalog->composeAll($fresh, $request->user());
+
+        if ($feedback === '') {
             return response()->json(['feedback' => '']);
         }
 
-        $feedback = $lines->implode("\n");
-
-        // Simpan ke session untuk dipakai di quick review.
+        // Simpan ke session untuk dipakai di quick review (kontrak lama).
         $request->session()->put('feedback_draft', $feedback);
         $request->session()->put('feedback_draft_entry_id', $logbook->id);
 

@@ -95,9 +95,9 @@
                 const response = await fetch(buildBtn.dataset.buildUrl, {method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Accept': 'application/json'}, credentials: 'same-origin'});
                 if (!response.ok) throw new Error();
                 const result = await response.json();
-                if (!result.feedback) { window.alert('Tidak ada anotasi yang belum selesai.'); return; }
+                if (!result.feedback) { window.alert('Belum ada catatan atau tanggapan Anda untuk disusun menjadi umpan balik.'); return; }
                 fillFeedback(result.feedback);
-            } catch (e) { window.alert('Gagal memuat anotasi.'); }
+            } catch (e) { window.alert('Gagal memuat pilihan umpan balik. Coba lagi.'); }
             finally { this.disabled = false; }
         });
 

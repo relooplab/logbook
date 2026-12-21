@@ -58,7 +58,7 @@
     };
     // Sumber dosen hanya dari ID eksplisit (komentar_comment_id) yang sah
     // menurut aturan bukti server; anotasi mahasiswa adalah bukti, bukan sumber.
-    $sourceStatusLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Selesai'];
+    $sourceStatusLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Ditinjau'];
     $ackLabel = function ($r) {
         if (empty($r['dosen_reply_ack'])) return null;
         if (empty($r['dosen_reply_ack_at'])) return 'Sudah ditindaklanjuti';
@@ -146,7 +146,7 @@
                                         class="inline-flex min-h-9 items-center px-3 py-1.5 rounded-lg bg-brand/10 text-brand text-xs font-semibold hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Simpan</button>
                                     @if ($rowSrc && $rowSrc->resolution_status !== \App\Models\PdfComment::STATUS_RESOLVED)
                                         <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-text-secondary">
-                                            <input type="checkbox" data-jawaban-resolve class="w-4 h-4 accent-brand"> Tandai selesai di PDF
+                                            <input type="checkbox" data-jawaban-resolve class="w-4 h-4 accent-brand"> Tandai sebagai ditinjau
                                         </label>
                                     @endif
                                     <span class="hidden text-[11px] text-text-secondary" data-jawaban-status role="status" aria-live="polite"></span>

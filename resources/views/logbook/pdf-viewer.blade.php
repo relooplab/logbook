@@ -37,6 +37,16 @@
         @else
             null
         @endif ,
+        feedbackSourcesUrl: @if (auth()->user()->can('review', $logbook))
+            @json(route("quick-review.feedback-sources", $logbook))
+        @else
+            null
+        @endif ,
+        feedbackDraftUrl: @if (auth()->user()->can('review', $logbook))
+            @json(route("quick-review.feedback-draft", $logbook))
+        @else
+            null
+        @endif ,
         canReview: @json(auth()->user()->can('review', $logbook)),
         canDiscuss: @json($logbook->mahasiswaTa?->user_id === auth()->id() || auth()->user()->can('isReviewer', $logbook)),
         isOwner: @json(auth()->user()->isMahasiswa() && $logbook->mahasiswaTa?->isMember(auth()->user())),

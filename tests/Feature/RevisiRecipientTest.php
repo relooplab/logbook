@@ -307,7 +307,7 @@ class RevisiRecipientTest extends TestCase
         $this->assertSame(1, $this->penguji->fresh()->notifications()->count());
         $this->assertSame(1, $this->pembimbing->fresh()->notifications()->count());
 
-        $this->actingAs($this->penguji)->get(route('logbook.show', $entry))->assertOk()->assertSee('Keputusan Review');
+        $this->actingAs($this->penguji)->get(route('logbook.show', $entry))->assertOk()->assertSee('Keputusan Peninjauan');
         $this->actingAs($this->dosenLain)->post(route('logbook.approve', $entry))->assertForbidden();
         $this->actingAs($this->penguji)->post(route('logbook.approve', $entry))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_APPROVED, $entry->fresh()->status);

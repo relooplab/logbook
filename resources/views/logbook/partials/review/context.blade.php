@@ -16,7 +16,7 @@
     $olderAncestors = array_slice($chain, 1);
     $directComments = $directParent?->comments ?? collect();
     // Label sadar-aktor: tiap anotasi menyebut penulisnya (dosen/mahasiswa).
-    $resolutionLabels = ['open' => 'Perlu tindak lanjut', 'addressed' => 'Sudah ditanggapi', 'resolved' => 'Selesai'];
+    $resolutionLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Ditinjau'];
     $commentAuthor = fn ($c) => $c->user ? ($c->user->name.($c->user->isDosen() ? ' · dosen' : ' · mahasiswa')) : '—';
     // Hanya riwayat (induk + leluhur + pesan): anotasi sesi ini milik halaman
     // yang sedang dibuka, sudah terlihat lewat PDF viewer — tidak diulang di sini.
@@ -79,7 +79,7 @@
             <details class="mt-3 rounded-xl border border-dashed border-border px-4 py-3">
                 <summary class="cursor-pointer text-sm font-semibold text-text-primary">
                     Entri #{{ $ancestor->id }}{{ $ancestor->revision_round ? ' · Revisi ke-'.$ancestor->revision_round : '' }} — {{ $ancestorComments->count() }} komentar
-                    @if ($ancestorDone > 0)<span class="ml-1 text-xs font-normal text-text-secondary">{{ $ancestorDone }} selesai</span>@endif
+                    @if ($ancestorDone > 0)<span class="ml-1 text-xs font-normal text-text-secondary">{{ $ancestorDone }} ditinjau</span>@endif
                 </summary>
                 <div class="mt-3 overflow-x-auto rounded-xl border border-border">
                     <table class="w-full min-w-[560px] text-sm">

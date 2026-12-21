@@ -215,6 +215,8 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::post('/quick-review/{logbook}/revisi-next', [QuickReviewController::class, 'revisiNext'])->name('quick-review.revisi-next');
     Route::post('/quick-review/{logbook}/archive-next', [QuickReviewController::class, 'archiveNext'])->name('quick-review.archive-next');
     Route::post('/quick-review/{logbook}/build-feedback', [QuickReviewController::class, 'buildFeedbackFromComments'])->name('quick-review.build-feedback');
+    Route::get('/quick-review/{logbook}/feedback-sources', [QuickReviewController::class, 'feedbackSources'])->name('quick-review.feedback-sources');
+    Route::post('/quick-review/{logbook}/feedback-draft', [QuickReviewController::class, 'feedbackDraft'])->name('quick-review.feedback-draft');
 
     // ------------------------------------------------- antrean review bahan (gate dosen)
     Route::get('/review-bahan', [MaterialsReviewController::class, 'index'])->name('materials-review.index');
