@@ -16,7 +16,7 @@ import FeedbackPicker from './pdf/FeedbackPicker.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
-import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs } from './pdf/shellModel.js';
+import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './pdf/shellModel.js';
 import { useMarkerPins } from './pdf/useMarkerPins.js';
 import { capturePdfPosition, restorePdfPosition, captureSpreadAnchor, centerPdfSpread } from './pdf/viewPosition.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
@@ -1333,6 +1333,7 @@ function PdfViewerApp() {
       } : null}
       download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
       menuItems={menuItems}
+      shortcuts={shortcutsFor('viewer')}
       toolbar={(
         <PdfTools
           getUtils={() => utilsRef.current}

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\LogbookEntry;
 use App\Models\PdfComment;
 use App\Models\ReviewDraft;
+use App\Policies\LogbookEntryPolicy;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 /**
@@ -231,5 +232,64 @@ class FeedbackComposeTest extends AuditSmokeTest
             ->assertSee('feedbackSourcesUrl', false)
             ->assertSee('feedbackDraftUrl', false)
             ->assertDontSee('Jadikan Umpan Balik', false);
+    }
+
+    public function test_can_reply_dan_can_reopen_memeriksa_hak_reviewer_per_entri_rantai_multilevel(): void
+    {
+        $reviewer = \App\Models\User::create([
+            'name' => 'Dosen Cucu Rantai',
+            'email' => 'dosen-cucu-rantai-'.uniqid().'@test.com',
+            'password' => bcrypt('password'),
+        ]);
+        $reviewer->assignRole('dosen');
+
+        // Rantai: akar (dosen1) -> anak (dosen1) -> cucu (reviewer).
+        // Reviewer hanya reviewer cucu & anak (via dosen_id cucu), bukan akar.
+        $root = $this->makeEntry(LogbookEntry::STATUS_SUBMITTED, [
+            'topik' => 'Akar rantai umpan balik', 'dosen_id' => $this->dosen->id,
+        ]);
+        $child = $this->makeEntry(LogbookEntry::STATUS_SUBMITTED, [
+            'topik' => 'Anak rantai umpan balik',
+            'parent_entry_id' => $root->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'dosen_id' => $this->dosen->id,
+        ]);
+        $grandchild = $this->makeEntry(LogbookEntry::STATUS_SUBMITTED, [
+            'topik' => 'Cucu rantai umpan balik',
+            'parent_entry_id' => $child->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'dosen_id' => $reviewer->id,
+        ]);
+
+        $rootNote = $this->comment($root, $this->mhs->id, 'Catatan mahasiswa di akar rantai.', [
+            'page_number' => 2, 'resolution_status' => PdfComment::STATUS_RESOLVED, 'is_resolved' => true,
+        ]);
+        $childNote = $this->comment($child, $this->mhs->id, 'Catatan mahasiswa di anak rantai.', [
+            'page_number' => 3, 'resolution_status' => PdfComment::STATUS_RESOLVED, 'is_resolved' => true,
+        ]);
+
+        $policy = app(LogbookEntryPolicy::class);
+        $this->assertTrue($policy->isReviewer($reviewer, $grandchild));
+        $this->assertTrue($policy->isReviewer($reviewer, $child));
+        $this->assertFalse($policy->isReviewer($reviewer, $root));
+
+        $res = $this->actingAs($reviewer)->getJson(route('quick-review.feedback-sources', $grandchild))->assertOk();
+        $notes = collect($res->json('student_notes'));
+        $rootRow = $notes->firstWhere('id', $rootNote->id);
+        $childRow = $notes->firstWhere('id', $childNote->id);
+        $this->assertNotNull($rootRow);
+        $this->assertNotNull($childRow);
+        $this->assertFalse($rootRow['can_reply']);
+        $this->assertFalse($rootRow['can_reopen']);
+        $this->assertTrue($childRow['can_reply']);
+        $this->assertTrue($childRow['can_reopen']);
+
+        // Endpoint memang menolak aksi pada catatan leluhur dan menerima pada anak.
+        $this->actingAs($reviewer)->postJson(route('pdf-comments.reply', $rootNote), [
+            'reply' => 'Balasan tidak sah di akar.',
+        ])->assertForbidden();
+        $this->actingAs($reviewer)->postJson(route('pdf-comments.reply', $childNote), [
+            'reply' => 'Balasan sah di anak rantai.',
+        ])->assertOk();
     }
 }

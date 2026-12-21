@@ -35,6 +35,12 @@ function isTyping(element) {
     && (element.isContentEditable || !!element.closest('input, textarea, select, [contenteditable="true"]'));
 }
 
+function getMenuItems(menuRoot) {
+  if (!menuRoot || typeof menuRoot.querySelectorAll !== 'function') return [];
+  return Array.from(menuRoot.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]'))
+    .filter((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && el.tabIndex !== -1);
+}
+
 function useIsNarrow(breakpoint = 960) {
   const [narrow, setNarrow] = useState(() => {
     try { return window.matchMedia(`(max-width: ${breakpoint}px)`).matches; } catch (e) { return false; }
@@ -98,7 +104,7 @@ function useFullscreen() {
   return { full, toggle };
 }
 
-function ShortcutsDialog({ onClose }) {
+function ShortcutsDialog({ onClose, items = SHORTCUT_ITEMS }) {
   const ref = useRef(null);
   const closeRef = useRef(null);
   useEffect(() => {
@@ -147,8 +153,8 @@ function ShortcutsDialog({ onClose }) {
           </button>
         </div>
         <dl className="annotation-room__shortcuts">
-          {SHORTCUT_ITEMS.map((item) => (
-            <div key={item.keys} className="annotation-room__shortcut-row">
+          {items.map((item) => (
+            <div key={item.key || item.keys} className="annotation-room__shortcut-row">
               <dt><kbd>{item.keys}</kbd></dt>
               <dd>{item.label}</dd>
             </div>
@@ -185,6 +191,7 @@ export default function AnnotationRoom({
   compare = null,
   download = null,
   menuItems = [],
+  shortcuts = SHORTCUT_ITEMS,
   children,
   overlay = null,
   hidden = false,
@@ -327,6 +334,41 @@ export default function AnnotationRoom({
     return () => document.removeEventListener('mousedown', onDown, true);
   }, [menuOpen]);
 
+  // Menu ⋯: fokus awal ke item pertama saat dibuka.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const raf = window.requestAnimationFrame(() => {
+      const items = getMenuItems(menuRef.current);
+      (items[0] || menuRef.current)?.focus?.({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [menuOpen]);
+
+  const restoreMenuFocus = useCallback(() => {
+    window.requestAnimationFrame(() => menuBtnRef.current?.focus?.({ preventScroll: true }));
+  }, []);
+
+  const runMenuAction = useCallback((action) => {
+    setMenuOpen(false);
+    action?.();
+    restoreMenuFocus();
+  }, [restoreMenuFocus]);
+
+  const onMenuKeyDown = useCallback((event) => {
+    const items = getMenuItems(menuRef.current);
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    let next = null;
+    if (event.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = idx <= 0 ? items.length - 1 : idx - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    items[next]?.focus?.({ preventScroll: true });
+  }, []);
+
   // Pintasan ? membuka dialog pintasan (tidak saat mengetik).
   useEffect(() => {
     if (hidden) return undefined;
@@ -379,8 +421,7 @@ export default function AnnotationRoom({
 
   const runMenuItem = (item) => {
     if (item.disabled) return;
-    setMenuOpen(false);
-    item.onClick?.();
+    runMenuAction(item.onClick);
   };
 
   return (
@@ -466,14 +507,14 @@ export default function AnnotationRoom({
                   </span>
                 </button>
                 {menuOpen ? (
-                  <div ref={menuRef} className="annotation-room__menu" role="menu" aria-label="Menu lainnya" data-room-menu>
+                  <div ref={menuRef} className="annotation-room__menu" role="menu" aria-label="Menu lainnya" data-room-menu onKeyDown={onMenuKeyDown}>
                     {compareAvailable ? (
                       <button
                         type="button"
                         role="menuitem"
                         data-tool="toggle-compare"
                         aria-pressed={!!compare.active}
-                        onClick={() => { setMenuOpen(false); compare.onToggle?.(); }}
+                        onClick={() => runMenuAction(compare.onToggle)}
                         className={`annotation-room__menu-item${compare.active ? ' annotation-room__menu-item--on' : ''}`}
                       >
                         <FileText className="h-4 w-4" aria-hidden="true" />
@@ -487,7 +528,7 @@ export default function AnnotationRoom({
                         href={download.href}
                         target={download.target || '_blank'}
                         rel="noopener"
-                        onClick={() => setMenuOpen(false)}
+                        onClick={() => { setMenuOpen(false); restoreMenuFocus(); }}
                         className="annotation-room__menu-item"
                         title={downloadLabel}
                       >
@@ -506,7 +547,7 @@ export default function AnnotationRoom({
                             href={item.href}
                             target={item.target || undefined}
                             rel="noopener"
-                            onClick={() => setMenuOpen(false)}
+                            onClick={() => { setMenuOpen(false); restoreMenuFocus(); }}
                             className="annotation-room__menu-item"
                             title={item.title || item.label}
                           >
@@ -533,11 +574,11 @@ export default function AnnotationRoom({
                       );
                     })}
                     {(compareAvailable || (download && download.href) || menuItems.length) ? <hr className="annotation-room__menu-sep" /> : null}
-                    <button type="button" role="menuitem" data-tool="fullscreen" onClick={() => { setMenuOpen(false); fullscreen.toggle(); }} className="annotation-room__menu-item">
+                    <button type="button" role="menuitem" data-tool="fullscreen" onClick={() => runMenuAction(fullscreen.toggle)} className="annotation-room__menu-item">
                       {fullscreen.full ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
                       <span>{fullscreen.full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
                     </button>
-                    <button type="button" role="menuitem" data-tool="theme" onClick={() => { setMenuOpen(false); theme.toggle(); }} className="annotation-room__menu-item">
+                    <button type="button" role="menuitem" data-tool="theme" onClick={() => runMenuAction(theme.toggle)} className="annotation-room__menu-item">
                       {theme.light ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
                       <span>Tema {theme.light ? 'gelap' : 'terang'}</span>
                     </button>
@@ -603,7 +644,7 @@ export default function AnnotationRoom({
           )}
         </div>
 
-        {shortcutsOpen ? <ShortcutsDialog onClose={closeShortcuts} /> : null}
+        {shortcutsOpen ? <ShortcutsDialog onClose={closeShortcuts} items={shortcuts} /> : null}
         {overlay}
       </section>
     </RoomContext.Provider>

@@ -508,6 +508,22 @@
     font-size: 12px;
     color: rgb(var(--text-secondary));
 }
+button.annotation-card__head {
+    width: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font-family: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 8px;
+}
+button.annotation-card__head:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+}
 .annotation-avatar {
     width: 22px;
     height: 22px;

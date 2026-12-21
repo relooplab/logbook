@@ -48,6 +48,22 @@ export default function PdfTools({
   const searchInputRef = useRef(null);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const zoomGroupRef = useRef(null);
+  const [isMobile, setIsMobile] = useState(() => {
+    try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; }
+  });
+
+  useEffect(() => {
+    let mq;
+    try { mq = window.matchMedia('(max-width: 767px)'); } catch (e) { return undefined; }
+    const onChange = (event) => setIsMobile(!!event.matches);
+    onChange(mq);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else if (mq.removeListener) mq.removeListener(onChange);
+    };
+  }, []);
 
   const [zoomText, setZoomText] = useState(() => zoomLabel(scale));
   const zoomFocusedRef = useRef(false);
@@ -384,6 +400,8 @@ export default function PdfTools({
           className="pdf-tools__zoom-select"
           data-tool="zoom-select"
           aria-label="Pilihan zoom PDF"
+          aria-hidden={isMobile ? 'true' : undefined}
+          tabIndex={isMobile ? -1 : undefined}
           value={zoomSelectValue}
           onChange={(event) => {
             const value = event.target.value;

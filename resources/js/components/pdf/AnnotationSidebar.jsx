@@ -32,21 +32,22 @@ function initials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function PageGroup({ pageNumber, highlightCount, children }) {
+function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) {
   const [isOpen, setIsOpen] = useState(true);
+  const open = forceOpen || isOpen;
   return (
     <div className="annotation-group">
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        aria-expanded={isOpen}
+        aria-expanded={open}
         className="annotation-group__head"
       >
         <span>Halaman {pageNumber}</span>
         <span className="annotation-group__count">{highlightCount}</span>
-        <ChevronDown className={`h-3.5 w-3.5 annotation-group__chev${isOpen ? '' : ' annotation-group__chev--closed'}`} aria-hidden="true" />
+        <ChevronDown className={`h-3.5 w-3.5 annotation-group__chev${open ? '' : ' annotation-group__chev--closed'}`} aria-hidden="true" />
       </button>
-      {isOpen ? <div className="annotation-group__cards">{children}</div> : null}
+      {open ? <div className="annotation-group__cards">{children}</div> : null}
     </div>
   );
 }
@@ -108,20 +109,25 @@ function HighlightCard({
 
   return (
     <div
-      onClick={() => onOpen(a)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(a); } }}
-      tabIndex={0}
-      role="button"
-      aria-label={`Buka catatan ${author} halaman ${a.page}`}
+      onClick={(e) => {
+        const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
+        if (target?.closest('button, a, textarea, input, select, [role="menu"]')) return;
+        onOpen(a);
+      }}
       className={`annotation-card group${isActive ? ' annotation-card--sel' : ''}`}
       data-annotation-card={a.id}
     >
-      <div className="annotation-card__head">
+      <button
+        type="button"
+        className="annotation-card__head"
+        aria-label={`Buka catatan ${author} halaman ${a.page}`}
+        onClick={(e) => { e.stopPropagation(); onOpen(a); }}
+      >
         <span className={`annotation-avatar annotation-avatar--${who}`} aria-hidden="true">{initials(author)}</span>
         <span className="annotation-card__author">{author}</span>
         <span className="annotation-card__meta">· {type.label} #{markerNumber ?? a.id}</span>
         <span className={STATUS_CLASS[a.resolutionStatus] || STATUS_CLASS.open}>{status.label}</span>
-      </div>
+      </button>
 
       {a.type === 'text' && a.quote && (
         <p className="annotation-card__quote">“{a.quote}”</p>
@@ -407,7 +413,12 @@ export default function AnnotationSidebar({
           </div>
         ) : sortBy === 'page' ? (
           pages.map((p) => (
-            <PageGroup key={p} pageNumber={p} highlightCount={byPage[p].length}>
+            <PageGroup
+              key={p}
+              pageNumber={p}
+              highlightCount={byPage[p].length}
+              forceOpen={byPage[p].some((a) => String(a.id) === String(scrolledId))}
+            >
               {byPage[p].map(renderCard)}
             </PageGroup>
           ))

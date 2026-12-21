@@ -26,7 +26,8 @@ import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
-import { primaryAction as resolvePrimaryAction, shellTabs } from './components/pdf/shellModel.js';
+import { appendDraftText } from './components/pdf/feedbackModel.js';
+import { primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
@@ -1134,14 +1135,26 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const onFeedbackAppended = useCallback((data) => {
     if (!data) return;
-    if (typeof data.feedback_dosen === 'string') {
-      setRevisiMessage(data.feedback_dosen);
-      setRevisiSaved(data.feedback_dosen);
+    const serverText = typeof data.feedback_dosen === 'string' ? data.feedback_dosen : null;
+    const localDirty = revisiMessage !== revisiSaved;
+    if (localDirty) {
+      // Teks manual lokal belum tersimpan di server: pertahankan dan
+      // gabungkan hanya tambahan dari pemilih; status tetap belum tersimpan.
+      const localText = revisiMessage ?? '';
+      const addition = typeof data.appended === 'string' ? data.appended : '';
+      setRevisiMessage(addition ? appendDraftText(localText, addition) : localText);
+      if (serverText !== null) setRevisiSaved(serverText);
+      setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
+    } else {
+      if (serverText !== null) {
+        setRevisiMessage(serverText);
+        setRevisiSaved(serverText);
+      }
+      setDraftStatus('Draf tersimpan');
     }
     if (data.draft_version != null) setDraftVersion(Number(data.draft_version));
-    setDraftStatus('Draf tersimpan');
     setDecisionError(null);
-  }, []);
+  }, [revisiMessage, revisiSaved]);
 
   // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
@@ -1650,6 +1663,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
               requestScroll();
             },
           } : null}
+          shortcuts={shortcutsFor('dosen')}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
           toolbar={toolbar}
           overlay={feedbackPicker}

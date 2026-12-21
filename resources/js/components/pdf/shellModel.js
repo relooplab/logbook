@@ -49,13 +49,19 @@ export function markerNumbers(annotations = []) {
 }
 
 export const SHORTCUT_ITEMS = [
-  { keys: 'T', label: 'Mode Teks (blok tulisan)' },
-  { keys: 'A', label: 'Mode Area (seret kotak)' },
-  { keys: 'Ctrl+F', label: 'Cari di PDF' },
-  { keys: 'Enter', label: 'Simpan komentar / hasil berikutnya' },
-  { keys: 'Shift+Enter', label: 'Baris baru pada komentar' },
-  { keys: 'J / K', label: 'Pindah ke catatan berikutnya / sebelumnya' },
-  { keys: 'Alt+← / Alt+→', label: 'Pindah poin peninjauan' },
-  { keys: 'Esc', label: 'Tutup panel, dialog, atau pencarian' },
-  { keys: '?', label: 'Buka pintasan papan ketik' },
+  { key: 'mode-text', keys: 'T', label: 'Mode Teks (blok tulisan)', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'mode-area', keys: 'A', label: 'Mode Area (seret kotak)', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'search', keys: 'Ctrl+F', label: 'Cari di PDF', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'save-enter', keys: 'Enter', label: 'Simpan komentar / hasil berikutnya', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'newline', keys: 'Shift+Enter', label: 'Baris baru pada komentar', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'next-prev-note', keys: 'J / K', label: 'Pindah ke catatan berikutnya / sebelumnya', contexts: ['mahasiswa'] },
+  { key: 'next-prev-point', keys: 'Alt+← / Alt+→', label: 'Pindah poin peninjauan', contexts: ['dosen'] },
+  { key: 'close', keys: 'Esc', label: 'Tutup panel, dialog, atau pencarian', contexts: ['viewer', 'mahasiswa', 'dosen'] },
+  { key: 'shortcuts', keys: '?', label: 'Buka pintasan papan ketik', contexts: ['viewer', 'mahasiswa', 'dosen'] },
 ];
+
+/** Daftar pintasan yang benar-benar berfungsi untuk konteks ruang tersebut. */
+export function shortcutsFor(context) {
+  const allowed = context === 'mahasiswa' || context === 'dosen' ? context : 'viewer';
+  return SHORTCUT_ITEMS.filter((item) => !item.contexts || item.contexts.includes(allowed));
+}

@@ -286,15 +286,17 @@ export default function FeedbackPicker({
       </div>
       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{note.body}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => { setReplyNoteId(note.id); setReplyText(''); setActionError(null); }}
-          disabled={busyNote === note.id || !replyUrl}
-          className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
-        >
-          <Reply className="h-3 w-3" aria-hidden="true" /> Beri tanggapan
-        </button>
-        {(note.can_reopen || note.status === 'resolved') && (
+        {note.can_reply !== false && (
+          <button
+            type="button"
+            onClick={() => { setReplyNoteId(note.id); setReplyText(''); setActionError(null); }}
+            disabled={busyNote === note.id || !replyUrl}
+            className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
+          >
+            <Reply className="h-3 w-3" aria-hidden="true" /> Beri tanggapan
+          </button>
+        )}
+        {(note.can_reopen === true || (note.can_reopen == null && note.status === 'resolved')) && (
           <button
             type="button"
             onClick={() => reopenNote(note)}

@@ -25,7 +25,7 @@ import {
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
-import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs } from './components/pdf/shellModel.js';
+import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import {
   buildPayloadFromSelection,
@@ -1445,6 +1445,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           onPanelOpenChange={setPanelOpen}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
           menuItems={menuItems}
+          shortcuts={shortcutsFor('mahasiswa')}
           toolbar={toolbar}
           overlay={contextDialog}
         >

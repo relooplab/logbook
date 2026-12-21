@@ -5,6 +5,7 @@ namespace App\Support\Logbook;
 use App\Models\LogbookEntry;
 use App\Models\PdfComment;
 use App\Models\User;
+use App\Policies\LogbookEntryPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -141,6 +142,8 @@ class FeedbackSourceCatalog
                 continue;
             }
             $status = $comment->resolution_status ?: ($comment->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
+            $commentEntry = $entriesById[(int) $comment->logbook_entry_id] ?? $entry;
+            $canReviewEntry = app(LogbookEntryPolicy::class)->isReviewer($viewer, $commentEntry);
             $studentNotes[] = [
                 'id' => (int) $comment->id,
                 'body' => $comment->comment,
@@ -149,8 +152,8 @@ class FeedbackSourceCatalog
                 'version' => $comment->file_version !== null ? (int) $comment->file_version : (int) ($entriesById[(int) $comment->logbook_entry_id]->file_version ?? 1),
                 'status' => $status,
                 'status_label' => $this->statusLabel($status),
-                'can_reply' => true,
-                'can_reopen' => $status === PdfComment::STATUS_RESOLVED,
+                'can_reply' => $canReviewEntry,
+                'can_reopen' => $canReviewEntry && $status === PdfComment::STATUS_RESOLVED,
                 'replied_by_me' => $comment->replies->contains(fn ($r) => (int) $r->user_id === (int) $viewer->id),
             ];
             foreach ($comment->replies as $reply) {
