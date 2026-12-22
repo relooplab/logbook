@@ -4,6 +4,8 @@
  * urutan array, atau meminjam koordinat poin dari versi lain.
  */
 
+import { pointSelectionKey } from './notesModel.js';
+
 function sameId(a, b) {
   if (a == null || b == null) return false;
   return Number(a) === Number(b);
@@ -34,6 +36,8 @@ export function requestHighlightsForDoc(point, docId) {
       location: req.location || null,
       text: req.text || point.text || '',
       pointId: point.point_id ?? null,
+      pointKey: pointSelectionKey(point),
+      sourceCommentId: req.source_comment_id ?? null,
       source: 'request',
     });
   });
@@ -56,6 +60,8 @@ export function responseHighlightsForDoc(point, docId) {
       location: resp.location,
       text: resp.reason || point.text || '',
       pointId: point.point_id ?? null,
+      pointKey: pointSelectionKey(point),
+      annotationId: resp.annotation_id ?? null,
       source: 'response',
     });
   });
@@ -85,6 +91,8 @@ export function docHighlights(points, docId, entryId) {
         location: point.location || null,
         text: point.text || '',
         pointId: point.point_id ?? null,
+        pointKey: pointSelectionKey(point),
+        sourceCommentId: point.source_comment_id ?? null,
         source: 'origin',
       });
     }
@@ -108,6 +116,8 @@ export function targetForDoc(point, docId, entryId) {
       location: point.location || null,
       text: point.text || '',
       pointId: point.point_id ?? null,
+      pointKey: pointSelectionKey(point),
+      sourceCommentId: point.source_comment_id ?? null,
       source: 'origin',
     };
   }

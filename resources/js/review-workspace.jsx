@@ -24,8 +24,13 @@ import {
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
+import OutlinePane from './components/pdf/OutlinePane.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
+import useNoteDrafts from './components/pdf/useNoteDrafts.js';
+import useSpreadMode from './components/pdf/useSpreadMode.js';
+import { viewMenuItems } from './components/pdf/viewMenu.jsx';
 import {
   STALE_DRAFT_MESSAGE,
   DRAFT_REQUEST_TIMEOUT_MS,
@@ -44,12 +49,13 @@ import {
   shouldShowConflictArchive,
   useServerResult,
 } from './components/pdf/draftConflict.js';
-import { primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
+import { primaryAction as resolvePrimaryAction, markerNumbers, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
   buildPayloadFromSelection,
   statusColor,
+  toAnnotation,
 } from './components/pdf/annotationAdapter.js';
 import { correctAreaSelection } from './components/pdf/areaPosition.js';
 import {
@@ -84,7 +90,17 @@ import {
 import { compareAvailable, compareTargets } from './review/compare.js';
 import { docHighlights, targetForDoc } from './review/evidenceMap.js';
 import { draftMatchesSent, unsavedWorkReasons, shouldGuardNavigation } from './review/draftGuard.js';
-import { lastPointKey, loadLastPoint, saveLastPoint } from './student/shortcuts.js';
+import {
+  activeAnnotationIdFor,
+  annotationSelectionKey,
+  decodeStoredSelection,
+  encodeStoredSelection,
+  mergeActiveHighlights,
+  pointIsActive,
+  pointLinkedAnnotationId,
+  pointSelectionKey,
+} from './review/notesModel.js';
+import { lastPointKey } from './student/shortcuts.js';
 
 const NATIVE = 100;
 
@@ -130,12 +146,12 @@ function highlightFromLocation(id, page, location, text) {
 function HighlightBody({ metaById, onOpen }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = metaById[String(highlight.id)];
-  const color = statusColor(meta?.tone === 'accepted' ? 'resolved' : meta?.tone === 'blocked' ? 'open' : 'addressed');
+  const color = meta?.color || statusColor('addressed');
   const open = () => {
     try {
       if (window.getSelection && !window.getSelection().isCollapsed) return;
     } catch (e) { /* abaikan */ }
-    if (meta?.pointId != null) onOpen?.(meta.pointId);
+    if (meta) onOpen?.(meta);
   };
   if (highlight.type === 'text') {
     return (
@@ -152,10 +168,11 @@ function HighlightBody({ metaById, onOpen }) {
 }
 
 function PdfPane({
-  docKey, url, highlights, metaById, readOnly, areaMode, utilsRefs, paneRefs, onOpenPoint, selectionTip,
-  scale, onScaleChange, onPageChange, onUtilsReady,
+  docKey, url, highlights, metaById, readOnly, areaMode, utilsRefs, paneRefs, onOpenHighlight, selectionTip,
+  scale, onScaleChange, onPageChange, onUtilsReady, leftOpen, onLeftOpenChange, isNarrow, activePane,
 }) {
   const readyRef = useRef(null);
+  const utilsRef = useRef(null);
   return (
     <div
       ref={(el) => { if (paneRefs) paneRefs.current[docKey] = el; }}
@@ -184,27 +201,39 @@ function PdfPane({
           {(pdfDocument) => (
             <>
               <PdfPagesProbe pdfDocument={pdfDocument} onPages={(n) => onPageChange?.(docKey, 1, n)} />
-              <PdfHighlighter
-                pdfDocument={pdfDocument}
-                highlights={highlights}
-                enableAreaSelection={() => !readOnly && !!areaMode}
-                areaSelectionMode={!readOnly && !!areaMode}
-                pdfScaleValue={scale}
-                onPageChange={(p) => onPageChange?.(docKey, Number(p) || 1, pdfDocument.numPages || 0)}
-                onZoomChange={(value) => onScaleChange?.(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
-                onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
-                utilsRef={(u) => {
-                  if (utilsRefs) utilsRefs.current[docKey] = u;
-                  if (u && readyRef.current !== u) {
-                    readyRef.current = u;
-                    onUtilsReady?.(docKey);
-                  }
-                }}
-                selectionTip={readOnly ? null : selectionTip}
-                style={{ height: '100%' }}
-              >
-                <HighlightBody metaById={metaById} onOpen={onOpenPoint} />
-              </PdfHighlighter>
+              <div className="relative flex h-full w-full">
+                <OutlinePane
+                  pdfDocument={pdfDocument}
+                  utilsRef={utilsRef}
+                  open={!!leftOpen && !!activePane}
+                  onOpenChange={onLeftOpenChange}
+                  isMobile={!!isNarrow}
+                />
+                <div className="relative min-w-0 flex-1">
+                  <PdfHighlighter
+                    pdfDocument={pdfDocument}
+                    highlights={highlights}
+                    enableAreaSelection={() => !readOnly && !!areaMode}
+                    areaSelectionMode={!readOnly && !!areaMode}
+                    pdfScaleValue={scale}
+                    onPageChange={(p) => onPageChange?.(docKey, Number(p) || 1, pdfDocument.numPages || 0)}
+                    onZoomChange={(value) => onScaleChange?.(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
+                    onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
+                    utilsRef={(u) => {
+                      if (utilsRefs) utilsRefs.current[docKey] = u;
+                      utilsRef.current = u;
+                      if (u && readyRef.current !== u) {
+                        readyRef.current = u;
+                        onUtilsReady?.(docKey);
+                      }
+                    }}
+                    selectionTip={readOnly ? null : selectionTip}
+                    style={{ height: '100%' }}
+                  >
+                    <HighlightBody metaById={metaById} onOpen={onOpenHighlight} />
+                  </PdfHighlighter>
+                </div>
+              </div>
             </>
           )}
         </PdfLoader>
@@ -382,9 +411,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [documents, setDocuments] = useState(initialProj.documents || []);
   const [token, setToken] = useState(initialProj.entry?.review_token || '');
   const [stateVersion, setStateVersion] = useState(Number(initialProj.entry?.review_state_version || 0));
+  const commentsUrl = urls.comments
+    || ((initialProj.documents || []).find((d) => Number(d.entry_id) === Number(entryId))?.comments_url || '');
 
   const [filter, setFilter] = useState('semua');
-  const [activePointId, setActivePointId] = useState(null);
+  const [activeKey, setActiveKey] = useState(null);
+  const [annotations, setAnnotations] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(true);
+  const [commentsError, setCommentsError] = useState(null);
+  const [commentActionError, setCommentActionError] = useState(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [locationNotice, setLocationNotice] = useState(null);
+  const commentsSeqRef = useRef(0);
+  const noteDrafts = useNoteDrafts();
+  const [leftOpen, setLeftOpen] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [saveStates, setSaveStates] = useState({});
   const [pointErrors, setPointErrors] = useState({});
@@ -397,6 +437,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [utilsTick, setUtilsTick] = useState(0);
   const [showOldMarks, setShowOldMarks] = useState(true);
   const [syncOn, setSyncOn] = useState(true);
+  const [navSyncPaused, setNavSyncPaused] = useState(false);
   const [lockInputA, setLockInputA] = useState('');
   const [lockInputB, setLockInputB] = useState('');
   const [flowBusy] = useState(false);
@@ -447,6 +488,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const paneRefs = useRef({});
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
   const revisiMessageRef = useRef(revisiMessage);
   revisiMessageRef.current = revisiMessage;
   const archiveReasonRef = useRef(archiveReason);
@@ -510,15 +553,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const oldDoc = compare.oldDoc || null;
   // Versi lama tetap ditampilkan walau mode Bandingkan ditutup.
   const showingOld = compare.available && oldDoc != null && Number(activeDoc) !== Number(entryId);
+  const activePoint = useMemo(() => {
+    if (!activeKey) return null;
+    const exact = points.find((p) => pointSelectionKey(p) === activeKey);
+    if (exact) return exact;
+    return points.find((p) => pointIsActive(p, activeKey)) || null;
+  }, [points, activeKey]);
   const activeTargets = useMemo(
-    () => (activePointId != null ? compareTargets(points.find((p) => Number(p.point_id) === Number(activePointId)), documents, entryId) : null),
-    [activePointId, points, documents, entryId],
+    () => (activePoint ? compareTargets(activePoint, documents, entryId) : null),
+    [activePoint, documents, entryId],
   );
   const oldId = oldDoc ? Number(oldDoc.entry_id) : null;
-  const compareEnabled = compareOpen && compare.available && !isNarrow;
+  const comparePaneVisible = compareOpen && compare.available;
+  const compareEnabled = comparePaneVisible && !isNarrow;
   const sync = useCompareSync({
     enabled: compareEnabled,
-    syncOn,
+    syncOn: syncOn && !navSyncPaused,
     onSyncChange: setSyncOn,
     getNewViewer: () => utilsRefs.current[Number(entryId)]?.getViewer?.(),
     getOldViewer: () => (oldId != null ? utilsRefs.current[oldId]?.getViewer?.() : null),
@@ -527,6 +577,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
     rebaseKey: scale,
   });
   const activeKeyDoc = showingOld ? oldId : (compareOpen && !isNarrow ? Number(entryId) : Number(activeDoc));
+  const { spreadOn, setSpreadOn } = useSpreadMode({
+    getUtils: () => (activeKeyDoc != null ? utilsRefs.current[activeKeyDoc] : utilsRefs.current[Number(entryId)]),
+    ready: utilsTick + docReadyTick,
+    docKey: activeKeyDoc,
+    enabled: !isNarrow && !comparePaneVisible,
+  });
   const activeUtils = activeKeyDoc != null ? utilsRefs.current[activeKeyDoc] : utilsRefs.current[Number(entryId)];
   const activePage = pageMeta[activeKeyDoc]?.page || 1;
   const activeNumPages = pageMeta[activeKeyDoc]?.numPages || 0;
@@ -629,6 +685,33 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return true;
   }, [urls.reviewData, fetchJson, applyProjection]);
 
+  const loadComments = useCallback(async () => {
+    if (!commentsUrl) {
+      setCommentsError('Gagal memuat catatan.');
+      setCommentsLoading(false);
+      return false;
+    }
+    const seq = commentsSeqRef.current + 1;
+    commentsSeqRef.current = seq;
+    setCommentsLoading(true);
+    setCommentsError(null);
+    const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
+    if (seq !== commentsSeqRef.current) return false;
+    if (!res.ok || !Array.isArray(data)) {
+      setCommentsError(data?.message || 'Gagal memuat catatan.');
+      setCommentsLoading(false);
+      return false;
+    }
+    setAnnotations(data.map(toAnnotation));
+    setCommentsLoading(false);
+    return true;
+  }, [commentsUrl, fetchJson]);
+
+  useEffect(() => {
+    if (!roomOpen) return;
+    loadComments();
+  }, [roomOpen, loadComments]);
+
   const handleConflict = useCallback(async (data, message) => {
     setDecisionError(message || data?.message || 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
     if (data?.review_token) {
@@ -638,7 +721,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
     }
     const refreshed = await refreshProjection();
     if (!refreshed) setReloadNote('Data server lebih baru — muat ulang halaman untuk melanjutkan.');
-  }, [refreshProjection, stateVersion]);
+    loadComments();
+  }, [refreshProjection, stateVersion, loadComments]);
 
   // --------------------------------------------------------------- penilaian
   const sendAssessment = useCallback(async (point, payload) => {
@@ -683,8 +767,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
     delete retryRef.current[pointId];
     setSaveStates((prev) => ({ ...prev, [pointId]: unchanged ? 'saved' : 'dirty' }));
     await refreshProjection();
+    loadComments();
     return true;
-  }, [urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection]);
+  }, [urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   const savePointAssessment = useCallback(async (point) => {
     const draft = drafts[point.point_id] || {};
@@ -743,8 +828,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (data.content_version) setEntry((prev) => ({ ...prev, content_version: data.content_version }));
     setPendingAnnotation({ id: Number(data.id), text });
     setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+    loadComments();
     return true;
-  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment]);
+  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments]);
 
   const saveNewPoint = useCallback(async () => {
     if (!pendingAnnotation) return;
@@ -775,7 +861,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setStateVersion(adopted.review_state_version);
     setPendingAnnotation(null);
     await refreshProjection();
-  }, [pendingAnnotation, newPoint, fetchJson, urls.assessments, handleConflict, stateVersion, refreshProjection]);
+    loadComments();
+  }, [pendingAnnotation, newPoint, fetchJson, urls.assessments, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   // --------------------------------------------------------------- keputusan
   const finishSuccess = useCallback((outcome) => {
@@ -1276,38 +1363,224 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (res.ok) setTemplates((prev) => prev.filter((t) => Number(t.id) !== Number(id)));
   }, [fetchJson, urls.templateDestroy]);
 
+  // --------------------------------------------------------------- izin & aksi catatan
+  const permissionFlags = config.permissions || {};
+  const canReviewNotes = permissionFlags.isReviewer !== undefined ? !!permissionFlags.isReviewer : true;
+  const canReplyNotes = canReviewNotes && (permissionFlags.canReply !== undefined ? !!permissionFlags.canReply : true);
+  const canResolveNotes = canReviewNotes && (permissionFlags.canResolve !== undefined ? !!permissionFlags.canResolve : true);
+  const canDeleteNotes = canReviewNotes && (permissionFlags.canDelete !== undefined ? !!permissionFlags.canDelete : true);
+  const notePermissions = useMemo(() => ({
+    canReply: () => canReplyNotes,
+    canResolve: () => canResolveNotes,
+    // LogbookEntryPolicy::update hanya untuk pemilik entri: Ubah pasti 403 bagi dosen.
+    canEdit: () => false,
+    canDelete: (a) => canDeleteNotes && !!(a && a.isDosen),
+  }), [canReplyNotes, canResolveNotes, canDeleteNotes]);
+
+  const replyAnnotation = useCallback(async (id, text) => {
+    const trimmed = String(text || '').trim();
+    if (!trimmed || !urls.commentReply) return false;
+    setNoteBusy(true);
+    setCommentActionError(null);
+    try {
+      const url = String(urls.commentReply).replace('{id}', String(id));
+      const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+      if (res.status === 409) {
+        await handleConflict(data, data?.message);
+        return false;
+      }
+      if (!res.ok) {
+        setCommentActionError(data?.message || 'Gagal menyimpan tanggapan.');
+        return false;
+      }
+      const status = data?.resolution_status;
+      setAnnotations((prev) => prev.map((a) => (Number(a.id) === Number(id) ? {
+        ...a,
+        reply: data?.reply ?? a.reply,
+        replies: Array.isArray(data?.replies) ? data.replies : a.replies,
+        resolutionStatus: status || a.resolutionStatus,
+        resolved: status ? status === 'resolved' : a.resolved,
+      } : a)));
+      loadComments();
+      return true;
+    } finally {
+      setNoteBusy(false);
+    }
+  }, [urls.commentReply, fetchJson, handleConflict, loadComments]);
+
+  const toggleResolveAnnotation = useCallback(async (id) => {
+    if (!urls.commentResolve) return false;
+    setNoteBusy(true);
+    setCommentActionError(null);
+    try {
+      const url = String(urls.commentResolve).replace('{id}', String(id));
+      const { res, data } = await fetchJson(url, { method: 'POST' });
+      if (res.status === 409) {
+        await handleConflict(data, data?.message);
+        return false;
+      }
+      if (!res.ok) {
+        setCommentActionError(data?.message || 'Gagal mengubah status catatan.');
+        return false;
+      }
+      const status = data?.resolution_status;
+      setAnnotations((prev) => prev.map((a) => (Number(a.id) === Number(id) ? {
+        ...a,
+        resolutionStatus: status || a.resolutionStatus,
+        resolved: data?.is_resolved ?? (status === 'resolved'),
+      } : a)));
+      await refreshProjection();
+      loadComments();
+      return true;
+    } finally {
+      setNoteBusy(false);
+    }
+  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments]);
+
+  const requestDeleteAnnotation = useCallback((id) => {
+    const ann = annotations.find((a) => Number(a.id) === Number(id));
+    if (!ann) return;
+    setDialog({ type: 'delete-note', id: ann.id, text: ann.comment || '' });
+  }, [annotations]);
+
+  const confirmDeleteAnnotation = useCallback(async () => {
+    const id = dialog?.id;
+    if (id == null) return false;
+    setDialog(null);
+    setNoteBusy(true);
+    setCommentActionError(null);
+    try {
+      const url = String(urls.commentDelete || '').replace('{id}', String(id));
+      if (!url) {
+        setCommentActionError('Gagal menghapus catatan.');
+        return false;
+      }
+      const { res, data } = await fetchJson(url, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          content_version: Number(entryRef.current?.content_version ?? 1),
+          file_version: Number(entryRef.current?.file_version ?? 1),
+        }),
+      });
+      if (res.status === 409) {
+        await handleConflict(data, data?.message);
+        return false;
+      }
+      if (!res.ok) {
+        setCommentActionError(data?.message || 'Gagal menghapus catatan.');
+        return false;
+      }
+      if (data?.content_version != null || data?.file_version != null) {
+        const nextEntry = { ...entryRef.current };
+        if (data.content_version != null) nextEntry.content_version = Number(data.content_version);
+        if (data.file_version != null) nextEntry.file_version = Number(data.file_version);
+        entryRef.current = nextEntry;
+        setEntry(nextEntry);
+      }
+      setAnnotations((prev) => prev.filter((a) => Number(a.id) !== Number(id)));
+      noteDrafts.clear(id);
+      setActiveKey((prev) => (prev === annotationSelectionKey(id) ? null : prev));
+      await refreshProjection();
+      loadComments();
+      return true;
+    } finally {
+      setNoteBusy(false);
+    }
+  }, [dialog, urls.commentDelete, fetchJson, handleConflict, refreshProjection, loadComments, noteDrafts]);
+
   // --------------------------------------------------------------- navigasi PDF & poin
   const requestScroll = useCallback(() => {
     navTickRef.current += 1;
     setNavTick(navTickRef.current);
   }, []);
 
-  const selectPoint = useCallback((point) => {
-    if (!point) return;
-    setActivePointId(point.point_id ?? null);
+  const selectKey = useCallback((key) => {
+    if (!key) return;
+    setActiveKey(key);
     // Selalu minta navigasi ulang, termasuk saat memilih ulang poin yang sama.
     requestScroll();
-  }, [requestScroll]);
+    if (isNarrow) setPanelOpen(false);
+  }, [requestScroll, isNarrow]);
+
+  const selectPoint = useCallback((point) => {
+    if (!point) return;
+    const docKeys = comparePaneVisible
+      ? [oldId, Number(entryId)]
+      : [showingOld ? oldId : Number(entryId)];
+    const hasTarget = docKeys.some((key) => {
+      if (key == null) return false;
+      const target = targetForDoc(point, key, entryId);
+      return !!(target && target.page != null);
+    });
+    setLocationNotice(hasTarget ? null : 'Lokasi catatan ini tidak tersedia pada dokumen.');
+    selectKey(pointSelectionKey(point));
+  }, [comparePaneVisible, oldId, showingOld, entryId, selectKey]);
+
+  const selectAnnotation = useCallback((a) => {
+    if (!a) return;
+    if (showingOld) setActiveDoc(Number(entryId));
+    const hasTarget = a.page != null;
+    setLocationNotice(hasTarget ? null : 'Lokasi catatan ini tidak tersedia pada dokumen.');
+    selectKey(annotationSelectionKey(a.id));
+  }, [showingOld, entryId, selectKey]);
+
+  const selectPointByKey = useCallback((key) => {
+    if (!key) return;
+    const point = points.find((p) => pointSelectionKey(p) === key)
+      || points.find((p) => pointIsActive(p, key));
+    if (point) selectPoint(point);
+  }, [points, selectPoint]);
+
+  const openHighlightMeta = useCallback((meta) => {
+    if (!meta) return;
+    if (meta.annotationId != null) {
+      const ann = annotations.find((a) => Number(a.id) === Number(meta.annotationId));
+      if (ann) {
+        selectAnnotation(ann);
+        return;
+      }
+    }
+    if (meta.selectionKey) selectPointByKey(meta.selectionKey);
+  }, [annotations, selectAnnotation, selectPointByKey]);
 
   // Sorot versi mana pun yang terlihat ke lokasi bukti miliknya sendiri.
   // Menunggu viewer + halaman + layout siap; intent usang dibatalkan.
   useEffect(() => {
-    if (activePointId == null) return undefined;
-    const point = points.find((p) => Number(p.point_id) === Number(activePointId));
-    if (!point) return undefined;
+    if (!activeKey) return undefined;
+    const point = points.find((p) => pointSelectionKey(p) === activeKey)
+      || points.find((p) => pointIsActive(p, activeKey))
+      || null;
+    const ann = annotations.find((a) => annotationSelectionKey(a.id) === activeKey) || null;
+    if (!point && !ann) return undefined;
 
     const token = ++navTokenRef.current;
-    const docKeys = compareOpen && compare.available
-      ? [Number(oldDoc.entry_id), Number(entryId)]
-      : [showingOld ? Number(oldDoc.entry_id) : Number(entryId)];
+    const docKeys = point
+      ? (compareOpen && compare.available
+        ? [Number(oldDoc.entry_id), Number(entryId)]
+        : [showingOld ? Number(oldDoc.entry_id) : Number(entryId)])
+      : [Number(entryId)];
 
     const pending = [];
     for (const key of docKeys) {
-      const target = targetForDoc(point, key, entryId);
+      let target = point ? targetForDoc(point, key, entryId) : null;
+      if ((!target || target.page == null) && ann && Number(key) === Number(entryId) && ann.page != null) {
+        target = {
+          id: `ann-${ann.id}`,
+          page: Number(ann.page),
+          location: { x1: ann.x1, y1: ann.y1, x2: ann.x2, y2: ann.y2 },
+          text: ann.comment || '',
+        };
+      }
       if (!target || target.page == null) continue;
       pending.push({ docKey: key, target, done: false });
     }
     if (!pending.length) return undefined;
+    // Saat banding dengan sinkron aktif, jeda sinkron sebentar agar gulir
+    // terprogram ke pane aktif tidak dipantulkan balik oleh listener pasangan.
+    if (compareOpen && compare.available && syncOn && !navSyncPaused) {
+      setNavSyncPaused(true);
+      return undefined;
+    }
 
     let timer = null;
     let raf1 = null;
@@ -1366,7 +1639,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
     // Sengaja tidak bergantung pada drafts/ketikan agar posisi tidak direset
     // saat pengguna mengetik atau menggulir manual.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePointId, navTick, compareOpen, activeDoc, showingOld, entryId, points, compare.available, oldDoc]);
+  }, [activeKey, navTick, compareOpen, activeDoc, showingOld, entryId, points, annotations, compare.available, oldDoc, syncOn, navSyncPaused]);
+
+  useEffect(() => {
+    if (!syncOn || !comparePaneVisible) setNavSyncPaused(false);
+  }, [syncOn, comparePaneVisible]);
+
+  useEffect(() => {
+    if (!navSyncPaused) return undefined;
+    const resumeTimer = window.setTimeout(() => setNavSyncPaused(false), 1400);
+    return () => window.clearTimeout(resumeTimer);
+  }, [navSyncPaused, navTick]);
 
   // Di ponsel hanya pane versi aktif yang dipasang: pane tersembunyi tidak
   // memicu ResizeObserver/pdf.js scroll pada elemen tanpa offsetParent.
@@ -1385,12 +1668,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   // Saat ukuran berubah, tata ulang target poin aktif ke lokasi yang tepat.
   useEffect(() => {
-    if (activePointId == null) return undefined;
+    if (!activeKey) return undefined;
     let resizeTimer = null;
     const onResize = () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        if (activePointId != null) requestScroll();
+        if (activeKey) requestScroll();
       }, 220);
     };
     window.addEventListener('resize', onResize);
@@ -1398,7 +1681,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       window.removeEventListener('resize', onResize);
       window.clearTimeout(resizeTimer);
     };
-  }, [activePointId, requestScroll]);
+  }, [activeKey, requestScroll]);
 
   // Kembali ke poin terakhir untuk akun + entri + versi yang sama.
   const rememberKey = lastPointKey({
@@ -1407,15 +1690,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
     version: entry.file_version ?? 1,
   });
   useEffect(() => {
-    if (!rememberKey || activePointId != null) return;
-    const stored = loadLastPoint(window.localStorage, rememberKey);
-    if (stored != null && points.some((p) => Number(p.point_id) === Number(stored))) {
-      setActivePointId(stored);
-    }
-  }, [rememberKey, points, activePointId]);
+    if (!rememberKey || activeKey != null) return;
+    let raw = null;
+    try { raw = window.localStorage.getItem(rememberKey); } catch (e) { raw = null; }
+    if (raw == null) return;
+    const restored = decodeStoredSelection(raw, points, annotations);
+    if (restored) setActiveKey(restored);
+  }, [rememberKey, points, annotations, activeKey]);
   useEffect(() => {
-    if (rememberKey && activePointId != null) saveLastPoint(window.localStorage, rememberKey, activePointId);
-  }, [rememberKey, activePointId]);
+    if (!rememberKey || activeKey == null) return;
+    const encoded = encodeStoredSelection(activeKey);
+    if (!encoded) return;
+    try { window.localStorage.setItem(rememberKey, encoded); } catch (e) { /* abaikan */ }
+  }, [rememberKey, activeKey]);
 
   // Pintasan navigasi poin (tidak mengganggu pengetikan).
   useEffect(() => {
@@ -1424,10 +1711,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (!event.altKey || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
-      const list = visiblePoints.filter((p) => p.point_id != null);
+      const list = visiblePoints.filter((p) => pointSelectionKey(p) != null);
       if (!list.length) return;
       event.preventDefault();
-      const idx = list.findIndex((p) => Number(p.point_id) === Number(activePointId));
+      const idx = list.findIndex((p) => activePoint && pointSelectionKey(p) === pointSelectionKey(activePoint));
       const nextIdx = event.key === 'ArrowRight'
         ? (idx < 0 ? 0 : (idx + 1) % list.length)
         : (idx <= 0 ? list.length - 1 : idx - 1);
@@ -1435,7 +1722,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [visiblePoints, activePointId, selectPoint]);
+  }, [visiblePoints, activeKey, activePoint, selectPoint]);
 
   // --------------------------------------------------------------- penjaga draf Quick / keluar
   useEffect(() => {
@@ -1480,7 +1767,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [navIntent, dialog]);
 
   // --------------------------------------------------------------- highlight per dokumen
-  const buildDocHighlights = useCallback((docId) => {
+  const buildPointHighlights = useCallback((docId) => {
     const descriptors = docHighlights(points, docId, entryId);
     const out = [];
     const meta = {};
@@ -1488,16 +1775,46 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const h = highlightFromLocation(item.id, item.page, item.location, item.text);
       if (!h) continue;
       out.push(h);
-      const point = points.find((p) => p.point_id != null && Number(p.point_id) === Number(item.pointId));
-      meta[String(item.id)] = { pointId: item.pointId, tone: point ? pointStatusKey(point) : 'pending' };
+      const point = points.find((p) => (item.pointKey && pointSelectionKey(p) === item.pointKey)
+        || (item.pointId != null && p.point_id != null && Number(p.point_id) === Number(item.pointId)));
+      const tone = point ? pointStatusKey(point) : 'pending';
+      meta[String(item.id)] = {
+        selectionKey: item.pointKey || (point ? pointSelectionKey(point) : null),
+        pointId: item.pointId,
+        annotationId: item.annotationId ?? null,
+        color: statusColor(tone === 'accepted' ? 'resolved' : tone === 'blocked' ? 'open' : 'addressed'),
+      };
     }
     return { highlights: out, metaById: meta };
   }, [points, entryId]);
 
-  const currentHighlights = useMemo(() => buildDocHighlights(entryId), [buildDocHighlights, entryId]);
+  const currentHighlights = useMemo(() => {
+    const descriptors = mergeActiveHighlights({
+      annotations,
+      pointDescriptors: docHighlights(points, entryId, entryId),
+      points,
+    });
+    const out = [];
+    const meta = {};
+    for (const item of descriptors) {
+      const h = highlightFromLocation(item.id, item.page, item.location, item.text);
+      if (!h) continue;
+      out.push(h);
+      const color = item.pointStatus
+        ? statusColor(item.pointStatus === 'accepted' ? 'resolved' : item.pointStatus === 'blocked' ? 'open' : 'addressed')
+        : statusColor(item.resolutionStatus || 'open');
+      meta[String(item.id)] = {
+        selectionKey: item.selectionKey,
+        pointId: item.pointId,
+        annotationId: item.annotationId,
+        color,
+      };
+    }
+    return { highlights: out, metaById: meta };
+  }, [annotations, points, entryId]);
   const oldHighlights = useMemo(
-    () => (oldDoc ? buildDocHighlights(oldDoc.entry_id) : { highlights: [], metaById: {} }),
-    [buildDocHighlights, oldDoc],
+    () => (oldDoc ? buildPointHighlights(oldDoc.entry_id) : { highlights: [], metaById: {} }),
+    [buildPointHighlights, oldDoc],
   );
 
   const state = approvalState(review);
@@ -1550,6 +1867,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const onFeedbackAppended = useCallback((data) => {
     if (!data) return;
     clearTimedOutDraft();
+    loadComments();
     const incomingVersion = data.draft_version != null && Number.isFinite(Number(data.draft_version))
       ? Number(data.draft_version)
       : null;
@@ -1615,7 +1933,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     // Alasan arsip tidak diketahui: teks boleh diperbarui, tetapi versi/baseline tidak diambil.
     setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
     setDecisionError(null);
-  }, [acceptDraftVersion, clearTimedOutDraft, updateDraftConflict]);
+  }, [acceptDraftVersion, clearTimedOutDraft, updateDraftConflict, loadComments]);
 
   const onDraftVersion = useCallback((data) => {
     if (!data) return;
@@ -1674,7 +1992,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [dialog]);
 
   const activeHighlightCount = (showOldMarks ? oldHighlights.highlights.length : 0) + currentHighlights.highlights.length;
-  const comparePaneVisible = compareOpen && compare.available;
   const compareSingleVisible = isNarrow && comparePaneVisible;
 
   const pointPanel = (
@@ -1707,7 +2024,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <PointCard
           key={point.point_id ?? `legacy-${idx}`}
           point={point}
-          active={activePointId != null && Number(point.point_id) === Number(activePointId)}
+          active={!!activePoint && pointSelectionKey(point) === pointSelectionKey(activePoint)}
           draft={point.point_id != null ? drafts[point.point_id] : null}
           onSelect={selectPoint}
           onDraftChange={onDraftChange}
@@ -1973,6 +2290,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
       {!compare.available && (entry.parent_entry_id != null || entry.jenis === 'revisi' || documents.length > 1) && (
         <p className="text-[11px] text-text-secondary">{compare.reason}</p>
       )}
+      {locationNotice && (
+        <p role="status" data-location-notice className="rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs text-text-primary">
+          {locationNotice}
+        </p>
+      )}
       {pointFlowNotice}
       {!pendingAnnotation && annotationBusy && (
         <p className="text-[11px] text-text-secondary" role="status">Menyimpan anotasi…</p>
@@ -1980,7 +2302,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
     </>
   );
 
-  const pinItems = useMemo(() => points
+  const commentPinItems = useMemo(() => annotations.map(({ id, page, x1, y1, x2, y2 }) => ({
+    id, page, x1, y1, x2, y2,
+  })), [annotations]);
+  const openCommentPin = useCallback((item) => {
+    const ann = annotations.find((a) => Number(a.id) === Number(item.id));
+    if (ann) selectAnnotation(ann);
+  }, [annotations, selectAnnotation]);
+  useMarkerPins({
+    scopeSelector: `[data-pane-doc="${Number(entryId)}"]`,
+    items: commentPinItems,
+    onOpen: openCommentPin,
+  });
+
+  const oldPinItems = useMemo(() => points
     .filter((pt) => pt && pt.point_id != null && pt.page_number != null && pt.location && pt.location_available !== false)
     .map((pt) => ({
       id: pt.point_id,
@@ -1988,48 +2323,73 @@ function ReviewWorkspaceApp({ initialConfig }) {
       x1: pt.location.x1, y1: pt.location.y1, x2: pt.location.x2, y2: pt.location.y2,
       point: pt,
     })), [points]);
-  const openPin = useCallback((item) => selectPoint(item.point), [selectPoint]);
-  const pinLabel = useCallback((item) => item.id, []);
-  useMarkerPins({ scopeSelector: '[data-room-stage]', items: pinItems, onOpen: openPin, labelFor: pinLabel });
+  const openOldPin = useCallback((item) => selectPoint(item.point), [selectPoint]);
+  const oldPinLabel = useCallback((item) => item.id, []);
+  useMarkerPins({
+    scopeSelector: oldDoc && compare.available ? `[data-pane-doc="${Number(oldId)}"]` : null,
+    items: oldPinItems,
+    onOpen: openOldPin,
+    labelFor: oldPinLabel,
+  });
+
+  const activeAnnotationId = useMemo(() => activeAnnotationIdFor(activeKey, points), [activeKey, points]);
+  const unrespondedCount = useMemo(() => annotations.filter((a) => (
+    a.isDosen && a.resolutionStatus === 'open' && !a.reply && !(Array.isArray(a.replies) && a.replies.length > 0)
+  )).length, [annotations]);
 
   const notesPanel = (
     <div className="space-y-2" data-review-notes>
-      {points.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-          Belum ada catatan anotasi pada entri ini.
-        </p>
-      )}
-      {points.map((point, idx) => {
-        const statusKey = pointStatusKey(point);
-        const author = point.requests?.[0]?.author_name || 'Dosen';
-        const label = point.legacy ? 'Format lama' : verificationLabel(point.verification);
-        return (
+      {commentsError && (
+        <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-3 text-xs text-status-danger">
+          <p className="font-semibold">Gagal memuat catatan.</p>
+          <p className="mt-1 break-words text-text-secondary">
+            {commentsError === 'Gagal memuat catatan.' ? 'Periksa koneksi lalu coba lagi.' : commentsError}
+          </p>
           <button
             type="button"
-            key={point.point_id ?? `note-${idx}`}
-            onClick={() => selectPoint(point)}
-            className={`annotation-card annotation-card--button${activePointId != null && Number(point.point_id) === Number(activePointId) ? ' annotation-card--sel' : ''}`}
-            data-note-point={point.point_id ?? 'legacy'}
+            data-tool="retry-comments"
+            onClick={() => loadComments()}
+            className="mt-2 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <span className="annotation-card__head">
-              <span className="annotation-avatar annotation-avatar--d" aria-hidden="true">{String(author || 'D').trim().slice(0, 2).toUpperCase()}</span>
-              <span className="annotation-card__author">{author}</span>
-              <span className="annotation-card__meta">· {point.page_number != null ? `Hal. ${point.page_number}` : 'Tanpa halaman'} · Area #{point.point_id ?? idx + 1}</span>
-              <span className={`annotation-pill annotation-pill--${statusKey === 'accepted' ? 'ditinjau' : statusKey === 'blocked' ? 'baru' : 'dibalas'}`}>{label}</span>
-            </span>
-            <span className="annotation-card__text">{point.text || 'Tanpa teks tersimpan.'}</span>
-            {point.responses && point.responses.length > 0 && (
-              <span className="annotation-card__reply">
-                <b>Tanggapan{point.responses[0].status ? ` · ${point.responses[0].status}` : ''}</b>
-                <span>{point.responses[0].reason || point.responses[0].anotasi_text || 'Tanpa teks'}</span>
-              </span>
-            )}
+            Coba lagi
           </button>
-        );
-      })}
+        </div>
+      )}
+      {commentActionError && (
+        <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs text-status-danger">
+          {commentActionError}
+        </div>
+      )}
+      {commentsLoading && annotations.length === 0 && !commentsError && (
+        <p role="status" className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+          Memuat catatan…
+        </p>
+      )}
+      {(!commentsLoading || annotations.length > 0) && !(commentsError && annotations.length === 0) && (
+        <AnnotationSidebar
+          annotations={annotations}
+          scrolledId={activeAnnotationId}
+          canReview={canReviewNotes}
+          canReply={canReplyNotes}
+          canDiscuss={canReplyNotes}
+          currentUserId={config.viewerId}
+          unrespondedCount={unrespondedCount}
+          onOpen={selectAnnotation}
+          onReply={replyAnnotation}
+          onToggleResolve={toggleResolveAnnotation}
+          onDelete={requestDeleteAnnotation}
+          onEdit={() => false}
+          onBuildFeedback={buildFeedbackFlow}
+          buildFeedbackUrl={null}
+          permissions={notePermissions}
+          emptyHint="Belum ada catatan anotasi pada entri ini."
+          noteDrafts={noteDrafts}
+          busy={noteBusy}
+        />
+      )}
     </div>
   );
-  const panelTabs = shellTabs('dosen', { catatanCount: points.length, secondCount: points.length }).map((tab) => ({
+  const panelTabs = shellTabs('dosen', { catatanCount: annotations.length, secondCount: points.length }).map((tab) => ({
     ...tab,
     content: tab.id === 'catatan' ? notesPanel : pointPanel,
   }));
@@ -2063,7 +2423,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 onScaleChange={setScale}
                 onPageChange={updatePageMeta}
                 onUtilsReady={onUtilsReady}
-                onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
+                onOpenHighlight={openHighlightMeta}
+                leftOpen={leftOpen}
+                onLeftOpenChange={setLeftOpen}
+                isNarrow={isNarrow}
+                activePane={activeKeyDoc === oldId}
               />
             </div>
           )}
@@ -2083,7 +2447,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 onScaleChange={setScale}
                 onPageChange={updatePageMeta}
                 onUtilsReady={onUtilsReady}
-                onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
+                onOpenHighlight={openHighlightMeta}
+                leftOpen={leftOpen}
+                onLeftOpenChange={setLeftOpen}
+                isNarrow={isNarrow}
+                activePane={activeKeyDoc === Number(entryId)}
                 selectionTip={selectionTip}
               />
             </div>
@@ -2107,7 +2475,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
             onScaleChange={setScale}
             onPageChange={updatePageMeta}
             onUtilsReady={onUtilsReady}
-            onOpenPoint={(id) => selectPoint(points.find((p) => Number(p.point_id) === Number(id)))}
+            onOpenHighlight={openHighlightMeta}
+            leftOpen={leftOpen}
+            onLeftOpenChange={setLeftOpen}
+            isNarrow={isNarrow}
+            activePane={activeKeyDoc === (showingOld ? oldId : Number(entryId))}
             selectionTip={showingOld ? null : selectionTip}
           />
         </div>
@@ -2140,6 +2512,40 @@ function ReviewWorkspaceApp({ initialConfig }) {
     />
   );
 
+  const deleteNoteDialog = dialog?.type === 'delete-note' ? (
+    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true" aria-label="Hapus catatan" data-room-overlay>
+      <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
+        <h3 className="font-heading text-base font-semibold text-text-primary">Hapus Catatan</h3>
+        <p className="text-sm text-text-secondary">
+          Catatan berikut akan dihapus dari PDF dan tidak dapat dikembalikan.
+        </p>
+        <p className="break-words [overflow-wrap:anywhere] whitespace-pre-wrap rounded-md border border-border bg-bg-panel p-2 text-sm text-text-primary">
+          {dialog.text || 'Tanpa teks tersimpan.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-cancel-delete-note onClick={() => setDialog(null)}
+            className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+            Batal
+          </button>
+          <button type="button" data-confirm-delete-note onClick={confirmDeleteAnnotation}
+            className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+            Hapus catatan
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const menuItems = viewMenuItems({
+    leftOpen,
+    onToggleOutline: () => setLeftOpen((v) => !v),
+    spreadOn,
+    onToggleSpread: () => { if (!spreadOn) setCompareOpen(false); setSpreadOn((v) => !v); },
+    isMobile: isNarrow,
+    spreadDisabled: comparePaneVisible,
+    spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
+  });
+
   return (
     <>
       {roomOpen ? (
@@ -2159,7 +2565,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           headerActions={headerActions}
           banners={banners}
           panelTitle="Catatan"
-          panelCount={points.length}
+          panelCount={annotations.length}
           panelTabs={panelTabs}
           defaultPanelTab="second"
           panelOpen={panelOpen}
@@ -2177,8 +2583,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
           } : null}
           shortcuts={shortcutsFor('dosen')}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
+          menuItems={menuItems}
           toolbar={toolbar}
-          overlay={feedbackPicker}
+          overlay={<>{feedbackPicker}{deleteNoteDialog}</>}
         >
           {roomContent}
         </AnnotationRoom>
@@ -2218,9 +2625,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
       )}
 
       {/* Dialog konfirmasi / blokir / revisi / arsip */}
-      {dialog && (
+      {dialog && dialog.type !== 'delete-note' && (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true"
-          aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : dialog.type === 'unsaved' ? 'Draf penilaian belum disimpan' : dialog.type === 'leave' ? 'Draf belum tersimpan' : 'Arsipkan entri'}>
+          aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : dialog.type === 'unsaved' ? 'Draf penilaian belum disimpan' : dialog.type === 'leave' ? 'Draf belum tersimpan' : dialog.type === 'delete-note' ? 'Hapus catatan' : 'Arsipkan entri'}>
           <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
             {dialog.type === 'leave' && (
               <>

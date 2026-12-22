@@ -7,6 +7,7 @@ use App\Models\LogbookEntry;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftVersion;
 use App\Models\User;
+use App\Policies\LogbookEntryPolicy;
 use App\Services\Logbook\ReviewRoundService;
 
 /**
@@ -34,6 +35,8 @@ class ReviewWorkspacePresenter
         $cycle = $this->rounds->cycle($entry);
 
         $projection = $this->rounds->projection($entry, $viewer);
+        $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($viewer, $entry);
+        $fileVersion = max(1, (int) ($entry->file_version ?? 1));
 
         $urls = [
             'reviewData' => route('logbook.review-data', $entryId),
@@ -42,12 +45,15 @@ class ReviewWorkspacePresenter
             'revisi' => $isQuick ? route('quick-review.revisi-next', $entryId) : route('logbook.request-revisi', $entryId),
             'archive' => $isQuick ? route('quick-review.archive-next', $entryId) : route('logbook.archive', $entryId),
             'storeComment' => route('logbook.pdf.store-comment', $entryId),
+            'comments' => route('logbook.pdf.comments', ['logbook' => $entryId, 'type' => 'draft', 'file_version' => $fileVersion]),
             'burn' => route('logbook.pdf.burn', ['logbook' => $entryId, 'type' => '__TYPE__']),
             'buildFeedback' => route('quick-review.build-feedback', $entryId),
             'feedbackSources' => route('quick-review.feedback-sources', $entryId),
             'feedbackDraft' => route('quick-review.feedback-draft', $entryId),
             'commentReply' => url('/pdf-comments/{id}/reply'),
             'commentResolve' => url('/pdf-comments/{id}/resolve'),
+            'commentUpdate' => url('/pdf-comments/{id}'),
+            'commentDelete' => url('/pdf-comments/{id}'),
             'draftStore' => route('review-drafts.store'),
             'draftDestroy' => route('review-drafts.destroy', $entryId),
             'templateStore' => route('feedback-templates.store'),
@@ -95,6 +101,14 @@ class ReviewWorkspacePresenter
             'csrf' => csrf_token(),
             'projection' => $projection,
             'urls' => $urls,
+            'permissions' => [
+                'isReviewer' => $isReviewer,
+                'canReply' => $isReviewer,
+                'canResolve' => $isReviewer,
+                'canDelete' => $isReviewer,
+                // LogbookEntryPolicy::update hanya untuk pemilik entri; dosen selalu 403.
+                'canEdit' => false,
+            ],
             'templates' => $templates,
             'draft' => [
                 'exists' => $draft !== null,
