@@ -88,6 +88,14 @@ import {
   normalizeDecisionOutcome,
 } from './review/decisionBar.js';
 import { compareAvailable, compareTargets } from './review/compare.js';
+import {
+  NAV_SYNC_PAUSE_MAX_MS,
+  NAV_SYNC_SETTLE_MS,
+  NAV_SYNC_START_GRACE_MS,
+  shouldPauseCompareSync,
+  shouldRunNavigation,
+  shouldStopCompareSyncPause,
+} from './review/compareNav.js';
 import { docHighlights, targetForDoc } from './review/evidenceMap.js';
 import { draftMatchesSent, unsavedWorkReasons, shouldGuardNavigation } from './review/draftGuard.js';
 import {
@@ -486,6 +494,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const focusConflictUseRef = useRef(false);
   const dialogFromDraftConflictRef = useRef(false);
   const paneRefs = useRef({});
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  const navSyncPausedRef = useRef(false);
+  const navPauseCancelRef = useRef(null);
+  const navIntentRef = useRef({ activeKey: null, navTick: 0 });
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const entryRef = useRef(entry);
@@ -1494,6 +1509,16 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setNavTick(navTickRef.current);
   }, []);
 
+  const stopNavSyncPause = useCallback(() => {
+    const cancel = navPauseCancelRef.current;
+    navPauseCancelRef.current = null;
+    if (cancel) cancel();
+    if (navSyncPausedRef.current) {
+      navSyncPausedRef.current = false;
+      setNavSyncPaused(false);
+    }
+  }, []);
+
   const selectKey = useCallback((key) => {
     if (!key) return;
     setActiveKey(key);
@@ -1546,12 +1571,23 @@ function ReviewWorkspaceApp({ initialConfig }) {
   // Sorot versi mana pun yang terlihat ke lokasi bukti miliknya sendiri.
   // Menunggu viewer + halaman + layout siap; intent usang dibatalkan.
   useEffect(() => {
-    if (!activeKey) return undefined;
-    const point = points.find((p) => pointSelectionKey(p) === activeKey)
-      || points.find((p) => pointIsActive(p, activeKey))
+    const previousIntent = navIntentRef.current;
+    const currentIntent = { activeKey, navTick };
+    navIntentRef.current = currentIntent;
+    if (!activeKey) {
+      stopNavSyncPause();
+      return undefined;
+    }
+    if (!shouldRunNavigation(previousIntent, currentIntent)) return undefined;
+
+    const point = pointsRef.current.find((p) => pointSelectionKey(p) === activeKey)
+      || pointsRef.current.find((p) => pointIsActive(p, activeKey))
       || null;
-    const ann = annotations.find((a) => annotationSelectionKey(a.id) === activeKey) || null;
-    if (!point && !ann) return undefined;
+    const ann = annotationsRef.current.find((a) => annotationSelectionKey(a.id) === activeKey) || null;
+    if (!point && !ann) {
+      stopNavSyncPause();
+      return undefined;
+    }
 
     const token = ++navTokenRef.current;
     const docKeys = point
@@ -1574,13 +1610,80 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (!target || target.page == null) continue;
       pending.push({ docKey: key, target, done: false });
     }
-    if (!pending.length) return undefined;
-    // Saat banding dengan sinkron aktif, jeda sinkron sebentar agar gulir
-    // terprogram ke pane aktif tidak dipantulkan balik oleh listener pasangan.
-    if (compareOpen && compare.available && syncOn && !navSyncPaused) {
-      setNavSyncPaused(true);
+    if (!pending.length) {
+      stopNavSyncPause();
       return undefined;
     }
+
+    const pauseSync = shouldPauseCompareSync({
+      compareOpen,
+      compareAvailable: compare.available,
+      syncOn,
+    });
+    let pauseStartedAt = 0;
+    let hardTimer = null;
+    let settleTimer = null;
+    let pauseFinished = !pauseSync;
+    let cancelPause = null;
+    let settleArmed = false;
+    const scrollListeners = [];
+    const clearPauseTimers = () => {
+      if (hardTimer != null) { window.clearTimeout(hardTimer); hardTimer = null; }
+      if (settleTimer != null) { window.clearTimeout(settleTimer); settleTimer = null; }
+      while (scrollListeners.length) {
+        const entry = scrollListeners.pop();
+        try { entry.container.removeEventListener('scroll', entry.onScroll); } catch (e) { /* abaikan */ }
+      }
+    };
+    const finishPause = () => {
+      if (!pauseSync || pauseFinished) return;
+      pauseFinished = true;
+      clearPauseTimers();
+      if (navPauseCancelRef.current === cancelPause) navPauseCancelRef.current = null;
+      if (navSyncPausedRef.current) {
+        navSyncPausedRef.current = false;
+        setNavSyncPaused(false);
+      }
+    };
+    if (pauseSync) {
+      const previousCancel = navPauseCancelRef.current;
+      navPauseCancelRef.current = null;
+      if (previousCancel) previousCancel();
+      if (!navSyncPausedRef.current) {
+        navSyncPausedRef.current = true;
+        setNavSyncPaused(true);
+      }
+      pauseStartedAt = Date.now();
+      cancelPause = () => {
+        pauseFinished = true;
+        clearPauseTimers();
+      };
+      navPauseCancelRef.current = cancelPause;
+      hardTimer = window.setTimeout(finishPause, NAV_SYNC_PAUSE_MAX_MS);
+    } else {
+      stopNavSyncPause();
+    }
+    const scheduleSettle = (delay) => {
+      if (pauseFinished) return;
+      if (settleTimer != null) window.clearTimeout(settleTimer);
+      const remaining = Math.max(0, NAV_SYNC_PAUSE_MAX_MS - (Date.now() - pauseStartedAt));
+      settleTimer = window.setTimeout(finishPause, Math.min(delay, remaining));
+    };
+    const watchContainer = (docKey) => {
+      if (!pauseSync || pauseFinished) return;
+      const utils = utilsRefs.current[docKey];
+      const container = utils?.getViewer?.()?.container || paneRefs.current[docKey];
+      if (!container) return;
+      if (scrollListeners.some((entry) => entry.container === container)) return;
+      const onScroll = () => {
+        if (pauseFinished) return;
+        scheduleSettle(NAV_SYNC_SETTLE_MS);
+      };
+      try {
+        container.addEventListener('scroll', onScroll, { passive: true });
+        scrollListeners.push({ container, onScroll });
+      } catch (e) { /* abaikan */ }
+    };
 
     let timer = null;
     let raf1 = null;
@@ -1615,15 +1718,23 @@ function ReviewWorkspaceApp({ initialConfig }) {
         const highlight = highlightFromLocation(`nav-${docKey}-${target.page}-${target.id}`, target.page, target.location, '');
         if (!highlight) { item.done = true; continue; }
         try {
+          watchContainer(docKey);
           utils.scrollToHighlight(highlight);
           item.done = true;
+          if (pauseSync) {
+            settleArmed = true;
+            scheduleSettle(NAV_SYNC_START_GRACE_MS);
+          }
         } catch (e) {
           // Panel belum siap; coba lagi pada frame berikutnya.
           remaining = true;
         }
       }
+      if (!remaining && !settleArmed) finishPause();
       if (remaining && Date.now() - started < 9000) {
         timer = window.setTimeout(attempt, 120);
+      } else if (remaining) {
+        finishPause();
       }
     };
     // Tunggu dua frame agar layout/remount selesai sebelum percobaan pertama.
@@ -1635,21 +1746,16 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (raf1 != null) window.cancelAnimationFrame(raf1);
       if (raf2 != null) window.cancelAnimationFrame(raf2);
       if (timer != null) window.clearTimeout(timer);
+      clearPauseTimers();
     };
-    // Sengaja tidak bergantung pada drafts/ketikan agar posisi tidak direset
-    // saat pengguna mengetik atau menggulir manual.
+    // Sengaja tidak bergantung pada drafts/ketikan/data komentar agar posisi
+    // tidak direset saat pengguna mengetik, menggulir manual, atau data dimuat ulang.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey, navTick, compareOpen, activeDoc, showingOld, entryId, points, annotations, compare.available, oldDoc, syncOn, navSyncPaused]);
+  }, [activeKey, navTick]);
 
   useEffect(() => {
-    if (!syncOn || !comparePaneVisible) setNavSyncPaused(false);
-  }, [syncOn, comparePaneVisible]);
-
-  useEffect(() => {
-    if (!navSyncPaused) return undefined;
-    const resumeTimer = window.setTimeout(() => setNavSyncPaused(false), 1400);
-    return () => window.clearTimeout(resumeTimer);
-  }, [navSyncPaused, navTick]);
+    if (shouldStopCompareSyncPause({ syncOn, comparePaneVisible })) stopNavSyncPause();
+  }, [syncOn, comparePaneVisible, stopNavSyncPause]);
 
   // Di ponsel hanya pane versi aktif yang dipasang: pane tersembunyi tidak
   // memicu ResizeObserver/pdf.js scroll pada elemen tanpa offsetParent.
