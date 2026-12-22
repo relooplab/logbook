@@ -31,6 +31,8 @@ class StudentWorkspacePresenter
             ? 'revision'
             : 'logbook';
         $canEdit = $user->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null;
+        $isProgramOwner = $entry->mahasiswaTa !== null
+            && (int) $entry->mahasiswaTa->user_id === (int) $user->id;
         $rows = $this->evidence->publicRows($entry);
         $currentVersion = $this->evidence->currentFileVersion($entry);
 
@@ -81,6 +83,7 @@ class StudentWorkspacePresenter
         return [
             'mode' => $mode,
             'canEdit' => $canEdit,
+            'isProgramOwner' => $isProgramOwner,
             'hasFile' => filled($entry->lampiran_path),
             'display' => [
                 'fileName' => $entry->lampiran_original_name
@@ -121,6 +124,7 @@ class StudentWorkspacePresenter
                     'viewer' => route('logbook.pdf-viewer', $entry),
                     'show' => route('logbook.show', $entry),
                     'edit' => route('logbook.edit', $entry),
+                    'update' => route('logbook.update', $entry),
                     'pdf' => filled($entry->lampiran_path)
                         ? route('logbook.pdf', ['logbook' => $entry, 'v' => (int) ($entry->file_version ?? 1)])
                         : null,

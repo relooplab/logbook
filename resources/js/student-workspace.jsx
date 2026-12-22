@@ -24,9 +24,19 @@ import {
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
+import OutlinePane from './components/pdf/OutlinePane.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
+import useNoteDrafts from './components/pdf/useNoteDrafts.js';
+import useSpreadMode from './components/pdf/useSpreadMode.js';
+import { viewMenuItems } from './components/pdf/viewMenu.jsx';
 import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
+import {
+  buildSidebarAnnotations,
+  partitionCards,
+  studentNotePermissions,
+} from './student/notesPanel.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -114,49 +124,14 @@ function HighlightBody({ annotationsById, onOpen }) {
   );
 }
 
-function CardItem({
-  card, cardKey, active, canEdit, canReply, onOpen, onSaveText, onDelete, onRelink,
-  onResolveConflict, onEditState, onReply, onToggleResolve, busy, markerNumber = null,
+function CardExtra({
+  card, annotation, busy, canEdit, legacy,
+  onLegacyStart, onLegacyChange, onLegacyCancel, onLegacySave, onResolveConflict,
 }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(card.text || '');
-  const [replying, setReplying] = useState(false);
-  const [replyText, setReplyText] = useState('');
   const [copied, setCopied] = useState(false);
-  useEffect(() => { setText(card.text || ''); }, [card.text]);
-  const originalText = card.text || '';
-  useEffect(() => {
-    if (typeof onEditState !== 'function') return;
-    onEditState(cardKey, editing ? { editing: true, text, original: originalText } : null);
-  }, [cardKey, editing, text, originalText, onEditState]);
-  useEffect(() => () => {
-    if (typeof onEditState === 'function') onEditState(cardKey, null);
-  }, [cardKey, onEditState]);
-  const needAnnotation = card.needsAnnotation;
-  const ann = card.ann || null;
-  const resolved = ann?.resolutionStatus === 'resolved' || ann?.resolutionStatus === 'addressed';
-  const statusLabel = ann?.resolutionStatus === 'resolved'
-    ? 'Ditinjau'
-    : ann?.resolutionStatus === 'addressed' ? 'Dibalas' : 'Baru';
-  const statusClass = ann?.resolutionStatus === 'resolved'
-    ? 'badge badge-success'
-    : ann?.resolutionStatus === 'addressed' ? 'badge badge-pending' : 'badge badge-neutral';
-  const ownAnnotation = ann ? !ann.isDosen : true;
-  const replies = ann?.replies?.length
-    ? ann.replies
-    : (ann?.reply ? [{ id: 'legacy', user: 'Mahasiswa', body: ann.reply }] : []);
-  const submitText = () => {
-    Promise.resolve(onSaveText(card, text)).then((ok) => { if (ok) setEditing(false); });
-  };
-  const submitReply = () => {
-    const value = replyText.trim();
-    if (!value || typeof onReply !== 'function') return;
-    Promise.resolve(onReply(card, value)).then((ok) => {
-      if (ok) { setReplyText(''); setReplying(false); }
-    });
-  };
+  const row = card?.row || null;
   const copyValue = () => {
-    const value = card.text || ann?.quote || '';
+    const value = card?.text || annotation?.quote || '';
     const fallback = () => {
       try { setCopied(false); } catch (e) { /* abaikan */ }
     };
@@ -170,154 +145,65 @@ function CardItem({
     window.setTimeout(() => setCopied(false), 2200);
   };
   return (
-    <div
-      className={`rounded-lg border border-border bg-bg-surface p-3 ${active ? 'ring-2 ring-brand' : ''}`}
-      data-workspace-card={card.id || ''}
-      data-annotation-status={ann?.resolutionStatus || ''}
-    >
-      <div className="mb-1 flex flex-wrap items-center gap-1.5">
-        <span className={`annotation-avatar annotation-avatar--${ann?.isDosen ? 'd' : 'm'}`} aria-hidden="true">
-          {String(ann?.user || (ann?.isDosen ? 'Dosen' : 'Catatan')).trim().slice(0, 2).toUpperCase()}
-        </span>
-        {ann?.user && <span className="annotation-card__author">{ann.user}</span>}
-        <span className="annotation-card__meta">· {card.page ? `Hal. ${card.page}` : 'Tanpa halaman'}{markerNumber != null ? ` · ${ann?.type === 'text' ? 'Teks' : 'Area'} #${markerNumber}` : ''}</span>
-        {ann && <span className={statusClass}>{statusLabel}</span>}
-        {card.category && <span className="badge badge-neutral">{card.category}</span>}
-        {ann?.isDosen && <span className="badge badge-info">Dosen</span>}
-        {needAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
-        {!needAnnotation && !isCardComplete(card.row || {}) && card.row && (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {card?.category && <span className="badge badge-neutral">{card.category}</span>}
+        {annotation?.isDosen && <span className="badge badge-info">Dosen</span>}
+        {!card?.needsAnnotation && row && !isCardComplete(row) && (
           <span className="badge badge-pending">Belum lengkap</span>
         )}
       </div>
-      {editing ? (
-        <div>
-          <textarea
-            rows={3}
-            autoFocus
-            value={text}
-            maxLength={2000}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitText(); }
-              if (e.key === 'Escape') { setEditing(false); setText(card.text || ''); }
-            }}
-            aria-label="Ubah teks catatan"
-            className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-          />
-          <div className="mt-1 flex gap-2">
-            <button type="button" disabled={busy} onClick={submitText}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Simpan</button>
-            <button type="button" onClick={() => { setEditing(false); setText(card.text || ''); }}
-              className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" onClick={() => onOpen(card)} className="block w-full text-left">
-          {ann?.quote ? (
-            <blockquote className="mb-1 border-l-2 border-brand pl-2 text-xs text-text-secondary">
-              “{String(ann.quote).slice(0, 240)}”
-            </blockquote>
-          ) : null}
-          <p className="whitespace-pre-wrap break-words text-sm text-text-primary">
-            {card.text || <span className="text-text-secondary">Belum ada teks catatan</span>}
-          </p>
-        </button>
-      )}
-      {replies.length > 0 && (
-        <div className="mt-2 space-y-1" aria-label="Tanggapan anotasi">
-          {replies.map((message, index) => (
-            <div key={message.id ?? `reply-${index}`} className="rounded-md border-l-2 border-brand bg-bg-panel/50 p-2">
-              <p className="text-[11px] font-semibold text-text-secondary">
-                {message.user || 'Pengguna'}
-                {message.created_at && <span className="ml-1 font-normal">· {new Date(message.created_at).toLocaleString('id-ID')}</span>}
-              </p>
-              <p className="whitespace-pre-wrap break-words text-xs text-text-primary">{message.body}</p>
-            </div>
-          ))}
-        </div>
-      )}
-      {replying && (
-        <div className="mt-2">
-          <textarea
-            rows={2}
-            autoFocus
-            value={replyText}
-            maxLength={2000}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitReply(); }
-              if (e.key === 'Escape') { setReplying(false); setReplyText(''); }
-            }}
-            placeholder="Tulis tanggapan… (Enter simpan, Shift+Enter baris baru)"
-            aria-label="Tulis tanggapan"
-            className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-          />
-          <div className="mt-1 flex gap-2">
-            <button type="button" disabled={busy || !replyText.trim()} onClick={submitReply}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
-              {busy ? 'Mengirim…' : 'Kirim tanggapan'}
-            </button>
-            <button type="button" onClick={() => { setReplying(false); setReplyText(''); }}
-              className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
-          </div>
-        </div>
-      )}
-      {card.row?.konflik_teks && (
-        <div className="mt-2 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" role="alert">
+      {row?.konflik_teks && (
+        <div className="rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" role="alert">
           <p className="font-semibold">Teks kartu dan teks anotasi berbeda</p>
-          <p className="mt-1">Teks kartu: {card.row.perbaikan}</p>
-          <p>Teks anotasi: {card.row.anotasi_text}</p>
+          <p className="mt-1">Teks kartu: {row.perbaikan}</p>
+          <p>Teks anotasi: {row.anotasi_text}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <button type="button" disabled={busy} onClick={() => onResolveConflict(card, 'card')}
+            <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'card')}
               className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
-            <button type="button" disabled={busy} onClick={() => onResolveConflict(card, 'annotation')}
+            <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'annotation')}
               className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
           </div>
         </div>
       )}
-      <div className="annotation-card__acts mt-2">
-        {card.id && ownAnnotation && canEdit && !editing && (
-          <button type="button" onClick={() => setEditing(true)} disabled={busy}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {card?.id && (
+          <button type="button" onClick={copyValue} title="Salin komentar" className="annotation-text-btn">
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
+          </button>
+        )}
+        {canEdit && !legacy && (
+          <button type="button" onClick={onLegacyStart} disabled={busy}
             className="annotation-text-btn disabled:opacity-50">Ubah teks</button>
         )}
-        {card.id && canReply && !replying && (
-          <button type="button" onClick={() => setReplying(true)} disabled={busy}
-            className="annotation-text-btn annotation-text-btn--pos disabled:opacity-50">
-            Beri tanggapan
-          </button>
-        )}
-        {card.id && canReply && !ownAnnotation && (
-          <button type="button" onClick={() => onToggleResolve(card)} disabled={busy}
-            className="annotation-text-btn disabled:opacity-50">
-            {resolved ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5" />}
-            {resolved ? 'Buka kembali' : 'Tandai sudah ditanggapi'}
-          </button>
-        )}
-        {card.id && (
-          <button type="button" onClick={copyValue} title="Salin komentar"
-            className="annotation-text-btn">
-            <Copy className="h-3.5 w-3.5" /> {copied ? 'Tersalin' : 'Salin'}
-          </button>
-        )}
-        {card.id && ownAnnotation && canEdit && (
-          <details className="annotation-card__more">
-            <summary className="annotation-text-btn annotation-text-btn--icon" aria-label="Lainnya: hapus catatan">⋯</summary>
-            <span className="annotation-card__menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => onDelete(card)} disabled={busy}
-                className="annotation-card__menu-item annotation-card__menu-item--danger disabled:opacity-50">
-                <Trash2 className="h-3.5 w-3.5" /> Hapus
-              </button>
-            </span>
-          </details>
-        )}
-        {!card.id && card.row?.row_id && canEdit && (
-          <button type="button" onClick={() => onRelink(card)} disabled={busy}
-            className="annotation-room__btn annotation-room__btn--primary disabled:opacity-50">
-            Tandai untuk baris ini
-          </button>
-        )}
-        {!card.id && <span className="text-[11px] text-text-secondary">Tandai lokasi pada PDF untuk melengkapi.</span>}
       </div>
+      {legacy && (
+        <div>
+          <textarea
+            rows={3}
+            autoFocus
+            value={legacy.text}
+            maxLength={2000}
+            aria-label="Ubah teks catatan"
+            onChange={(e) => onLegacyChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.isComposing) return;
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onLegacySave(); }
+              if (e.key === 'Escape') { e.preventDefault(); onLegacyCancel(); }
+            }}
+            className="annotation-field"
+          />
+          <div className="mt-1 flex gap-2">
+            <button type="button" disabled={busy} onClick={onLegacySave}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Simpan</button>
+            <button type="button" onClick={onLegacyCancel}
+              className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
+          </div>
+        </div>
+      )}
+      <details className="annotation-card__more" hidden style={{ display: 'none' }}>
+        <summary aria-hidden="true" />
+      </details>
     </div>
   );
 }
@@ -447,7 +333,12 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [pullState, setPullState] = useState({ busy: false, message: '', count: 0 });
   const reopenRef = useRef(null);
   const [busy, setBusy] = useState(false);
-  const [cardEditStates, setCardEditStates] = useState({});
+  const [legacyEdits, setLegacyEdits] = useState({});
+  const [isMobile, setIsMobile] = useState(() => {
+    try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; }
+  });
+  const [leftOpen, setLeftOpen] = useState(false);
+  const noteDrafts = useNoteDrafts();
   const [contextItem, setContextItem] = useState(null);
   const contextReturnRef = useRef(null);
   const openContext = useCallback((item, opener) => {
@@ -495,18 +386,18 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
   }, []);
   const clearRetry = useCallback(() => { retrySlotRef.current.clear(); }, []);
-  const onCardEditState = useCallback((key, state) => {
-    setCardEditStates((prev) => {
-      const cur = prev[key];
-      if (!state) {
-        if (cur === undefined) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      }
-      if (cur && cur.text === state.text && cur.original === state.original) return prev;
-      return { ...prev, [key]: state };
-    });
+
+  useEffect(() => {
+    let mq;
+    try { mq = window.matchMedia('(max-width: 767px)'); } catch (e) { return undefined; }
+    const update = () => setIsMobile(!!mq.matches);
+    update();
+    if (mq.addEventListener) mq.addEventListener('change', update);
+    else if (mq.addListener) mq.addListener(update);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', update);
+      else if (mq.removeListener) mq.removeListener(update);
+    };
   }, []);
 
   const annotationsById = useMemo(() => {
@@ -514,7 +405,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     annotations.forEach((a) => { map[String(a.id)] = a; });
     return map;
   }, [annotations]);
-  const highlights = useMemo(() => annotations.map((a) => a.highlight), [annotations]);
 
   const requiredItems = useMemo(() => (mode === 'revision'
     ? revisionItems({ entry, summary, points })
@@ -551,11 +441,39 @@ function StudentWorkspaceApp({ initialConfig }) {
     return [...cards, ...orphans];
   }, [rows, annotations, annotationsById]);
 
-  const localDirty = useMemo(() => hasUnsavedEdits({
-    cards: Object.values(cardEditStates),
+  const { validCards, relinkCards } = useMemo(() => partitionCards(flatCards), [flatCards]);
+  const cardsById = useMemo(() => {
+    const map = {};
+    flatCards.forEach((card) => {
+      if (card && card.id !== null && card.id !== undefined) map[String(card.id)] = card;
+    });
+    return map;
+  }, [flatCards]);
+  const sidebarAnnotations = useMemo(
+    () => buildSidebarAnnotations(annotations, validCards),
+    [annotations, validCards],
+  );
+  const highlights = useMemo(() => sidebarAnnotations.map((a) => a.highlight), [sidebarAnnotations]);
+  const isProgramOwner = config?.isProgramOwner ?? canEdit;
+  const permissions = useMemo(
+    () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
+    [canEdit, userId, isProgramOwner],
+  );
+  const canReplyNotes = canEdit && isProgramOwner;
+  const unrespondedCount = useMemo(
+    () => sidebarAnnotations.filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply && !(a.replies?.length)).length,
+    [sidebarAnnotations],
+  );
+
+  const localDirty = useMemo(() => noteDrafts.hasUnsaved || hasUnsavedEdits({
+    cards: Object.values(legacyEdits).map((edit) => ({
+      editing: true,
+      text: edit.text,
+      original: edit.original,
+    })),
     items: requiredItems,
     draftResponses,
-  }), [cardEditStates, requiredItems, draftResponses]);
+  }), [noteDrafts.hasUnsaved, legacyEdits, requiredItems, draftResponses]);
 
   const applyConfig = useCallback((next) => {
     if (!next) return;
@@ -720,6 +638,12 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   // Ingat poin terakhir per akun+entri+versi.
   const version = entry?.file_version ?? 1;
+  const { spreadOn, setSpreadOn } = useSpreadMode({
+    getUtils: () => utilsRef.current,
+    ready: utilsReady && hasFile && !!urls.pdf,
+    docKey: `${entryId ?? 'entry'}-${version}-${mode}`,
+    enabled: !isMobile,
+  });
   const rememberKey = entryId ? lastPointKey({ userId, entryId, version }) : null;
   useEffect(() => {
     if (!rememberKey) return;
@@ -741,6 +665,12 @@ function StudentWorkspaceApp({ initialConfig }) {
       if (utilsRef.current && ann?.highlight) utilsRef.current.scrollToHighlight(ann.highlight);
     } catch (e) { /* abaikan */ }
   }, [annotationsById, rememberPoint]);
+
+  const goToAnnotation = useCallback((id) => {
+    if (id === null || id === undefined || id === '') return;
+    scrollToAnnotation(id);
+    if (isMobile) setPanelOpen(false);
+  }, [scrollToAnnotation, isMobile]);
 
   const fetchJson = useCallback(async (url, options) => {
     const res = await fetch(url, {
@@ -771,7 +701,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [fetchJson]);
 
   const putRowsSafe = useCallback(async (nextRows) => {
-    const url = urls.edit || `/logbook/${entryId}`;
+    const url = urls.update || `/logbook/${entryId}`;
     const payload = {
       ...versionPayload(),
       riwayat_perbaikan: rowPayloads(nextRows),
@@ -798,7 +728,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     clearRetry();
     await refresh();
     return true;
-  }, [urls.edit, entryId, versionPayload, formData, mode, requestJson, handleConflict, adoptVersions, clearRetry, refresh]);
+  }, [urls.update, entryId, versionPayload, formData, mode, requestJson, handleConflict, adoptVersions, clearRetry, refresh]);
 
   // Buat anotasi baru (kartu otomatis dari server).
   const createAnnotation = useCallback(async (selection, commentText, presetOpId = null) => {
@@ -923,6 +853,45 @@ function StudentWorkspaceApp({ initialConfig }) {
     dispatch({ type: 'SAVE_OK' });
     return true;
   }, [canEdit, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, refresh, clearRetry, rememberRetry]);
+
+  const startLegacyEdit = (card) => {
+    if (!card?.id) return;
+    const key = String(card.id);
+    const original = card.text || '';
+    setLegacyEdits((prev) => (prev[key] ? prev : { ...prev, [key]: { text: original, original } }));
+  };
+
+  const changeLegacyEdit = (id, text) => {
+    const key = String(id);
+    setLegacyEdits((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], text } } : prev));
+  };
+
+  const cancelLegacyEdit = (id) => {
+    const key = String(id);
+    setLegacyEdits((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const saveLegacyEdit = async (card, text) => {
+    if (!card?.id) return false;
+    const submitted = String(text || '');
+    const ok = await saveCardText(card, submitted);
+    if (ok) {
+      const key = String(card.id);
+      setLegacyEdits((prev) => {
+        const cur = prev[key];
+        if (!cur || cur.text.trim() !== submitted.trim()) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+    return ok;
+  };
 
   const deleteCard = useCallback(async (card, confirmed = false) => {
     if (!card.id || !canEdit) return false;
@@ -1061,8 +1030,11 @@ function StudentWorkspaceApp({ initialConfig }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint, hasSelectableText]);
 
-  const pinItems = useMemo(() => annotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })), [annotations]);
-  const openPin = useCallback((item) => scrollToAnnotation(item.id), [scrollToAnnotation]);
+  const pinItems = useMemo(
+    () => sidebarAnnotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })),
+    [sidebarAnnotations],
+  );
+  const openPin = useCallback((item) => goToAnnotation(item.id), [goToAnnotation]);
   useMarkerPins({ scopeSelector: '[data-room-stage]', items: pinItems, onOpen: openPin });
 
   if (!config) return null;
@@ -1073,6 +1045,89 @@ function StudentWorkspaceApp({ initialConfig }) {
     ? 'text-status-danger'
     : save.status === 'saved' ? 'text-status-success' : 'text-text-secondary';
   const anyBusy = busy || save.status === 'saving';
+
+  const renderCardExtra = (a) => {
+    const card = cardsById[String(a.id)];
+    if (!card) return null;
+    const legacy = legacyEdits[String(a.id)] || null;
+    return (
+      <CardExtra
+        card={card}
+        annotation={a}
+        busy={anyBusy}
+        canEdit={permissions.canEdit(a)}
+        legacy={legacy}
+        onLegacyStart={() => startLegacyEdit(card)}
+        onLegacyChange={(text) => changeLegacyEdit(a.id, text)}
+        onLegacyCancel={() => cancelLegacyEdit(a.id)}
+        onLegacySave={() => saveLegacyEdit(card, legacy?.text || '')}
+        onResolveConflict={resolveTextConflict}
+      />
+    );
+  };
+  const cardProps = (a) => ({
+    'data-workspace-card': a.id,
+    'data-annotation-status': a.resolutionStatus || '',
+  });
+
+  const listHeader = relinkCards.length > 0 ? (
+    <section aria-label="Perlu ditandai ulang" className="space-y-2">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="text-xs font-semibold text-text-primary">Perlu ditandai ulang</span>
+        <span className="badge badge-neutral">{relinkCards.length}</span>
+      </div>
+      {relinkCards.map((card, index) => {
+        const ann = card.ann || null;
+        const row = card.row || null;
+        const key = String(card.id ?? row?.row_id ?? `relink-${index}`);
+        return (
+          <div key={key} className="annotation-card" data-workspace-card={card.id || ''}>
+            <div className="annotation-card__head">
+              <span className={`annotation-avatar annotation-avatar--${ann?.isDosen ? 'd' : 'm'}`} aria-hidden="true">
+                {String(ann?.user || (ann?.isDosen ? 'Dosen' : 'Catatan')).trim().slice(0, 2).toUpperCase()}
+              </span>
+              {ann?.user && <span className="annotation-card__author">{ann.user}</span>}
+              <span className="annotation-card__meta">· {card.page ? `Hal. ${card.page}` : 'Tanpa halaman'}</span>
+              {card.category && <span className="badge badge-neutral">{card.category}</span>}
+              {ann?.isDosen && <span className="badge badge-info">Dosen</span>}
+              <span className="badge badge-pending">Perlu anotasi</span>
+              {row && !isCardComplete(row) && <span className="badge badge-pending">Belum lengkap</span>}
+            </div>
+            {ann?.quote ? <p className="annotation-card__quote">“{String(ann.quote).slice(0, 240)}”</p> : null}
+            <p className="annotation-card__text">{card.text || 'Belum ada teks catatan'}</p>
+            {row?.konflik_teks && (
+              <div className="mt-2 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" role="alert">
+                <p className="font-semibold">Teks kartu dan teks anotasi berbeda</p>
+                <p className="mt-1">Teks kartu: {row.perbaikan}</p>
+                <p>Teks anotasi: {row.anotasi_text}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'card')}
+                    className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+                  <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'annotation')}
+                    className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
+                </div>
+              </div>
+            )}
+            <div className="annotation-card__acts">
+              {row?.row_id && canEdit && (
+                <button type="button" disabled={anyBusy}
+                  onClick={() => {
+                    setPendingRowId(row.row_id);
+                    setPanelError(null);
+                    setAreaMode(true);
+                    if (isMobile) setPanelOpen(false);
+                  }}
+                  className="annotation-room__btn annotation-room__btn--primary disabled:opacity-50">
+                  Tandai untuk baris ini
+                </button>
+              )}
+              <span className="text-[11px] text-text-secondary">Tandai lokasi pada PDF untuk melengkapi.</span>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  ) : null;
 
   const sourceUrlFor = (item) => {
     const doc = (config.documents || []).find((d) => Number(d.entry_id) === Number(item.source?.source_entry_id));
@@ -1100,7 +1155,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                 className={`mb-3 rounded-xl border border-border bg-bg-panel p-3 ${active ? 'annotation-card--sel' : ''}`}
               >
                 <button type="button"
-                  onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
+                  onClick={(event) => {
+                    setActiveRequestId(item.requestId);
+                    rememberPoint(item.requestId);
+                    openContext(item, event.currentTarget);
+                    if (isMobile) setPanelOpen(false);
+                  }}
                   className="block w-full text-left">
                   <p className="text-sm font-medium text-text-primary">{item.text}</p>
                 </button>
@@ -1111,7 +1171,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                 </p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <button type="button"
-                    onClick={(event) => { setActiveRequestId(item.requestId); rememberPoint(item.requestId); openContext(item, event.currentTarget); }}
+                    onClick={(event) => {
+                      setActiveRequestId(item.requestId);
+                      rememberPoint(item.requestId);
+                      openContext(item, event.currentTarget);
+                      if (isMobile) setPanelOpen(false);
+                    }}
                     className="annotation-text-btn annotation-text-btn--pos">
                     Lihat konteks lama (hanya baca)
                   </button>
@@ -1159,7 +1224,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                   />
                   <div className="flex flex-wrap gap-1.5">
                     <button type="button"
-                      onClick={() => { setPendingRequest(item); setPanelError(null); setAreaMode(true); }}
+                      onClick={() => {
+                        setPendingRequest(item);
+                        setPanelError(null);
+                        setAreaMode(true);
+                        if (isMobile) setPanelOpen(false);
+                      }}
                       className="annotation-room__btn annotation-room__btn--primary">
                       Tandai di PDF baru
                     </button>
@@ -1170,7 +1240,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                       </button>
                     )}
                     {item.annotationId && (
-                      <button type="button" onClick={() => scrollToAnnotation(item.annotationId)}
+                      <button type="button" onClick={() => goToAnnotation(item.annotationId)}
                         className="annotation-text-btn">Lihat di PDF</button>
                     )}
                   </div>
@@ -1187,10 +1257,8 @@ function StudentWorkspaceApp({ initialConfig }) {
     </div>
   );
 
-  const cardMarkers = markerNumbers(annotations);
-
   const panel = (
-    <div className="space-y-3" id="workspace-panel-aside">
+    <div className="flex min-h-0 flex-1 flex-col gap-3" id="workspace-panel-aside">
       <p className="text-xs text-text-secondary">{summaryText}</p>
 
       {mode === 'logbook' && (
@@ -1210,36 +1278,40 @@ function StudentWorkspaceApp({ initialConfig }) {
         </div>
       )}
 
-      <div id="workspace-cards" className="space-y-2">
-        {flatCards.length === 0 && (
-          <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-            Belum ada catatan — tandai bagian PDF untuk membuat kartu beranotasi.
-          </p>
-        )}
-        {flatCards.map((card, index) => {
-          const cardKey = String(card.id ?? card.row?.row_id ?? `card-${index}`);
-          return (
-            <div key={cardKey}>
-              <CardItem
-                card={card}
-                cardKey={cardKey}
-                active={String(activeId) === String(card.id)}
-                canEdit={canEdit}
-                canReply={canEdit}
-                busy={anyBusy}
-                markerNumber={card.id ? cardMarkers[String(card.id)] : null}
-                onOpen={(c) => { if (c.id) scrollToAnnotation(c.id); }}
-                onSaveText={saveCardText}
-                onDelete={deleteCard}
-                onReply={saveReply}
-                onToggleResolve={toggleResolveAnnotation}
-                onRelink={(c) => { setPendingRowId(c.row?.row_id || null); setPanelError(null); setAreaMode(true); }}
-                onResolveConflict={resolveTextConflict}
-                onEditState={onCardEditState}
-              />
-            </div>
-          );
-        })}
+      <div id="workspace-cards" className="min-h-0 flex-1">
+        <AnnotationSidebar
+          annotations={sidebarAnnotations}
+          scrolledId={activeId}
+          canReview={false}
+          canReply={canReplyNotes}
+          canDiscuss={canReplyNotes}
+          currentUserId={userId}
+          unrespondedCount={unrespondedCount}
+          onOpen={(a) => { if (a?.id !== null && a?.id !== undefined) goToAnnotation(a.id); }}
+          onReply={(id, text) => {
+            const card = cardsById[String(id)];
+            return card ? saveReply(card, text) : false;
+          }}
+          onToggleResolve={(id) => {
+            const card = cardsById[String(id)];
+            return card ? toggleResolveAnnotation(card) : false;
+          }}
+          onDelete={(id) => {
+            const card = cardsById[String(id)];
+            return card ? deleteCard(card) : false;
+          }}
+          onEdit={(id, text) => {
+            const card = cardsById[String(id)];
+            return card ? saveCardText(card, text) : false;
+          }}
+          permissions={permissions}
+          renderCardExtra={renderCardExtra}
+          cardProps={cardProps}
+          listHeader={listHeader}
+          emptyHint="Belum ada catatan — tandai bagian PDF untuk membuat kartu beranotasi."
+          noteDrafts={noteDrafts}
+          busy={anyBusy}
+        />
       </div>
     </div>
   );
@@ -1275,24 +1347,35 @@ function StudentWorkspaceApp({ initialConfig }) {
                   if (!hasText) setAreaMode(true);
                 }}
               />
-              <PdfHighlighter
-                pdfDocument={pdfDocument}
-                highlights={highlights}
-                enableAreaSelection={() => canEdit && areaMode}
-                areaSelectionMode={canEdit && areaMode}
-                pdfScaleValue={scale}
-                onPageChange={(p) => setPdfPage(Number(p) || 1)}
-                onZoomChange={(value) => setScale(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
-                onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
-                utilsRef={(u) => {
-                  utilsRef.current = u;
-                  if (u) setUtilsReady(true);
-                }}
-                selectionTip={canEdit ? <SelectionTip onSave={createAnnotation} /> : null}
-                style={{ height: '100%' }}
-              >
-                <HighlightBody annotationsById={annotationsById} onOpen={scrollToAnnotation} />
-              </PdfHighlighter>
+              <div className="relative flex h-full w-full">
+                <OutlinePane
+                  pdfDocument={pdfDocument}
+                  utilsRef={utilsRef}
+                  open={leftOpen}
+                  onOpenChange={setLeftOpen}
+                  isMobile={isMobile}
+                />
+                <div className="relative min-w-0 flex-1">
+                  <PdfHighlighter
+                    pdfDocument={pdfDocument}
+                    highlights={highlights}
+                    enableAreaSelection={() => canEdit && areaMode}
+                    areaSelectionMode={canEdit && areaMode}
+                    pdfScaleValue={scale}
+                    onPageChange={(p) => setPdfPage(Number(p) || 1)}
+                    onZoomChange={(value) => setScale(Math.min(4, Math.max(0.1, Math.round(value * 100) / 100)))}
+                    onScrollAway={() => { if (document.location.hash) document.location.hash = ''; }}
+                    utilsRef={(u) => {
+                      utilsRef.current = u;
+                      if (u) setUtilsReady(true);
+                    }}
+                    selectionTip={canEdit ? <SelectionTip onSave={createAnnotation} /> : null}
+                    style={{ height: '100%' }}
+                  >
+                    <HighlightBody annotationsById={annotationsById} onOpen={scrollToAnnotation} />
+                  </PdfHighlighter>
+                </div>
+              </div>
             </>
           )}
         </PdfLoader>
@@ -1411,7 +1494,16 @@ function StudentWorkspaceApp({ initialConfig }) {
     icon: <CheckCheck className="h-4 w-4" aria-hidden="true" />,
     onClick: closeRoom,
   } : null;
-  const menuItems = [];
+  const menuItems = [
+    ...viewMenuItems({
+      leftOpen,
+      onToggleOutline: () => setLeftOpen((v) => !v),
+      spreadOn,
+      onToggleSpread: () => setSpreadOn((v) => !v),
+      isMobile,
+      spreadDisabled: false,
+    }),
+  ];
   if (urls.pull && canEdit) {
     menuItems.push({
       key: 'pull',
