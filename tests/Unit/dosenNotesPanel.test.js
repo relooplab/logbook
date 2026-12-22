@@ -159,3 +159,50 @@ test('pesan galat rekonsiliasi tetap jelas saat pemuatan ulang gagal', () => {
   assert.match(failedReload, /Jaringan gagal/);
   assert.match(failedReload, /gagal dimuat/i);
 });
+
+test('balasan berteks sama dari pengguna lain tidak dianggap tersimpan', () => {
+  const before = { id: 3, replies: [] };
+  const baseline = replyTextSnapshot(before, 'Siap, saya perbaiki.', 10);
+  assert.deepEqual(baseline, { count: 0, ids: [] });
+  const afterOther = { id: 3, replies: [{ id: 41, user_id: 11, body: 'Siap, saya perbaiki.' }] };
+  assert.deepEqual(replyTextSnapshot(afterOther, 'Siap, saya perbaiki.', 10), { count: 0, ids: [] });
+  assert.equal(replyPersistedAfterReload(afterOther, 'Siap, saya perbaiki.', baseline, 10), false);
+  const afterOwn = { id: 3, replies: [{ id: 42, user_id: 10, body: 'Siap, saya perbaiki.' }] };
+  assert.equal(replyPersistedAfterReload(afterOwn, 'Siap, saya perbaiki.', baseline, 10), true);
+});
+
+test('balasan berteks sama milik pengguna yang sudah ada sebelumnya tidak dianggap baru', () => {
+  const before = { id: 3, replies: [{ id: 50, user_id: 10, body: 'Sudah sama.' }] };
+  const baseline = replyTextSnapshot(before, 'Sudah sama.', 10);
+  assert.deepEqual(baseline, { count: 1, ids: ['50'] });
+  assert.equal(replyPersistedAfterReload(before, 'Sudah sama.', baseline, 10), false);
+  const afterOwn = { id: 3, replies: [{ id: 50, user_id: 10, body: 'Sudah sama.' }, { id: 51, user_id: 10, body: 'Sudah sama.' }] };
+  assert.equal(replyPersistedAfterReload(afterOwn, 'Sudah sama.', baseline, 10), true);
+  const afterOther = { id: 3, replies: [{ id: 50, user_id: 10, body: 'Sudah sama.' }, { id: 52, user_id: 11, body: 'Sudah sama.' }] };
+  assert.equal(replyPersistedAfterReload(afterOther, 'Sudah sama.', baseline, 10), false);
+});
+
+test('data balasan tanpa user_id tidak dianggap tersimpan', () => {
+  const before = { id: 3, replies: [] };
+  const baseline = replyTextSnapshot(before, 'Tanpa pemilik.', 10);
+  const after = { id: 3, replies: [{ id: 60, body: 'Tanpa pemilik.' }] };
+  assert.deepEqual(replyTextSnapshot(after, 'Tanpa pemilik.', 10), { count: 0, ids: [] });
+  assert.equal(replyPersistedAfterReload(after, 'Tanpa pemilik.', baseline, 10), false);
+  const afterNullOwner = { id: 3, replies: [{ id: 61, user_id: null, body: 'Tanpa pemilik.' }] };
+  assert.equal(replyPersistedAfterReload(afterNullOwner, 'Tanpa pemilik.', baseline, 10), false);
+});
+
+test('keputusan Selesai dan Hapus tetap benar walau proyeksi gagal', () => {
+  const resolveLoaded = {
+    annotations: [{ id: 7, resolutionStatus: 'resolved' }],
+    projection: null,
+  };
+  const resolved = resolveLoaded.annotations.find((a) => Number(a.id) === 7) || null;
+  assert.equal(resolvePersistedAfterReload(resolved, 'open'), true);
+  const deleteLoaded = {
+    annotations: [{ id: 2 }],
+    projection: null,
+  };
+  assert.equal(annotationGoneAfterReload(deleteLoaded.annotations, 9), true);
+  assert.equal(annotationGoneAfterReload(deleteLoaded.annotations, 2), false);
+});
