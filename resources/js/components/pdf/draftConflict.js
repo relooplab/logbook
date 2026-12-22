@@ -8,6 +8,8 @@
 import { appendDraftText, missingDraftVersion } from './feedbackModel.js';
 
 export const STALE_DRAFT_MESSAGE = 'Draf berubah saat permintaan berjalan. Klik Simpan Draf untuk memeriksa.';
+export const DRAFT_REQUEST_TIMEOUT_MS = 30000;
+export const DRAFT_TIMEOUT_MESSAGE = 'Server tidak menjawab dalam 30 detik. Draf mungkin sudah berubah; klik Simpan Draf untuk memeriksa.';
 
 function parseVersion(value) {
   if (value === null || value === undefined || value === '') return null;

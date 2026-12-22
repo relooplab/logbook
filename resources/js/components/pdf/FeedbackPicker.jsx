@@ -12,6 +12,7 @@ import {
   idsAfterMissing,
 } from './feedbackModel.js';
 import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
+import { DRAFT_REQUEST_TIMEOUT_MS } from './draftConflict.js';
 
 // Operasi tambah ke draf yang belum pasti, bertahan selama halaman yang sama
 // hidup (tutup-buka atau remount komponen). Kunci: draftUrl.
@@ -43,6 +44,8 @@ export default function FeedbackPicker({
   currentDraft = '',
   onAppended,
   onDraftVersion,
+  onBeginRequest,
+  onEndRequest,
 }) {
   const [loading, setLoading] = useState(false);
   const [catalog, setCatalog] = useState({ sources: [], student_notes: [], guidance: null });
@@ -242,10 +245,8 @@ export default function FeedbackPicker({
   async function addToDraft() {
     if (submitting) return;
     let operation = pendingRef.current;
-    let operationId;
     let ids;
     if (operation) {
-      operationId = operation.operationId;
       ids = operation.ids;
     } else {
       ids = orderedSelectedSourceIds(sources, selected);
@@ -253,89 +254,114 @@ export default function FeedbackPicker({
         setActionError('Belum ada pilihan. Centang minimal satu catatan atau tanggapan di atas.');
         return;
       }
-      let newOperationId;
+    }
+    if (typeof onBeginRequest === 'function' && !onBeginRequest()) {
+      setActionError('Draf sedang diproses. Coba lagi sebentar lagi.');
+      return;
+    }
+    try {
+      let operationId;
+      if (operation) {
+        operationId = operation.operationId;
+      } else {
+        let newOperationId;
+        try {
+          newOperationId = createOperationId();
+        } catch (e) {
+          setActionError('Peramban ini tidak dapat membuat penanda operasi. Muat ulang halaman atau gunakan peramban lain.');
+          return;
+        }
+        operationId = newOperationId;
+        const sourcesById = new Map(sources.map((source) => [source.id, source]));
+        const snapshotSources = ids.map((id) => {
+          const source = sourcesById.get(id);
+          return { id, preview: source?.preview || source?.body || '' };
+        });
+        operation = { operationId, ids, sources: snapshotSources, message: '' };
+        // Simpan operasi tertunda SEBELUM fetch agar remount/retry memakai id yang sama.
+        setPending(operation);
+        setSelected(ids);
+      }
+      setSubmitting(true);
+      setActionError(null);
+      setNotice(null);
+
+      let status = 0;
+      let ok = false;
+      let parsed = false;
+      let data = null;
+      let networkError = false;
+      let controller = null;
+      let timer = null;
+      let timedOut = false;
       try {
-        newOperationId = createOperationId();
+        controller = new AbortController();
+        timer = window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, DRAFT_REQUEST_TIMEOUT_MS);
+        const res = await fetch(draftUrl, {
+          method: 'POST',
+          credentials: 'same-origin',
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrf,
+          },
+          body: JSON.stringify({ source_ids: ids, operation_id: operationId }),
+        });
+        status = res.status;
+        ok = res.ok;
+        try {
+          data = await res.json();
+          parsed = true;
+        } catch (e) {
+          if (timedOut) networkError = true;
+          parsed = false;
+        }
       } catch (e) {
-        setActionError('Peramban ini tidak dapat membuat penanda operasi. Muat ulang halaman atau gunakan peramban lain.');
+        networkError = true;
+      } finally {
+        if (timer !== null) window.clearTimeout(timer);
+      }
+      const outcome = classifyDraftOutcome({ networkError, status, ok, parsed, data });
+      if (outcome.kind !== 'success') restoreFocusRef.current = true;
+      setSubmitting(false);
+
+      if (outcome.kind === 'success') {
+        setPending(null);
+        onAppended?.(outcome.data);
+        onClose?.();
         return;
       }
-      operationId = newOperationId;
-      const sourcesById = new Map(sources.map((source) => [source.id, source]));
-      const snapshotSources = ids.map((id) => {
-        const source = sourcesById.get(id);
-        return { id, preview: source?.preview || source?.body || '' };
-      });
-      operation = { operationId, ids, sources: snapshotSources, message: '' };
-      // Simpan operasi tertunda SEBELUM fetch agar remount/retry memakai id yang sama.
-      setPending(operation);
-      setSelected(ids);
-    }
-    setSubmitting(true);
-    setActionError(null);
-    setNotice(null);
-
-    let status = 0;
-    let ok = false;
-    let parsed = false;
-    let data = null;
-    let networkError = false;
-    try {
-      const res = await fetch(draftUrl, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrf,
-        },
-        body: JSON.stringify({ source_ids: ids, operation_id: operationId }),
-      });
-      status = res.status;
-      ok = res.ok;
-      try {
-        data = await res.json();
-        parsed = true;
-      } catch (e) {
-        parsed = false;
+      if (outcome.kind === 'missing') {
+        setPending(null);
+        const catalogIds = sources.map((source) => source.id);
+        setSelected(idsAfterMissing(catalogLoaded, ids, catalogIds));
+        onDraftVersion?.({
+          feedback_dosen: outcome.data && typeof outcome.data.feedback_dosen === 'string'
+            ? outcome.data.feedback_dosen
+            : null,
+          draft_version: outcome.data ? outcome.data.draft_version : null,
+          ...(outcome.data && Object.prototype.hasOwnProperty.call(outcome.data, 'archive_reason')
+            ? { archive_reason: outcome.data.archive_reason }
+            : {}),
+        });
+        setActionError(outcome.message || DRAFT_BLOCK_MISSING_MESSAGE);
+        return;
       }
-    } catch (e) {
-      networkError = true;
+      if (outcome.kind === 'definite') {
+        setPending(null);
+        setActionError(outcome.serverMessage || 'Gagal menambahkan ke draf. Coba lagi.');
+        return;
+      }
+      const nextPending = { ...(pendingRef.current || operation), message: outcome.message };
+      setPending(nextPending);
+      setActionError(outcome.message);
+    } finally {
+      if (typeof onEndRequest === 'function') onEndRequest();
     }
-    const outcome = classifyDraftOutcome({ networkError, status, ok, parsed, data });
-    if (outcome.kind !== 'success') restoreFocusRef.current = true;
-    setSubmitting(false);
-
-    if (outcome.kind === 'success') {
-      setPending(null);
-      onAppended?.(outcome.data);
-      onClose?.();
-      return;
-    }
-    if (outcome.kind === 'missing') {
-      setPending(null);
-      const catalogIds = sources.map((source) => source.id);
-      setSelected(idsAfterMissing(catalogLoaded, ids, catalogIds));
-      onDraftVersion?.({
-        feedback_dosen: outcome.data && typeof outcome.data.feedback_dosen === 'string'
-          ? outcome.data.feedback_dosen
-          : null,
-        draft_version: outcome.data ? outcome.data.draft_version : null,
-        ...(outcome.data && Object.prototype.hasOwnProperty.call(outcome.data, 'archive_reason')
-          ? { archive_reason: outcome.data.archive_reason }
-          : {}),
-      });
-      setActionError(outcome.message || DRAFT_BLOCK_MISSING_MESSAGE);
-      return;
-    }
-    if (outcome.kind === 'definite') {
-      setPending(null);
-      setActionError(outcome.serverMessage || 'Gagal menambahkan ke draf. Coba lagi.');
-      return;
-    }
-    const nextPending = { ...(pendingRef.current || operation), message: outcome.message };
-    setPending(nextPending);
-    setActionError(outcome.message);
   }
 
   async function sendReply(note) {

@@ -28,6 +28,8 @@ import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
 import {
   STALE_DRAFT_MESSAGE,
+  DRAFT_REQUEST_TIMEOUT_MS,
+  DRAFT_TIMEOUT_MESSAGE,
   acceptMissingDraftVersion,
   appendBlockIfMissing,
   classifyAppendedResponse,
@@ -437,6 +439,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [draftRequestBusy, setDraftRequestBusy] = useState(false);
 
   const utilsRefs = useRef({});
+  const focusConflictUseRef = useRef(false);
   const paneRefs = useRef({});
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -469,6 +472,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const focusRevisiMessage = useCallback(() => {
     window.requestAnimationFrame(() => {
       document.getElementById('revisi-message')?.focus?.({ preventScroll: true });
+    });
+  }, []);
+
+  const focusDraftUseServer = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      document.querySelector('[data-draft-use-server]')?.focus?.({ preventScroll: true });
     });
   }, []);
 
@@ -526,22 +535,48 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const hasUnsavedChanges = guardReasons.length > 0;
 
   const fetchJson = useCallback(async (url, options = {}) => {
+    const { timeoutMs = 0, ...fetchOptions } = options;
+    let controller = null;
+    let timer = null;
+    let timedOut = false;
+    if (timeoutMs > 0) {
+      controller = new AbortController();
+      timer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
     try {
       const res = await fetch(url, {
         credentials: 'same-origin',
-        ...options,
+        ...fetchOptions,
+        ...(controller ? { signal: controller.signal } : {}),
         headers: {
           Accept: 'application/json',
-          ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+          ...(fetchOptions.body && !(fetchOptions.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
           'X-CSRF-TOKEN': csrf,
-          ...(options.headers || {}),
+          ...(fetchOptions.headers || {}),
         },
       });
       let data = null;
-      try { data = await res.json(); } catch (e) { data = null; }
+      try {
+        data = await res.json();
+      } catch (e) {
+        if (timedOut) throw e;
+        data = null;
+      }
       return { res, data };
     } catch (e) {
+      if (timedOut) {
+        return {
+          res: { ok: false, status: 0 },
+          data: { message: DRAFT_TIMEOUT_MESSAGE },
+          timeout: true,
+        };
+      }
       return { res: { ok: false, status: 0 }, data: { message: 'Jaringan gagal — periksa koneksi lalu coba lagi.' }, networkError: true };
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
     }
   }, [csrf]);
 
@@ -910,7 +945,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDraftStatus('Menyimpan draf…');
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const payload = buildDraftPayload(version, sentRevisi, sentArchive);
-        const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
+        const { res, data, timeout } = await fetchJson(urls.draftStore, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
+        });
+        if (timeout) {
+          setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
+          return;
+        }
         if (isStaleResponse(data)) {
           setDraftStatus(STALE_DRAFT_MESSAGE);
           return;
@@ -969,7 +1012,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
     try {
       setDraftStatus('Menyimpan draf…');
       const payload = buildDraftPayload(conflict.version, sentRevisi, sentArchive);
-      const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
+      const { res, data, timeout } = await fetchJson(urls.draftStore, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
+      });
+      if (timeout) {
+        setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
+        return;
+      }
       if (isStaleResponse(data)) {
         setDraftStatus(STALE_DRAFT_MESSAGE);
         focusRevisiMessage();
@@ -1029,14 +1080,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (!beginDraftRequest()) return;
     const sentVersion = draftVersionRef.current;
     try {
-      const { res, data } = await fetchJson(urls.draftDestroy, {
+      const { res, data, timeout } = await fetchJson(urls.draftDestroy, {
         method: 'DELETE',
         body: JSON.stringify({
           review_token: tokenRef.current,
           review_cycle: Number(entry.review_cycle || 1),
           draft_version: sentVersion,
         }),
+        timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
+      if (timeout) {
+        setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
+        return;
+      }
       if (isStaleResponse(data)) {
         setDraftStatus(STALE_DRAFT_MESSAGE);
         return;
@@ -1065,14 +1121,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (!conflict || conflict.exists !== true || !beginDraftRequest()) return;
     const sentVersion = conflict.version;
     try {
-      const { res, data } = await fetchJson(urls.draftDestroy, {
+      const { res, data, timeout } = await fetchJson(urls.draftDestroy, {
         method: 'DELETE',
         body: JSON.stringify({
           review_token: tokenRef.current,
           review_cycle: Number(entry.review_cycle || 1),
           draft_version: sentVersion,
         }),
+        timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
+      if (timeout) {
+        setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
+        return;
+      }
       if (isStaleResponse(data)) {
         setDraftStatus(STALE_DRAFT_MESSAGE);
         return;
@@ -1085,16 +1146,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
         setArchiveSaved('');
         setDraftStatus('Belum ada draf');
         updateDraftConflict(null);
+        focusRevisiMessage();
       } else if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
-        updateDraftConflict({ ...conflictFromResponse(data), source: 'discard' });
+        const nextConflict = { ...conflictFromResponse(data), source: 'discard' };
+        updateDraftConflict(nextConflict);
         setDraftStatus(data?.message || 'Gagal membuang draf.');
+        if (nextConflict.exists !== true) focusDraftUseServer();
       } else {
         setDraftStatus(data?.message || 'Gagal membuang draf.');
       }
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, focusRevisiMessage, focusDraftUseServer]);
 
   const saveTemplate = useCallback(async () => {
     const body = revisiMessage.trim();
@@ -1373,6 +1437,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
     window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
   }, []);
 
+  const openDraftConflictFromRoom = useCallback(() => {
+    focusConflictUseRef.current = true;
+    closeRoom();
+    setDecisionError(null);
+    setDialog({ type: 'revisi' });
+  }, [closeRoom]);
+
   const buildFeedbackFlow = useCallback(() => {
     if (!urls.feedbackSources || !urls.feedbackDraft) return;
     setDecisionError(null);
@@ -1470,11 +1541,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
   useEffect(() => {
     if (!dialog) return undefined;
+    const focusConflictUse = dialog.type === 'revisi' && focusConflictUseRef.current;
+    focusConflictUseRef.current = false;
     dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timer = window.setTimeout(() => {
       const el = dialogRef.current;
       if (!el) return;
-      const focusable = el.querySelector('textarea, button, input, select, [tabindex]');
+      const focusable = (focusConflictUse && el.querySelector('[data-draft-use-server]'))
+        || el.querySelector('textarea, button, input, select, [tabindex]');
       focusable?.focus?.({ preventScroll: true });
     }, 0);
     const onKey = (event) => {
@@ -1760,6 +1834,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const banners = (
     <>
+      {draftConflict && (
+        <div data-draft-conflict-banner role="status"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs text-text-primary">
+          <span className="min-w-0 flex-1 break-words">
+            Draf pesan revisi belum tersimpan karena berubah di tab atau perangkat lain.
+          </span>
+          <button type="button" data-draft-conflict-open onClick={openDraftConflictFromRoom}
+            className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+            Lihat draf
+          </button>
+        </div>
+      )}
       {(decisionError) && (
         <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
           {decisionError}
@@ -1936,6 +2022,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       currentDraft={revisiMessage}
       onAppended={onFeedbackAppended}
       onDraftVersion={onDraftVersion}
+      onBeginRequest={beginDraftRequest}
+      onEndRequest={endDraftRequest}
     />
   );
 
