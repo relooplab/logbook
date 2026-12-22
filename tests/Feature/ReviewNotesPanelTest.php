@@ -8,6 +8,9 @@ use App\Models\PdfComment;
 use App\Models\User;
 use App\Support\Logbook\ReviewWorkspacePresenter;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -81,12 +84,62 @@ class ReviewNotesPanelTest extends TestCase
         return $user;
     }
 
+    private function naturalVersionedSubmittedEntry(int $fileVersion = 1): LogbookEntry
+    {
+        Storage::fake('local');
+        Notification::fake();
+
+        $created = $this->actingAs($this->mahasiswa)->postJson(route('logbook.store-draft'), [
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Panel catatan versi alami',
+            'progres_kendala' => 'Versi alami lewat aksi aplikasi.',
+            'confirm_new_despite_revision' => 1,
+            'lampiran' => UploadedFile::fake()->create('panel-catatan.pdf', 100, 'application/pdf'),
+        ])->assertCreated();
+        $entry = LogbookEntry::findOrFail($created->json('entry_id'));
+
+        for ($i = 1; $i < $fileVersion; $i++) {
+            $before = $entry->fresh();
+            $this->actingAs($this->mahasiswa)->put(route('logbook.update', $entry), [
+                'tanggal_bimbingan' => now()->toDateString(),
+                'topik' => 'Panel catatan versi alami',
+                'content_version' => (int) $before->content_version,
+                'file_version' => (int) $before->file_version,
+                'lampiran' => UploadedFile::fake()->create('panel-catatan-v'.($i + 1).'.pdf', 100, 'application/pdf'),
+            ])->assertRedirect();
+        }
+
+        $before = $entry->fresh();
+        $this->actingAs($this->mahasiswa)->postJson(route('logbook.pdf.store-comment', $entry), [
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'comment' => 'Catatan versi awal.',
+            'page_number' => 2,
+            'pos_x' => 0.1,
+            'pos_y' => 0.2,
+            'x2' => 0.3,
+            'y2' => 0.4,
+            'content_version' => (int) $before->content_version,
+            'file_version' => (int) $before->file_version,
+        ])->assertCreated();
+        $entry = $entry->fresh();
+        $this->assertGreaterThan(1, (int) $entry->content_version);
+
+        $this->actingAs($this->mahasiswa)->postJson(route('logbook.submit', $entry), [
+            'content_version' => (int) $entry->content_version,
+            'file_version' => (int) $entry->file_version,
+            'confirm_new_despite_revision' => 1,
+        ])->assertOk();
+
+        return $entry->fresh();
+    }
+
     public function test_presenter_menyediakan_url_dan_izin_catatan_untuk_reviewer(): void
     {
-        $entry = $this->entry;
-        $entry->update(['file_version' => 2, 'content_version' => 3]);
+        $entry = $this->naturalVersionedSubmittedEntry(2);
+        $this->assertSame(2, (int) $entry->file_version);
+        $this->assertGreaterThan(1, (int) $entry->content_version);
 
-        $config = app(ReviewWorkspacePresenter::class)->config($entry->fresh(), $this->dosen, 'detail');
+        $config = app(ReviewWorkspacePresenter::class)->config($entry, $this->dosen, 'detail');
 
         $this->assertSame(
             route('logbook.pdf.comments', ['logbook' => $entry->id, 'type' => 'draft', 'file_version' => 2]),
@@ -117,8 +170,9 @@ class ReviewNotesPanelTest extends TestCase
 
     public function test_aksi_dosen_pada_catatan_berhasil_saat_content_version_lebih_dari_satu(): void
     {
-        $entry = $this->entry;
-        $entry->update(['content_version' => 4, 'file_version' => 1]);
+        $entry = $this->naturalVersionedSubmittedEntry();
+        $this->assertGreaterThan(1, (int) $entry->content_version);
+        $this->assertSame(1, (int) $entry->file_version);
 
         $comment = PdfComment::create([
             'logbook_entry_id' => $entry->id,
@@ -140,10 +194,11 @@ class ReviewNotesPanelTest extends TestCase
             ->assertOk()
             ->assertJsonPath('resolution_status', PdfComment::STATUS_RESOLVED);
 
+        $current = $entry->fresh();
         $this->actingAs($this->dosen)
             ->deleteJson(route('pdf-comments.destroy', $comment), [
-                'content_version' => 4,
-                'file_version' => 1,
+                'content_version' => (int) $current->content_version,
+                'file_version' => (int) $current->file_version,
             ])
             ->assertOk()
             ->assertJsonPath('ok', true);

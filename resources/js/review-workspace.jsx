@@ -96,6 +96,15 @@ import {
   shouldRunNavigation,
   shouldStopCompareSyncPause,
 } from './review/compareNav.js';
+import {
+  annotationGoneAfterReload,
+  isUncertainNoteError,
+  noteFailureMessage,
+  replyPersistedAfterReload,
+  replyTextSnapshot,
+  resolutionStatusOf,
+  resolvePersistedAfterReload,
+} from './review/noteReconcile.js';
 import { docHighlights, targetForDoc } from './review/evidenceMap.js';
 import { draftMatchesSent, unsavedWorkReasons, shouldGuardNavigation } from './review/draftGuard.js';
 import {
@@ -692,34 +701,45 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (Array.isArray(next.documents)) setDocuments(next.documents);
   }, [stateVersion]);
 
-  const refreshProjection = useCallback(async () => {
-    if (!urls.reviewData) return false;
+  const refreshProjection = useCallback(async (options = {}) => {
+    const apply = options.apply !== false;
+    if (!urls.reviewData) return null;
     const { res, data } = await fetchJson(urls.reviewData, { method: 'GET' });
-    if (!res.ok || !data) return false;
-    applyProjection(data);
-    return true;
+    if (!res.ok || !data) return null;
+    if (apply) applyProjection(data);
+    return data;
   }, [urls.reviewData, fetchJson, applyProjection]);
 
-  const loadComments = useCallback(async () => {
+  const loadComments = useCallback(async (options = {}) => {
+    const apply = options.apply !== false;
     if (!commentsUrl) {
-      setCommentsError('Gagal memuat catatan.');
-      setCommentsLoading(false);
-      return false;
+      if (apply) {
+        setCommentsError('Gagal memuat catatan.');
+        setCommentsLoading(false);
+      }
+      return null;
     }
     const seq = commentsSeqRef.current + 1;
     commentsSeqRef.current = seq;
-    setCommentsLoading(true);
-    setCommentsError(null);
-    const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
-    if (seq !== commentsSeqRef.current) return false;
-    if (!res.ok || !Array.isArray(data)) {
-      setCommentsError(data?.message || 'Gagal memuat catatan.');
-      setCommentsLoading(false);
-      return false;
+    if (apply) {
+      setCommentsLoading(true);
+      setCommentsError(null);
     }
-    setAnnotations(data.map(toAnnotation));
+    const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
+    if (seq !== commentsSeqRef.current) return null;
+    if (!res.ok || !Array.isArray(data)) {
+      if (apply) setCommentsError(data?.message || 'Gagal memuat catatan.');
+      setCommentsLoading(false);
+      return null;
+    }
+    const next = data.map(toAnnotation);
+    if (apply) setAnnotations(next);
     setCommentsLoading(false);
-    return true;
+    return {
+      annotations: next,
+      contentVersion: res.headers?.get?.('X-Content-Version') ?? null,
+      fileVersion: res.headers?.get?.('X-File-Version') ?? null,
+    };
   }, [commentsUrl, fetchJson]);
 
   useEffect(() => {
@@ -1395,13 +1415,28 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const replyAnnotation = useCallback(async (id, text) => {
     const trimmed = String(text || '').trim();
     if (!trimmed || !urls.commentReply) return false;
+    const beforeAnnotation = annotationsRef.current.find((a) => Number(a.id) === Number(id)) || null;
+    const beforeReplies = replyTextSnapshot(beforeAnnotation, trimmed);
     setNoteBusy(true);
     setCommentActionError(null);
     try {
       const url = String(urls.commentReply).replace('{id}', String(id));
-      const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+      const result = await fetchJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+      const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
+        return false;
+      }
+      if (isUncertainNoteError(result)) {
+        const loaded = await loadComments({ apply: false });
+        if (!loaded) {
+          setCommentActionError(noteFailureMessage(data?.message, true));
+          return false;
+        }
+        setAnnotations(loaded.annotations);
+        const afterAnnotation = loaded.annotations.find((a) => Number(a.id) === Number(id)) || null;
+        if (replyPersistedAfterReload(afterAnnotation, trimmed, beforeReplies)) return true;
+        setCommentActionError(noteFailureMessage(data?.message, false));
         return false;
       }
       if (!res.ok) {
@@ -1425,13 +1460,30 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const toggleResolveAnnotation = useCallback(async (id) => {
     if (!urls.commentResolve) return false;
+    const beforeAnnotation = annotationsRef.current.find((a) => Number(a.id) === Number(id)) || null;
+    const beforeStatus = resolutionStatusOf(beforeAnnotation);
     setNoteBusy(true);
     setCommentActionError(null);
     try {
       const url = String(urls.commentResolve).replace('{id}', String(id));
-      const { res, data } = await fetchJson(url, { method: 'POST' });
+      const result = await fetchJson(url, { method: 'POST' });
+      const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
+        return false;
+      }
+      if (isUncertainNoteError(result)) {
+        const loaded = await loadComments({ apply: false });
+        const projection = loaded ? await refreshProjection({ apply: false }) : null;
+        if (!loaded || !projection) {
+          setCommentActionError(noteFailureMessage(data?.message, true));
+          return false;
+        }
+        applyProjection(projection);
+        setAnnotations(loaded.annotations);
+        const afterAnnotation = loaded.annotations.find((a) => Number(a.id) === Number(id)) || null;
+        if (resolvePersistedAfterReload(afterAnnotation, beforeStatus)) return true;
+        setCommentActionError(noteFailureMessage(data?.message, false));
         return false;
       }
       if (!res.ok) {
@@ -1450,11 +1502,58 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments]);
+  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments, applyProjection]);
+
+  const finalizeDeletedAnnotation = useCallback((id, versionSources = []) => {
+    const nextEntry = { ...entryRef.current };
+    let changed = false;
+    for (const source of versionSources) {
+      if (!source) continue;
+      const contentVersion = source.contentVersion ?? source.content_version ?? source.entry?.content_version;
+      const fileVersion = source.fileVersion ?? source.file_version ?? source.entry?.file_version;
+      if (contentVersion != null && Number.isFinite(Number(contentVersion))) {
+        const value = Number(contentVersion);
+        if (Number(nextEntry.content_version ?? 1) !== value) {
+          nextEntry.content_version = value;
+          changed = true;
+        }
+      }
+      if (fileVersion != null && Number.isFinite(Number(fileVersion))) {
+        const value = Number(fileVersion);
+        if (Number(nextEntry.file_version ?? 1) !== value) {
+          nextEntry.file_version = value;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      entryRef.current = nextEntry;
+      setEntry(nextEntry);
+    }
+    setAnnotations((prev) => prev.filter((a) => Number(a.id) !== Number(id)));
+    noteDrafts.clear(id);
+    setActiveKey((prev) => (prev === annotationSelectionKey(id) ? null : prev));
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body && active.isConnected && active.closest('[data-review-notes]')) return;
+      const cards = Array.from(document.querySelectorAll('[data-review-notes] [data-annotation-card]'));
+      const nextCard = cards.find((card) => Number(card.getAttribute('data-annotation-card')) > Number(id)) || cards[0] || null;
+      const fallback = nextCard?.querySelector('button, [href], input, [tabindex]')
+        || document.querySelector('[data-review-notes] input[aria-label="Cari catatan"]')
+        || document.querySelector('[data-annotation-sidebar] button');
+      fallback?.focus?.({ preventScroll: true });
+    });
+  }, [noteDrafts]);
 
   const requestDeleteAnnotation = useCallback((id) => {
     const ann = annotations.find((a) => Number(a.id) === Number(id));
     if (!ann) return;
+    const cards = Array.from(document.querySelectorAll('[data-annotation-card]'));
+    const card = cards.find((el) => Number(el.getAttribute('data-annotation-card')) === Number(id)) || null;
+    const trigger = card?.querySelector('button[aria-label="Lainnya: sunting atau hapus"]') || null;
+    dialogReturnRef.current = trigger instanceof HTMLElement
+      ? trigger
+      : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setDialog({ type: 'delete-note', id: ann.id, text: ann.comment || '' });
   }, [annotations]);
 
@@ -1470,38 +1569,54 @@ function ReviewWorkspaceApp({ initialConfig }) {
         setCommentActionError('Gagal menghapus catatan.');
         return false;
       }
-      const { res, data } = await fetchJson(url, {
+      const result = await fetchJson(url, {
         method: 'DELETE',
         body: JSON.stringify({
           content_version: Number(entryRef.current?.content_version ?? 1),
           file_version: Number(entryRef.current?.file_version ?? 1),
         }),
       });
+      const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
         return false;
+      }
+      if (res.status === 404) {
+        const projection = await refreshProjection();
+        finalizeDeletedAnnotation(id, [projection]);
+        loadComments();
+        return true;
+      }
+      if (isUncertainNoteError(result)) {
+        const loaded = await loadComments({ apply: false });
+        const projection = loaded ? await refreshProjection({ apply: false }) : null;
+        if (!loaded || !projection) {
+          setCommentActionError(noteFailureMessage(data?.message, true));
+          return false;
+        }
+        if (!annotationGoneAfterReload(loaded.annotations, id)) {
+          applyProjection(projection);
+          setAnnotations(loaded.annotations);
+          setCommentActionError(noteFailureMessage(data?.message, false));
+          return false;
+        }
+        applyProjection(projection);
+        setAnnotations(loaded.annotations);
+        finalizeDeletedAnnotation(id, [loaded, projection]);
+        return true;
       }
       if (!res.ok) {
         setCommentActionError(data?.message || 'Gagal menghapus catatan.');
         return false;
       }
-      if (data?.content_version != null || data?.file_version != null) {
-        const nextEntry = { ...entryRef.current };
-        if (data.content_version != null) nextEntry.content_version = Number(data.content_version);
-        if (data.file_version != null) nextEntry.file_version = Number(data.file_version);
-        entryRef.current = nextEntry;
-        setEntry(nextEntry);
-      }
-      setAnnotations((prev) => prev.filter((a) => Number(a.id) !== Number(id)));
-      noteDrafts.clear(id);
-      setActiveKey((prev) => (prev === annotationSelectionKey(id) ? null : prev));
+      finalizeDeletedAnnotation(id, [data]);
       await refreshProjection();
       loadComments();
       return true;
     } finally {
       setNoteBusy(false);
     }
-  }, [dialog, urls.commentDelete, fetchJson, handleConflict, refreshProjection, loadComments, noteDrafts]);
+  }, [dialog, urls.commentDelete, fetchJson, handleConflict, refreshProjection, loadComments, applyProjection, finalizeDeletedAnnotation]);
 
   // --------------------------------------------------------------- navigasi PDF & poin
   const requestScroll = useCallback(() => {
@@ -1537,9 +1652,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const target = targetForDoc(point, key, entryId);
       return !!(target && target.page != null);
     });
+    const oldHasTarget = oldId != null && targetForDoc(point, oldId, entryId)?.page != null;
+    const newHasTarget = targetForDoc(point, Number(entryId), entryId)?.page != null;
+    if (isNarrow && showingOld && !oldHasTarget && newHasTarget) setActiveDoc(Number(entryId));
     setLocationNotice(hasTarget ? null : 'Lokasi catatan ini tidak tersedia pada dokumen.');
     selectKey(pointSelectionKey(point));
-  }, [comparePaneVisible, oldId, showingOld, entryId, selectKey]);
+  }, [comparePaneVisible, oldId, showingOld, entryId, selectKey, isNarrow]);
 
   const selectAnnotation = useCallback((a) => {
     if (!a) return;
@@ -2069,7 +2187,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
     focusConflictUseRef.current = false;
     const fromDraftConflict = dialog.type === 'revisi' && dialogFromDraftConflictRef.current;
     dialogFromDraftConflictRef.current = false;
-    dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (dialog.type !== 'delete-note' || !dialogReturnRef.current) {
+      dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     const timer = window.setTimeout(() => {
       const el = dialogRef.current;
       if (!el) return;
@@ -2089,7 +2209,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
       window.clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
       const origin = dialogReturnRef.current;
-      if (fromDraftConflict && (!origin || origin === document.body || !origin.isConnected)) {
+      if (dialog.type === 'delete-note') {
+        if (origin && origin !== document.body && origin.isConnected) {
+          origin.focus?.({ preventScroll: true });
+        } else {
+          const cards = Array.from(document.querySelectorAll('[data-review-notes] [data-annotation-card]'));
+          const fallback = cards[0]?.querySelector('button, [href], input, [tabindex]')
+            || document.querySelector('[data-review-notes] input[aria-label="Cari catatan"]')
+            || document.querySelector('[data-annotation-sidebar] button');
+          fallback?.focus?.({ preventScroll: true });
+        }
+      } else if (fromDraftConflict && (!origin || origin === document.body || !origin.isConnected)) {
         reopenRef.current?.focus?.({ preventScroll: true });
       } else {
         origin?.focus?.({ preventScroll: true });
@@ -2612,6 +2742,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       csrf={csrf}
       currentDraft={revisiMessage}
       onAppended={onFeedbackAppended}
+      onNotesChanged={loadComments}
       onDraftVersion={onDraftVersion}
       onBeginRequest={beginDraftRequest}
       onEndRequest={endDraftRequest}

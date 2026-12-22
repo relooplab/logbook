@@ -43,6 +43,7 @@ export default function FeedbackPicker({
   csrf = '',
   currentDraft = '',
   onAppended,
+  onNotesChanged,
   onDraftVersion,
   onBeginRequest,
   onEndRequest,
@@ -393,6 +394,7 @@ export default function FeedbackPicker({
         setReplyText('');
         setNotice('Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.');
         reload();
+        if (typeof onNotesChanged === 'function') onNotesChanged();
       }
     } catch (e) {
       setActionError('Gagal menyimpan tanggapan. Periksa koneksi lalu coba lagi.');
@@ -418,6 +420,7 @@ export default function FeedbackPicker({
       } else {
         setNotice('Catatan dibuka kembali.');
         reload();
+        if (typeof onNotesChanged === 'function') onNotesChanged();
       }
     } catch (e) {
       setActionError('Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.');

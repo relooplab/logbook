@@ -1,0 +1,57 @@
+export function isUncertainNoteError(result) {
+  if (!result) return false;
+  if (result.networkError || result.timeout) return true;
+  return Number(result.res?.status) === 0;
+}
+
+export function replyTextSnapshot(annotation, text) {
+  const exact = String(text ?? '');
+  const replies = Array.isArray(annotation?.replies) ? annotation.replies : [];
+  const matching = replies.filter((reply) => reply && reply.body === exact);
+  return {
+    count: matching.length,
+    ids: matching
+      .map((reply) => reply.id)
+      .filter((id) => id != null)
+      .map(String),
+  };
+}
+
+export function replyPersistedAfterReload(annotation, text, baseline) {
+  if (!annotation) return false;
+  const before = baseline && typeof baseline === 'object'
+    ? baseline
+    : { count: 0, ids: [] };
+  const after = replyTextSnapshot(annotation, text);
+  const previousIds = new Set(Array.isArray(before.ids) ? before.ids.map(String) : []);
+  if (after.ids.some((id) => !previousIds.has(id))) return true;
+  return after.count > Number(before.count || 0);
+}
+
+export function resolutionStatusOf(annotation) {
+  if (!annotation) return null;
+  if (annotation.resolutionStatus) return annotation.resolutionStatus;
+  if (annotation.resolution_status) return annotation.resolution_status;
+  if (annotation.isResolved ?? annotation.is_resolved ?? annotation.resolved) return 'resolved';
+  return 'open';
+}
+
+export function requestedResolutionStatus(beforeStatus) {
+  return beforeStatus === 'resolved' ? 'open' : 'resolved';
+}
+
+export function resolvePersistedAfterReload(annotation, beforeStatus) {
+  if (!annotation) return false;
+  return resolutionStatusOf(annotation) === requestedResolutionStatus(beforeStatus);
+}
+
+export function annotationGoneAfterReload(annotations, id) {
+  if (!Array.isArray(annotations)) return false;
+  return !annotations.some((annotation) => annotation && Number(annotation.id) === Number(id));
+}
+
+export function noteFailureMessage(baseMessage, reloadFailed = false) {
+  const base = String(baseMessage || '').trim() || 'Jaringan gagal — periksa koneksi lalu coba lagi.';
+  if (!reloadFailed) return base;
+  return `${base} Data catatan terbaru gagal dimuat; muat ulang halaman lalu periksa lagi.`;
+}

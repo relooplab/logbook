@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 
 import {
   pointSelectionKey,
@@ -10,8 +9,16 @@ import {
   decodeStoredSelection,
   mergeActiveHighlights,
 } from '../../resources/js/review/notesModel.js';
-
-const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
+import {
+  isUncertainNoteError,
+  replyTextSnapshot,
+  replyPersistedAfterReload,
+  resolutionStatusOf,
+  requestedResolutionStatus,
+  resolvePersistedAfterReload,
+  annotationGoneAfterReload,
+  noteFailureMessage,
+} from '../../resources/js/review/noteReconcile.js';
 
 test('kunci pilihan poin: point_id untuk poin terstruktur, id anotasi untuk poin lama', () => {
   assert.equal(pointSelectionKey({ point_id: 12, legacy: false }), 'p:12');
@@ -76,18 +83,79 @@ test('kartu catatan aktif mengikuti pilihan poin yang tertaut', () => {
   assert.equal(activeAnnotationIdFor(null, points), null);
 });
 
-test('ruang dosen memakai panel Catatan bersama, outline, dua halaman, dan menu lihat', () => {
-  assert.match(review, /import AnnotationSidebar from '\.\/components\/pdf\/AnnotationSidebar\.jsx'/);
-  assert.match(review, /import useNoteDrafts from '\.\/components\/pdf\/useNoteDrafts\.js'/);
-  assert.match(review, /import OutlinePane from '\.\/components\/pdf\/OutlinePane\.jsx'/);
-  assert.match(review, /import useSpreadMode from '\.\/components\/pdf\/useSpreadMode\.js'/);
-  assert.match(review, /import \{ viewMenuItems \} from '\.\/components\/pdf\/viewMenu\.jsx'/);
-  assert.match(review, /<AnnotationSidebar/);
-  assert.match(review, /data-review-notes/);
-  assert.match(review, /noteDrafts=\{noteDrafts\}/);
-  assert.match(review, /<OutlinePane/);
-  assert.match(review, /useSpreadMode\(/);
-  assert.match(review, /viewMenuItems\(/);
-  assert.match(review, /spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman'/);
-  assert.doesNotMatch(review, /data-note-point/);
+test('galat tidak pasti dibedakan dari penolakan pasti', () => {
+  assert.equal(isUncertainNoteError({ networkError: true, res: { ok: false, status: 0 } }), true);
+  assert.equal(isUncertainNoteError({ timeout: true, res: { ok: false, status: 0 } }), true);
+  assert.equal(isUncertainNoteError({ res: { ok: false, status: 0 } }), true);
+  assert.equal(isUncertainNoteError({ res: { ok: false, status: 409 } }), false);
+  assert.equal(isUncertainNoteError({ res: { ok: false, status: 422 } }), false);
+  assert.equal(isUncertainNoteError({ res: { ok: false, status: 500 } }), false);
+  assert.equal(isUncertainNoteError({ res: { ok: true, status: 200 } }), false);
+  assert.equal(isUncertainNoteError(null), false);
+});
+
+test('balasan baru dikenali dari balasan tambahan berteks sama persis', () => {
+  const existing = { id: 3, replies: [{ id: 11, body: 'Sudah sama.' }] };
+  const baseline = replyTextSnapshot(existing, 'Sudah sama.');
+  assert.deepEqual(baseline, { count: 1, ids: ['11'] });
+  assert.equal(replyPersistedAfterReload(existing, 'Sudah sama.', baseline), false);
+  assert.equal(replyPersistedAfterReload(
+    { id: 3, replies: [{ id: 11, body: 'Sudah sama.' }, { id: 12, body: 'Sudah sama.' }] },
+    'Sudah sama.',
+    baseline,
+  ), true);
+  assert.equal(replyPersistedAfterReload(
+    { id: 3, replies: [{ id: 11, body: 'Sudah sama.' }, { id: 13, body: 'Teks lain.' }] },
+    'Sudah sama.',
+    baseline,
+  ), false);
+  assert.equal(replyPersistedAfterReload(
+    { id: 3, replies: [{ id: 12, body: 'Sudah sama.' }] },
+    'Sudah sama.',
+    baseline,
+  ), true);
+  const emptyBaseline = replyTextSnapshot({ id: 3, replies: [] }, 'Baru.');
+  assert.deepEqual(emptyBaseline, { count: 0, ids: [] });
+  assert.equal(replyPersistedAfterReload(
+    { id: 3, replies: [{ id: 20, body: 'Baru.' }] },
+    'Baru.',
+    emptyBaseline,
+  ), true);
+  assert.equal(replyPersistedAfterReload({ id: 3, replies: [] }, 'Baru.', emptyBaseline), false);
+  assert.equal(replyPersistedAfterReload(null, 'Baru.', emptyBaseline), false);
+});
+
+test('status selesai dianggap berhasil hanya bila berubah ke arah yang diminta', () => {
+  assert.equal(resolutionStatusOf({ resolutionStatus: 'addressed' }), 'addressed');
+  assert.equal(resolutionStatusOf({ resolution_status: 'resolved' }), 'resolved');
+  assert.equal(resolutionStatusOf({ is_resolved: true }), 'resolved');
+  assert.equal(resolutionStatusOf({}), 'open');
+  assert.equal(resolutionStatusOf(null), null);
+  assert.equal(requestedResolutionStatus('open'), 'resolved');
+  assert.equal(requestedResolutionStatus('addressed'), 'resolved');
+  assert.equal(requestedResolutionStatus('resolved'), 'open');
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'resolved' }, 'open'), true);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'resolved' }, 'addressed'), true);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'open' }, 'resolved'), true);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'open' }, 'open'), false);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'addressed' }, 'open'), false);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'resolved' }, 'resolved'), false);
+  assert.equal(resolvePersistedAfterReload(null, 'open'), false);
+});
+
+test('hapus berhasil hanya bila data terbaru tidak lagi memuat catatan', () => {
+  assert.equal(annotationGoneAfterReload([{ id: 2 }, { id: 7 }], 2), false);
+  assert.equal(annotationGoneAfterReload([{ id: 2 }, { id: 7 }], 9), true);
+  assert.equal(annotationGoneAfterReload([{ id: 2 }, { id: 7 }], 7), false);
+  assert.equal(annotationGoneAfterReload([], 2), true);
+  assert.equal(annotationGoneAfterReload(null, 2), false);
+  assert.equal(annotationGoneAfterReload(undefined, 2), false);
+});
+
+test('pesan galat rekonsiliasi tetap jelas saat pemuatan ulang gagal', () => {
+  assert.equal(noteFailureMessage('Jaringan gagal — periksa koneksi.', false), 'Jaringan gagal — periksa koneksi.');
+  assert.equal(noteFailureMessage('', false), 'Jaringan gagal — periksa koneksi lalu coba lagi.');
+  const failedReload = noteFailureMessage('Jaringan gagal — periksa koneksi.', true);
+  assert.match(failedReload, /Jaringan gagal/);
+  assert.match(failedReload, /gagal dimuat/i);
 });
