@@ -460,6 +460,15 @@
     overscroll-behavior: contain;
     padding: 8px 12px 16px;
 }
+.annotation-sidebar__list-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 10px;
+}
+.annotation-sidebar__list-header > * { min-width: 0; max-width: 100%; }
+.annotation-sidebar__list-header :is(button, a, input, select, textarea) { max-width: 100%; }
 .annotation-group { margin-bottom: 10px; }
 .annotation-group__head {
     display: flex;
@@ -562,6 +571,14 @@ button.annotation-card__head:focus-visible {
 .annotation-card__text { display: block; margin: 7px 0 0; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; color: rgb(var(--text-primary)); }
 .annotation-card__quote { margin: 7px 0 0; padding-left: 8px; border-left: 2px solid rgb(var(--brand)); color: rgb(var(--text-secondary)); font-size: 12px; font-style: italic; overflow-wrap: anywhere; white-space: pre-wrap; }
 .annotation-card__body { min-width: 0; }
+.annotation-card__extra {
+    min-width: 0;
+    margin-top: 8px;
+}
+.annotation-card__extra > * { min-width: 0; max-width: 100%; }
+.annotation-card__extra :is(button, a, input, select, textarea) { max-width: 100%; }
+.annotation-card__extra p,
+.annotation-card__extra span { overflow-wrap: anywhere; }
 .annotation-card__hint { font-size: 11px; color: rgb(var(--text-secondary)); margin-top: 4px; }
 .annotation-card__reply,
 .annotation-card__reply-form { margin-top: 9px; padding: 8px 10px; border-radius: 9px; background: rgb(var(--bg-panel)); font-size: 13px; }
@@ -588,7 +605,7 @@ button.annotation-card__head:focus-visible {
 .annotation-text-btn:disabled { opacity: .45; cursor: default; }
 .annotation-text-btn--pos { color: rgb(var(--brand)); }
 .annotation-text-btn--icon { width: 36px; padding: 0; justify-content: center; font-size: 16px; }
-.annotation-card__more { position: relative; display: inline-flex; }
+.annotation-card__more { position: relative; display: inline-flex; margin-left: auto; }
 details:not([open]) > .annotation-card__menu { display: none; }
 .annotation-card__menu {
     position: absolute;

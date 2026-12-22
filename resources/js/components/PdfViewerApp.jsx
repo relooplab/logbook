@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, Check, Download, FileText, ListTree, Zap } from 'lucide-react';
+import { Check, FileText, ListTree, Zap } from 'lucide-react';
 
 import {
   AreaHighlight,
-  LeftPanel,
   PdfHighlighter,
   PdfLoader,
   TextHighlight,
@@ -12,13 +11,17 @@ import {
 } from 'react-pdf-highlighter-plus';
 import SelectionTip from './pdf/SelectionTip.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
+import OutlinePane from './pdf/OutlinePane.jsx';
 import FeedbackPicker from './pdf/FeedbackPicker.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
 import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './pdf/shellModel.js';
 import { useMarkerPins } from './pdf/useMarkerPins.js';
-import { capturePdfPosition, restorePdfPosition, captureSpreadAnchor, centerPdfSpread } from './pdf/viewPosition.js';
+import useNoteDrafts from './pdf/useNoteDrafts.js';
+import useSpreadMode from './pdf/useSpreadMode.js';
+import { viewMenuItems } from './pdf/viewMenu.jsx';
+import { capturePdfPosition, restorePdfPosition } from './pdf/viewPosition.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
 import { parseZoomPercent, ZOOM_OPTIONS } from './pdf/zoom.js';
 import {
@@ -214,26 +217,13 @@ function HighlighterView({
 
   return (
     <div className="relative flex h-full w-full">
-      {isMobile && leftOpen && (
-        <button aria-label="Tutup navigasi PDF" onClick={() => onLeftOpenChange(false)} className="absolute inset-0 z-30 bg-black/40" />
-      )}
-      {utilsReady && leftOpen && utilsRef.current && (
-        <div className={isMobile ? 'absolute inset-y-0 left-0 z-40 w-64 bg-bg-surface shadow-xl' : 'shrink-0'} style={isMobile ? undefined : { width: 260 }}>
-          <LeftPanel
-            pdfDocument={pdfDocument}
-            mode="light"
-            viewer={utilsRef.current.getViewer()}
-            linkService={utilsRef.current.getLinkService()}
-            eventBus={utilsRef.current.getEventBus()}
-            goToPage={(p) => utilsRef.current.goToPage(p)}
-            onPageSelect={() => { if (isMobile) onLeftOpenChange(false); }}
-            isOpen={leftOpen}
-            onOpenChange={onLeftOpenChange}
-            width={260}
-            defaultTab="outline"
-          />
-        </div>
-      )}
+      <OutlinePane
+        pdfDocument={pdfDocument}
+        utilsRef={utilsRef}
+        open={leftOpen}
+        onOpenChange={onLeftOpenChange}
+        isMobile={isMobile}
+      />
       <div className="relative min-w-0 flex-1">
         <PdfHighlighter
           pdfDocument={pdfDocument}
@@ -298,6 +288,7 @@ function PdfViewerApp() {
   const [pullCount, setPullCount] = useState(0);
   const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
   const [feedbackNotice, setFeedbackNotice] = useState(null);
+  const noteDrafts = useNoteDrafts();
   // Mode banding berkas sebelumnya (hanya bila induk ber-PDF & boleh dilihat).
   const readPref = (key, def) => {
     try {
@@ -366,59 +357,6 @@ function PdfViewerApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scale, activeType]);
   const sidebarCloseRef = useRef(null);
-  // Mode dua halaman (desktop saja, saling lepas dengan mode banding).
-  const [spreadOn, setSpreadOn] = useState(() => readPref('pdf-spread', false));
-  useEffect(() => { try { window.localStorage.setItem('pdf-spread', spreadOn ? '1' : '0'); } catch (e) {} }, [spreadOn]);
-  useEffect(() => {
-    const viewer = utilsRef.current?.getViewer?.();
-    if (!viewer || typeof viewer.spreadMode === 'undefined') return;
-    if (viewer.spreadMode === (spreadOn ? 1 : 0)) return;
-    // Layout PDF.js (render halaman + hitung ulang skala) berjalan asinkron
-    // setelah spreadMode diganti, jadi pemusatan sekali-tebak basi.
-    // Pusatkan ulang sampai layout stabil / batas waktu tercapai.
-    const anchor = captureSpreadAnchor(viewer);
-    viewer.spreadMode = spreadOn ? 1 : 0;
-    const bus = utilsRef.current?.getEventBus?.();
-    const t0 = Date.now();
-    const TIME_BUDGET_MS = 2000;
-    const MAX_FRAMES = 15;
-    let settled = false;
-    let frames = 0;
-    let raf = 0;
-    function cleanup() {
-      settled = true;
-      cancelAnimationFrame(raf);
-      if (bus) {
-        try { bus.off('pagerendered', onRendered); } catch (e) {}
-        try { bus.off('pagesloaded', onRendered); } catch (e) {}
-      }
-    }
-    function recenter() {
-      if (settled) return false;
-      if (centerPdfSpread(viewer, anchor)) return true;
-      if (!spreadOn && anchor) {
-        try { utilsRef.current?.goToPage?.(anchor.page); return true; } catch (e) { /* abaikan */ }
-      }
-      return false;
-    }
-    function onRendered() {
-      if (settled || Date.now() - t0 > TIME_BUDGET_MS) { cleanup(); return; }
-      recenter();
-    }
-    function tick() {
-      if (settled) return;
-      if (frames++ > MAX_FRAMES || Date.now() - t0 > TIME_BUDGET_MS) { cleanup(); return; }
-      recenter();
-      raf = requestAnimationFrame(tick);
-    }
-    recenter();
-    if (bus) {
-      try { bus.on('pagerendered', onRendered); } catch (e) {}
-      try { bus.on('pagesloaded', onRendered); } catch (e) {}
-    }
-    raf = requestAnimationFrame(tick);
-    return cleanup;
-  }, [spreadOn, mainViewerReady, activeType]);
 
   const searchQueryRef = useRef('');
   searchQueryRef.current = searchQuery;
@@ -426,6 +364,14 @@ function PdfViewerApp() {
   const utilsRef = useRef(null);
   const positionsRef = useRef({ draft: null, catatan: null });
   const pendingRestoreRef = useRef(null);
+  const showCompare = compareOpen && canCompare && !isMobile;
+  // Mode dua halaman (desktop saja, saling lepas dengan mode banding).
+  const { spreadOn, setSpreadOn } = useSpreadMode({
+    getUtils: () => utilsRef.current,
+    ready: mainViewerReady,
+    docKey: activeType,
+    enabled: !isMobile && !showCompare,
+  });
 
   useEffect(() => {
     setZoomInput(typeof scale === 'number' ? `${Math.round(scale * 100)}%` : 'Pas');
@@ -1030,8 +976,6 @@ function PdfViewerApp() {
   useMarkerPins({ scopeSelector: '[data-viewer-main]', items: mainPinItems, onOpen: openAnnotation });
   useMarkerPins({ scopeSelector: compareOpen ? '[data-viewer-compare]' : null, items: parentPinItems, onOpen: scrollParentTo });
 
-  const showCompare = compareOpen && canCompare && !isMobile;
-
   const mainPane = (
     <div className="relative flex min-h-0 flex-1 overflow-hidden" data-viewer-main>
       <div className="relative min-w-0 flex-1 flex flex-col">
@@ -1185,6 +1129,7 @@ function PdfViewerApp() {
         onEdit={saveEdit}
         onBuildFeedback={openFeedbackPicker}
         buildFeedbackUrl={null}
+        noteDrafts={noteDrafts}
       />
     ) : (
       <div className="annotation-empty">
@@ -1209,21 +1154,15 @@ function PdfViewerApp() {
     });
     menuItems.push({ type: 'separator' });
   }
-  menuItems.push({
-    key: 'outline', label: 'Daftar isi & halaman', tool: 'toggle-outline', pressed: leftOpen,
-    on: leftOpen, onClick: () => setLeftOpen((v) => !v),
-    icon: <ListTree className="h-4 w-4" aria-hidden="true" />,
-  });
-  if (!isMobile) {
-    menuItems.push({
-      key: 'spread', label: 'Dua halaman', tool: 'toggle-spread', pressed: spreadOn,
-      on: spreadOn,
-      disabled: showCompare,
-      title: showCompare ? 'Matikan mode banding dulu untuk memakai dua halaman' : 'Tampilkan dua halaman berdampingan',
-      onClick: () => { if (!spreadOn) setCompareOpen(false); setSpreadOn((v) => !v); },
-      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
-    });
-  }
+  menuItems.push(...viewMenuItems({
+    leftOpen,
+    onToggleOutline: () => setLeftOpen((v) => !v),
+    spreadOn,
+    onToggleSpread: () => { if (!spreadOn) setCompareOpen(false); setSpreadOn((v) => !v); },
+    isMobile,
+    spreadDisabled: showCompare,
+    spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
+  }));
   if (canPullAnnotations) {
     menuItems.push({
       key: 'pull', label: pulling ? 'Menyalin…' : ('Salin ke Jawaban' + (pullCount > 0 ? ' (' + pullCount + ')' : '')),
@@ -1329,7 +1268,7 @@ function PdfViewerApp() {
         available: true,
         active: compareOpen,
         label: 'Bandingkan dengan versi lama',
-        onToggle: () => { if (!compareOpen) setSpreadOn(false); setCompareOpen((v) => !v); },
+        onToggle: () => setCompareOpen((v) => !v),
       } : null}
       download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
       menuItems={menuItems}

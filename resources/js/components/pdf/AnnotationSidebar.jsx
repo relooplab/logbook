@@ -6,6 +6,7 @@ import {
 import { STATUS_META, resolveButtonLabel } from './HighlightToolbar.jsx';
 import AnnotationConversation from './AnnotationConversation.jsx';
 import { markerNumbers } from './shellModel.js';
+import useNoteDrafts from './useNoteDrafts.js';
 
 /**
  * Panel daftar catatan anotasi (isi panel Catatan pada shell ruang anotasi).
@@ -54,15 +55,12 @@ function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) 
 
 function HighlightCard({
   annotation: a, isActive, canReview, canDiscuss, currentUserId, markerNumber, onOpen, onReply,
-  onToggleResolve, onDelete, onEdit,
+  onToggleResolve, onDelete, onEdit, permissions, renderCardExtra, cardProps, drafts, globalBusy = false,
 }) {
-  const [replying, setReplying] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(null);
-  const [editing, setEditing] = useState(false);
-  const [editText, setEditText] = useState('');
+  const [localBusy, setLocalBusy] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const downRef = useRef(null);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -74,46 +72,84 @@ function HighlightCard({
   const type = TYPE_META[a.type] || TYPE_META.area;
   const Icon = type.icon;
   const status = STATUS_META[a.resolutionStatus] || STATUS_META.open;
-  const showReply = canDiscuss;
-  const canEdit = currentUserId != null && a.userId != null && String(currentUserId) === String(a.userId);
+  const showReply = typeof permissions?.canReply === 'function' ? !!permissions.canReply(a) : canDiscuss;
+  const defaultCanEdit = currentUserId != null && a.userId != null && String(currentUserId) === String(a.userId);
+  const canEdit = typeof permissions?.canEdit === 'function' ? !!permissions.canEdit(a) : defaultCanEdit;
+  const canResolve = typeof permissions?.canResolve === 'function' ? !!permissions.canResolve(a) : true;
+  const canDelete = typeof permissions?.canDelete === 'function' ? !!permissions.canDelete(a) : true;
+  const showMore = canEdit || canDelete;
   const author = a.user || (a.isDosen ? 'Dosen' : 'Mahasiswa');
   const who = a.isDosen ? 'd' : 'm';
+  const draft = drafts.get(a.id);
+  const busy = !!localBusy || !!globalBusy;
 
   async function sendReply() {
-    const text = draft.trim();
+    const text = drafts.get(a.id).replyText.trim();
     if (!text || busy) return;
-    setBusy('reply');
-    const ok = await onReply(a.id, text);
-    setBusy(null);
-    if (ok) {
-      setDraft('');
-      setReplying(false);
+    setLocalBusy('reply');
+    try {
+      const ok = await onReply(a.id, text);
+      if (ok) {
+        const latest = drafts.get(a.id).replyText.trim();
+        if (latest === text) drafts.clearReply(a.id);
+      }
+    } finally {
+      setLocalBusy(null);
     }
   }
 
   async function run(fn, key) {
-    if (busy) return;
-    setBusy(key);
-    await fn(a.id);
-    setBusy(null);
+    if (busy || typeof fn !== 'function') return;
+    setLocalBusy(key);
+    try {
+      const ok = await fn(a.id);
+      if (ok && key === 'delete') drafts.clear(a.id);
+    } finally {
+      setLocalBusy(null);
+    }
   }
 
   async function saveEdit() {
-    const text = editText.trim();
+    const text = drafts.get(a.id).editText.trim();
     if (!text || busy) return;
-    setBusy('edit');
-    const ok = await onEdit(a.id, text);
-    setBusy(null);
-    if (ok) setEditing(false);
+    setLocalBusy('edit');
+    try {
+      const ok = await onEdit(a.id, text);
+      if (ok) {
+        const latest = drafts.get(a.id).editText.trim();
+        if (latest === text) drafts.clearEdit(a.id);
+      }
+    } finally {
+      setLocalBusy(null);
+    }
   }
+
+  function handleCardClick(e) {
+    const selection = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+    if (selection && !selection.isCollapsed && String(selection).trim()) return;
+    const down = downRef.current;
+    downRef.current = null;
+    if (down && e && typeof e.clientX === 'number' && typeof e.clientY === 'number'
+      && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+    const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
+    if (target?.closest('button, a, textarea, input, select, [role="menu"], [contenteditable="true"]')) return;
+    onOpen(a);
+  }
+
+  const rawCardProps = typeof cardProps === 'function' ? (cardProps(a) || {}) : {};
+  const {
+    onClick: _ignoredOnClick,
+    onKeyDown: _ignoredOnKeyDown,
+    className: _ignoredClassName,
+    role: _ignoredRole,
+    ...restCardProps
+  } = rawCardProps;
 
   return (
     <div
-      onClick={(e) => {
-        const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
-        if (target?.closest('button, a, textarea, input, select, [role="menu"]')) return;
-        onOpen(a);
-      }}
+      {...restCardProps}
+      onMouseDown={(e) => { downRef.current = { x: e.clientX, y: e.clientY }; }}
+      onClick={handleCardClick}
       className={`annotation-card group${isActive ? ' annotation-card--sel' : ''}`}
       data-annotation-card={a.id}
     >
@@ -134,20 +170,21 @@ function HighlightCard({
       )}
 
       <div className="annotation-card__body">
-        {editing ? (
+        {draft.editing ? (
           <div onClick={(e) => e.stopPropagation()}>
             <textarea
               rows={3}
               autoFocus
-              value={editText}
+              value={draft.editText}
               maxLength={2000}
-              onChange={(e) => setEditText(e.target.value)}
+              onChange={(e) => drafts.setEdit(a.id, e.target.value)}
               onKeyDown={(e) => {
+                if (e.isComposing) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   saveEdit();
                 } else if (e.key === 'Escape') {
-                  setEditing(false);
+                  drafts.cancelEdit(a.id);
                 }
               }}
               placeholder="Ubah komentar… lalu Enter"
@@ -155,10 +192,20 @@ function HighlightCard({
             />
             <p className="annotation-card__hint">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
             <div className="annotation-card__form-actions">
-              <button type="button" onClick={saveEdit} disabled={busy === 'edit' || !editText.trim()} className="annotation-text-btn annotation-text-btn--pos">
-                {busy === 'edit' ? 'Menyimpan…' : 'Simpan'}
+              <button
+                type="button"
+                onClick={saveEdit}
+                disabled={busy || !draft.editText.trim()}
+                className="annotation-text-btn annotation-text-btn--pos"
+              >
+                {localBusy === 'edit' ? 'Menyimpan…' : 'Simpan'}
               </button>
-              <button type="button" onClick={() => setEditing(false)} disabled={busy === 'edit'} className="annotation-text-btn">
+              <button
+                type="button"
+                onClick={() => drafts.cancelEdit(a.id)}
+                disabled={localBusy === 'edit'}
+                className="annotation-text-btn"
+              >
                 Batal
               </button>
             </div>
@@ -168,32 +215,48 @@ function HighlightCard({
         )}
       </div>
 
+      {renderCardExtra ? (
+        <div className="annotation-card__extra" onClick={(e) => e.stopPropagation()}>
+          {renderCardExtra(a)}
+        </div>
+      ) : null}
+
       <AnnotationConversation annotation={a} currentUserId={currentUserId} />
 
-      {replying ? (
+      {draft.replying ? (
         <div className="annotation-card__reply-form" onClick={(e) => e.stopPropagation()}>
           <textarea
             rows={2}
             autoFocus
-            value={draft}
+            value={draft.replyText}
             maxLength={2000}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => drafts.setReply(a.id, e.target.value)}
             onKeyDown={(e) => {
+              if (e.isComposing) return;
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 sendReply();
               } else if (e.key === 'Escape') {
-                setReplying(false);
+                drafts.cancelReply(a.id);
               }
             }}
             placeholder="Tulis tanggapan… lalu Enter"
             className="annotation-field"
           />
           <div className="annotation-card__form-actions">
-            <button type="button" onClick={sendReply} disabled={busy === 'reply' || !draft.trim()} className="annotation-text-btn annotation-text-btn--pos">
-              {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
+            <button
+              type="button"
+              onClick={sendReply}
+              disabled={busy || !draft.replyText.trim()}
+              className="annotation-text-btn annotation-text-btn--pos"
+            >
+              {localBusy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
-            <button type="button" onClick={() => setReplying(false)} className="annotation-text-btn">
+            <button
+              type="button"
+              onClick={() => drafts.cancelReply(a.id)}
+              className="annotation-text-btn"
+            >
               Batal
             </button>
           </div>
@@ -201,21 +264,27 @@ function HighlightCard({
       ) : (
         <div className="annotation-card__acts" onClick={(e) => e.stopPropagation()}>
           {showReply && (
-            <button type="button" onClick={() => setReplying(true)} className="annotation-text-btn annotation-text-btn--pos">
+            <button
+              type="button"
+              onClick={() => drafts.startReply(a.id)}
+              className="annotation-text-btn annotation-text-btn--pos"
+            >
               <Reply className="h-3.5 w-3.5" aria-hidden="true" /> Beri tanggapan
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => run(onToggleResolve, 'resolve')}
-            disabled={busy === 'resolve'}
-            title={resolveButtonLabel(a, canReview)}
-            className="annotation-text-btn"
-          >
-            {a.resolutionStatus === 'open' ? <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-            {busy === 'resolve' ? '…' : resolveButtonLabel(a, canReview)}
-          </button>
-          {(canEdit || true) ? (
+          {canResolve && (
+            <button
+              type="button"
+              onClick={() => run(onToggleResolve, 'resolve')}
+              disabled={busy}
+              title={resolveButtonLabel(a, canReview)}
+              className="annotation-text-btn"
+            >
+              {a.resolutionStatus === 'open' ? <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              {localBusy === 'resolve' ? '…' : resolveButtonLabel(a, canReview)}
+            </button>
+          )}
+          {showMore ? (
             <span className="annotation-card__more" ref={menuRef}>
               <button
                 type="button"
@@ -233,22 +302,24 @@ function HighlightCard({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => { setMenuOpen(false); setEditText(a.comment || ''); setEditing(true); }}
-                      disabled={!!busy}
+                      onClick={() => { setMenuOpen(false); drafts.startEdit(a.id, a.comment || ''); }}
+                      disabled={busy}
                       className="annotation-card__menu-item"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Ubah
                     </button>
                   )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => { setMenuOpen(false); run(onDelete, 'delete'); }}
-                    disabled={busy === 'delete'}
-                    className="annotation-card__menu-item annotation-card__menu-item--danger"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {busy === 'delete' ? '…' : 'Hapus'}
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setMenuOpen(false); run(onDelete, 'delete'); }}
+                      disabled={busy}
+                      className="annotation-card__menu-item annotation-card__menu-item--danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {localBusy === 'delete' ? '…' : 'Hapus'}
+                    </button>
+                  )}
                 </span>
               ) : null}
             </span>
@@ -274,12 +345,21 @@ export default function AnnotationSidebar({
   onEdit,
   onBuildFeedback,
   buildFeedbackUrl,
+  permissions,
+  renderCardExtra,
+  cardProps,
+  listHeader,
+  emptyHint,
+  noteDrafts,
+  busy = false,
 }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all | text | area
   const [statusFilter, setStatusFilter] = useState('all'); // all | open | addressed | resolved | unresponded | mine
   const [sortBy, setSortBy] = useState('page'); // page | newest
   const [filterOpen, setFilterOpen] = useState(false);
+  const internalDrafts = useNoteDrafts();
+  const drafts = noteDrafts || internalDrafts;
 
   const numbers = useMemo(() => markerNumbers(annotations), [annotations]);
 
@@ -336,6 +416,11 @@ export default function AnnotationSidebar({
       onToggleResolve={onToggleResolve}
       onDelete={onDelete}
       onEdit={onEdit}
+      permissions={permissions}
+      renderCardExtra={renderCardExtra}
+      cardProps={cardProps}
+      drafts={drafts}
+      globalBusy={busy}
     />
   );
 
@@ -401,13 +486,14 @@ export default function AnnotationSidebar({
       </div>
 
       <div className="annotation-sidebar__list">
+        {listHeader ? <div className="annotation-sidebar__list-header">{listHeader}</div> : null}
         {filtered.length === 0 ? (
           <div className="annotation-empty">
             <div className="annotation-empty__icon"><MessageSquare className="h-5 w-5" aria-hidden="true" /></div>
             <b>{annotations.length === 0 ? 'Belum ada catatan' : 'Tidak ada yang cocok'}</b>
             <p>
               {annotations.length === 0
-                ? 'Blok tulisan atau seret kotak di PDF untuk menandai.'
+                ? (emptyHint || 'Blok tulisan atau seret kotak di PDF untuk menandai.')
                 : 'Coba ubah kata kunci atau filter.'}
             </p>
           </div>
