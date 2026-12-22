@@ -264,11 +264,22 @@ function draftHasFeedbackField(draft) {
  * - jenis 'discard': draf server sudah tidak ada dan yang diingat discard.
  * Selain itu tidak pernah mengambil versi server.
  */
+function retryVersion(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value) || value < 0) {
+    return null;
+  }
+  return value;
+}
+
 export function classifyTimedOutDraftRetry({ kind = '', remembered = null, data = null } = {}) {
   if (!isDraftVersionConflict(409, data)) return { match: false };
   if (!remembered || typeof remembered !== 'object' || remembered.kind !== kind) {
     return { match: false };
   }
+  const rememberedVersion = retryVersion(remembered.version);
+  const incomingVersion = retryVersion(data.draft_version);
+  if (rememberedVersion === null || incomingVersion === null) return { match: false };
+  if (incomingVersion !== rememberedVersion + 1) return { match: false };
   const draft = data.draft;
   if (kind === 'save') {
     if (draft.exists !== true) return { match: false };
@@ -283,7 +294,7 @@ export function classifyTimedOutDraftRetry({ kind = '', remembered = null, data 
     return {
       match: true,
       kind: 'save',
-      version: parseVersion(data.draft_version) ?? 0,
+      version: incomingVersion,
       text,
       archive,
     };
@@ -293,7 +304,7 @@ export function classifyTimedOutDraftRetry({ kind = '', remembered = null, data 
     return {
       match: true,
       kind: 'discard',
-      version: parseVersion(data.draft_version) ?? 0,
+      version: incomingVersion,
     };
   }
   return { match: false };

@@ -443,6 +443,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const utilsRefs = useRef({});
   const focusConflictUseRef = useRef(false);
+  const dialogFromDraftConflictRef = useRef(false);
   const paneRefs = useRef({});
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -467,9 +468,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setAnnotationDirty(next);
   }, []);
 
-  const rememberTimedOutDraft = useCallback((kind, text, archive) => {
+  const rememberTimedOutDraft = useCallback((kind, text, archive, version) => {
     timedOutDraftRef.current = {
       kind,
+      version,
       text: text == null ? '' : String(text),
       archive: archive == null ? '' : String(archive),
     };
@@ -973,7 +975,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
         });
         if (timeout) {
-          rememberTimedOutDraft('save', sentRevisi, sentArchive);
+          rememberTimedOutDraft('save', sentRevisi, sentArchive, version);
           setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
           return;
         }
@@ -1065,7 +1067,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
         });
         if (timeout) {
-          rememberTimedOutDraft('save', sentRevisi, sentArchive);
+          rememberTimedOutDraft('save', sentRevisi, sentArchive, version);
           setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
           return;
         }
@@ -1125,6 +1127,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const useServerDraft = useCallback(() => {
     const conflict = draftConflictRef.current;
     if (!conflict || draftRequestBusyRef.current) return;
+    clearTimedOutDraft();
     if (isStaleDraftVersion(draftVersionRef.current, conflict.version)) {
       setDraftStatus(STALE_DRAFT_MESSAGE);
       updateDraftConflict(null);
@@ -1146,7 +1149,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setDraftStatus(chosen.status);
     updateDraftConflict(null);
     focusRevisiMessage();
-  }, [acceptDraftVersion, focusRevisiMessage, updateDraftConflict]);
+  }, [acceptDraftVersion, clearTimedOutDraft, focusRevisiMessage, updateDraftConflict]);
 
   const discardDraft = useCallback(async () => {
     if (!beginDraftRequest()) return;
@@ -1162,7 +1165,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
       if (timeout) {
-        rememberTimedOutDraft('discard', null, null);
+        rememberTimedOutDraft('discard', null, null, sentVersion);
         setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
         return;
       }
@@ -1213,7 +1216,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
       if (timeout) {
-        rememberTimedOutDraft('discard', null, null);
+        rememberTimedOutDraft('discard', null, null, sentVersion);
         setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
         return;
       }
@@ -1531,6 +1534,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const openDraftConflictFromRoom = useCallback(() => {
     if (annotationDirtyRef.current) return;
+    dialogFromDraftConflictRef.current = true;
     focusConflictUseRef.current = true;
     closeRoom();
     setDecisionError(null);
@@ -1545,6 +1549,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const onFeedbackAppended = useCallback((data) => {
     if (!data) return;
+    clearTimedOutDraft();
     const incomingVersion = data.draft_version != null && Number.isFinite(Number(data.draft_version))
       ? Number(data.draft_version)
       : null;
@@ -1610,9 +1615,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
     // Alasan arsip tidak diketahui: teks boleh diperbarui, tetapi versi/baseline tidak diambil.
     setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
     setDecisionError(null);
-  }, [acceptDraftVersion, updateDraftConflict]);
+  }, [acceptDraftVersion, clearTimedOutDraft, updateDraftConflict]);
 
   const onDraftVersion = useCallback((data) => {
+    if (!data) return;
+    clearTimedOutDraft();
     const incomingVersion = data?.draft_version != null && Number.isFinite(Number(data.draft_version))
       ? Number(data.draft_version)
       : null;
@@ -1628,7 +1635,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       archiveSavedRef.current ?? '',
     );
     if (nextVersion !== draftVersionRef.current) acceptDraftVersion(nextVersion);
-  }, [acceptDraftVersion]);
+  }, [acceptDraftVersion, clearTimedOutDraft]);
 
   // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
@@ -1636,6 +1643,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (!dialog) return undefined;
     const focusConflictUse = dialog.type === 'revisi' && focusConflictUseRef.current;
     focusConflictUseRef.current = false;
+    const fromDraftConflict = dialog.type === 'revisi' && dialogFromDraftConflictRef.current;
+    dialogFromDraftConflictRef.current = false;
     dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timer = window.setTimeout(() => {
       const el = dialogRef.current;
@@ -1656,10 +1665,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
       window.clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
       const origin = dialogReturnRef.current;
-      if (origin && origin !== document.body && origin.isConnected) {
-        origin.focus?.({ preventScroll: true });
-      } else {
+      if (fromDraftConflict && (!origin || origin === document.body || !origin.isConnected)) {
         reopenRef.current?.focus?.({ preventScroll: true });
+      } else {
+        origin?.focus?.({ preventScroll: true });
       }
     };
   }, [dialog]);
