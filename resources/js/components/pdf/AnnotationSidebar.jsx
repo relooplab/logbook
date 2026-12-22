@@ -57,16 +57,50 @@ function HighlightCard({
   annotation: a, isActive, canReview, canDiscuss, currentUserId, markerNumber, onOpen, onReply,
   onToggleResolve, onDelete, onEdit, permissions, renderCardExtra, cardProps, drafts, globalBusy = false,
 }) {
-  const [localBusy, setLocalBusy] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const menuBtnRef = useRef(null);
+  const menuListRef = useRef(null);
   const downRef = useRef(null);
+
+  const restoreMenuFocus = () => {
+    window.requestAnimationFrame(() => menuBtnRef.current?.focus?.({ preventScroll: true }));
+  };
+  const closeMenu = (restoreFocus = false) => {
+    setMenuOpen(false);
+    if (restoreFocus) restoreMenuFocus();
+  };
 
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenuOpen(false); };
     document.addEventListener('mousedown', onDown, true);
     return () => document.removeEventListener('mousedown', onDown, true);
+  }, [menuOpen]);
+
+  // Fokus ke butir pertama saat menu dibuka.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const raf = window.requestAnimationFrame(() => {
+      const items = menuListRef.current
+        ? Array.from(menuListRef.current.querySelectorAll('[role="menuitem"]')).filter((el) => !el.disabled)
+        : [];
+      (items[0] || menuListRef.current)?.focus?.({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [menuOpen]);
+
+  // Escape menutup menu kartu saja (tidak diteruskan ke panel/room).
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu(true);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [menuOpen]);
 
   const type = TYPE_META[a.type] || TYPE_META.area;
@@ -81,12 +115,14 @@ function HighlightCard({
   const author = a.user || (a.isDosen ? 'Dosen' : 'Mahasiswa');
   const who = a.isDosen ? 'd' : 'm';
   const draft = drafts.get(a.id);
-  const busy = !!localBusy || !!globalBusy;
+  const actionBusy = (key) => (typeof drafts.isBusy === 'function' ? drafts.isBusy(a.id, key) : false);
+  const anyBusy = typeof drafts.isBusy === 'function' ? drafts.isBusy(a.id) : false;
+  const busy = !!anyBusy || !!globalBusy;
 
   async function sendReply() {
     const text = drafts.get(a.id).replyText.trim();
     if (!text || busy) return;
-    setLocalBusy('reply');
+    if (typeof drafts.begin !== 'function' || !drafts.begin(a.id, 'reply')) return;
     try {
       const ok = await onReply(a.id, text);
       if (ok) {
@@ -94,25 +130,25 @@ function HighlightCard({
         if (latest === text) drafts.clearReply(a.id);
       }
     } finally {
-      setLocalBusy(null);
+      drafts.end(a.id, 'reply');
     }
   }
 
   async function run(fn, key) {
     if (busy || typeof fn !== 'function') return;
-    setLocalBusy(key);
+    if (typeof drafts.begin !== 'function' || !drafts.begin(a.id, key)) return;
     try {
       const ok = await fn(a.id);
       if (ok && key === 'delete') drafts.clear(a.id);
     } finally {
-      setLocalBusy(null);
+      drafts.end(a.id, key);
     }
   }
 
   async function saveEdit() {
     const text = drafts.get(a.id).editText.trim();
     if (!text || busy) return;
-    setLocalBusy('edit');
+    if (typeof drafts.begin !== 'function' || !drafts.begin(a.id, 'edit')) return;
     try {
       const ok = await onEdit(a.id, text);
       if (ok) {
@@ -120,8 +156,30 @@ function HighlightCard({
         if (latest === text) drafts.clearEdit(a.id);
       }
     } finally {
-      setLocalBusy(null);
+      drafts.end(a.id, 'edit');
     }
+  }
+
+  function onMenuKeyDown(event) {
+    const items = menuListRef.current
+      ? Array.from(menuListRef.current.querySelectorAll('[role="menuitem"]')).filter((el) => !el.disabled)
+      : [];
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    let next = null;
+    if (event.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = idx <= 0 ? items.length - 1 : idx - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+    items[next]?.focus?.({ preventScroll: true });
   }
 
   function handleCardClick(e) {
@@ -198,12 +256,12 @@ function HighlightCard({
                 disabled={busy || !draft.editText.trim()}
                 className="annotation-text-btn annotation-text-btn--pos"
               >
-                {localBusy === 'edit' ? 'Menyimpan…' : 'Simpan'}
+                {actionBusy('edit') ? 'Menyimpan…' : 'Simpan'}
               </button>
               <button
                 type="button"
                 onClick={() => drafts.cancelEdit(a.id)}
-                disabled={localBusy === 'edit'}
+                disabled={actionBusy('edit')}
                 className="annotation-text-btn"
               >
                 Batal
@@ -250,7 +308,7 @@ function HighlightCard({
               disabled={busy || !draft.replyText.trim()}
               className="annotation-text-btn annotation-text-btn--pos"
             >
-              {localBusy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
+              {actionBusy('reply') ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
             <button
               type="button"
@@ -281,12 +339,13 @@ function HighlightCard({
               className="annotation-text-btn"
             >
               {a.resolutionStatus === 'open' ? <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-              {localBusy === 'resolve' ? '…' : resolveButtonLabel(a, canReview)}
+              {actionBusy('resolve') ? '…' : resolveButtonLabel(a, canReview)}
             </button>
           )}
           {showMore ? (
             <span className="annotation-card__more" ref={menuRef}>
               <button
+                ref={menuBtnRef}
                 type="button"
                 aria-label="Lainnya: sunting atau hapus"
                 aria-haspopup="menu"
@@ -297,12 +356,17 @@ function HighlightCard({
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
               </button>
               {menuOpen ? (
-                <span className="annotation-card__menu" role="menu">
+                <span
+                  ref={menuListRef}
+                  className="annotation-card__menu"
+                  role="menu"
+                  onKeyDown={onMenuKeyDown}
+                >
                   {canEdit && (
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => { setMenuOpen(false); drafts.startEdit(a.id, a.comment || ''); }}
+                      onClick={() => { closeMenu(); drafts.startEdit(a.id, a.comment || ''); }}
                       disabled={busy}
                       className="annotation-card__menu-item"
                     >
@@ -313,11 +377,11 @@ function HighlightCard({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => { setMenuOpen(false); run(onDelete, 'delete'); }}
+                      onClick={() => { closeMenu(); run(onDelete, 'delete'); }}
                       disabled={busy}
                       className="annotation-card__menu-item annotation-card__menu-item--danger"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {localBusy === 'delete' ? '…' : 'Hapus'}
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {actionBusy('delete') ? '…' : 'Hapus'}
                     </button>
                   )}
                 </span>

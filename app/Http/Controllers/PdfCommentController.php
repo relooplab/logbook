@@ -100,10 +100,14 @@ class PdfCommentController extends Controller
             app(\App\Services\AchievementService::class)->evaluateForUser($owner);
         }
 
+        $freshEntry = $comment->entry->fresh() ?? $comment->entry;
+
         return response()->json([
             'ok' => true,
             'is_resolved' => $comment->is_resolved,
             'resolution_status' => $comment->resolution_status,
+            'content_version' => (int) ($freshEntry->content_version ?? 1),
+            'file_version' => (int) ($freshEntry->file_version ?? 1),
         ]);
     }
 
@@ -156,12 +160,15 @@ class PdfCommentController extends Controller
         }
 
         $comment->load('replies.user', 'entry.mahasiswaTa.mahasiswa');
+        $freshEntry = $comment->entry->fresh() ?? $comment->entry;
 
         return response()->json([
             'ok' => true,
             'reply' => $comment->reply,
             'replies' => $comment->repliesForViewer(),
             'resolution_status' => $comment->resolution_status,
+            'content_version' => (int) ($freshEntry->content_version ?? 1),
+            'file_version' => (int) ($freshEntry->file_version ?? 1),
         ]);
     }
 

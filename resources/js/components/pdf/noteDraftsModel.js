@@ -107,3 +107,36 @@ export function draftIsUnsaved(entry = EMPTY_DRAFT) {
 export function hasUnsavedDrafts(state = {}) {
   return Object.values(state || {}).some((entry) => draftIsUnsaved(entry));
 }
+
+/**
+ * Penanda permintaan berjalan per id dan aksi (mis. balasan/ubahan/hapus).
+ * Disimpan di tingkat ruang agar tetap ada saat kartu di-unmount/remount.
+ */
+export function busyKey(id, action) {
+  return `${String(id)}:${String(action)}`;
+}
+
+export function isBusyFor(busy, id, action) {
+  if (!busy || typeof busy !== 'object') return false;
+  if (action == null) {
+    const prefix = `${String(id)}:`;
+    return Object.keys(busy).some((key) => key.startsWith(prefix));
+  }
+  return !!busy[busyKey(id, action)];
+}
+
+export function beginBusy(busy, id, action) {
+  const current = busy || {};
+  const key = busyKey(id, action);
+  if (current[key]) return current;
+  return { ...current, [key]: true };
+}
+
+export function endBusy(busy, id, action) {
+  const current = busy || {};
+  const key = busyKey(id, action);
+  if (!current[key]) return current;
+  const next = { ...current };
+  delete next[key];
+  return next;
+}

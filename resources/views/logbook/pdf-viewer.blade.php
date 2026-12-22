@@ -24,6 +24,8 @@
         @endif ,
         hasCatatan: @json($logbook->catatan_perbaikan_path ? true : false),
         entryId: @json($logbook->id),
+        contentVersion: @json((int) ($logbook->content_version ?? 1)),
+        fileVersion: @json((int) ($logbook->file_version ?? 1)),
         csrf: @json(csrf_token()),
         commentsUrl: @json(route("logbook.pdf.comments", $logbook)),
         storeUrl: @json(route("logbook.pdf.store-comment", $logbook)),

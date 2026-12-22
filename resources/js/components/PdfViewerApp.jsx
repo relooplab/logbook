@@ -23,7 +23,16 @@ import useSpreadMode from './pdf/useSpreadMode.js';
 import { viewMenuItems } from './pdf/viewMenu.jsx';
 import { capturePdfPosition, restorePdfPosition } from './pdf/viewPosition.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
-import { parseZoomPercent, ZOOM_OPTIONS } from './pdf/zoom.js';
+import { parseZoomPercent } from './pdf/zoom.js';
+import {
+  CONFLICT_FALLBACK_MESSAGE,
+  adoptVersions,
+  conflictMessage,
+  createMutationQueue,
+  versionsFromConfig,
+  versionsFromHeaders,
+  versionsPayload,
+} from './pdf/viewerVersions.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -289,6 +298,19 @@ function PdfViewerApp() {
   const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
   const [feedbackNotice, setFeedbackNotice] = useState(null);
   const noteDrafts = useNoteDrafts();
+  const [versions, setVersions] = useState(() => versionsFromConfig(DATA));
+  const versionsRef = useRef(versions);
+  const activeTypeRef = useRef(activeType);
+  activeTypeRef.current = activeType;
+  const mutationQueueRef = useRef(null);
+  if (!mutationQueueRef.current) mutationQueueRef.current = createMutationQueue();
+  const enqueueMutation = mutationQueueRef.current;
+  const adopt = useCallback((source) => {
+    const next = adoptVersions(versionsRef.current, source);
+    if (next === versionsRef.current) return;
+    versionsRef.current = next;
+    setVersions(next);
+  }, []);
   // Mode banding berkas sebelumnya (hanya bila induk ber-PDF & boleh dilihat).
   const readPref = (key, def) => {
     try {
@@ -504,6 +526,22 @@ function PdfViewerApp() {
   }, [restorePending]);
 
   // ---------------------------------------------------------------- muat anotasi
+  const reloadComments = useCallback(async (type) => {
+    const targetType = type || activeTypeRef.current;
+    try {
+      const r = await fetch(commentsUrl + '?type=' + targetType, { credentials: 'same-origin' });
+      if (!r.ok) return false;
+      adopt(versionsFromHeaders(r));
+      const list = await r.json();
+      if (Array.isArray(list) && targetType === activeTypeRef.current) {
+        setAnnotations(list.map(toAnnotation));
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }, [adopt]);
+
   useEffect(() => {
     let cancelled = false;
     setError(null);
@@ -532,6 +570,7 @@ function PdfViewerApp() {
     fetch(commentsUrl + '?type=' + activeType, { credentials: 'same-origin' })
       .then((r) => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
+        adopt(versionsFromHeaders(r));
         return r.json();
       })
       .then((list) => {
@@ -547,7 +586,20 @@ function PdfViewerApp() {
     return () => {
       cancelled = true;
     };
-  }, [activeType, pdfUrl]);
+  }, [activeType, pdfUrl, adopt]);
+
+  const handleConflict = useCallback(async (res, fallback = CONFLICT_FALLBACK_MESSAGE) => {
+    let body = null;
+    try {
+      body = await res.json();
+    } catch (e) {
+      body = null;
+    }
+    if (body) adopt(body);
+    await reloadComments();
+    alert(conflictMessage(body, fallback));
+    return false;
+  }, [adopt, reloadComments]);
 
   const highlights = useMemo(() => annotations.map((a) => a.highlight), [annotations]);
   const annotationsById = useMemo(() => {
@@ -769,122 +821,159 @@ function PdfViewerApp() {
     const comment = (commentText || '').trim() || 'Tandai area';
     const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
     const payload = buildPayloadFromSelection(entryId, activeType, corrected, comment);
-    try {
-      const res = await fetch(storeUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ file_type: activeType, payload }),
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const saved = await res.json();
-      setAnnotations((a) => [...a, toAnnotation({ ...saved, is_dosen: canReview ? true : saved.is_dosen })]);
-      return true;
-    } catch (e) {
-      alert('Gagal menyimpan anotasi.');
-      return false;
-    }
+    const fileType = activeType;
+    return enqueueMutation(async () => {
+      try {
+        const res = await fetch(storeUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            file_type: fileType,
+            payload,
+            ...versionsPayload(versionsRef.current),
+          }),
+        });
+        if (res.status === 409) return handleConflict(res);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const saved = await res.json();
+        adopt(saved);
+        setAnnotations((a) => [...a, toAnnotation({ ...saved, is_dosen: canReview ? true : saved.is_dosen })]);
+        return true;
+      } catch (e) {
+        alert('Gagal menyimpan anotasi.');
+        return false;
+      }
+    });
   }
 
   // ---------------------------------------------------------------- reply / resolve / hapus
   async function saveReply(id, reply) {
     if (!replyUrl || !String(reply || '').trim()) return false;
-    try {
-      const res = await fetch(replyUrl.replace('{id}', id), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ reply }),
-      });
-      if (!res.ok) {
-        alert('Gagal menyimpan balasan. Status: ' + res.status);
+    return enqueueMutation(async () => {
+      try {
+        const res = await fetch(replyUrl.replace('{id}', id), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ reply }),
+        });
+        if (res.status === 409) return handleConflict(res);
+        if (!res.ok) {
+          alert('Gagal menyimpan balasan. Status: ' + res.status);
+          return false;
+        }
+        const d = await res.json();
+        adopt(d);
+        setAnnotations((a) => a.map((x) => (x.id === id ? {
+          ...x,
+          reply: d.reply || '',
+          replies: d.replies || [],
+          resolutionStatus: d.resolution_status || x.resolutionStatus,
+          resolved: (d.resolution_status || x.resolutionStatus) === 'resolved',
+        } : x)));
+        // Lanjut otomatis ke anotasi dosen berikutnya yang belum ditanggapi.
+        const next = nextUnresponded(id);
+        if (next) openAnnotation(next);
+        else setAllResponded(true);
+        return true;
+      } catch (e) {
+        alert('Gagal menyimpan balasan.');
         return false;
       }
-      const d = await res.json();
-      setAnnotations((a) => a.map((x) => (x.id === id ? {
-        ...x,
-        reply: d.reply || '',
-        replies: d.replies || [],
-        resolutionStatus: d.resolution_status || x.resolutionStatus,
-        resolved: (d.resolution_status || x.resolutionStatus) === 'resolved',
-      } : x)));
-      // Lanjut otomatis ke anotasi dosen berikutnya yang belum ditanggapi.
-      const next = nextUnresponded(id);
-      if (next) openAnnotation(next);
-      else setAllResponded(true);
-      return true;
-    } catch (e) {
-      alert('Gagal menyimpan balasan.');
-      return false;
-    }
+    });
   }
 
   async function toggleResolve(id) {
-    try {
-      const res = await fetch(resolveUrl.replace('{id}', id), {
-        method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' }, credentials: 'same-origin',
-      });
-      if (!res.ok) {
-        alert('Gagal mengubah status anotasi. Status: ' + res.status);
+    return enqueueMutation(async () => {
+      try {
+        const res = await fetch(resolveUrl.replace('{id}', id), {
+          method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' }, credentials: 'same-origin',
+        });
+        if (res.status === 409) return handleConflict(res);
+        if (!res.ok) {
+          alert('Gagal mengubah status anotasi. Status: ' + res.status);
+          return false;
+        }
+        const d = await res.json();
+        adopt(d);
+        setAnnotations((a) => a.map((x) => (x.id === id ? {
+          ...x,
+          resolved: d.resolution_status === 'resolved',
+          resolutionStatus: d.resolution_status,
+        } : x)));
+        return true;
+      } catch (e) {
+        alert('Gagal mengubah status anotasi.');
         return false;
       }
-      const d = await res.json();
-      setAnnotations((a) => a.map((x) => (x.id === id ? {
-        ...x,
-        resolved: d.resolution_status === 'resolved',
-        resolutionStatus: d.resolution_status,
-      } : x)));
-      return true;
-    } catch (e) {
-      alert('Gagal mengubah status anotasi.');
-      return false;
-    }
+    });
   }
 
   async function removeAnnotation(id) {
-    const res = await fetch(deleteUrl.replace('{id}', id), {
-      method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' }, credentials: 'same-origin',
+    return enqueueMutation(async () => {
+      try {
+        const res = await fetch(deleteUrl.replace('{id}', id), {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(versionsPayload(versionsRef.current)),
+        });
+        if (res.status === 409) return handleConflict(res);
+        if (!res.ok) {
+          alert('Gagal menghapus anotasi. Status: ' + res.status);
+          return false;
+        }
+        const d = await res.json().catch(() => null);
+        if (d) adopt(d);
+        setAnnotations((a) => a.filter((x) => x.id !== id));
+        if (String(scrolledId) === String(id)) {
+          setScrolledId(null);
+          resetHash();
+        }
+        return true;
+      } catch (e) {
+        alert('Gagal menghapus anotasi.');
+        return false;
+      }
     });
-    if (!res.ok) {
-      alert('Gagal menghapus anotasi. Status: ' + res.status);
-      return false;
-    }
-    setAnnotations((a) => a.filter((x) => x.id !== id));
-    if (String(scrolledId) === String(id)) {
-      setScrolledId(null);
-      resetHash();
-    }
-    return true;
   }
 
   async function saveEdit(id, comment) {
     const text = String(comment || '').trim();
     if (!updateUrl || !text) return false;
-    try {
-      const res = await fetch(updateUrl.replace('{id}', id), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ comment: text }),
-      });
-      if (!res.ok) {
-        alert('Gagal menyimpan perubahan. Status: ' + res.status);
+    return enqueueMutation(async () => {
+      try {
+        const res = await fetch(updateUrl.replace('{id}', id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            comment: text,
+            ...versionsPayload(versionsRef.current),
+          }),
+        });
+        if (res.status === 409) return handleConflict(res);
+        if (!res.ok) {
+          alert('Gagal menyimpan perubahan. Status: ' + res.status);
+          return false;
+        }
+        const d = await res.json();
+        adopt(d);
+        setAnnotations((a) => a.map((x) => (x.id === id ? {
+          ...x,
+          comment: d.comment || text,
+          highlight: x.highlight ? {
+            ...x.highlight,
+            content: { ...(x.highlight.content || {}), text: d.comment || text },
+          } : x.highlight,
+        } : x)));
+        return true;
+      } catch (e) {
+        alert('Gagal menyimpan perubahan.');
         return false;
       }
-      const d = await res.json();
-      setAnnotations((a) => a.map((x) => (x.id === id ? {
-        ...x,
-        comment: d.comment || text,
-        highlight: x.highlight ? {
-          ...x.highlight,
-          content: { ...(x.highlight.content || {}), text: d.comment || text },
-        } : x.highlight,
-      } : x)));
-      return true;
-    } catch (e) {
-      alert('Gagal menyimpan perubahan.');
-      return false;
-    }
+    });
   }
 
   function skipToNext(excludeId) {
@@ -897,20 +986,31 @@ function PdfViewerApp() {
     setPulling(true);
     setPullMessage(null);
     try {
-      const res = await fetch(pullAnnotationsUrl, {
-        method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' }, credentials: 'same-origin',
+      await enqueueMutation(async () => {
+        const res = await fetch(pullAnnotationsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(versionsPayload(versionsRef.current)),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          adopt(d);
+          await reloadComments();
+          throw new Error(conflictMessage(d));
+        }
+        if (!res.ok) throw new Error(d.message || ('HTTP ' + res.status));
+        adopt(d);
+        var skipNote = d.skipped_empty > 0 ? ' ' + d.skipped_empty + ' yang kosong dilewati.' : '';
+        if (d.pulled > 0) {
+          setPullCount(d.pulled);
+          setPullMessage(d.pulled + (entryKind === 'revisi' ? ' jawaban sudah disalin.' : ' poin sudah disalin.') + ' Kembali dan lengkapi.' + skipNote);
+        } else {
+          setPullMessage('Belum ada yang baru. Tandai dulu, lalu klik lagi.' + skipNote);
+        }
       });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(d.message || ('HTTP ' + res.status));
-      var skipNote = d.skipped_empty > 0 ? ' ' + d.skipped_empty + ' yang kosong dilewati.' : '';
-      if (d.pulled > 0) {
-        setPullCount(d.pulled);
-        setPullMessage(d.pulled + (entryKind === 'revisi' ? ' jawaban sudah disalin.' : ' poin sudah disalin.') + ' Kembali dan lengkapi.' + skipNote);
-      } else {
-        setPullMessage('Belum ada yang baru. Tandai dulu, lalu klik lagi.' + skipNote);
-      }
     } catch (e) {
-      setPullMessage('Gagal. Coba lagi.');
+      setPullMessage(e?.message && e.message !== 'Failed to fetch' ? e.message : 'Gagal. Coba lagi.');
     } finally {
       setPulling(false);
     }

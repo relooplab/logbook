@@ -1,9 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import {
+  beginBusy,
   draftEntry,
   draftReducer,
+  endBusy,
   hasUnsavedDrafts,
+  isBusyFor,
   EMPTY_DRAFT,
 } from './noteDraftsModel.js';
 
@@ -11,11 +14,16 @@ import {
  * Draf balasan/ubahan panel Catatan yang disimpan di tingkat ruang.
  * `get(id)` selalu membaca keadaan terbaru (termasuk setelah await), supaya
  * ketikan baru selama pengiriman tidak terhapus saat respons sukses tiba.
+ * Penanda permintaan berjalan juga di tingkat ruang, per id dan aksi.
  */
 export function useNoteDrafts() {
   const [state, setState] = useState({});
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const [busyState, setBusyState] = useState({});
+  const busyRef = useRef(busyState);
+  busyRef.current = busyState;
 
   const apply = useCallback((action) => {
     const next = draftReducer(stateRef.current, action);
@@ -35,6 +43,23 @@ export function useNoteDrafts() {
   const clearEdit = useCallback((id) => apply({ type: 'clearEdit', id }), [apply]);
   const clear = useCallback((id) => apply({ type: 'clear', id }), [apply]);
 
+  // Cek sinkron lewat ref: dua klik beruntun hanya mengklaim satu permintaan.
+  const isBusy = useCallback((id, action) => isBusyFor(busyRef.current, id, action), []);
+  const begin = useCallback((id, action) => {
+    if (isBusyFor(busyRef.current, id, action)) return false;
+    const next = beginBusy(busyRef.current, id, action);
+    if (next === busyRef.current) return false;
+    busyRef.current = next;
+    setBusyState(next);
+    return true;
+  }, []);
+  const end = useCallback((id, action) => {
+    const next = endBusy(busyRef.current, id, action);
+    if (next === busyRef.current) return;
+    busyRef.current = next;
+    setBusyState(next);
+  }, []);
+
   const hasUnsaved = hasUnsavedDrafts(state);
   return useMemo(() => ({
     get,
@@ -47,8 +72,14 @@ export function useNoteDrafts() {
     clearReply,
     clearEdit,
     clear,
+    isBusy,
+    begin,
+    end,
     hasUnsaved,
-  }), [get, startReply, setReply, cancelReply, startEdit, setEdit, cancelEdit, clearReply, clearEdit, clear, hasUnsaved]);
+  }), [
+    get, startReply, setReply, cancelReply, startEdit, setEdit, cancelEdit,
+    clearReply, clearEdit, clear, isBusy, begin, end, hasUnsaved,
+  ]);
 }
 
 export default useNoteDrafts;

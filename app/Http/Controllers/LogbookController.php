@@ -1646,7 +1646,11 @@ class LogbookController extends Controller
                 ];
             });
 
-        return response()->json($comments);
+        $freshEntry = $logbook->fresh() ?? $logbook;
+
+        return response()->json($comments)
+            ->header('X-Content-Version', (string) (int) ($freshEntry->content_version ?? 1))
+            ->header('X-File-Version', (string) (int) ($freshEntry->file_version ?? 1));
     }
 
     /**
