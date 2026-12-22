@@ -18,6 +18,7 @@ import {
   resolvePersistedAfterReload,
   annotationGoneAfterReload,
   noteFailureMessage,
+  createCommentsSequence,
 } from '../../resources/js/review/noteReconcile.js';
 
 test('kunci pilihan poin: point_id untuk poin terstruktur, id anotasi untuk poin lama', () => {
@@ -205,4 +206,21 @@ test('keputusan Selesai dan Hapus tetap benar walau proyeksi gagal', () => {
   };
   assert.equal(annotationGoneAfterReload(deleteLoaded.annotations, 9), true);
   assert.equal(annotationGoneAfterReload(deleteLoaded.annotations, 2), false);
+});
+
+test('pemuatan lama selesai setelah rekonsiliasi dibuang', () => {
+  const sequence = createCommentsSequence();
+  const oldLoad = sequence.next();
+  const reconcile = sequence.next();
+  assert.equal(sequence.isCurrent(oldLoad), false);
+  assert.equal(sequence.isCurrent(reconcile), true);
+});
+
+test('snapshot rekonsiliasi tidak diterapkan bila pemuatan baru dimulai saat menunggu proyeksi', () => {
+  const sequence = createCommentsSequence();
+  const reconcile = sequence.next();
+  assert.equal(sequence.isCurrent(reconcile), true);
+  const newerLoad = sequence.next();
+  assert.equal(sequence.isCurrent(reconcile), false);
+  assert.equal(sequence.isCurrent(newerLoad), true);
 });

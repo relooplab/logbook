@@ -98,6 +98,7 @@ import {
 } from './review/compareNav.js';
 import {
   annotationGoneAfterReload,
+  createCommentsSequence,
   isUncertainNoteError,
   noteFailureMessage,
   replyPersistedAfterReload,
@@ -440,7 +441,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [projectionNotice, setProjectionNotice] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
   const [locationNotice, setLocationNotice] = useState(null);
-  const commentsSeqRef = useRef(0);
+  const commentsSeqRef = useRef(null);
+  if (commentsSeqRef.current === null) commentsSeqRef.current = createCommentsSequence();
   const noteDrafts = useNoteDrafts();
   const [leftOpen, setLeftOpen] = useState(false);
   const [drafts, setDrafts] = useState({});
@@ -721,18 +723,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
       }
       return null;
     }
-    let seq = null;
-    if (!reconcile) {
-      seq = commentsSeqRef.current + 1;
-      commentsSeqRef.current = seq;
-      if (apply) {
-        setCommentsLoading(true);
-        setCommentsError(null);
-      }
+    const sequence = commentsSeqRef.current;
+    const seq = sequence.next();
+    if (!reconcile && apply) {
+      setCommentsLoading(true);
+      setCommentsError(null);
     }
-    const startedSeq = commentsSeqRef.current;
+    const startedSeq = seq;
     const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
-    if (!reconcile && seq !== commentsSeqRef.current) return null;
+    if (!reconcile && !sequence.isCurrent(seq)) {
+      if (apply) setCommentsLoading(false);
+      return null;
+    }
     if (!res.ok || !Array.isArray(data)) {
       if (apply) {
         setCommentsError(data?.message || 'Gagal memuat catatan.');
@@ -749,9 +751,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
       annotations: next,
       contentVersion: res.headers?.get?.('X-Content-Version') ?? null,
       fileVersion: res.headers?.get?.('X-File-Version') ?? null,
-      stale: reconcile ? commentsSeqRef.current !== startedSeq : false,
+      seq,
+      stale: reconcile ? !sequence.isCurrent(startedSeq) : false,
     };
   }, [commentsUrl, fetchJson]);
+
+  const applyReconcileComments = useCallback((loaded) => {
+    if (loaded && commentsSeqRef.current.isCurrent(loaded.seq)) {
+      setAnnotations(loaded.annotations);
+      return true;
+    }
+    loadComments();
+    return false;
+  }, [loadComments]);
 
   useEffect(() => {
     if (!roomOpen) return;
@@ -1448,8 +1460,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }
         const afterAnnotation = loaded.annotations.find((a) => Number(a.id) === Number(id)) || null;
         const persisted = replyPersistedAfterReload(afterAnnotation, trimmed, beforeReplies, viewerId);
-        if (loaded.stale) loadComments();
-        else setAnnotations(loaded.annotations);
+        applyReconcileComments(loaded);
         if (persisted) return true;
         setCommentActionError(noteFailureMessage(data?.message, false));
         return false;
@@ -1471,7 +1482,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentReply, fetchJson, handleConflict, loadComments, config.viewerId]);
+  }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId]);
 
   const toggleResolveAnnotation = useCallback(async (id) => {
     if (!urls.commentResolve) return false;
@@ -1496,8 +1507,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }
         const afterAnnotation = loaded.annotations.find((a) => Number(a.id) === Number(id)) || null;
         const persisted = resolvePersistedAfterReload(afterAnnotation, beforeStatus);
-        if (loaded.stale) loadComments();
-        else setAnnotations(loaded.annotations);
+        applyReconcileComments(loaded);
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
         else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
@@ -1521,7 +1531,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments, applyProjection]);
+  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments, applyReconcileComments, applyProjection]);
 
   const finalizeDeletedAnnotation = useCallback((id, versionSources = []) => {
     const entryPatches = [];
@@ -1601,12 +1611,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
       }
       if (res.status === 404) {
         const loaded = await loadComments({ apply: false, reconcile: true });
+        applyReconcileComments(loaded);
+        finalizeDeletedAnnotation(id, [loaded]);
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
         else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
-        if (loaded && !loaded.stale) setAnnotations(loaded.annotations);
-        finalizeDeletedAnnotation(id, [projection, loaded]);
-        if (!loaded || loaded.stale) loadComments();
         return true;
       }
       if (isUncertainNoteError(result)) {
@@ -1617,20 +1626,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }
         const gone = annotationGoneAfterReload(loaded.annotations, id);
         if (!gone) {
-          if (loaded.stale) loadComments();
-          else setAnnotations(loaded.annotations);
+          applyReconcileComments(loaded);
           const projection = await refreshProjection({ apply: false });
           if (projection) applyProjection(projection);
           else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
           setCommentActionError(noteFailureMessage(data?.message, false));
           return false;
         }
+        applyReconcileComments(loaded);
+        finalizeDeletedAnnotation(id, [loaded]);
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
         else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
-        if (loaded.stale) loadComments();
-        else setAnnotations(loaded.annotations);
-        finalizeDeletedAnnotation(id, [loaded, projection]);
         return true;
       }
       if (!res.ok) {
@@ -1644,7 +1651,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [dialog, urls.commentDelete, fetchJson, handleConflict, refreshProjection, loadComments, applyProjection, finalizeDeletedAnnotation]);
+  }, [dialog, urls.commentDelete, fetchJson, handleConflict, refreshProjection, loadComments, applyReconcileComments, applyProjection, finalizeDeletedAnnotation]);
 
   // --------------------------------------------------------------- navigasi PDF & poin
   const requestScroll = useCallback(() => {

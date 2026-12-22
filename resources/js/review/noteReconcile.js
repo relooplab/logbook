@@ -1,3 +1,16 @@
+export function createCommentsSequence() {
+  let current = 0;
+  return {
+    next() {
+      current += 1;
+      return current;
+    },
+    isCurrent(seq) {
+      return seq != null && seq === current;
+    },
+  };
+}
+
 export function isUncertainNoteError(result) {
   if (!result) return false;
   if (result.networkError || result.timeout) return true;
