@@ -41,7 +41,13 @@ import {
 import {
   resolveRetryEditText,
   retryDraftCleanup,
+  retryEditDecision,
 } from './student/draftRetry.js';
+import {
+  isUncertainNoteResult,
+  reconcileDeleteOutcome,
+  reconcileEditOutcome,
+} from './student/noteReconcile.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -365,6 +371,13 @@ function StudentWorkspaceApp({ initialConfig }) {
       const fn = actionRefs.current[key];
       if (typeof fn !== 'function') return false;
       const invokeArgs = typeof options?.retryArgs === 'function' ? options.retryArgs() : args;
+      const cancelReason = typeof options?.shouldCancel === 'function'
+        ? options.shouldCancel(invokeArgs)
+        : null;
+      if (cancelReason) {
+        if (typeof options?.onCancel === 'function') options.onCancel(cancelReason);
+        return false;
+      }
       const result = opId != null ? await fn(...invokeArgs, opId) : await fn(...invokeArgs);
       if (result && typeof options?.afterSuccess === 'function') options.afterSuccess(invokeArgs);
       return result;
@@ -534,18 +547,18 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [entryVersions]);
 
   const refresh = useCallback(async () => {
-    if (!urls.workspaceData) return false;
+    if (!urls.workspaceData) return null;
     try {
       const res = await fetch(urls.workspaceData, {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return false;
+      if (!res.ok) return null;
       const data = await res.json();
       applyConfig(data);
-      return true;
+      return data;
     } catch (e) {
-      return false;
+      return null;
     }
   }, [urls.workspaceData, applyConfig]);
 
@@ -882,23 +895,45 @@ function StudentWorkspaceApp({ initialConfig }) {
     setPanelError(null);
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const { res, data } = await requestJson(urls.updateComment.replace('{id}', card.id), {
+    const registerRetry = () => rememberRetry('saveCardText', [card, text], null, {
+      retryArgs: () => [card, resolveRetryEditText(noteDraftsRef.current.get(card.id), text)],
+      shouldCancel: () => {
+        const decision = retryEditDecision(noteDraftsRef.current.get(card.id));
+        return decision.action === 'cancel' ? decision.reason : null;
+      },
+      onCancel: (reason) => {
+        retrySlotRef.current.clear();
+        setPanelError(reason === 'empty' ? 'Teks catatan tidak boleh kosong.' : null);
+        dispatch({ type: 'RESET' });
+      },
+      afterSuccess: (invokeArgs) => {
+        const sent = invokeArgs[1];
+        const plan = retryDraftCleanup('edit', noteDraftsRef.current.get(card.id), sent);
+        if (plan.clearEdit) noteDraftsRef.current.clearEdit(card.id);
+      },
+    });
+    const result = await requestJson(urls.updateComment.replace('{id}', card.id), {
       method: 'PATCH',
       body: JSON.stringify({ comment: trimmed, ...versionPayload() }),
     });
+    const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (isUncertainNoteResult(result)) {
+      const latest = await refresh();
+      if (latest && reconcileEditOutcome(latest.annotations, card.id, trimmed) === 'saved') {
+        clearRetry();
+        const plan = retryDraftCleanup('edit', noteDraftsRef.current.get(card.id), trimmed);
+        if (plan.clearEdit) noteDraftsRef.current.clearEdit(card.id);
+        setPanelError(null);
+        dispatch({ type: 'SAVE_OK' });
+        return true;
+      }
+    }
     if (!res.ok) {
       const msg = data?.message || 'Gagal menyimpan perubahan teks.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('saveCardText', [card, text], null, {
-        retryArgs: () => [card, resolveRetryEditText(noteDraftsRef.current.get(card.id), text)],
-        afterSuccess: (invokeArgs) => {
-          const sent = invokeArgs[1];
-          const plan = retryDraftCleanup('edit', noteDraftsRef.current.get(card.id), sent);
-          if (plan.clearEdit) noteDraftsRef.current.clearEdit(card.id);
-        },
-      });
+      registerRetry();
       return false;
     }
     adoptVersions(data);
@@ -917,12 +952,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const { res, data } = await requestJson(urls.deleteComment.replace('{id}', card.id), {
-      method: 'DELETE',
-      body: JSON.stringify(versionPayload()),
-    });
-    if (res.status === 409) { await handleConflict(data?.message, data); return false; }
-    if (!res.ok) {
+    const finishSuccess = () => {
+      noteDraftsRef.current.clear(card.id);
+      if (String(activeId) === String(card.id)) setActiveId(null);
+      clearRetry();
+      dispatch({ type: 'SAVE_OK' });
+    };
+    const registerFailure = (data) => {
       const msg = data?.message || 'Gagal menghapus anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
@@ -933,13 +969,29 @@ function StudentWorkspaceApp({ initialConfig }) {
         },
       });
       return false;
+    };
+    const result = await requestJson(urls.deleteComment.replace('{id}', card.id), {
+      method: 'DELETE',
+      body: JSON.stringify(versionPayload()),
+    });
+    const { res, data } = result;
+    if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (res.status === 404) {
+      await refresh();
+      finishSuccess();
+      return true;
     }
+    if (isUncertainNoteResult(result)) {
+      const latest = await refresh();
+      if (latest && reconcileDeleteOutcome(latest.annotations, card.id) === 'deleted') {
+        finishSuccess();
+        return true;
+      }
+    }
+    if (!res.ok) return registerFailure(data);
     adoptVersions(data);
-    noteDraftsRef.current.clear(card.id);
-    if (String(activeId) === String(card.id)) setActiveId(null);
     await refresh();
-    clearRetry();
-    dispatch({ type: 'SAVE_OK' });
+    finishSuccess();
     return true;
   }, [canEdit, requestJson, urls.deleteComment, versionPayload, handleConflict, adoptVersions, refresh, activeId, clearRetry, rememberRetry]);
 

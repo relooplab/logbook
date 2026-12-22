@@ -7,7 +7,19 @@ export function resolveRetryEditText(draft, sentText) {
   if (draft && draft.editing) {
     return typeof draft.editText === 'string' ? draft.editText : '';
   }
-  return sentText;
+  // Draf sudah dibatalkan/ditutup: jangan pernah fallback ke teks lama.
+  return null;
+}
+
+export function retryEditDecision(draft) {
+  if (!draft || !draft.editing) {
+    return { action: 'cancel', reason: 'not-editing', text: null };
+  }
+  const text = typeof draft.editText === 'string' ? draft.editText : '';
+  if (String(text).trim() === '') {
+    return { action: 'cancel', reason: 'empty', text };
+  }
+  return { action: 'send', reason: 'editing', text };
 }
 
 export function editDraftMatchesSent(draft, sentText) {

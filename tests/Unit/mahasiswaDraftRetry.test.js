@@ -5,6 +5,7 @@ import {
   editDraftMatchesSent,
   resolveRetryEditText,
   retryDraftCleanup,
+  retryEditDecision,
 } from '../../resources/js/student/draftRetry.js';
 
 const draft = (over = {}) => ({
@@ -66,4 +67,21 @@ test('sukses hapus kartu boleh membersihkan seluruh draf kartu itu', () => {
     replyText: 'draf balasan',
   });
   assert.deepEqual(retryDraftCleanup('delete', current, 'apa saja'), { clearEdit: false, clearAll: true });
+});
+
+test('retry ubah teks dibatalkan bila draf tidak lagi editing, tanpa fallback ke teks lama', () => {
+  const cancelled = draft({ editing: false, editText: '', editOriginal: '' });
+  assert.equal(resolveRetryEditText(cancelled, 'teks lama yang gagal'), null);
+  assert.deepEqual(retryEditDecision(cancelled), { action: 'cancel', reason: 'not-editing', text: null });
+});
+
+test('retry ubah teks dengan editor kosong ditandai validasi, bukan dikirim', () => {
+  const empty = draft({ editing: true, editText: '   ', editOriginal: 'awal' });
+  assert.equal(resolveRetryEditText(empty, 'teks lama yang gagal'), '   ');
+  assert.deepEqual(retryEditDecision(empty), { action: 'cancel', reason: 'empty', text: '   ' });
+});
+
+test('retry ubah teks siap dikirim saat draf editing berisi teks terkini', () => {
+  const current = draft({ editing: true, editText: 'ketikan terkini', editOriginal: 'awal' });
+  assert.deepEqual(retryEditDecision(current), { action: 'send', reason: 'editing', text: 'ketikan terkini' });
 });
