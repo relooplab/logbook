@@ -12,27 +12,58 @@ export function partitionCards(flatCards = []) {
   for (const card of Array.isArray(flatCards) ? flatCards : []) {
     if (!card) continue;
     const hasId = card.id !== null && card.id !== undefined && card.id !== '';
-    const valid = hasId && !card.needsAnnotation && !!card.ann;
-    if (valid) validCards.push(card);
+    // Kartu ber-id tetap kartu catatan walau tautannya basi; hanya kartu
+    // tanpa id yang ditawari "Tandai untuk baris ini".
+    if (hasId) validCards.push(card);
     else relinkCards.push(card);
   }
   return { validCards, relinkCards };
 }
 
-export function buildSidebarAnnotations(annotations = [], validCards = []) {
+export function buildSidebarAnnotations(annotations = [], validCards = [], options = {}) {
   const byId = new Map();
   for (const card of Array.isArray(validCards) ? validCards : []) {
     if (card && card.id !== null && card.id !== undefined) byId.set(String(card.id), card);
   }
+  const fallbackUserId = options && Object.prototype.hasOwnProperty.call(options, 'userId')
+    ? options.userId
+    : null;
   const out = [];
+  const emitted = new Set();
   for (const a of Array.isArray(annotations) ? annotations : []) {
     if (!a || a.id === null || a.id === undefined) continue;
     const card = byId.get(String(a.id));
     if (!card) continue;
+    emitted.add(String(a.id));
     out.push({
       ...a,
       comment: card.text || a.comment || '',
       page: a.page ?? card.page ?? null,
+    });
+  }
+  // Kartu ber-id tanpa entri anotasi di daftar tetap tampil sebagai kartu
+  // catatan (perilaku CardItem lama), memakai pemilik ruang sebagai fallback.
+  for (const card of Array.isArray(validCards) ? validCards : []) {
+    if (!card || card.id === null || card.id === undefined) continue;
+    const key = String(card.id);
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+    const ann = card.ann || null;
+    out.push({
+      id: Number(card.id),
+      comment: card.text || ann?.comment || '',
+      page: card.page ?? ann?.page ?? null,
+      quote: ann?.quote || '',
+      type: ann?.type || 'area',
+      reply: ann?.reply || '',
+      replies: ann?.replies || [],
+      resolved: !!ann?.resolved,
+      resolutionStatus: ann?.resolutionStatus || '',
+      isDosen: !!ann?.isDosen,
+      user: ann?.user || '',
+      userId: ann?.userId ?? fallbackUserId,
+      highlight: ann?.highlight || null,
+      created: ann?.created ?? null,
     });
   }
   return out;

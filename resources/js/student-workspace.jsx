@@ -125,8 +125,7 @@ function HighlightBody({ annotationsById, onOpen }) {
 }
 
 function CardExtra({
-  card, annotation, busy, canEdit, legacy,
-  onLegacyStart, onLegacyChange, onLegacyCancel, onLegacySave, onResolveConflict,
+  card, annotation, busy, canEdit, editing, onEditStart, onResolveConflict,
 }) {
   const [copied, setCopied] = useState(false);
   const row = card?.row || null;
@@ -172,35 +171,11 @@ function CardExtra({
             <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
         )}
-        {canEdit && !legacy && (
-          <button type="button" onClick={onLegacyStart} disabled={busy}
+        {canEdit && (
+          <button type="button" onClick={onEditStart} disabled={busy || editing}
             className="annotation-text-btn disabled:opacity-50">Ubah teks</button>
         )}
       </div>
-      {legacy && (
-        <div>
-          <textarea
-            rows={3}
-            autoFocus
-            value={legacy.text}
-            maxLength={2000}
-            aria-label="Ubah teks catatan"
-            onChange={(e) => onLegacyChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.isComposing) return;
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onLegacySave(); }
-              if (e.key === 'Escape') { e.preventDefault(); onLegacyCancel(); }
-            }}
-            className="annotation-field"
-          />
-          <div className="mt-1 flex gap-2">
-            <button type="button" disabled={busy} onClick={onLegacySave}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Simpan</button>
-            <button type="button" onClick={onLegacyCancel}
-              className="rounded-md bg-bg-panel px-2.5 py-1 text-xs">Batal</button>
-          </div>
-        </div>
-      )}
       <details className="annotation-card__more" hidden style={{ display: 'none' }}>
         <summary aria-hidden="true" />
       </details>
@@ -333,12 +308,13 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [pullState, setPullState] = useState({ busy: false, message: '', count: 0 });
   const reopenRef = useRef(null);
   const [busy, setBusy] = useState(false);
-  const [legacyEdits, setLegacyEdits] = useState({});
   const [isMobile, setIsMobile] = useState(() => {
     try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; }
   });
   const [leftOpen, setLeftOpen] = useState(false);
   const noteDrafts = useNoteDrafts();
+  const noteDraftsRef = useRef(noteDrafts);
+  noteDraftsRef.current = noteDrafts;
   const [contextItem, setContextItem] = useState(null);
   const contextReturnRef = useRef(null);
   const openContext = useCallback((item, opener) => {
@@ -349,11 +325,11 @@ function StudentWorkspaceApp({ initialConfig }) {
     const target = contextReturnRef.current;
     contextReturnRef.current = null;
     setContextItem(null);
-    if (target && target.isConnected) {
-      window.requestAnimationFrame(() => {
-        if (target.isConnected) target.focus?.({ preventScroll: true });
-      });
-    }
+    window.requestAnimationFrame(() => {
+      const fallback = document.querySelector('[data-tool="toggle-panel"]');
+      const focusTarget = target && target.isConnected ? target : fallback;
+      focusTarget?.focus?.({ preventScroll: true });
+    });
   }, []);
   const utilsRef = useRef(null);
   const saveRef = useRef(save);
@@ -378,11 +354,15 @@ function StudentWorkspaceApp({ initialConfig }) {
     setEntry((prev) => ({ ...prev, ...next }));
     return next;
   }, [entryVersions]);
-  const rememberRetry = useCallback((key, args, opId = null) => {
-    retrySlotRef.current.remember(() => {
+  const rememberRetry = useCallback((key, args, opId = null, draftId = null) => {
+    retrySlotRef.current.remember(async () => {
       const fn = actionRefs.current[key];
       if (typeof fn !== 'function') return false;
-      return opId != null ? fn(...args, opId) : fn(...args);
+      const result = opId != null ? await fn(...args, opId) : await fn(...args);
+      if (result && draftId !== null && draftId !== undefined) {
+        noteDraftsRef.current.clear(draftId);
+      }
+      return result;
     });
   }, []);
   const clearRetry = useCallback(() => { retrySlotRef.current.clear(); }, []);
@@ -450,10 +430,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     return map;
   }, [flatCards]);
   const sidebarAnnotations = useMemo(
-    () => buildSidebarAnnotations(annotations, validCards),
-    [annotations, validCards],
+    () => buildSidebarAnnotations(annotations, validCards, { userId }),
+    [annotations, validCards, userId],
   );
-  const highlights = useMemo(() => sidebarAnnotations.map((a) => a.highlight), [sidebarAnnotations]);
+  const highlights = useMemo(
+    () => sidebarAnnotations.filter((a) => a && a.highlight).map((a) => a.highlight),
+    [sidebarAnnotations],
+  );
   const isProgramOwner = config?.isProgramOwner ?? canEdit;
   const permissions = useMemo(
     () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
@@ -466,14 +449,16 @@ function StudentWorkspaceApp({ initialConfig }) {
   );
 
   const localDirty = useMemo(() => noteDrafts.hasUnsaved || hasUnsavedEdits({
-    cards: Object.values(legacyEdits).map((edit) => ({
-      editing: true,
-      text: edit.text,
-      original: edit.original,
-    })),
+    cards: [],
     items: requiredItems,
     draftResponses,
-  }), [noteDrafts.hasUnsaved, legacyEdits, requiredItems, draftResponses]);
+  }), [noteDrafts.hasUnsaved, requiredItems, draftResponses]);
+
+  // Label aksesibel textarea sunting bersama.
+  useEffect(() => {
+    const el = document.querySelector('#workspace-cards .annotation-card__body textarea.annotation-field');
+    if (el && !el.getAttribute('aria-label')) el.setAttribute('aria-label', 'Ubah teks catatan');
+  });
 
   const applyConfig = useCallback((next) => {
     if (!next) return;
@@ -844,7 +829,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || 'Gagal menyimpan perubahan teks.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('saveCardText', [card, text]);
+      rememberRetry('saveCardText', [card, text], null, card.id);
       return false;
     }
     adoptVersions(data);
@@ -853,45 +838,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     dispatch({ type: 'SAVE_OK' });
     return true;
   }, [canEdit, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, refresh, clearRetry, rememberRetry]);
-
-  const startLegacyEdit = (card) => {
-    if (!card?.id) return;
-    const key = String(card.id);
-    const original = card.text || '';
-    setLegacyEdits((prev) => (prev[key] ? prev : { ...prev, [key]: { text: original, original } }));
-  };
-
-  const changeLegacyEdit = (id, text) => {
-    const key = String(id);
-    setLegacyEdits((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], text } } : prev));
-  };
-
-  const cancelLegacyEdit = (id) => {
-    const key = String(id);
-    setLegacyEdits((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  };
-
-  const saveLegacyEdit = async (card, text) => {
-    if (!card?.id) return false;
-    const submitted = String(text || '');
-    const ok = await saveCardText(card, submitted);
-    if (ok) {
-      const key = String(card.id);
-      setLegacyEdits((prev) => {
-        const cur = prev[key];
-        if (!cur || cur.text.trim() !== submitted.trim()) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    }
-    return ok;
-  };
 
   const deleteCard = useCallback(async (card, confirmed = false) => {
     if (!card.id || !canEdit) return false;
@@ -911,10 +857,11 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || 'Gagal menghapus anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('deleteCard', [card, true]);
+      rememberRetry('deleteCard', [card, true], null, card.id);
       return false;
     }
     adoptVersions(data);
+    noteDraftsRef.current.clear(card.id);
     if (String(activeId) === String(card.id)) setActiveId(null);
     await refresh();
     clearRetry();
@@ -960,7 +907,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       if (!patch.res.ok) {
         setPanelError(patch.data?.message || 'Gagal menyimpan teks tanggapan.');
         dispatch({ type: 'SAVE_FAIL', error: 'Gagal menyimpan' });
-        rememberRetry('saveResponse', [item]);
+        rememberRetry('saveResponse', [item], null, item.annotationId);
         return false;
       }
       // Adopsi versi hasil PATCH sebelum PUT berantai.
@@ -976,7 +923,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       rememberPoint(item.requestId);
       dispatch({ type: 'SAVE_OK' });
     } else {
-      rememberRetry('saveResponse', [item]);
+      rememberRetry('saveResponse', [item], null, item.annotationId);
     }
     return ok;
   }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafe, rememberPoint, clearRetry, rememberRetry]);
@@ -1031,7 +978,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint, hasSelectableText]);
 
   const pinItems = useMemo(
-    () => sidebarAnnotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })),
+    () => sidebarAnnotations
+      .filter((a) => a && a.highlight)
+      .map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })),
     [sidebarAnnotations],
   );
   const openPin = useCallback((item) => goToAnnotation(item.id), [goToAnnotation]);
@@ -1049,18 +998,15 @@ function StudentWorkspaceApp({ initialConfig }) {
   const renderCardExtra = (a) => {
     const card = cardsById[String(a.id)];
     if (!card) return null;
-    const legacy = legacyEdits[String(a.id)] || null;
+    const draft = noteDrafts.get(a.id);
     return (
       <CardExtra
         card={card}
         annotation={a}
         busy={anyBusy}
         canEdit={permissions.canEdit(a)}
-        legacy={legacy}
-        onLegacyStart={() => startLegacyEdit(card)}
-        onLegacyChange={(text) => changeLegacyEdit(a.id, text)}
-        onLegacyCancel={() => cancelLegacyEdit(a.id)}
-        onLegacySave={() => saveLegacyEdit(card, legacy?.text || '')}
+        editing={!!draft.editing}
+        onEditStart={() => noteDrafts.startEdit(a.id, card.text || a.comment || '')}
         onResolveConflict={resolveTextConflict}
       />
     );
@@ -1081,7 +1027,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         const row = card.row || null;
         const key = String(card.id ?? row?.row_id ?? `relink-${index}`);
         return (
-          <div key={key} className="annotation-card" data-workspace-card={card.id || ''}>
+          <div key={key} className="annotation-card" data-workspace-card={card.id || ''} data-annotation-status={ann?.resolutionStatus || ''}>
             <div className="annotation-card__head">
               <span className={`annotation-avatar annotation-avatar--${ann?.isDosen ? 'd' : 'm'}`} aria-hidden="true">
                 {String(ann?.user || (ann?.isDosen ? 'Dosen' : 'Catatan')).trim().slice(0, 2).toUpperCase()}
@@ -1109,7 +1055,7 @@ function StudentWorkspaceApp({ initialConfig }) {
               </div>
             )}
             <div className="annotation-card__acts">
-              {row?.row_id && canEdit && (
+              {!card.id && row?.row_id && canEdit && (
                 <button type="button" disabled={anyBusy}
                   onClick={() => {
                     setPendingRowId(row.row_id);
