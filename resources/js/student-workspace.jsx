@@ -1,5 +1,6 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import 'react-pdf-highlighter-plus/style/style.css';
+import './student/staleCard.css';
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,6 +38,10 @@ import {
   partitionCards,
   studentNotePermissions,
 } from './student/notesPanel.js';
+import {
+  resolveRetryEditText,
+  retryDraftCleanup,
+} from './student/draftRetry.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -148,6 +153,7 @@ function CardExtra({
       <div className="flex flex-wrap items-center gap-1.5">
         {card?.category && <span className="badge badge-neutral">{card.category}</span>}
         {annotation?.isDosen && <span className="badge badge-info">Dosen</span>}
+        {card?.needsAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
         {!card?.needsAnnotation && row && !isCardComplete(row) && (
           <span className="badge badge-pending">Belum lengkap</span>
         )}
@@ -354,14 +360,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     setEntry((prev) => ({ ...prev, ...next }));
     return next;
   }, [entryVersions]);
-  const rememberRetry = useCallback((key, args, opId = null, draftId = null) => {
+  const rememberRetry = useCallback((key, args, opId = null, options = null) => {
     retrySlotRef.current.remember(async () => {
       const fn = actionRefs.current[key];
       if (typeof fn !== 'function') return false;
-      const result = opId != null ? await fn(...args, opId) : await fn(...args);
-      if (result && draftId !== null && draftId !== undefined) {
-        noteDraftsRef.current.clear(draftId);
-      }
+      const invokeArgs = typeof options?.retryArgs === 'function' ? options.retryArgs() : args;
+      const result = opId != null ? await fn(...invokeArgs, opId) : await fn(...invokeArgs);
+      if (result && typeof options?.afterSuccess === 'function') options.afterSuccess(invokeArgs);
       return result;
     });
   }, []);
@@ -454,11 +459,67 @@ function StudentWorkspaceApp({ initialConfig }) {
     draftResponses,
   }), [noteDrafts.hasUnsaved, requiredItems, draftResponses]);
 
-  // Label aksesibel textarea sunting bersama.
+  // Label aksesibel textarea sunting bersama dan biarkan tombol Simpan kosong
+  // dapat ditekan agar validasi teks kosong terlihat pengguna.
   useEffect(() => {
-    const el = document.querySelector('#workspace-cards .annotation-card__body textarea.annotation-field');
-    if (el && !el.getAttribute('aria-label')) el.setAttribute('aria-label', 'Ubah teks catatan');
-  });
+    const apply = () => {
+      document.querySelectorAll('#workspace-cards .annotation-card__body textarea.annotation-field').forEach((el) => {
+        if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', 'Ubah teks catatan');
+        if (el.value.trim() !== '') return;
+        const body = el.closest('.annotation-card__body');
+        const saveBtn = body && Array.from(body.querySelectorAll('button'))
+          .find((b) => b.textContent.trim() === 'Simpan');
+        const saving = document.querySelector('[data-save-status="saving"]') !== null;
+        if (saveBtn && saveBtn.disabled && !saving) saveBtn.disabled = false;
+      });
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-label', 'disabled'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // R2: Enter atau Simpan pada teks catatan kosong menampilkan pesan validasi.
+  useEffect(() => {
+    const showEmptyError = () => setPanelError('Teks catatan tidak boleh kosong.');
+    const editTextarea = (target) => {
+      if (!(target instanceof HTMLTextAreaElement)) return null;
+      if (!target.matches('#workspace-cards .annotation-card__body textarea.annotation-field')) return null;
+      return target;
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      const ta = editTextarea(event.target);
+      if (!ta || ta.value.trim() !== '') return;
+      event.preventDefault();
+      event.stopPropagation();
+      showEmptyError();
+    };
+    const onAttempt = (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement)) return;
+      if (target.textContent.trim() !== 'Simpan') return;
+      const body = target.closest('.annotation-card__body');
+      const ta = body?.querySelector('textarea.annotation-field');
+      if (!ta || ta.value.trim() !== '') return;
+      event.preventDefault();
+      event.stopPropagation();
+      showEmptyError();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onAttempt, true);
+    document.addEventListener('click', onAttempt, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onAttempt, true);
+      document.removeEventListener('click', onAttempt, true);
+    };
+  }, []);
 
   const applyConfig = useCallback((next) => {
     if (!next) return;
@@ -818,6 +879,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (!card.id || !canEdit) return false;
     const trimmed = String(text || '').trim();
     if (!trimmed) { setPanelError('Teks catatan tidak boleh kosong.'); return false; }
+    setPanelError(null);
     clearRetry();
     dispatch({ type: 'SAVE_START' });
     const { res, data } = await requestJson(urls.updateComment.replace('{id}', card.id), {
@@ -829,7 +891,14 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || 'Gagal menyimpan perubahan teks.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('saveCardText', [card, text], null, card.id);
+      rememberRetry('saveCardText', [card, text], null, {
+        retryArgs: () => [card, resolveRetryEditText(noteDraftsRef.current.get(card.id), text)],
+        afterSuccess: (invokeArgs) => {
+          const sent = invokeArgs[1];
+          const plan = retryDraftCleanup('edit', noteDraftsRef.current.get(card.id), sent);
+          if (plan.clearEdit) noteDraftsRef.current.clearEdit(card.id);
+        },
+      });
       return false;
     }
     adoptVersions(data);
@@ -857,7 +926,12 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || 'Gagal menghapus anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('deleteCard', [card, true], null, card.id);
+      rememberRetry('deleteCard', [card, true], null, {
+        afterSuccess: () => {
+          const plan = retryDraftCleanup('delete');
+          if (plan.clearAll) noteDraftsRef.current.clear(card.id);
+        },
+      });
       return false;
     }
     adoptVersions(data);
@@ -907,7 +981,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       if (!patch.res.ok) {
         setPanelError(patch.data?.message || 'Gagal menyimpan teks tanggapan.');
         dispatch({ type: 'SAVE_FAIL', error: 'Gagal menyimpan' });
-        rememberRetry('saveResponse', [item], null, item.annotationId);
+        rememberRetry('saveResponse', [item]);
         return false;
       }
       // Adopsi versi hasil PATCH sebelum PUT berantai.
@@ -923,7 +997,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       rememberPoint(item.requestId);
       dispatch({ type: 'SAVE_OK' });
     } else {
-      rememberRetry('saveResponse', [item], null, item.annotationId);
+      rememberRetry('saveResponse', [item]);
     }
     return ok;
   }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafe, rememberPoint, clearRetry, rememberRetry]);
@@ -1011,10 +1085,16 @@ function StudentWorkspaceApp({ initialConfig }) {
       />
     );
   };
-  const cardProps = (a) => ({
-    'data-workspace-card': a.id,
-    'data-annotation-status': a.resolutionStatus || '',
-  });
+  const cardProps = (a) => {
+    const card = cardsById[String(a.id)];
+    const needs = !!(a.needsAnnotation || card?.needsAnnotation);
+    return {
+      'data-workspace-card': a.id,
+      'data-annotation-status': a.resolutionStatus || '',
+      ...(needs ? { 'data-needs-annotation': '1' } : {}),
+      ...(needs && a.hasAnnotation === false ? { 'data-annotation-missing': '1' } : {}),
+    };
+  };
 
   const listHeader = relinkCards.length > 0 ? (
     <section aria-label="Perlu ditandai ulang" className="space-y-2">

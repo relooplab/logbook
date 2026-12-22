@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  editDraftMatchesSent,
+  resolveRetryEditText,
+  retryDraftCleanup,
+} from '../../resources/js/student/draftRetry.js';
+
+const draft = (over = {}) => ({
+  replying: false,
+  replyText: '',
+  editing: false,
+  editText: '',
+  editOriginal: '',
+  ...over,
+});
+
+test('retry ubah teks mengirim isi terkini bila draf berubah sejak gagal', () => {
+  const current = draft({ editing: true, editText: 'ketikan baru', editOriginal: 'awal' });
+  assert.equal(resolveRetryEditText(current, 'teks lama yang gagal'), 'ketikan baru');
+  const plan = retryDraftCleanup('edit', current, 'teks lama yang gagal');
+  assert.equal(plan.clearEdit, false);
+  assert.equal(plan.clearAll, false);
+});
+
+test('retry ubah teks tidak mengirim teks lama bila editor dikosongkan', () => {
+  const current = draft({ editing: true, editText: '   ', editOriginal: 'awal' });
+  assert.equal(resolveRetryEditText(current, 'teks lama yang gagal'), '   ');
+  assert.equal(retryDraftCleanup('edit', current, 'teks lama yang gagal').clearEdit, false);
+});
+
+test('sukses ubah teks hanya membersihkan edit yang masih sama dengan teks terkirim, bukan draf tanggapan', () => {
+  const current = draft({
+    editing: true,
+    editText: '  catatan baru  ',
+    editOriginal: 'lama',
+    replying: true,
+    replyText: 'draf tanggapan',
+  });
+  assert.equal(editDraftMatchesSent(current, 'catatan baru'), true);
+  const plan = retryDraftCleanup('edit', current, 'catatan baru');
+  assert.deepEqual(plan, { clearEdit: true, clearAll: false });
+  assert.equal(resolveRetryEditText(current, 'teks lama'), '  catatan baru  ');
+  // Draf tanggapan tetap ada: rencana tidak pernah menghapus seluruh entri.
+  assert.equal(current.replyText, 'draf tanggapan');
+});
+
+test('sukses tanggapan tidak menghapus draf ubah atau balasan kartu mana pun', () => {
+  const current = draft({
+    editing: true,
+    editText: 'draf ubahan kartu',
+    editOriginal: 'awal',
+    replying: true,
+    replyText: 'draf balasan',
+  });
+  const plan = retryDraftCleanup('response', current, 'draf ubahan kartu');
+  assert.deepEqual(plan, { clearEdit: false, clearAll: false });
+});
+
+test('sukses hapus kartu boleh membersihkan seluruh draf kartu itu', () => {
+  const current = draft({
+    editing: true,
+    editText: 'draf ubahan',
+    replying: true,
+    replyText: 'draf balasan',
+  });
+  assert.deepEqual(retryDraftCleanup('delete', current, 'apa saja'), { clearEdit: false, clearAll: true });
+});

@@ -47,6 +47,8 @@ test('kartu basi ber-id mempertahankan status dan aksinya; kartu tanpa anotasi m
   assert.equal(staleDosen.comment, 'Teks kartu basi');
   assert.equal(staleDosen.resolutionStatus, 'addressed');
   assert.equal(staleDosen.isDosen, true);
+  assert.equal(staleDosen.needsAnnotation, true);
+  assert.equal(staleDosen.hasAnnotation, true);
   const perm = studentNotePermissions({ canEdit: true, userId: 10, isProgramOwner: true });
   assert.equal(perm.canEdit(staleDosen), false);
   assert.equal(perm.canDelete(staleDosen), false);
@@ -56,6 +58,8 @@ test('kartu basi ber-id mempertahankan status dan aksinya; kartu tanpa anotasi m
   const staleOwn = mapped.find((a) => a.id === 6);
   assert.equal(staleOwn.comment, 'Teks kartu tanpa anotasi');
   assert.equal(staleOwn.resolutionStatus, '');
+  assert.equal(staleOwn.needsAnnotation, true);
+  assert.equal(staleOwn.hasAnnotation, false);
   assert.equal(staleOwn.userId, 10);
   assert.equal(perm.canEdit(staleOwn), true);
   assert.equal(perm.canDelete(staleOwn), true);

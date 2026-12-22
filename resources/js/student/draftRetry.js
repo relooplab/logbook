@@ -1,0 +1,30 @@
+/**
+ * Logika murni pembersihan draf setelah retry sukses dan pemilihan teks
+ * terkini saat tombol "Coba lagi" ditekan (tanpa React/DOM).
+ */
+
+export function resolveRetryEditText(draft, sentText) {
+  if (draft && draft.editing) {
+    return typeof draft.editText === 'string' ? draft.editText : '';
+  }
+  return sentText;
+}
+
+export function editDraftMatchesSent(draft, sentText) {
+  return !!(draft && draft.editing
+    && String(draft.editText || '').trim() === String(sentText || '').trim());
+}
+
+/**
+ * Rencana pembersihan draf setelah aksi retry sukses, dibedakan per aksi:
+ * - edit: hanya clearEdit bila isi draf masih sama dengan teks yang dikirim;
+ * - delete: boleh clear seluruh entri kartu;
+ * - response: tidak menyentuh draf lain.
+ */
+export function retryDraftCleanup(action, draft, sentText) {
+  if (action === 'delete') return { clearEdit: false, clearAll: true };
+  if (action === 'edit') {
+    return { clearEdit: editDraftMatchesSent(draft, sentText), clearAll: false };
+  }
+  return { clearEdit: false, clearAll: false };
+}

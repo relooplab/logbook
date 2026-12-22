@@ -39,6 +39,8 @@ export function buildSidebarAnnotations(annotations = [], validCards = [], optio
       ...a,
       comment: card.text || a.comment || '',
       page: a.page ?? card.page ?? null,
+      needsAnnotation: !!card.needsAnnotation,
+      hasAnnotation: true,
     });
   }
   // Kartu ber-id tanpa entri anotasi di daftar tetap tampil sebagai kartu
@@ -59,6 +61,8 @@ export function buildSidebarAnnotations(annotations = [], validCards = [], optio
       replies: ann?.replies || [],
       resolved: !!ann?.resolved,
       resolutionStatus: ann?.resolutionStatus || '',
+      needsAnnotation: !!card.needsAnnotation,
+      hasAnnotation: !!ann,
       isDosen: !!ann?.isDosen,
       user: ann?.user || '',
       userId: ann?.userId ?? fallbackUserId,

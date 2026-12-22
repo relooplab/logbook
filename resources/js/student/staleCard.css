@@ -1,0 +1,4 @@
+/* Kartu basi tanpa entri anotasi sah tidak menampilkan pill status "Baru" palsu. */
+[data-workspace-card][data-annotation-missing="1"] .annotation-card__head .annotation-pill {
+  display: none;
+}
