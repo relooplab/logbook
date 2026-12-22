@@ -361,6 +361,7 @@ class QuickReviewController extends Controller
                                     'appended' => (string) $operation->appended,
                                     'feedback_dosen' => $currentDraftText,
                                     'draft_version' => $replayVersionNumber,
+                                    'archive_reason' => $replayDraft?->archive_reason,
                                     'review_cycle' => $cycle,
                                     'saved_at' => $replayDraft?->updated_at?->toIso8601String(),
                                     'reused' => true,
@@ -433,6 +434,7 @@ class QuickReviewController extends Controller
                             'appended' => $composed,
                             'feedback_dosen' => $nextText,
                             'draft_version' => $newVersion,
+                            'archive_reason' => $draft->archive_reason,
                             'review_cycle' => $cycle,
                             'saved_at' => $draft->fresh()?->updated_at?->toIso8601String(),
                         ];

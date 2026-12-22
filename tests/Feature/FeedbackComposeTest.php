@@ -878,4 +878,50 @@ class FeedbackComposeTest extends AuditSmokeTest
         $this->assertSame(0, ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->where('cycle', 2)->count());
         $this->assertSame(1, ReviewDraftOperation::where('user_id', $this->dosen->id)->count());
     }
+
+    public function test_feedback_draft_respons_memuat_archive_reason_baru_replay_dan_null_saat_tanpa_draf(): void
+    {
+        $entry = $this->makeEntry();
+        $own = $this->comment($entry, $this->dosen->id, 'Catatan alasan arsip satu.', ['page_number' => 2]);
+        $url = route('quick-review.feedback-draft', $entry);
+
+        // Respons baru saat draf belum ada: field ada, nilainya null.
+        $first = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-archive-reason-1',
+            'source_ids' => ['comment:'.$own->id],
+        ])->assertOk()->assertJsonPath('reused', false);
+        $this->assertArrayHasKey('archive_reason', $first->json());
+        $this->assertNull($first->json('archive_reason'));
+
+        $draft = ReviewDraft::where('logbook_entry_id', $entry->id)->where('user_id', $this->dosen->id)->firstOrFail();
+        $draft->update(['archive_reason' => 'Alasan arsip tersimpan.']);
+
+        // Respons baru saat draf sudah punya alasan arsip: nilai saat ini.
+        $own2 = $this->comment($entry, $this->dosen->id, 'Catatan alasan arsip dua.', ['page_number' => 3]);
+        $second = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-archive-reason-2',
+            'source_ids' => ['comment:'.$own2->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', false)
+            ->assertJsonPath('archive_reason', 'Alasan arsip tersimpan.');
+
+        // Replay operasi yang sama tetap membawa alasan arsip draf saat ini.
+        $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-archive-reason-2',
+            'source_ids' => ['comment:'.$own2->id],
+        ])->assertOk()
+            ->assertJsonPath('reused', true)
+            ->assertJsonPath('archive_reason', 'Alasan arsip tersimpan.');
+
+        // Setelah draf dibuang, replay membawa field yang sama bernilai null.
+        $this->actingAs($this->dosen)->deleteJson(route('review-drafts.destroy', $entry), [
+            'draft_version' => $second->json('draft_version'),
+        ])->assertOk();
+        $afterDelete = $this->actingAs($this->dosen)->postJson($url, [
+            'operation_id' => 'op-archive-reason-2',
+            'source_ids' => ['comment:'.$own2->id],
+        ])->assertOk()->assertJsonPath('reused', true);
+        $this->assertArrayHasKey('archive_reason', $afterDelete->json());
+        $this->assertNull($afterDelete->json('archive_reason'));
+    }
 }

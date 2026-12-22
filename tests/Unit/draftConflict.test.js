@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  STALE_DRAFT_MESSAGE,
   mergeDraftVersion,
   isStaleDraftVersion,
+  latestKnownDraftVersion,
+  isStaleResponseVersion,
+  appendBlockIfMissing,
   isDraftVersionConflict,
   conflictFromResponse,
   isSafeVersionOnlyConflict,
@@ -135,6 +139,7 @@ test('J2: saat lokal kotor, baseline + appended yang cocok (abaikan CRLF/spasi u
       appended: 'BLOCK',
       feedback_dosen: 'Base\r\n\r\nBLOCK   ',
       draft_version: 4,
+      archive_reason: null,
     },
     localText: 'Lokal',
     baselineText: 'Base',
@@ -151,6 +156,7 @@ test('J2: saat lokal kotor, baseline + appended yang cocok (abaikan CRLF/spasi u
       appended: 'BLOCK',
       feedback_dosen: 'Base\n\nBLOCK',
       draft_version: 5,
+      archive_reason: null,
     },
     localText: 'Base',
     baselineText: 'Base',
@@ -188,17 +194,36 @@ test('J2: saat lokal kotor dan server berbeda, blok tetap ditambahkan tetapi ver
 
 test('onDraftVersion: hanya versi dari missing yang teksnya sama dengan baseline dan tidak lebih rendah', () => {
   assert.equal(acceptMissingDraftVersion({
-    feedback_dosen: 'Base', draft_version: 4,
+    feedback_dosen: 'Base', draft_version: 4, archive_reason: null,
   }, 'Base', 2), 4);
   assert.equal(acceptMissingDraftVersion({
-    feedback_dosen: 'Base', draft_version: 1,
+    feedback_dosen: 'Base', draft_version: 1, archive_reason: null,
   }, 'Base', 4), 4);
   assert.equal(acceptMissingDraftVersion({
-    feedback_dosen: 'Tab lain', draft_version: 5,
+    feedback_dosen: 'Tab lain', draft_version: 5, archive_reason: null,
   }, 'Base', 2), 2);
   assert.equal(acceptMissingDraftVersion({
-    feedback_dosen: 'Base', draft_version: null,
+    feedback_dosen: 'Base', draft_version: null, archive_reason: null,
   }, 'Base', 2), 2);
+});
+
+test('P1 missing: versi hanya diambil bila teks DAN alasan arsip server sama dengan baseline', () => {
+  assert.equal(acceptMissingDraftVersion({
+    feedback_dosen: 'Base', draft_version: 5, archive_reason: 'Arsip lama',
+  }, 'Base', 2, 'Arsip lama'), 5);
+  assert.equal(acceptMissingDraftVersion({
+    feedback_dosen: 'Base', draft_version: 5, archive_reason: 'Arsip baru',
+  }, 'Base', 2, 'Arsip lama'), 2);
+  assert.equal(acceptMissingDraftVersion({
+    feedback_dosen: 'Base', draft_version: 5, archive_reason: '',
+  }, 'Base', 2, 'Arsip lama'), 2);
+  // Field tidak ada diperlakukan tidak diketahui: versi tidak diambil.
+  assert.equal(acceptMissingDraftVersion({
+    feedback_dosen: 'Base', draft_version: 5,
+  }, 'Base', 2, ''), 2);
+  assert.equal(acceptMissingDraftVersion({
+    feedback_dosen: 'Base', draft_version: 5, archive_reason: null,
+  }, 'Base', 2, ''), 5);
 });
 
 test('Pakai draf terbaru: sumber J2 tanpa archive_reason tidak mengosongkan alasan arsip lokal', () => {
@@ -256,4 +281,219 @@ test('Pakai draf terbaru: sumber J2 tanpa archive_reason tidak mengosongkan alas
   assert.equal(shouldShowConflictArchive({
     exists: false, archive_reason: 'Arsip server', archive_known: true,
   }, 'Arsip lokal'), false);
+
+  // P4: server kosong tetap ditampilkan bila lokal terisi.
+  assert.equal(shouldShowConflictArchive({
+    exists: true, archive_reason: '', archive_known: true,
+  }, 'Arsip lokal'), true);
+  assert.equal(shouldShowConflictArchive({
+    exists: true, archive_reason: '', archive_known: true,
+  }, ''), false);
+  assert.equal(shouldShowConflictArchive({
+    exists: true, archive_reason: 'Arsip server', archive_known: true,
+  }, ''), true);
+});
+
+test('P1 appended: alasan arsip server sama baseline memakai perilaku sekarang', () => {
+  const clean = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Base\n\nBLOCK',
+      draft_version: 6,
+      archive_reason: 'Arsip sama',
+    },
+    localText: 'Base',
+    baselineText: 'Base',
+    localArchive: 'Arsip lokal dirty',
+    baselineArchive: 'Arsip sama',
+  });
+  assert.equal(clean.adoptVersion, true);
+  assert.equal(clean.adoptArchive, false);
+  assert.equal(clean.nextLocal, 'Base\n\nBLOCK');
+  assert.equal(clean.nextBaseline, 'Base\n\nBLOCK');
+  assert.equal(clean.conflict, null);
+
+  const dirtyMatch = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Base\n\nBLOCK',
+      draft_version: 6,
+      archive_reason: 'Arsip sama',
+    },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lokal dirty',
+    baselineArchive: 'Arsip sama',
+  });
+  assert.equal(dirtyMatch.adoptVersion, true);
+  assert.equal(dirtyMatch.nextLocal, 'Lokal\n\nBLOCK');
+  assert.equal(dirtyMatch.nextBaseline, 'Base\n\nBLOCK');
+  assert.equal(dirtyMatch.conflict, null);
+
+  const dirtyMismatch = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Tab lain\n\nBLOCK',
+      draft_version: 6,
+      archive_reason: 'Arsip sama',
+    },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lokal dirty',
+    baselineArchive: 'Arsip sama',
+  });
+  assert.equal(dirtyMismatch.adoptVersion, false);
+  assert.equal(dirtyMismatch.nextLocal, 'Lokal\n\nBLOCK');
+  assert.equal(dirtyMismatch.nextBaseline, null);
+  assert.equal(dirtyMismatch.conflict.archive_known, true);
+  assert.equal(dirtyMismatch.conflict.archive_reason, 'Arsip sama');
+});
+
+test('P1 appended: alasan arsip server berbeda, lokal bersih, dan aturan teks lolos', () => {
+  const cleanText = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Base\n\nBLOCK',
+      draft_version: 8,
+      archive_reason: 'Arsip server',
+    },
+    localText: 'Base',
+    baselineText: 'Base',
+    localArchive: 'Arsip lama',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(cleanText.adoptVersion, true);
+  assert.equal(cleanText.adoptArchive, true);
+  assert.equal(cleanText.nextArchive, 'Arsip server');
+  assert.equal(cleanText.nextLocal, 'Base\n\nBLOCK');
+  assert.equal(cleanText.nextBaseline, 'Base\n\nBLOCK');
+  assert.equal(cleanText.conflict, null);
+
+  const dirtyMatch = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Base\n\nBLOCK',
+      draft_version: 8,
+      archive_reason: 'Arsip server',
+    },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lama',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(dirtyMatch.adoptVersion, true);
+  assert.equal(dirtyMatch.adoptArchive, true);
+  assert.equal(dirtyMatch.nextArchive, 'Arsip server');
+  assert.equal(dirtyMatch.nextLocal, 'Lokal\n\nBLOCK');
+  assert.equal(dirtyMatch.nextBaseline, 'Base\n\nBLOCK');
+  assert.equal(dirtyMatch.conflict, null);
+});
+
+test('P1 appended: alasan arsip server berbeda dan alasan arsip lokal belum tersimpan', () => {
+  const dirtyText = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Tab lain\n\nBLOCK',
+      draft_version: 9,
+      archive_reason: 'Arsip server',
+    },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lokal',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(dirtyText.adoptVersion, false);
+  assert.equal(dirtyText.adoptArchive, false);
+  assert.equal(dirtyText.nextLocal, 'Lokal\n\nBLOCK');
+  assert.equal(dirtyText.nextBaseline, null);
+  assert.deepEqual(dirtyText.conflict, {
+    version: 9,
+    exists: true,
+    feedback_dosen: 'Tab lain\n\nBLOCK',
+    archive_reason: 'Arsip server',
+    archive_known: true,
+  });
+
+  const cleanText = classifyAppendedResponse({
+    data: {
+      appended: 'BLOCK',
+      feedback_dosen: 'Base\n\nBLOCK',
+      draft_version: 9,
+      archive_reason: 'Arsip server',
+    },
+    localText: 'Base',
+    baselineText: 'Base',
+    localArchive: 'Arsip lokal',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(cleanText.localDirty, false);
+  assert.equal(cleanText.adoptVersion, false);
+  assert.equal(cleanText.nextLocal, 'Base\n\nBLOCK');
+  assert.equal(cleanText.nextBaseline, null);
+  assert.equal(cleanText.conflict.exists, true);
+  assert.equal(cleanText.conflict.archive_known, true);
+  assert.equal(cleanText.conflict.archive_reason, 'Arsip server');
+});
+
+test('P1 appended: field archive_reason tidak ada -> tidak diketahui, versi tidak diambil', () => {
+  const clean = classifyAppendedResponse({
+    data: { appended: 'BLOCK', feedback_dosen: 'Base\n\nBLOCK', draft_version: 10 },
+    localText: 'Base',
+    baselineText: 'Base',
+    localArchive: 'Arsip lama',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(clean.archiveKnown, false);
+  assert.equal(clean.adoptVersion, false);
+  assert.equal(clean.nextBaseline, null);
+  assert.equal(clean.nextLocal, 'Base\n\nBLOCK');
+  assert.equal(clean.conflict, null);
+
+  const dirtyMatch = classifyAppendedResponse({
+    data: { appended: 'BLOCK', feedback_dosen: 'Base\n\nBLOCK', draft_version: 10 },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lama',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(dirtyMatch.archiveKnown, false);
+  assert.equal(dirtyMatch.adoptVersion, false);
+  assert.equal(dirtyMatch.nextBaseline, null);
+  assert.equal(dirtyMatch.nextLocal, 'Lokal\n\nBLOCK');
+  assert.equal(dirtyMatch.conflict, null);
+
+  const dirtyMismatch = classifyAppendedResponse({
+    data: { appended: 'BLOCK', feedback_dosen: 'Tab lain\n\nBLOCK', draft_version: 10 },
+    localText: 'Lokal',
+    baselineText: 'Base',
+    localArchive: 'Arsip lama',
+    baselineArchive: 'Arsip lama',
+  });
+  assert.equal(dirtyMismatch.archiveKnown, false);
+  assert.equal(dirtyMismatch.adoptVersion, false);
+  assert.equal(dirtyMismatch.conflict.archive_known, false);
+  assert.equal(dirtyMismatch.conflict.archive_reason, '');
+});
+
+test('P3: versi respons basi diukur dari versi klien atau versi panel', () => {
+  assert.equal(STALE_DRAFT_MESSAGE,
+    'Draf berubah saat permintaan berjalan. Klik Simpan Draf untuk memeriksa.');
+  assert.equal(latestKnownDraftVersion(2, 5), 5);
+  assert.equal(latestKnownDraftVersion(6, 5), 6);
+  assert.equal(isStaleResponseVersion(5, 2, 4), true);
+  assert.equal(isStaleResponseVersion(2, 5, 4), true);
+  assert.equal(isStaleResponseVersion(5, 2, 5), false);
+  assert.equal(isStaleResponseVersion(2, 5, 6), false);
+  assert.equal(isStaleResponseVersion(2, 0, 1), true);
+  assert.equal(isStaleResponseVersion(2, 0, 2), false);
+  assert.equal(isStaleResponseVersion(2, 0, null), false);
+});
+
+test('P3: append basi menambah blok yang belum ada di teks lokal saja', () => {
+  assert.equal(appendBlockIfMissing('Base', 'BLOCK'), 'Base\n\nBLOCK');
+  assert.equal(appendBlockIfMissing('', 'BLOCK'), 'BLOCK');
+  assert.equal(appendBlockIfMissing('Base\n\nBLOCK', 'BLOCK'), 'Base\n\nBLOCK');
+  assert.equal(appendBlockIfMissing('Base\r\n\r\nBLOCK   ', 'BLOCK'), 'Base\r\n\r\nBLOCK   ');
+  assert.equal(appendBlockIfMissing('Base\n\n1. BLOCK | Hal. 2', 'BLOCK | Hal. 2'),
+    'Base\n\n1. BLOCK | Hal. 2');
 });

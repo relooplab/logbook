@@ -321,6 +321,9 @@ export default function FeedbackPicker({
           ? outcome.data.feedback_dosen
           : null,
         draft_version: outcome.data ? outcome.data.draft_version : null,
+        ...(outcome.data && Object.prototype.hasOwnProperty.call(outcome.data, 'archive_reason')
+          ? { archive_reason: outcome.data.archive_reason }
+          : {}),
       });
       setActionError(outcome.message || DRAFT_BLOCK_MISSING_MESSAGE);
       return;

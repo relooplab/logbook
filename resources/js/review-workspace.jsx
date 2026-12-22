@@ -27,12 +27,16 @@ import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
 import {
+  STALE_DRAFT_MESSAGE,
   acceptMissingDraftVersion,
+  appendBlockIfMissing,
   classifyAppendedResponse,
   classifySaveConflict,
   conflictFromResponse,
   isDraftVersionConflict,
   isStaleDraftVersion,
+  isStaleResponseVersion,
+  latestKnownDraftVersion,
   mergeDraftVersion,
   shouldShowConflictArchive,
   useServerResult,
@@ -430,7 +434,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [revisiSaved, setRevisiSaved] = useState(config.draft?.feedback_dosen || '');
   const [archiveSaved, setArchiveSaved] = useState(config.draft?.archive_reason || '');
   const [draftConflict, setDraftConflict] = useState(null);
-  const [conflictBusy, setConflictBusy] = useState(false);
+  const [draftRequestBusy, setDraftRequestBusy] = useState(false);
 
   const utilsRefs = useRef({});
   const paneRefs = useRef({});
@@ -448,6 +452,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   draftVersionRef.current = draftVersion;
   const draftConflictRef = useRef(draftConflict);
   draftConflictRef.current = draftConflict;
+  const draftRequestBusyRef = useRef(false);
 
   const updateDraftConflict = useCallback((next) => {
     draftConflictRef.current = next;
@@ -860,10 +865,30 @@ function ReviewWorkspaceApp({ initialConfig }) {
     draft_version: version,
   }), [entryId, entry.review_cycle]);
 
+  const beginDraftRequest = useCallback(() => {
+    if (draftRequestBusyRef.current) return false;
+    draftRequestBusyRef.current = true;
+    setDraftRequestBusy(true);
+    return true;
+  }, []);
+
+  const endDraftRequest = useCallback(() => {
+    draftRequestBusyRef.current = false;
+    setDraftRequestBusy(false);
+  }, []);
+
+  const isStaleResponse = useCallback((data) => isStaleResponseVersion(
+    draftVersionRef.current,
+    draftConflictRef.current?.version ?? 0,
+    data?.draft_version,
+  ), []);
+
   const applySaveSuccess = useCallback((sentRevisi, sentArchive, data) => {
+    if (isStaleResponse(data)) {
+      setDraftStatus(STALE_DRAFT_MESSAGE);
+      return false;
+    }
     const incoming = data?.draft_version;
-    const latestKnown = Math.max(draftVersionRef.current, draftConflictRef.current?.version ?? 0);
-    if (incoming != null && isStaleDraftVersion(latestKnown, incoming)) return false;
     if (incoming != null) acceptDraftVersion(incoming);
     // Simpan versi yang benar-benar dikirim; ketikan sesudah request tetap dirty.
     revisiSavedRef.current = sentRevisi;
@@ -873,85 +898,116 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setDraftStatus('Draf tersimpan');
     updateDraftConflict(null);
     return true;
-  }, [acceptDraftVersion, updateDraftConflict]);
+  }, [acceptDraftVersion, isStaleResponse, updateDraftConflict]);
 
   const saveDraft = useCallback(async () => {
-    let sentRevisi = revisiMessageRef.current || '';
-    let sentArchive = archiveReasonRef.current || '';
-    let version = draftVersionRef.current;
-    let allowSafeRetry = true;
-    setDraftStatus('Menyimpan draf…');
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const payload = buildDraftPayload(version, sentRevisi, sentArchive);
-      const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
-      if (res.ok && data?.ok) {
-        applySaveSuccess(sentRevisi, sentArchive, data);
+    if (!beginDraftRequest()) return;
+    try {
+      let sentRevisi = revisiMessageRef.current || '';
+      let sentArchive = archiveReasonRef.current || '';
+      let version = draftVersionRef.current;
+      let allowSafeRetry = true;
+      setDraftStatus('Menyimpan draf…');
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const payload = buildDraftPayload(version, sentRevisi, sentArchive);
+        const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
+        if (isStaleResponse(data)) {
+          setDraftStatus(STALE_DRAFT_MESSAGE);
+          return;
+        }
+        if (res.ok && data?.ok) {
+          applySaveSuccess(sentRevisi, sentArchive, data);
+          return;
+        }
+        if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+          const latestKnown = latestKnownDraftVersion(
+            draftVersionRef.current,
+            draftConflictRef.current?.version ?? 0,
+          );
+          const decision = classifySaveConflict({
+            currentVersion: latestKnown,
+            data,
+            baselineText: revisiSavedRef.current ?? '',
+            baselineArchive: archiveSavedRef.current ?? '',
+          });
+          if (decision.kind === 'stale') {
+            setDraftStatus(STALE_DRAFT_MESSAGE);
+            return;
+          }
+          if (decision.kind === 'safe_retry') {
+            if (allowSafeRetry && attempt === 0) {
+              acceptDraftVersion(decision.version);
+              version = decision.version;
+              allowSafeRetry = false;
+              sentRevisi = revisiMessageRef.current || '';
+              sentArchive = archiveReasonRef.current || '';
+              continue;
+            }
+            updateDraftConflict({ ...conflictFromResponse(data), source: 'save' });
+            setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+            return;
+          }
+          if (decision.kind === 'conflict') {
+            updateDraftConflict({ ...decision.conflict, source: 'save' });
+            setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+            return;
+          }
+        }
+        setDraftStatus(data?.message || 'Gagal menyimpan draf.');
         return;
       }
-      if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
-        const latestKnown = Math.max(draftVersionRef.current, draftConflictRef.current?.version ?? 0);
-        const decision = classifySaveConflict({
-          currentVersion: latestKnown,
-          data,
-          baselineText: revisiSavedRef.current ?? '',
-          baselineArchive: archiveSavedRef.current ?? '',
-        });
-        if (decision.kind === 'stale') return;
-        if (decision.kind === 'safe_retry') {
-          if (allowSafeRetry && attempt === 0) {
-            acceptDraftVersion(decision.version);
-            version = decision.version;
-            allowSafeRetry = false;
-            sentRevisi = revisiMessageRef.current || '';
-            sentArchive = archiveReasonRef.current || '';
-            continue;
-          }
-          updateDraftConflict(conflictFromResponse(data));
-          setDraftStatus(data?.message || 'Gagal menyimpan draf.');
-          return;
-        }
-        if (decision.kind === 'conflict') {
-          updateDraftConflict(decision.conflict);
-          setDraftStatus(data?.message || 'Gagal menyimpan draf.');
-          return;
-        }
-      }
-      setDraftStatus(data?.message || 'Gagal menyimpan draf.');
-      return;
+    } finally {
+      endDraftRequest();
     }
-  }, [buildDraftPayload, applySaveSuccess, acceptDraftVersion, fetchJson, urls.draftStore, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, acceptDraftVersion, isStaleResponse, fetchJson, urls.draftStore, updateDraftConflict]);
 
   const overwriteWithLocalDraft = useCallback(async () => {
     const conflict = draftConflictRef.current;
-    if (!conflict || conflictBusy) return;
-    setConflictBusy(true);
+    if (!conflict || !beginDraftRequest()) return;
     const sentRevisi = revisiMessageRef.current || '';
     const sentArchive = archiveReasonRef.current || '';
-    setDraftStatus('Menyimpan draf…');
-    const payload = buildDraftPayload(conflict.version, sentRevisi, sentArchive);
-    const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
-    setConflictBusy(false);
-    if (res.ok && data?.ok) {
-      applySaveSuccess(sentRevisi, sentArchive, data);
-      focusRevisiMessage();
-      return;
-    }
-    if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
-      const latestKnown = Math.max(draftVersionRef.current, draftConflictRef.current?.version ?? 0);
-      if (!isStaleDraftVersion(latestKnown, data?.draft_version)) {
-        updateDraftConflict(conflictFromResponse(data));
+    try {
+      setDraftStatus('Menyimpan draf…');
+      const payload = buildDraftPayload(conflict.version, sentRevisi, sentArchive);
+      const { res, data } = await fetchJson(urls.draftStore, { method: 'POST', body: JSON.stringify(payload) });
+      if (isStaleResponse(data)) {
+        setDraftStatus(STALE_DRAFT_MESSAGE);
+        focusRevisiMessage();
+        return;
+      }
+      if (res.ok && data?.ok) {
+        applySaveSuccess(sentRevisi, sentArchive, data);
+        focusRevisiMessage();
+        return;
+      }
+      if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+        const latestKnown = latestKnownDraftVersion(
+          draftVersionRef.current,
+          draftConflictRef.current?.version ?? 0,
+        );
+        if (!isStaleDraftVersion(latestKnown, data?.draft_version)) {
+          updateDraftConflict({ ...conflictFromResponse(data), source: 'save' });
+        }
+        setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+        focusRevisiMessage();
+        return;
       }
       setDraftStatus(data?.message || 'Gagal menyimpan draf.');
       focusRevisiMessage();
-      return;
+    } finally {
+      endDraftRequest();
     }
-    setDraftStatus(data?.message || 'Gagal menyimpan draf.');
-    focusRevisiMessage();
-  }, [buildDraftPayload, applySaveSuccess, conflictBusy, fetchJson, focusRevisiMessage, urls.draftStore, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, fetchJson, focusRevisiMessage, isStaleResponse, urls.draftStore, updateDraftConflict]);
 
   const useServerDraft = useCallback(() => {
     const conflict = draftConflictRef.current;
-    if (!conflict) return;
+    if (!conflict || draftRequestBusyRef.current) return;
+    if (isStaleDraftVersion(draftVersionRef.current, conflict.version)) {
+      setDraftStatus(STALE_DRAFT_MESSAGE);
+      updateDraftConflict(null);
+      focusRevisiMessage();
+      return;
+    }
     const chosen = useServerResult(conflict, archiveReasonRef.current || '');
     revisiMessageRef.current = chosen.text;
     setRevisiMessage(chosen.text);
@@ -970,32 +1026,75 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [acceptDraftVersion, focusRevisiMessage, updateDraftConflict]);
 
   const discardDraft = useCallback(async () => {
+    if (!beginDraftRequest()) return;
     const sentVersion = draftVersionRef.current;
-    const { res, data } = await fetchJson(urls.draftDestroy, {
-      method: 'DELETE',
-      body: JSON.stringify({
-        review_token: tokenRef.current,
-        review_cycle: Number(entry.review_cycle || 1),
-        draft_version: sentVersion,
-      }),
-    });
-    if (res.ok || res.status === 404) {
-      if (data?.draft_version != null) acceptDraftVersion(data.draft_version);
-      revisiSavedRef.current = '';
-      setRevisiSaved('');
-      archiveSavedRef.current = '';
-      setArchiveSaved('');
-      setDraftStatus('Belum ada draf');
-      updateDraftConflict(null);
-    } else if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
-      const latestKnown = Math.max(draftVersionRef.current, draftConflictRef.current?.version ?? 0);
-      if (isStaleDraftVersion(latestKnown, data?.draft_version)) return;
-      updateDraftConflict(conflictFromResponse(data));
-      setDraftStatus(data?.message || 'Gagal membuang draf.');
-    } else {
-      setDraftStatus(data?.message || 'Gagal membuang draf.');
+    try {
+      const { res, data } = await fetchJson(urls.draftDestroy, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          review_token: tokenRef.current,
+          review_cycle: Number(entry.review_cycle || 1),
+          draft_version: sentVersion,
+        }),
+      });
+      if (isStaleResponse(data)) {
+        setDraftStatus(STALE_DRAFT_MESSAGE);
+        return;
+      }
+      if (res.ok || res.status === 404) {
+        if (data?.draft_version != null) acceptDraftVersion(data.draft_version);
+        revisiSavedRef.current = '';
+        setRevisiSaved('');
+        archiveSavedRef.current = '';
+        setArchiveSaved('');
+        setDraftStatus('Belum ada draf');
+        updateDraftConflict(null);
+      } else if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+        updateDraftConflict({ ...conflictFromResponse(data), source: 'discard' });
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+      } else {
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+      }
+    } finally {
+      endDraftRequest();
     }
-  }, [fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict]);
+
+  const discardLatestDraft = useCallback(async () => {
+    const conflict = draftConflictRef.current;
+    if (!conflict || conflict.exists !== true || !beginDraftRequest()) return;
+    const sentVersion = conflict.version;
+    try {
+      const { res, data } = await fetchJson(urls.draftDestroy, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          review_token: tokenRef.current,
+          review_cycle: Number(entry.review_cycle || 1),
+          draft_version: sentVersion,
+        }),
+      });
+      if (isStaleResponse(data)) {
+        setDraftStatus(STALE_DRAFT_MESSAGE);
+        return;
+      }
+      if (res.ok || res.status === 404) {
+        if (data?.draft_version != null) acceptDraftVersion(data.draft_version);
+        revisiSavedRef.current = '';
+        setRevisiSaved('');
+        archiveSavedRef.current = '';
+        setArchiveSaved('');
+        setDraftStatus('Belum ada draf');
+        updateDraftConflict(null);
+      } else if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+        updateDraftConflict({ ...conflictFromResponse(data), source: 'discard' });
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+      } else {
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+      }
+    } finally {
+      endDraftRequest();
+    }
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict]);
 
   const saveTemplate = useCallback(async () => {
     const body = revisiMessage.trim();
@@ -1282,52 +1381,87 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const onFeedbackAppended = useCallback((data) => {
     if (!data) return;
-    const result = classifyAppendedResponse({
-      data,
-      localText: revisiMessageRef.current ?? '',
-      baselineText: revisiSavedRef.current ?? '',
-    });
     const incomingVersion = data.draft_version != null && Number.isFinite(Number(data.draft_version))
       ? Number(data.draft_version)
       : null;
-    const latestKnown = Math.max(draftVersionRef.current, draftConflictRef.current?.version ?? 0);
+    const latestKnown = latestKnownDraftVersion(
+      draftVersionRef.current,
+      draftConflictRef.current?.version ?? 0,
+    );
     const stale = incomingVersion != null && isStaleDraftVersion(latestKnown, incomingVersion);
+    const currentLocal = revisiMessageRef.current ?? '';
 
-    revisiMessageRef.current = result.nextLocal;
-    setRevisiMessage(result.nextLocal);
-    if (!result.localDirty) {
+    if (stale) {
+      // Respons basi: jangan ubah baseline/versi/panel; blok baru tetap diselamatkan ke teks lokal.
+      const addition = typeof data.appended === 'string' ? data.appended : '';
+      const nextLocal = appendBlockIfMissing(currentLocal, addition);
+      if (nextLocal !== currentLocal) {
+        revisiMessageRef.current = nextLocal;
+        setRevisiMessage(nextLocal);
+      }
+      setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
+      setDecisionError(null);
+      return;
+    }
+
+    const result = classifyAppendedResponse({
+      data,
+      localText: currentLocal,
+      baselineText: revisiSavedRef.current ?? '',
+      localArchive: archiveReasonRef.current ?? '',
+      baselineArchive: archiveSavedRef.current ?? '',
+    });
+
+    if (result.nextLocal !== currentLocal) {
+      revisiMessageRef.current = result.nextLocal;
+      setRevisiMessage(result.nextLocal);
+    }
+    if (result.adoptVersion) {
       if (result.nextBaseline !== null) {
         revisiSavedRef.current = result.nextBaseline;
         setRevisiSaved(result.nextBaseline);
       }
-      setDraftStatus('Draf tersimpan');
+      if (result.adoptArchive) {
+        archiveReasonRef.current = result.nextArchive;
+        setArchiveReason(result.nextArchive);
+        archiveSavedRef.current = result.nextArchive;
+        setArchiveSaved(result.nextArchive);
+      }
+      setDraftStatus(result.localDirty
+        ? 'Draf belum tersimpan (teks lokal dipertahankan)'
+        : 'Draf tersimpan');
       updateDraftConflict(null);
       if (incomingVersion != null) acceptDraftVersion(incomingVersion);
       setDecisionError(null);
       return;
     }
-    // Teks manual lokal belum tersimpan di server: blok tetap ditambahkan.
-    setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
-    if (result.matches) {
-      if (result.nextBaseline !== null) {
-        revisiSavedRef.current = result.nextBaseline;
-        setRevisiSaved(result.nextBaseline);
-      }
-      updateDraftConflict(null);
-      if (incomingVersion != null) acceptDraftVersion(incomingVersion);
-    } else if (!stale) {
-      const conflict = { ...result.conflict };
+    if (result.conflict) {
+      const conflict = { ...result.conflict, source: 'append' };
       if (incomingVersion != null) conflict.version = incomingVersion;
       updateDraftConflict(conflict);
+      setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
+      setDecisionError(null);
+      return;
     }
+    // Alasan arsip tidak diketahui: teks boleh diperbarui, tetapi versi/baseline tidak diambil.
+    setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
     setDecisionError(null);
   }, [acceptDraftVersion, updateDraftConflict]);
 
   const onDraftVersion = useCallback((data) => {
+    const incomingVersion = data?.draft_version != null && Number.isFinite(Number(data.draft_version))
+      ? Number(data.draft_version)
+      : null;
+    const latestKnown = latestKnownDraftVersion(
+      draftVersionRef.current,
+      draftConflictRef.current?.version ?? 0,
+    );
+    if (incomingVersion != null && isStaleDraftVersion(latestKnown, incomingVersion)) return;
     const nextVersion = acceptMissingDraftVersion(
       data,
       revisiSavedRef.current ?? '',
       draftVersionRef.current,
+      archiveSavedRef.current ?? '',
     );
     if (nextVersion !== draftVersionRef.current) acceptDraftVersion(nextVersion);
   }, [acceptDraftVersion]);
@@ -2005,47 +2139,58 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold">
                     Susun dari poin aktif
                   </button>
-                  <button type="button" onClick={() => saveDraft()}
-                    className="flex items-center gap-1 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold">
+                  <button type="button" onClick={() => saveDraft()} aria-disabled={draftRequestBusy}
+                    className={`flex items-center gap-1 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold ${draftRequestBusy ? 'opacity-50' : ''}`}>
                     <Save className="h-3 w-3" /> Simpan Draf
                   </button>
-                  <button type="button" onClick={() => discardDraft()}
-                    className="flex items-center gap-1 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger">
+                  <button type="button" onClick={() => discardDraft()} aria-disabled={draftRequestBusy}
+                    className={`flex items-center gap-1 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger ${draftRequestBusy ? 'opacity-50' : ''}`}>
                     <Trash2 className="h-3 w-3" /> Buang Draf
                   </button>
                   <span className="text-[11px] text-text-secondary" role="status">{draftStatus}</span>
                 </div>
                 {draftConflict && (
-                  <div data-draft-conflict role="alert"
+                  <div data-draft-conflict role="group" aria-labelledby="draft-conflict-title"
                     className="space-y-2 rounded-lg border border-status-pending/50 bg-status-pending/10 p-2.5 text-xs">
-                    <p className="font-semibold text-text-primary">Draf ini sudah diubah di tab atau perangkat lain.</p>
+                    <p id="draft-conflict-title" role="alert" className="font-semibold text-text-primary">Draf ini sudah diubah di tab atau perangkat lain.</p>
                     {draftConflict.exists === false ? (
                       <p className="text-text-secondary">Draf di tab lain sudah dibuang.</p>
                     ) : (
-                      <div data-draft-conflict-text
-                        className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg-panel p-2 text-text-primary">
+                      <div data-draft-conflict-text tabIndex={0} aria-label="Isi draf terbaru di server"
+                        className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg-panel p-2 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                         {draftConflict.feedback_dosen}
                       </div>
                     )}
                     {shouldShowConflictArchive(draftConflict, archiveReason) && (
                       <div data-draft-conflict-archive className="space-y-1">
-                        <p className="text-text-secondary">Alasan arsip di server:</p>
-                        <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg-panel p-2 text-text-primary">
-                          {draftConflict.archive_reason}
-                        </div>
+                        <p className="text-text-secondary">
+                          Alasan arsip di server:{draftConflict.archive_reason === '' ? ' (kosong)' : ''}
+                        </p>
+                        {draftConflict.archive_reason !== '' && (
+                          <div tabIndex={0} aria-label="Alasan arsip di server"
+                            className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg-panel p-2 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            {draftConflict.archive_reason}
+                          </div>
+                        )}
                       </div>
                     )}
                     <div className="flex flex-wrap gap-1.5">
-                      <button type="button" data-draft-use-server disabled={conflictBusy} onClick={useServerDraft}
-                        className="min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                      <button type="button" data-draft-use-server aria-disabled={draftRequestBusy} onClick={useServerDraft}
+                        className={`min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
                         Pakai draf terbaru
                       </button>
-                      <button type="button" data-draft-overwrite disabled={conflictBusy} onClick={overwriteWithLocalDraft}
-                        className="min-h-9 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                      <button type="button" data-draft-overwrite aria-disabled={draftRequestBusy} onClick={overwriteWithLocalDraft}
+                        className={`min-h-9 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
                         Timpa dengan teks saya
                       </button>
+                      {draftConflict.source === 'discard' && draftConflict.exists === true && (
+                        <button type="button" data-draft-discard-latest aria-disabled={draftRequestBusy} onClick={discardLatestDraft}
+                          className={`min-h-9 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                          Buang draf terbaru
+                        </button>
+                      )}
                     </div>
-                    <p className="text-[11px] text-text-secondary">Memakai draf terbaru akan mengganti teks yang belum Anda simpan.</p>
+                    <p className="text-[11px] text-text-secondary">Memakai draf terbaru akan mengganti teks dan alasan arsip yang belum Anda simpan.</p>
                   </div>
                 )}
                 {templates.length > 0 && (
