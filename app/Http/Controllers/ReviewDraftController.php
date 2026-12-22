@@ -97,6 +97,12 @@ class ReviewDraftController extends Controller
             }
             if ($hasVersion && (int) $validated['draft_version'] !== $currentVersion) {
                 return ['status' => 409, 'draft_version' => $currentVersion, 'cycle' => $cycle,
+                    'reason' => 'draft_version',
+                    'draft' => [
+                        'exists' => $draft !== null,
+                        'feedback_dosen' => $draft?->feedback_dosen,
+                        'archive_reason' => $draft?->archive_reason,
+                    ],
                     'message' => 'Draf sudah berubah di tab lain. Muat ulang versi terbaru.'];
             }
 
@@ -142,6 +148,8 @@ class ReviewDraftController extends Controller
             ], array_filter([
                 'draft_version' => $result['draft_version'] ?? null,
                 'review_cycle' => $result['cycle'] ?? null,
+                'reason' => $result['reason'] ?? null,
+                'draft' => $result['draft'] ?? null,
             ], fn ($v) => $v !== null)), 409);
         }
 
@@ -212,6 +220,12 @@ class ReviewDraftController extends Controller
             }
             if ($hasVersion && (int) $validated['draft_version'] !== $currentVersion) {
                 return ['status' => 409, 'draft_version' => $currentVersion, 'cycle' => $cycle,
+                    'reason' => 'draft_version',
+                    'draft' => [
+                        'exists' => $draft !== null,
+                        'feedback_dosen' => $draft?->feedback_dosen,
+                        'archive_reason' => $draft?->archive_reason,
+                    ],
                     'message' => 'Draf sudah berubah di tab lain. Muat ulang versi terbaru.'];
             }
             if (! $draft) {
@@ -242,6 +256,8 @@ class ReviewDraftController extends Controller
             ], array_filter([
                 'draft_version' => $result['draft_version'] ?? null,
                 'review_cycle' => $result['cycle'] ?? null,
+                'reason' => $result['reason'] ?? null,
+                'draft' => $result['draft'] ?? null,
             ], fn ($v) => $v !== null)), 409);
         }
         if ($result['status'] === 404) {
