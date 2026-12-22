@@ -34,6 +34,7 @@ import {
   appendBlockIfMissing,
   classifyAppendedResponse,
   classifySaveConflict,
+  classifyTimedOutDraftRetry,
   conflictFromResponse,
   isDraftVersionConflict,
   isStaleDraftVersion,
@@ -437,6 +438,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [archiveSaved, setArchiveSaved] = useState(config.draft?.archive_reason || '');
   const [draftConflict, setDraftConflict] = useState(null);
   const [draftRequestBusy, setDraftRequestBusy] = useState(false);
+  const [annotationDirty, setAnnotationDirty] = useState(false);
+  const annotationDirtyRef = useRef(false);
 
   const utilsRefs = useRef({});
   const focusConflictUseRef = useRef(false);
@@ -456,6 +459,25 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const draftConflictRef = useRef(draftConflict);
   draftConflictRef.current = draftConflict;
   const draftRequestBusyRef = useRef(false);
+  const timedOutDraftRef = useRef(null);
+
+  const onAnnotationDirtyChange = useCallback((dirty) => {
+    const next = dirty === true;
+    annotationDirtyRef.current = next;
+    setAnnotationDirty(next);
+  }, []);
+
+  const rememberTimedOutDraft = useCallback((kind, text, archive) => {
+    timedOutDraftRef.current = {
+      kind,
+      text: text == null ? '' : String(text),
+      archive: archive == null ? '' : String(archive),
+    };
+  }, []);
+
+  const clearTimedOutDraft = useCallback(() => {
+    timedOutDraftRef.current = null;
+  }, []);
 
   const updateDraftConflict = useCallback((next) => {
     draftConflictRef.current = next;
@@ -945,15 +967,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDraftStatus('Menyimpan draf…');
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const payload = buildDraftPayload(version, sentRevisi, sentArchive);
-        const { res, data, timeout } = await fetchJson(urls.draftStore, {
+        const { res, data, timeout, networkError } = await fetchJson(urls.draftStore, {
           method: 'POST',
           body: JSON.stringify(payload),
           timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
         });
         if (timeout) {
+          rememberTimedOutDraft('save', sentRevisi, sentArchive);
           setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
           return;
         }
+        if (networkError) {
+          setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+          return;
+        }
+        const remembered = timedOutDraftRef.current;
+        clearTimedOutDraft();
         if (isStaleResponse(data)) {
           setDraftStatus(STALE_DRAFT_MESSAGE);
           return;
@@ -963,6 +992,21 @@ function ReviewWorkspaceApp({ initialConfig }) {
           return;
         }
         if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+          const ownRetry = classifyTimedOutDraftRetry({ kind: 'save', remembered, data });
+          if (ownRetry.match && allowSafeRetry && attempt === 0) {
+            acceptDraftVersion(ownRetry.version);
+            version = ownRetry.version;
+            allowSafeRetry = false;
+            revisiSavedRef.current = ownRetry.text;
+            setRevisiSaved(ownRetry.text);
+            archiveSavedRef.current = ownRetry.archive;
+            setArchiveSaved(ownRetry.archive);
+            updateDraftConflict(null);
+            sentRevisi = revisiMessageRef.current || '';
+            sentArchive = archiveReasonRef.current || '';
+            setDraftStatus('Menyimpan draf…');
+            continue;
+          }
           const latestKnown = latestKnownDraftVersion(
             draftVersionRef.current,
             draftConflictRef.current?.version ?? 0,
@@ -1002,53 +1046,81 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, acceptDraftVersion, isStaleResponse, fetchJson, urls.draftStore, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, acceptDraftVersion, isStaleResponse, fetchJson, urls.draftStore, updateDraftConflict, rememberTimedOutDraft, clearTimedOutDraft]);
 
   const overwriteWithLocalDraft = useCallback(async () => {
     const conflict = draftConflictRef.current;
     if (!conflict || !beginDraftRequest()) return;
-    const sentRevisi = revisiMessageRef.current || '';
-    const sentArchive = archiveReasonRef.current || '';
+    let sentRevisi = revisiMessageRef.current || '';
+    let sentArchive = archiveReasonRef.current || '';
+    let version = conflict.version;
+    let allowOwnRetry = true;
     try {
       setDraftStatus('Menyimpan draf…');
-      const payload = buildDraftPayload(conflict.version, sentRevisi, sentArchive);
-      const { res, data, timeout } = await fetchJson(urls.draftStore, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
-      });
-      if (timeout) {
-        setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
-        return;
-      }
-      if (isStaleResponse(data)) {
-        setDraftStatus(STALE_DRAFT_MESSAGE);
-        focusRevisiMessage();
-        return;
-      }
-      if (res.ok && data?.ok) {
-        applySaveSuccess(sentRevisi, sentArchive, data);
-        focusRevisiMessage();
-        return;
-      }
-      if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
-        const latestKnown = latestKnownDraftVersion(
-          draftVersionRef.current,
-          draftConflictRef.current?.version ?? 0,
-        );
-        if (!isStaleDraftVersion(latestKnown, data?.draft_version)) {
-          updateDraftConflict({ ...conflictFromResponse(data), source: 'save' });
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const payload = buildDraftPayload(version, sentRevisi, sentArchive);
+        const { res, data, timeout, networkError } = await fetchJson(urls.draftStore, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
+        });
+        if (timeout) {
+          rememberTimedOutDraft('save', sentRevisi, sentArchive);
+          setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
+          return;
+        }
+        if (networkError) {
+          setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+          focusRevisiMessage();
+          return;
+        }
+        const remembered = timedOutDraftRef.current;
+        clearTimedOutDraft();
+        if (isStaleResponse(data)) {
+          setDraftStatus(STALE_DRAFT_MESSAGE);
+          focusRevisiMessage();
+          return;
+        }
+        if (res.ok && data?.ok) {
+          applySaveSuccess(sentRevisi, sentArchive, data);
+          focusRevisiMessage();
+          return;
+        }
+        if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
+          const ownRetry = classifyTimedOutDraftRetry({ kind: 'save', remembered, data });
+          if (ownRetry.match && allowOwnRetry && attempt === 0) {
+            acceptDraftVersion(ownRetry.version);
+            version = ownRetry.version;
+            allowOwnRetry = false;
+            revisiSavedRef.current = ownRetry.text;
+            setRevisiSaved(ownRetry.text);
+            archiveSavedRef.current = ownRetry.archive;
+            setArchiveSaved(ownRetry.archive);
+            updateDraftConflict(null);
+            sentRevisi = revisiMessageRef.current || '';
+            sentArchive = archiveReasonRef.current || '';
+            setDraftStatus('Menyimpan draf…');
+            continue;
+          }
+          const latestKnown = latestKnownDraftVersion(
+            draftVersionRef.current,
+            draftConflictRef.current?.version ?? 0,
+          );
+          if (!isStaleDraftVersion(latestKnown, data?.draft_version)) {
+            updateDraftConflict({ ...conflictFromResponse(data), source: 'save' });
+          }
+          setDraftStatus(data?.message || 'Gagal menyimpan draf.');
+          focusRevisiMessage();
+          return;
         }
         setDraftStatus(data?.message || 'Gagal menyimpan draf.');
         focusRevisiMessage();
         return;
       }
-      setDraftStatus(data?.message || 'Gagal menyimpan draf.');
-      focusRevisiMessage();
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, fetchJson, focusRevisiMessage, isStaleResponse, urls.draftStore, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, buildDraftPayload, applySaveSuccess, acceptDraftVersion, fetchJson, focusRevisiMessage, isStaleResponse, urls.draftStore, updateDraftConflict, rememberTimedOutDraft, clearTimedOutDraft]);
 
   const useServerDraft = useCallback(() => {
     const conflict = draftConflictRef.current;
@@ -1080,7 +1152,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (!beginDraftRequest()) return;
     const sentVersion = draftVersionRef.current;
     try {
-      const { res, data, timeout } = await fetchJson(urls.draftDestroy, {
+      const { res, data, timeout, networkError } = await fetchJson(urls.draftDestroy, {
         method: 'DELETE',
         body: JSON.stringify({
           review_token: tokenRef.current,
@@ -1090,14 +1162,24 @@ function ReviewWorkspaceApp({ initialConfig }) {
         timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
       if (timeout) {
+        rememberTimedOutDraft('discard', null, null);
         setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
         return;
       }
+      if (networkError) {
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+        return;
+      }
+      const remembered = timedOutDraftRef.current;
+      clearTimedOutDraft();
       if (isStaleResponse(data)) {
         setDraftStatus(STALE_DRAFT_MESSAGE);
         return;
       }
-      if (res.ok || res.status === 404) {
+      const ownDiscard = res.status === 409 && isDraftVersionConflict(res.status, data)
+        ? classifyTimedOutDraftRetry({ kind: 'discard', remembered, data })
+        : { match: false };
+      if (res.ok || res.status === 404 || ownDiscard.match) {
         if (data?.draft_version != null) acceptDraftVersion(data.draft_version);
         revisiSavedRef.current = '';
         setRevisiSaved('');
@@ -1114,14 +1196,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict]);
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, rememberTimedOutDraft, clearTimedOutDraft]);
 
   const discardLatestDraft = useCallback(async () => {
     const conflict = draftConflictRef.current;
     if (!conflict || conflict.exists !== true || !beginDraftRequest()) return;
     const sentVersion = conflict.version;
     try {
-      const { res, data, timeout } = await fetchJson(urls.draftDestroy, {
+      const { res, data, timeout, networkError } = await fetchJson(urls.draftDestroy, {
         method: 'DELETE',
         body: JSON.stringify({
           review_token: tokenRef.current,
@@ -1131,14 +1213,24 @@ function ReviewWorkspaceApp({ initialConfig }) {
         timeoutMs: DRAFT_REQUEST_TIMEOUT_MS,
       });
       if (timeout) {
+        rememberTimedOutDraft('discard', null, null);
         setDraftStatus(DRAFT_TIMEOUT_MESSAGE);
         return;
       }
+      if (networkError) {
+        setDraftStatus(data?.message || 'Gagal membuang draf.');
+        return;
+      }
+      const remembered = timedOutDraftRef.current;
+      clearTimedOutDraft();
       if (isStaleResponse(data)) {
         setDraftStatus(STALE_DRAFT_MESSAGE);
         return;
       }
-      if (res.ok || res.status === 404) {
+      const ownDiscard = res.status === 409 && isDraftVersionConflict(res.status, data)
+        ? classifyTimedOutDraftRetry({ kind: 'discard', remembered, data })
+        : { match: false };
+      if (res.ok || res.status === 404 || ownDiscard.match) {
         if (data?.draft_version != null) acceptDraftVersion(data.draft_version);
         revisiSavedRef.current = '';
         setRevisiSaved('');
@@ -1158,7 +1250,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, focusRevisiMessage, focusDraftUseServer]);
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, focusRevisiMessage, focusDraftUseServer, rememberTimedOutDraft, clearTimedOutDraft]);
 
   const saveTemplate = useCallback(async () => {
     const body = revisiMessage.trim();
@@ -1414,7 +1506,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   );
 
   const selectionTip = (
-    <SelectionTip onSave={createReviewAnnotation} />
+    <SelectionTip onSave={createReviewAnnotation} onDirtyChange={onAnnotationDirtyChange} />
   );
 
   const updatePageMeta = useCallback((docKey, page, numPages) => {
@@ -1438,6 +1530,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   const openDraftConflictFromRoom = useCallback(() => {
+    if (annotationDirtyRef.current) return;
     focusConflictUseRef.current = true;
     closeRoom();
     setDecisionError(null);
@@ -1562,7 +1655,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
-      dialogReturnRef.current?.focus?.({ preventScroll: true });
+      const origin = dialogReturnRef.current;
+      if (origin && origin !== document.body && origin.isConnected) {
+        origin.focus?.({ preventScroll: true });
+      } else {
+        reopenRef.current?.focus?.({ preventScroll: true });
+      }
     };
   }, [dialog]);
 
@@ -1840,6 +1938,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
           <span className="min-w-0 flex-1 break-words">
             Draf pesan revisi belum tersimpan karena berubah di tab atau perangkat lain.
           </span>
+          {annotationDirty && (
+            <p data-draft-conflict-hold role="alert"
+              className="w-full text-xs font-semibold text-status-danger">
+              Simpan atau batalkan komentar anotasi yang sedang ditulis dulu.
+            </p>
+          )}
           <button type="button" data-draft-conflict-open onClick={openDraftConflictFromRoom}
             className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
             Lihat draf

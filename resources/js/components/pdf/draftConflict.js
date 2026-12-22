@@ -244,6 +244,61 @@ export function acceptMissingDraftVersion(data, baselineText, currentVersion = 0
   return mergeDraftVersion(current, candidate);
 }
 
+function draftHasArchiveField(draft) {
+  if (!draft || typeof draft !== 'object') return false;
+  if (!Object.prototype.hasOwnProperty.call(draft, 'archive_reason')) return false;
+  return draft.archive_reason === null || typeof draft.archive_reason === 'string';
+}
+
+function draftHasFeedbackField(draft) {
+  if (!draft || typeof draft !== 'object') return false;
+  if (!Object.prototype.hasOwnProperty.call(draft, 'feedback_dosen')) return false;
+  return draft.feedback_dosen === null || typeof draft.feedback_dosen === 'string';
+}
+
+/**
+ * Klasifikasi respons 409 draft_version setelah permintaan sebelumnya habis
+ * waktu. Hanya kecocokan persis yang boleh mengenali tulisan sendiri:
+ * - jenis 'save': draf server ada, teks DAN alasan arsip persis sama dengan
+ *   yang dikirim saat timeout;
+ * - jenis 'discard': draf server sudah tidak ada dan yang diingat discard.
+ * Selain itu tidak pernah mengambil versi server.
+ */
+export function classifyTimedOutDraftRetry({ kind = '', remembered = null, data = null } = {}) {
+  if (!isDraftVersionConflict(409, data)) return { match: false };
+  if (!remembered || typeof remembered !== 'object' || remembered.kind !== kind) {
+    return { match: false };
+  }
+  const draft = data.draft;
+  if (kind === 'save') {
+    if (draft.exists !== true) return { match: false };
+    if (!draftHasFeedbackField(draft) || !draftHasArchiveField(draft)) {
+      return { match: false };
+    }
+    const text = String(draft.feedback_dosen ?? '');
+    const archive = String(draft.archive_reason ?? '');
+    if (text !== String(remembered.text ?? '') || archive !== String(remembered.archive ?? '')) {
+      return { match: false };
+    }
+    return {
+      match: true,
+      kind: 'save',
+      version: parseVersion(data.draft_version) ?? 0,
+      text,
+      archive,
+    };
+  }
+  if (kind === 'discard') {
+    if (draft.exists !== false) return { match: false };
+    return {
+      match: true,
+      kind: 'discard',
+      version: parseVersion(data.draft_version) ?? 0,
+    };
+  }
+  return { match: false };
+}
+
 /** Hasil memilih "Pakai draf terbaru"; archive_known:false tidak mengubah alasan arsip lokal. */
 export function useServerResult(conflict, localArchiveReason = '') {
   const exists = conflict?.exists === true;

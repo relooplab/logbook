@@ -10,14 +10,26 @@ import { usePdfHighlighterContext } from 'react-pdf-highlighter-plus';
  * onSave(selection, comment) -> Promise<boolean>: true bila tersimpan,
  * tip ditutup dan ghost dibersihkan; false bila gagal (tip tetap terbuka).
  */
-export default function SelectionTip({ onSave }) {
+export default function SelectionTip({ onSave, onDirtyChange }) {
   const [expanded, setExpanded] = useState(false);
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const selectionRef = useRef(null);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onDirtyChangeRef.current = onDirtyChange;
+  const dirty = saving || comment.trim().length > 0;
 
   const { getCurrentSelection, removeGhostHighlight, setTip, updateTipPosition } =
     usePdfHighlighterContext();
+
+  // Laporkan keadaan "sedang menulis komentar" bila diminta induk.
+  useEffect(() => {
+    onDirtyChangeRef.current?.(dirty);
+  }, [dirty]);
+
+  useEffect(() => () => {
+    onDirtyChangeRef.current?.(false);
+  }, []);
 
   // Posisikan ulang tip setelah bentang (textarea menambah tinggi).
   useLayoutEffect(() => {
