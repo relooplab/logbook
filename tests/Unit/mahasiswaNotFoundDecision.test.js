@@ -8,11 +8,11 @@ import {
   saveResponse404Decision,
 } from '../../resources/js/student/noteReconcile.js';
 
-test('Simpan tanggapan 404: anotasi dihapus lokal bila sudah tidak ada dan tidak pernah retry', () => {
+test('Simpan tanggapan 404: refresh sukses tidak di-drop ulang dan tidak pernah retry', () => {
   assert.equal(RESPONSE_GONE_MESSAGE, 'Anotasi ini sudah tidak ada.');
   const latestGone = { annotations: [{ id: 8, comment: 'Lain' }], rows: [] };
   assert.deepEqual(saveResponse404Decision(latestGone, 7), {
-    drop: true,
+    drop: false,
     message: 'Anotasi ini sudah tidak ada.',
     retry: false,
   });

@@ -150,7 +150,11 @@ export function dropAnnotationAfterGone(annotations, rows, id) {
     annotations: (Array.isArray(annotations) ? annotations : [])
       .filter((annotation) => !annotation || String(annotation.id) !== key),
     rows: (Array.isArray(rows) ? rows : [])
-      .filter((row) => !row || String(row.anotasi_comment_id ?? '') !== key),
+      .map((row) => {
+        if (!row || typeof row !== 'object') return row;
+        if (String(row.anotasi_comment_id ?? '') !== key) return row;
+        return { ...row, anotasi_comment_id: null };
+      }),
   };
 }
 
@@ -159,11 +163,7 @@ export const DELETE_STILL_PRESENT_RELOAD_MESSAGE = 'Catatan belum bisa dihapus; 
 
 export function saveResponse404Decision(latest, id) {
   if (!latest) return { drop: true, message: RESPONSE_GONE_MESSAGE, retry: false };
-  return {
-    drop: annotationGoneAfterReload(latest.annotations, id),
-    message: RESPONSE_GONE_MESSAGE,
-    retry: false,
-  };
+  return { drop: false, message: RESPONSE_GONE_MESSAGE, retry: false };
 }
 
 export function deleteCard404Decision(latest, id) {

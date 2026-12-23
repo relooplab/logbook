@@ -1248,11 +1248,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         const latest = await refresh();
         const decision = saveResponse404Decision(latest, commentId);
         if (decision.drop) {
-          const cleaned = dropAnnotationAfterGone(
-            latest ? (latest.annotations || []) : annotationsRef.current,
-            latest ? (latest.rows || []) : rows,
-            commentId,
-          );
+          const cleaned = dropAnnotationAfterGone(annotationsRef.current, rows, commentId);
           setAnnotations(cleaned.annotations);
           setRows(cleaned.rows);
           if (String(activeId) === String(commentId)) setActiveId(null);

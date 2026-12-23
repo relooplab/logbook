@@ -101,17 +101,19 @@ test('status permintaan toggle mahasiswa dibandingkan dengan status server', () 
   assert.equal(resolvePersistedAfterReload(null, 'open'), false);
 });
 
-test('hapus lokal hanya membuang anotasi target dan baris tertautnya, baris lain utuh', () => {
+test('hapus lokal membuang anotasi target tetapi mempertahankan baris dan mengosongkan tautannya', () => {
   const annOther = { id: 7, comment: 'Lain' };
   const annTarget = { id: 8, comment: 'Target' };
   const rowOther = { row_id: 'r1', anotasi_comment_id: 7, perbaikan: 'Baris lain' };
-  const rowTarget = { row_id: 'r2', anotasi_comment_id: 8, perbaikan: 'Baris target' };
+  const rowTarget = { row_id: 'r2', anotasi_comment_id: 8, perbaikan: 'Baris target', status: 'Sudah' };
   const rowLegacy = { row_id: 'r3', perbaikan: 'Tanpa anotasi' };
   const dropped = dropAnnotationAfterGone([annOther, annTarget], [rowOther, rowTarget, rowLegacy], 8);
   assert.deepEqual(dropped.annotations.map((a) => a.id), [7]);
-  assert.deepEqual(dropped.rows.map((r) => r.row_id), ['r1', 'r3']);
+  assert.deepEqual(dropped.rows.map((r) => r.row_id), ['r1', 'r2', 'r3']);
   assert.equal(dropped.rows[0], rowOther);
-  assert.equal(dropped.rows[1], rowLegacy);
+  assert.deepEqual(dropped.rows[1], { ...rowTarget, anotasi_comment_id: null });
+  assert.equal(dropped.rows[2], rowLegacy);
+  assert.equal(rowTarget.anotasi_comment_id, 8);
   assert.equal(dropped.annotations[0], annOther);
 });
 
