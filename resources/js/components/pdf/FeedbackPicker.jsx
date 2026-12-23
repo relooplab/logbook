@@ -15,6 +15,9 @@ import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './a
 import { DRAFT_REQUEST_TIMEOUT_MS } from './draftConflict.js';
 import {
   NOTE_ACTION_TIMEOUT_MS,
+  LOCKED_NOTE_MESSAGE,
+  isNoteLocked,
+  lockNote,
   isUncertainNoteError,
   feedbackNoteForReconcile,
   feedbackNoteReplyPersisted,
@@ -72,6 +75,10 @@ export default function FeedbackPicker({
   const [replyText, setReplyText] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
   const [pending, setPendingState] = useState(null);
+  const [lockedNotes, setLockedNotes] = useState([]);
+  const [reloadingLockedNotes, setReloadingLockedNotes] = useState(false);
+  const lockedNotesRef = useRef([]);
+  const pendingNoteRef = useRef({});
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
   const requestSeq = useRef(0);
@@ -104,6 +111,10 @@ export default function FeedbackPicker({
   );
 
   const reload = useCallback(() => setReloadTick((v) => v + 1), []);
+  const applyLockedNotes = useCallback((next) => {
+    lockedNotesRef.current = next;
+    setLockedNotes(next);
+  }, []);
 
   const requestCatalog = useCallback(async ({ apply = true, silent = false } = {}) => {
     if (!open || !optionsUrl) return null;
@@ -163,12 +174,15 @@ export default function FeedbackPicker({
     setReplyText('');
     setBusyNote(null);
     setSubmitting(false);
+    pendingNoteRef.current = {};
+    applyLockedNotes([]);
+    setReloadingLockedNotes(false);
     restoreFocusRef.current = false;
     return () => {
       requestSeq.current += 1;
       openerRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open, draftUrl]);
+  }, [open, draftUrl, applyLockedNotes]);
 
   // Tombol kirim menjadi disabled selama menunggu; setelah hasil gagal/belum
   // pasti/blok hilang, kembalikan fokus ke tombol itu bila fokus jatuh ke body.
@@ -433,6 +447,80 @@ export default function FeedbackPicker({
     return (catalogData?.student_notes || []).find((item) => String(item.id) === String(id)) || null;
   }
 
+  function resolveLockedNotesAfterCatalog(catalogData) {
+    const ownerId = viewerId == null ? undefined : viewerId;
+    const ids = lockedNotesRef.current;
+    let nextError = null;
+    let nextNotice = null;
+    for (const id of ids) {
+      const key = String(id);
+      const pending = pendingNoteRef.current[key];
+      if (!pending) continue;
+      delete pendingNoteRef.current[key];
+      const afterNote = findStudentNote(catalogData, id);
+      if (pending.kind === 'reply') {
+        const afterAnnotation = feedbackNoteForReconcile(catalogData, afterNote, ownerId);
+        const persisted = afterNote
+          ? feedbackNoteReplyPersisted(
+            pending.beforeNote,
+            pending.baseline,
+            afterNote,
+            afterAnnotation,
+            pending.text,
+            ownerId,
+          )
+          : false;
+        if (persisted) {
+          setReplyNoteId(null);
+          setReplyText('');
+          nextNotice = 'Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.';
+          if (typeof onNotesChanged === 'function') onNotesChanged();
+        } else {
+          nextError = noteFailureMessage(
+            pending.message || 'Gagal menyimpan tanggapan. Periksa koneksi lalu coba lagi.',
+            false,
+          );
+        }
+      } else if (pending.kind === 'reopen') {
+        const afterAnnotation = feedbackNoteForReconcile(catalogData, afterNote, ownerId);
+        const persisted = resolvePersistedAfterReload(afterAnnotation, pending.beforeStatus);
+        if (persisted) {
+          nextNotice = 'Catatan dibuka kembali.';
+          if (typeof onNotesChanged === 'function') onNotesChanged();
+        } else {
+          nextError = noteFailureMessage(
+            pending.message || 'Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.',
+            false,
+          );
+        }
+      }
+    }
+    pendingNoteRef.current = {};
+    applyLockedNotes([]);
+    if (nextNotice) setNotice(nextNotice);
+    if (nextError) setActionError(nextError);
+  }
+
+  async function reloadLockedNotes() {
+    if (reloadingLockedNotes) return;
+    setReloadingLockedNotes(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const loaded = await requestCatalog({ apply: true });
+      if (!loaded) {
+        setActionError(noteFailureMessage(
+          'Gagal memuat ulang catatan. Periksa koneksi lalu coba lagi.',
+          true,
+        ));
+        return;
+      }
+      resolveLockedNotesAfterCatalog(loaded);
+    } finally {
+      setReloadingLockedNotes(false);
+    }
+  }
+
   async function sendReply(note) {
     const text = replyText.trim();
     if (!text) {
@@ -440,6 +528,10 @@ export default function FeedbackPicker({
       return;
     }
     if (!replyUrl) return;
+    if (isNoteLocked(lockedNotesRef.current, note.id)) {
+      setActionError(`${LOCKED_NOTE_MESSAGE}.`);
+      return;
+    }
     const ownerId = viewerId == null ? undefined : viewerId;
     const beforeNote = findStudentNote(catalog, note.id) || note;
     const beforeAnnotation = feedbackNoteForReconcile(catalog, beforeNote, ownerId);
@@ -453,6 +545,14 @@ export default function FeedbackPicker({
       if (isUncertainNoteError(result)) {
         const loaded = await requestCatalog({ apply: true, silent: true });
         if (!loaded) {
+          pendingNoteRef.current[String(note.id)] = {
+            kind: 'reply',
+            beforeNote,
+            baseline,
+            text,
+            message: data?.message,
+          };
+          applyLockedNotes(lockNote(lockedNotesRef.current, note.id));
           setActionError(noteFailureMessage(data?.message, true));
           return;
         }
@@ -490,6 +590,10 @@ export default function FeedbackPicker({
 
   async function reopenNote(note) {
     if (!resolveUrl) return;
+    if (isNoteLocked(lockedNotesRef.current, note.id)) {
+      setActionError(`${LOCKED_NOTE_MESSAGE}.`);
+      return;
+    }
     const ownerId = viewerId == null ? undefined : viewerId;
     const beforeNote = findStudentNote(catalog, note.id) || note;
     const beforeStatus = resolutionStatusOf(feedbackNoteForReconcile(catalog, beforeNote, ownerId));
@@ -502,6 +606,13 @@ export default function FeedbackPicker({
       if (isUncertainNoteError(result)) {
         const loaded = await requestCatalog({ apply: true, silent: true });
         if (!loaded) {
+          pendingNoteRef.current[String(note.id)] = {
+            kind: 'reopen',
+            beforeNote,
+            beforeStatus,
+            message: data?.message,
+          };
+          applyLockedNotes(lockNote(lockedNotesRef.current, note.id));
           setActionError(noteFailureMessage(
             data?.message || 'Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.',
             true,
@@ -536,80 +647,85 @@ export default function FeedbackPicker({
 
   if (!open) return null;
 
-  const noteCard = (note) => (
-    <div key={note.id} className="rounded-lg border border-border bg-bg-panel p-2.5" data-student-note={note.id}>
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
-        <span className="rounded bg-bg-surface px-1.5 py-0.5">{note.page_label || 'Tanpa halaman'}</span>
-        <span>versi {note.version ?? 1}</span>
-        <span className="rounded bg-bg-surface px-1.5 py-0.5">Status: {note.status_label || annotationStatusLabel(note.status)}</span>
-      </div>
-      <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{note.body}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {note.can_reply !== false && (
-          <button
-            type="button"
-            onClick={() => { setReplyNoteId(note.id); setReplyText(''); setActionError(null); }}
-            disabled={busyNote === note.id || !replyUrl}
-            className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
-          >
-            <Reply className="h-3 w-3" aria-hidden="true" /> Beri tanggapan
-          </button>
-        )}
-        {(note.can_reopen === true || (note.can_reopen == null && note.status === 'resolved')) && (
-          <button
-            type="button"
-            onClick={() => reopenNote(note)}
-            disabled={busyNote === note.id || !resolveUrl}
-            className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
-          >
-            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            {busyNote === note.id ? '…' : 'Buka kembali'}
-          </button>
-        )}
-      </div>
-      {replyNoteId === note.id && (
-        <div className="mt-2" onClick={(e) => e.stopPropagation()}>
-          <label htmlFor={`feedback-reply-${note.id}`} className="block text-[11px] text-text-secondary">
-            Tanggapan Anda
-          </label>
-          <textarea
-            id={`feedback-reply-${note.id}`}
-            rows={2}
-            maxLength={2000}
-            autoFocus
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendReply(note);
-              }
-            }}
-            placeholder="Tulis tanggapan…"
-            className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-          />
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => sendReply(note)}
-              disabled={busyNote === note.id || !replyText.trim()}
-              className="min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              {busyNote === note.id ? 'Menyimpan…' : 'Kirim tanggapan'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setReplyNoteId(null); setReplyText(''); }}
-              disabled={busyNote === note.id}
-              className="min-h-9 rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold"
-            >
-              Batal
-            </button>
-          </div>
+  const noteCard = (note) => {
+    const locked = isNoteLocked(lockedNotes, note.id);
+    return (
+      <div key={note.id} className="rounded-lg border border-border bg-bg-panel p-2.5" data-student-note={note.id}
+        data-note-locked={locked ? '1' : undefined}>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+          <span className="rounded bg-bg-surface px-1.5 py-0.5">{note.page_label || 'Tanpa halaman'}</span>
+          <span>versi {note.version ?? 1}</span>
+          <span className="rounded bg-bg-surface px-1.5 py-0.5">Status: {note.status_label || annotationStatusLabel(note.status)}</span>
         </div>
-      )}
-    </div>
-  );
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{note.body}</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {note.can_reply !== false && (
+            <button
+              type="button"
+              onClick={() => { setReplyNoteId(note.id); setReplyText(''); setActionError(null); }}
+              disabled={busyNote === note.id || !replyUrl || locked}
+              className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              <Reply className="h-3 w-3" aria-hidden="true" /> Beri tanggapan
+            </button>
+          )}
+          {(note.can_reopen === true || (note.can_reopen == null && note.status === 'resolved')) && (
+            <button
+              type="button"
+              onClick={() => reopenNote(note)}
+              disabled={busyNote === note.id || !resolveUrl || locked}
+              className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              {busyNote === note.id ? '…' : 'Buka kembali'}
+            </button>
+          )}
+        </div>
+        {replyNoteId === note.id && (
+          <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+            <label htmlFor={`feedback-reply-${note.id}`} className="block text-[11px] text-text-secondary">
+              Tanggapan Anda
+            </label>
+            <textarea
+              id={`feedback-reply-${note.id}`}
+              rows={2}
+              maxLength={2000}
+              autoFocus
+              disabled={locked}
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  sendReply(note);
+                }
+              }}
+              placeholder="Tulis tanggapan…"
+              className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-70"
+            />
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => sendReply(note)}
+                disabled={busyNote === note.id || !replyText.trim() || locked}
+                className="min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {busyNote === note.id ? 'Menyimpan…' : 'Kirim tanggapan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setReplyNoteId(null); setReplyText(''); }}
+                disabled={busyNote === note.id || locked}
+                className="min-h-9 rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-3" data-feedback-picker data-room-overlay
@@ -643,7 +759,22 @@ export default function FeedbackPicker({
             </div>
           )}
           {actionError && (
-            <p id={errorId} ref={errorRef} tabIndex={-1} role="alert" data-picker-error className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger focus:outline-none">{actionError}</p>
+            <div id={errorId} ref={errorRef} tabIndex={-1} role="alert" data-picker-error
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger focus:outline-none">
+              <span>{actionError}</span>
+              {lockedNotes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={reloadLockedNotes}
+                  disabled={reloadingLockedNotes}
+                  data-tool="reload-locked-picker-notes"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 font-semibold text-white disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  {reloadingLockedNotes ? 'Memuat…' : 'Muat ulang catatan'}
+                </button>
+              )}
+            </div>
           )}
 
           {loading ? (

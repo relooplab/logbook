@@ -3,6 +3,8 @@ import test from 'node:test';
 
 import {
   NOTE_ACTION_TIMEOUT_MS,
+  NOTE_ACTION_TIMEOUT_MESSAGE,
+  DELETE_STILL_PRESENT_MESSAGE,
   LOCKED_NOTE_MESSAGE,
   isNoteLocked,
   lockNote,
@@ -11,7 +13,11 @@ import {
   replyTextSnapshot,
   resolvePersistedAfterReload,
   noteFailureMessage,
+  draftEntryForLockedNote,
+  replyDraftDecisionAfterReload,
+  delete404Decision,
 } from '../../resources/js/review/noteReconcile.js';
+import { DRAFT_TIMEOUT_MESSAGE } from '../../resources/js/components/pdf/draftConflict.js';
 import { compareDocForSelectedPoint } from '../../resources/js/review/compare.js';
 
 test('batas waktu aksi catatan dan pesan kunci tersedia', () => {
@@ -92,6 +98,38 @@ test('balasan katalog tanpa sumber tetap dikenali dari replied_by_me', () => {
   const afterAnn = feedbackNoteForReconcile({ sources: [] }, afterNote, 10);
   const baseline = replyTextSnapshot(beforeAnn, 'Balasan.', 10);
   assert.equal(feedbackNoteReplyPersisted(beforeNote, baseline, afterNote, afterAnn, 'Balasan.', 10), true);
+});
+
+test('pesan timeout aksi catatan tidak memakai pesan draf', () => {
+  assert.match(NOTE_ACTION_TIMEOUT_MESSAGE, /Server tidak menjawab/);
+  assert.match(NOTE_ACTION_TIMEOUT_MESSAGE, /tersimpan/i);
+  assert.equal(NOTE_ACTION_TIMEOUT_MESSAGE.includes('Simpan Draf'), false);
+  assert.equal(NOTE_ACTION_TIMEOUT_MESSAGE.includes('30 detik'), false);
+  assert.match(DRAFT_TIMEOUT_MESSAGE, /Simpan Draf/);
+});
+
+test('draf balasan tidak dibersihkan saat rekonsiliasi gagal dan tetap ada bila belum tersimpan', () => {
+  const entry = { replying: true, replyText: 'Teks balasan penting', editing: false, editText: '', editOriginal: '' };
+  const lockedView = draftEntryForLockedNote(entry, true);
+  assert.equal(lockedView.replying, false);
+  assert.equal(lockedView.replyText, 'Teks balasan penting');
+  assert.deepEqual(draftEntryForLockedNote(entry, false), entry);
+  const baseline = replyTextSnapshot({ id: 7, replies: [] }, 'Teks balasan penting', 10);
+  assert.equal(replyDraftDecisionAfterReload({ id: 7, replies: [] }, 'Teks balasan penting', baseline, 10), 'keep');
+  assert.equal(replyDraftDecisionAfterReload(
+    { id: 7, replies: [{ id: 1, user_id: 10, body: 'Teks balasan penting' }] },
+    'Teks balasan penting',
+    baseline,
+    10,
+  ), 'clear');
+  assert.equal(replyDraftDecisionAfterReload(null, 'Teks balasan penting', baseline, 10), 'keep');
+});
+
+test('keputusan DELETE 404 memakai data muat ulang', () => {
+  assert.equal(delete404Decision(null, 7), 'unknown');
+  assert.equal(delete404Decision({ annotations: [{ id: 7 }] }, 7), 'present');
+  assert.equal(delete404Decision({ annotations: [{ id: 8 }] }, 7), 'gone');
+  assert.equal(DELETE_STILL_PRESENT_MESSAGE, 'Catatan masih ada di server; muat ulang lalu coba lagi');
 });
 
 test('pilihan poin layar sempit berpindah simetris ke dokumen yang punya target', () => {

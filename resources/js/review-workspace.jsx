@@ -98,14 +98,19 @@ import {
 } from './review/compareNav.js';
 import {
   NOTE_ACTION_TIMEOUT_MS,
+  NOTE_ACTION_TIMEOUT_MESSAGE,
+  DELETE_STILL_PRESENT_MESSAGE,
   LOCKED_NOTE_MESSAGE,
   annotationGoneAfterReload,
   createCommentsSequence,
+  delete404Decision,
+  draftEntryForLockedNote,
   isNoteLocked,
   isUncertainNoteError,
   lockNote,
   noteFailureMessage,
   replyPersistedAfterReload,
+  replyDraftDecisionAfterReload,
   replyTextSnapshot,
   resolutionStatusOf,
   resolvePersistedAfterReload,
@@ -450,6 +455,24 @@ function ReviewWorkspaceApp({ initialConfig }) {
   if (commentsSeqRef.current === null) commentsSeqRef.current = createCommentsSequence();
   const commentsPendingRef = useRef(0);
   const noteDrafts = useNoteDrafts();
+  const [preservedReplyDrafts, setPreservedReplyDrafts] = useState({});
+  const preservedReplyDraftsRef = useRef({});
+  const pendingReplyChecksRef = useRef({});
+  const preserveReplyDraft = useCallback((id, text) => {
+    const key = String(id);
+    preservedReplyDraftsRef.current = { ...preservedReplyDraftsRef.current, [key]: String(text ?? '') };
+    setPreservedReplyDrafts(preservedReplyDraftsRef.current);
+  }, []);
+  const takePreservedReplyDraft = useCallback((id) => {
+    const key = String(id);
+    if (!Object.prototype.hasOwnProperty.call(preservedReplyDraftsRef.current, key)) return null;
+    const text = preservedReplyDraftsRef.current[key];
+    const next = { ...preservedReplyDraftsRef.current };
+    delete next[key];
+    preservedReplyDraftsRef.current = next;
+    setPreservedReplyDrafts(next);
+    return text;
+  }, []);
   const [leftOpen, setLeftOpen] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [saveStates, setSaveStates] = useState({});
@@ -648,7 +671,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const hasUnsavedChanges = guardReasons.length > 0;
 
   const fetchJson = useCallback(async (url, options = {}) => {
-    const { timeoutMs = 0, ...fetchOptions } = options;
+    const { timeoutMs = 0, timeoutMessage = '', ...fetchOptions } = options;
     let controller = null;
     let timer = null;
     let timedOut = false;
@@ -683,7 +706,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (timedOut) {
         return {
           res: { ok: false, status: 0 },
-          data: { message: DRAFT_TIMEOUT_MESSAGE },
+          data: { message: timeoutMessage || DRAFT_TIMEOUT_MESSAGE },
           timeout: true,
         };
       }
@@ -719,6 +742,27 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return data;
   }, [urls.reviewData, fetchJson, applyProjection]);
 
+  const resolvePendingReplyChecks = useCallback((nextAnnotations) => {
+    const pending = pendingReplyChecksRef.current;
+    const keys = Object.keys(pending);
+    if (!keys.length) return;
+    const viewerId = config.viewerId ?? null;
+    const list = Array.isArray(nextAnnotations) ? nextAnnotations : [];
+    for (const key of keys) {
+      const item = pending[key];
+      delete pending[key];
+      const annotation = list.find((a) => Number(a.id) === Number(key)) || null;
+      if (replyDraftDecisionAfterReload(annotation, item.text, item.baseline, viewerId) === 'clear') {
+        noteDrafts.clearReply(key);
+        continue;
+      }
+      const current = noteDrafts.get(key);
+      const text = current.replyText || item.text;
+      if (current.replying || current.replyText) noteDrafts.cancelReply(key);
+      preserveReplyDraft(key, text);
+    }
+  }, [noteDrafts, preserveReplyDraft, config.viewerId]);
+
   const loadComments = useCallback(async (options = {}) => {
     const apply = options.apply !== false;
     const reconcile = options.reconcile === true;
@@ -752,6 +796,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         setCommentsError(null);
         setLockedNotes([]);
         setCommentActionError((prev) => (prev && String(prev).includes(LOCKED_NOTE_MESSAGE) ? null : prev));
+        resolvePendingReplyChecks(next);
       }
       return {
         annotations: next,
@@ -764,7 +809,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       commentsPendingRef.current = Math.max(0, commentsPendingRef.current - 1);
       if (commentsPendingRef.current === 0) setCommentsLoading(false);
     }
-  }, [commentsUrl, fetchJson]);
+  }, [commentsUrl, fetchJson, resolvePendingReplyChecks]);
 
   const applyReconcileComments = useCallback((loaded) => {
     if (loaded && commentsSeqRef.current.isCurrent(loaded.seq)) {
@@ -772,11 +817,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setCommentsError(null);
       setLockedNotes([]);
       setCommentActionError((prev) => (prev && String(prev).includes(LOCKED_NOTE_MESSAGE) ? null : prev));
+      resolvePendingReplyChecks(loaded.annotations);
       return true;
     }
     loadComments();
     return false;
-  }, [loadComments]);
+  }, [loadComments, resolvePendingReplyChecks]);
 
   useEffect(() => {
     if (!roomOpen) return;
@@ -1466,6 +1512,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const result = await fetchJson(url, {
         method: 'POST',
         timeoutMs: NOTE_ACTION_TIMEOUT_MS,
+        timeoutMessage: NOTE_ACTION_TIMEOUT_MESSAGE,
         body: JSON.stringify({ reply: trimmed }),
       });
       const { res, data } = result;
@@ -1476,8 +1523,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (isUncertainNoteError(result)) {
         const loaded = await loadComments({ apply: false, reconcile: true });
         if (!loaded) {
+          pendingReplyChecksRef.current[String(id)] = { text: trimmed, baseline: beforeReplies };
           setLockedNotes((prev) => lockNote(prev, id));
-          noteDrafts.cancelReply(id);
           setCommentActionError(noteFailureMessage(data?.message, true));
           return false;
         }
@@ -1505,7 +1552,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId, lockedNotes, noteDrafts]);
+  }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId, lockedNotes]);
 
   const toggleResolveAnnotation = useCallback(async (id) => {
     if (!urls.commentResolve) return false;
@@ -1520,7 +1567,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setProjectionNotice(null);
     try {
       const url = String(urls.commentResolve).replace('{id}', String(id));
-      const result = await fetchJson(url, { method: 'POST', timeoutMs: NOTE_ACTION_TIMEOUT_MS });
+      const result = await fetchJson(url, {
+        method: 'POST',
+        timeoutMs: NOTE_ACTION_TIMEOUT_MS,
+        timeoutMessage: NOTE_ACTION_TIMEOUT_MESSAGE,
+      });
       const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
@@ -1553,8 +1604,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         resolutionStatus: status || a.resolutionStatus,
         resolved: data?.is_resolved ?? (status === 'resolved'),
       } : a)));
-      await refreshProjection();
       loadComments();
+      await refreshProjection();
       return true;
     } finally {
       setNoteBusy(false);
@@ -1628,6 +1679,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const result = await fetchJson(url, {
         method: 'DELETE',
         timeoutMs: NOTE_ACTION_TIMEOUT_MS,
+        timeoutMessage: NOTE_ACTION_TIMEOUT_MESSAGE,
         body: JSON.stringify({
           content_version: Number(entryRef.current?.content_version ?? 1),
           file_version: Number(entryRef.current?.file_version ?? 1),
@@ -1640,8 +1692,21 @@ function ReviewWorkspaceApp({ initialConfig }) {
       }
       if (res.status === 404) {
         const loaded = await loadComments({ apply: false, reconcile: true });
-        applyReconcileComments(loaded);
-        finalizeDeletedAnnotation(id, [loaded]);
+        const outcome = delete404Decision(loaded, id);
+        if (outcome === 'present') {
+          applyReconcileComments(loaded);
+          const projection = await refreshProjection({ apply: false });
+          if (projection) applyProjection(projection);
+          else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
+          setCommentActionError(DELETE_STILL_PRESENT_MESSAGE);
+          return false;
+        }
+        if (outcome === 'gone') {
+          applyReconcileComments(loaded);
+          finalizeDeletedAnnotation(id, [loaded]);
+        } else {
+          finalizeDeletedAnnotation(id);
+        }
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
         else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
@@ -2646,6 +2711,34 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const unrespondedCount = useMemo(() => annotations.filter((a) => (
     a.isDosen && a.resolutionStatus === 'open' && !a.reply && !(Array.isArray(a.replies) && a.replies.length > 0)
   )).length, [annotations]);
+  const sidebarNoteDrafts = useMemo(() => {
+    const hasLocked = lockedNotes.length > 0;
+    const preservedKeys = Object.keys(preservedReplyDrafts);
+    if (!hasLocked && !preservedKeys.length) return noteDrafts;
+    return {
+      ...noteDrafts,
+      get: (id) => {
+        const entry = noteDrafts.get(id);
+        const key = String(id);
+        if (hasLocked && isNoteLocked(lockedNotes, id)) return draftEntryForLockedNote(entry, true);
+        if (!entry.replying && Object.prototype.hasOwnProperty.call(preservedReplyDrafts, key)) {
+          return { ...entry, replyText: preservedReplyDrafts[key] };
+        }
+        return entry;
+      },
+      startReply: (id) => {
+        const key = String(id);
+        if (Object.prototype.hasOwnProperty.call(preservedReplyDrafts, key)) {
+          const text = preservedReplyDrafts[key];
+          takePreservedReplyDraft(id);
+          noteDrafts.setReply(id, text);
+          return;
+        }
+        noteDrafts.startReply(id);
+      },
+      hasUnsaved: noteDrafts.hasUnsaved || preservedKeys.length > 0,
+    };
+  }, [noteDrafts, lockedNotes, preservedReplyDrafts, takePreservedReplyDraft]);
 
   const notesPanel = (
     <div className="space-y-2" data-review-notes>
@@ -2724,7 +2817,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             ) : null
           ) : undefined}
           emptyHint="Belum ada catatan anotasi pada entri ini."
-          noteDrafts={noteDrafts}
+          noteDrafts={sidebarNoteDrafts}
           busy={noteBusy}
         />
       )}

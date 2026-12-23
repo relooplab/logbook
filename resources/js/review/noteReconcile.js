@@ -1,5 +1,7 @@
 export const NOTE_ACTION_TIMEOUT_MS = 20000;
+export const NOTE_ACTION_TIMEOUT_MESSAGE = 'Server tidak menjawab. Memeriksa apakah aksi sudah tersimpan…';
 export const LOCKED_NOTE_MESSAGE = 'Muat ulang catatan dulu';
+export const DELETE_STILL_PRESENT_MESSAGE = 'Catatan masih ada di server; muat ulang lalu coba lagi';
 
 export function isNoteLocked(lockedIds, id) {
   if (!Array.isArray(lockedIds)) return false;
@@ -89,6 +91,21 @@ export function resolvePersistedAfterReload(annotation, beforeStatus) {
 export function annotationGoneAfterReload(annotations, id) {
   if (!Array.isArray(annotations)) return false;
   return !annotations.some((annotation) => annotation && Number(annotation.id) === Number(id));
+}
+
+export function delete404Decision(loaded, id) {
+  if (!loaded) return 'unknown';
+  return annotationGoneAfterReload(loaded.annotations, id) ? 'gone' : 'present';
+}
+
+export function draftEntryForLockedNote(entry, locked) {
+  if (!entry || !locked) return entry;
+  if (!entry.replying) return entry;
+  return { ...entry, replying: false };
+}
+
+export function replyDraftDecisionAfterReload(annotation, text, baseline, userId) {
+  return replyPersistedAfterReload(annotation, text, baseline, userId) ? 'clear' : 'keep';
 }
 
 export function feedbackNoteForReconcile(catalog, note, viewerId) {
