@@ -3,11 +3,13 @@ import test from 'node:test';
 
 import {
   annotationGoneAfterReload,
+  applySavedCommentLocally,
   dropAnnotationAfterGone,
   editPersistedAfterReload,
   isUncertainNoteResult,
   reconcileDeleteOutcome,
   reconcileEditOutcome,
+  reconcileRowSaveOutcome,
   replyPersistedAfterReload,
   replyTextSnapshot,
   requestedResolutionStatus,
@@ -111,4 +113,55 @@ test('hapus lokal hanya membuang anotasi target dan baris tertautnya, baris lain
   assert.equal(dropped.rows[0], rowOther);
   assert.equal(dropped.rows[1], rowLegacy);
   assert.equal(dropped.annotations[0], annOther);
+});
+
+test('PUT baris dianggap tersimpan bila data server memuat nilai yang dikirim', () => {
+  const expected = {
+    row_id: 'r1',
+    perbaikan: 'Tanggapan baru',
+    status: 'Sebagian',
+    point_id: 3,
+    review_request_id: 7,
+    anotasi_comment_id: 5,
+  };
+  const saved = [{
+    row_id: 'r1',
+    perbaikan: 'Tanggapan baru',
+    status: 'Sebagian',
+    point_id: 3,
+    review_request_id: 7,
+    anotasi_comment_id: 5,
+  }];
+  assert.equal(reconcileRowSaveOutcome(saved, expected), 'saved');
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], perbaikan: 'Lama' }], expected), 'failed');
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], status: 'Sudah' }], expected), 'failed');
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], point_id: 4 }], expected), 'failed');
+  assert.equal(reconcileRowSaveOutcome([], expected), 'failed');
+  assert.equal(reconcileRowSaveOutcome(saved, null), 'failed');
+});
+
+test('respons PATCH sukses diterapkan ke anotasi dan baris lokal tanpa mengubah yang lain', () => {
+  const annotations = [
+    {
+      id: 5,
+      comment: 'Lama',
+      highlight: { id: '5', content: { text: 'Lama' } },
+    },
+    { id: 6, comment: 'Lain', highlight: null },
+  ];
+  const rows = [
+    { row_id: 'r1', anotasi_comment_id: 5, perbaikan: 'Lama', status: 'Sudah' },
+    { row_id: 'r2', anotasi_comment_id: 6, perbaikan: 'Baris lain', status: 'Sudah' },
+  ];
+  const data = {
+    comment: 'Baru',
+    row: { row_id: 'r1', anotasi_comment_id: 5, perbaikan: 'Baru', status: 'Sebagian' },
+  };
+  const out = applySavedCommentLocally(annotations, rows, 5, data);
+  assert.equal(out.annotations[0].comment, 'Baru');
+  assert.equal(out.annotations[0].highlight.content.text, 'Baru');
+  assert.equal(out.annotations[1], annotations[1]);
+  assert.equal(out.rows[0].perbaikan, 'Baru');
+  assert.equal(out.rows[0].status, 'Sebagian');
+  assert.equal(out.rows[1], rows[1]);
 });

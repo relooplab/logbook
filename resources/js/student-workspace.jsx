@@ -45,16 +45,19 @@ import {
 } from './student/draftRetry.js';
 import {
   annotationGoneAfterReload,
+  applySavedCommentLocally,
   dropAnnotationAfterGone,
   isUncertainNoteResult,
   reconcileDeleteOutcome,
   reconcileEditOutcome,
+  reconcileRowSaveOutcome,
   replyPersistedAfterReload,
   replyTextSnapshot,
   requestedResolutionStatus,
   resolutionStatusOf,
   resolvePersistedAfterReload,
 } from './student/noteReconcile.js';
+import { detachRowAnnotationLink } from './student/relinkRow.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -307,6 +310,8 @@ function StudentWorkspaceApp({ initialConfig }) {
   const annotationsRef = useRef(annotations);
   annotationsRef.current = annotations;
   const [rows, setRows] = useState(initialConfig?.rows || []);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const [points, setPoints] = useState(initialConfig?.points || []);
   const [summary, setSummary] = useState(initialConfig?.summary || {});
   const [entry, setEntry] = useState(initialConfig?.entry || {});
@@ -628,8 +633,17 @@ function StudentWorkspaceApp({ initialConfig }) {
       dispatch({ type: 'SAVE_OK' });
     };
     const registerFailure = (verify) => {
-      rememberRetry('saveReply', [card, trimmed, { baseline, userId: viewerId, verify }]);
+      rememberRetry('saveReply', [card, trimmed, { baseline, userId: viewerId, verify }], null, {
+        afterSuccess: (invokeArgs) => {
+          const targetCardId = invokeArgs?.[0]?.id ?? card.id;
+          const sent = invokeArgs?.[1] ?? trimmed;
+          const plan = retryDraftCleanup('reply', noteDraftsRef.current.get(targetCardId), sent);
+          if (plan.clearReply) noteDraftsRef.current.clearReply(targetCardId);
+        },
+      });
     };
+    clearRetry();
+    dispatch({ type: 'SAVE_START' });
     if (meta?.verify) {
       const latest = await refresh();
       if (!latest) {
@@ -645,8 +659,6 @@ function StudentWorkspaceApp({ initialConfig }) {
         return true;
       }
     }
-    clearRetry();
-    dispatch({ type: 'SAVE_START' });
     const result = await requestJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
     const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
@@ -705,6 +717,8 @@ function StudentWorkspaceApp({ initialConfig }) {
       persistSuccess();
       return true;
     }
+    clearRetry();
+    dispatch({ type: 'SAVE_START' });
     if (meta?.verify) {
       const latest = await refresh();
       if (!latest) {
@@ -720,8 +734,6 @@ function StudentWorkspaceApp({ initialConfig }) {
         return true;
       }
     }
-    clearRetry();
-    dispatch({ type: 'SAVE_START' });
     const result = await requestJson(url, { method: 'POST' });
     const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
@@ -879,7 +891,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
   }, [fetchJson]);
 
-  const putRowsSafe = useCallback(async (nextRows) => {
+  const putRowsSafeResult = useCallback(async (nextRows) => {
     const url = urls.update || `/logbook/${entryId}`;
     const payload = {
       ...versionPayload(),
@@ -892,22 +904,28 @@ function StudentWorkspaceApp({ initialConfig }) {
       payload.tanggal_bimbingan = formField('tanggal_bimbingan', formData.tanggal_bimbingan);
       payload.topik = formField('topik', formData.topik);
     }
-    const { res, data } = await requestJson(url, { method: 'PUT', body: JSON.stringify(payload) });
+    const result = await requestJson(url, { method: 'PUT', body: JSON.stringify(payload) });
+    const { res, data } = result;
     if (res.status === 409) {
       await handleConflict(data?.message, data);
-      return false;
+      return { ok: false, conflict: true, uncertain: false, res, data };
     }
     if (!res.ok) {
       const msg = data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan tanggapan.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      return false;
+      return { ok: false, conflict: false, uncertain: isUncertainNoteResult(result), res, data };
     }
     adoptVersions(data);
     clearRetry();
     await refresh();
-    return true;
+    return { ok: true, conflict: false, uncertain: false, res, data };
   }, [urls.update, entryId, versionPayload, formData, mode, requestJson, handleConflict, adoptVersions, clearRetry, refresh]);
+
+  const putRowsSafe = useCallback(async (nextRows) => {
+    const outcome = await putRowsSafeResult(nextRows);
+    return outcome.ok;
+  }, [putRowsSafeResult]);
 
   // Buat anotasi baru (kartu otomatis dari server).
   const createAnnotation = useCallback(async (selection, commentText, presetOpId = null) => {
@@ -930,6 +948,30 @@ function StudentWorkspaceApp({ initialConfig }) {
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
+    let workingRows = rowsRef.current;
+    if (pendingRowId) {
+      const detach = detachRowAnnotationLink(workingRows, pendingRowId);
+      if (detach.changed) {
+        const detachOutcome = await putRowsSafeResult(detach.rows);
+        let detached = detachOutcome.ok;
+        if (!detached && detachOutcome.uncertain) {
+          const latest = await refresh();
+          const expected = detach.rows.find((r) => String(r.row_id || '') === String(pendingRowId));
+          if (latest && expected && reconcileRowSaveOutcome(latest.rows, expected) === 'saved') {
+            detached = true;
+            setPanelError(null);
+            dispatch({ type: 'SAVE_START' });
+          }
+        }
+        if (!detached) {
+          rememberRetry('createAnnotation', [selection, commentText]);
+          return false;
+        }
+        workingRows = detach.rows;
+        rowsRef.current = workingRows;
+        setRows(workingRows);
+      }
+    }
     const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
     const payload = buildPayloadFromSelection(entryId, 'draft', corrected, text);
     const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
@@ -970,7 +1012,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       // Ikat baris otomatis ke point/request dan simpan status + tanggapan.
       const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: text } : null);
       if (savedRow) {
-        const baseRows = rows.filter((r) => String(r.row_id || '') !== String(savedRow.row_id || '__none__'));
+        const baseRows = workingRows.filter((r) => String(r.row_id || '') !== String(savedRow.row_id || '__none__'));
         const linked = {
           ...savedRow,
           perbaikan: reason || text,
@@ -988,16 +1030,19 @@ function StudentWorkspaceApp({ initialConfig }) {
           dispatch({ type: 'SAVE_OK' });
           return true;
         }
-        retrySlotRef.current.remember(async () => {
+        const retryPut = async () => {
           const retried = await actionRefs.current.putRowsSafe(nextRows);
           if (retried) {
             setPendingRequest(null);
             setActiveRequestId(targetRequest.requestId);
             rememberPoint(targetRequest.requestId);
             dispatch({ type: 'SAVE_OK' });
+            return true;
           }
-          return retried;
-        });
+          retrySlotRef.current.remember(retryPut);
+          return false;
+        };
+        retrySlotRef.current.remember(retryPut);
         return false;
       }
     }
@@ -1006,7 +1051,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (pendingRowId) setPendingRowId(null);
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, rememberPoint, refresh, clearRetry, rememberRetry]);
+  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1019,7 +1064,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       clearRetry();
       noteDraftsRef.current.cancelEdit(card.id);
       setPanelError('Anotasi ini sudah tidak ada.');
-      dispatch({ type: 'SAVE_OK' });
+      dispatch({ type: 'RESET' });
       return false;
     };
     const registerRetry = () => rememberRetry('saveCardText', [card, text], null, {
@@ -1071,6 +1116,10 @@ function StudentWorkspaceApp({ initialConfig }) {
       return false;
     }
     adoptVersions(data);
+    const applied = applySavedCommentLocally(annotationsRef.current, rowsRef.current, card.id, data);
+    setAnnotations(applied.annotations);
+    setRows(applied.rows);
+    rowsRef.current = applied.rows;
     const latest = await refresh();
     if (latest && annotationGoneAfterReload(latest.annotations, card.id)) {
       return closeMissing();
@@ -1121,6 +1170,8 @@ function StudentWorkspaceApp({ initialConfig }) {
         setAnnotations(cleaned.annotations);
         setRows(cleaned.rows);
         if (String(activeId) === String(card.id)) setActiveId(null);
+      } else if (reconcileDeleteOutcome(latest.annotations, card.id) !== 'deleted') {
+        return registerFailure(data);
       }
       finishSuccess();
       return true;
@@ -1134,7 +1185,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     if (!res.ok) return registerFailure(data);
     adoptVersions(data);
-    await refresh();
+    const latest = await refresh();
+    if (!latest) {
+      const cleaned = dropAnnotationAfterGone(annotationsRef.current, rows, card.id);
+      setAnnotations(cleaned.annotations);
+      setRows(cleaned.rows);
+      if (String(activeId) === String(card.id)) setActiveId(null);
+    }
     finishSuccess();
     return true;
   }, [canEdit, requestJson, urls.deleteComment, versionPayload, handleConflict, adoptVersions, refresh, activeId, rows, clearRetry, rememberRetry]);
@@ -1168,35 +1225,60 @@ function StudentWorkspaceApp({ initialConfig }) {
     dispatch({ type: 'SAVE_START' });
     const text = String(draft.reason || '').trim();
     const commentId = matchRow.anotasi_comment_id;
+    let baseRows = rows;
     if (text && text !== String(matchRow.perbaikan || '')) {
       const patch = await requestJson(urls.updateComment.replace('{id}', commentId), {
         method: 'PATCH',
         body: JSON.stringify({ comment: text, ...versionPayload() }),
       });
-      if (patch.res.status === 409) { await handleConflict(patch.data?.message, patch.data); return false; }
-      if (!patch.res.ok) {
-        setPanelError(patch.data?.message || 'Gagal menyimpan teks tanggapan.');
+      const { res, data } = patch;
+      if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+      if (isUncertainNoteResult(patch)) {
+        const latest = await refresh();
+        if (latest && reconcileEditOutcome(latest.annotations, commentId, text) === 'saved') {
+          baseRows = Array.isArray(latest.rows) ? latest.rows : baseRows;
+        } else {
+          setPanelError(data?.message || 'Gagal menyimpan teks tanggapan.');
+          dispatch({ type: 'SAVE_FAIL', error: 'Gagal menyimpan' });
+          rememberRetry('saveResponse', [item]);
+          return false;
+        }
+      } else if (!res.ok) {
+        setPanelError(data?.message || 'Gagal menyimpan teks tanggapan.');
         dispatch({ type: 'SAVE_FAIL', error: 'Gagal menyimpan' });
         rememberRetry('saveResponse', [item]);
         return false;
+      } else {
+        // Adopsi versi hasil PATCH sebelum PUT berantai.
+        adoptVersions(data);
       }
-      // Adopsi versi hasil PATCH sebelum PUT berantai.
-      adoptVersions(patch.data);
     }
-    const nextRows = rows.map((r) => (String(r.row_id || '') === String(matchRow.row_id || '')
+    const nextRows = baseRows.map((r) => (String(r.row_id || '') === String(matchRow.row_id || '')
       ? { ...r, perbaikan: text, status: draft.status, point_id: item.pointId, review_request_id: item.requestId }
       : r));
-    const ok = await putRowsSafe(nextRows);
-    if (ok) {
+    const expectedRow = nextRows.find((r) => String(r.row_id || '') === String(matchRow.row_id || '')) || null;
+    const putOutcome = await putRowsSafeResult(nextRows);
+    if (putOutcome.ok) {
       clearRetry();
       setActiveRequestId(item.requestId);
       rememberPoint(item.requestId);
       dispatch({ type: 'SAVE_OK' });
-    } else {
-      rememberRetry('saveResponse', [item]);
+      return true;
     }
-    return ok;
-  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafe, rememberPoint, clearRetry, rememberRetry]);
+    if (putOutcome.uncertain) {
+      const latest = await refresh();
+      if (latest && expectedRow && reconcileRowSaveOutcome(latest.rows, expectedRow) === 'saved') {
+        clearRetry();
+        setPanelError(null);
+        setActiveRequestId(item.requestId);
+        rememberPoint(item.requestId);
+        dispatch({ type: 'SAVE_OK' });
+        return true;
+      }
+    }
+    rememberRetry('saveResponse', [item]);
+    return false;
+  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh]);
 
   actionRefs.current = {
     createAnnotation,

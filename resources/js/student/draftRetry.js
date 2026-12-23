@@ -38,5 +38,10 @@ export function retryDraftCleanup(action, draft, sentText) {
   if (action === 'edit') {
     return { clearEdit: editDraftMatchesSent(draft, sentText), clearAll: false };
   }
+  if (action === 'reply') {
+    const clearReply = !!(draft && draft.replying
+      && String(draft.replyText || '').trim() === String(sentText || '').trim());
+    return { clearEdit: false, clearAll: false, clearReply };
+  }
   return { clearEdit: false, clearAll: false };
 }

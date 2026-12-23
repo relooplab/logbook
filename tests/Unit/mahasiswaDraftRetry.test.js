@@ -69,6 +69,25 @@ test('sukses hapus kartu boleh membersihkan seluruh draf kartu itu', () => {
   assert.deepEqual(retryDraftCleanup('delete', current, 'apa saja'), { clearEdit: false, clearAll: true });
 });
 
+test('retry balas sukses membersihkan draf hanya saat teks masih sama', () => {
+  const current = draft({
+    replying: true,
+    replyText: '  balasan baru  ',
+    editing: true,
+    editText: 'draf ubahan',
+    editOriginal: 'awal',
+  });
+  assert.deepEqual(retryDraftCleanup('reply', current, 'balasan baru'), {
+    clearEdit: false,
+    clearAll: false,
+    clearReply: true,
+  });
+  const changed = draft({ replying: true, replyText: 'draf lain' });
+  assert.equal(retryDraftCleanup('reply', changed, 'balasan baru').clearReply, false);
+  const closed = draft({ replying: false, replyText: '' });
+  assert.equal(retryDraftCleanup('reply', closed, 'balasan baru').clearReply, false);
+});
+
 test('retry ubah teks dibatalkan bila draf tidak lagi editing, tanpa fallback ke teks lama', () => {
   const cancelled = draft({ editing: false, editText: '', editOriginal: '' });
   assert.equal(resolveRetryEditText(cancelled, 'teks lama yang gagal'), null);

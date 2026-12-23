@@ -37,6 +37,59 @@ export function reconcileDeleteOutcome(annotations, id) {
   return annotationGoneAfterReload(annotations, id) ? 'deleted' : 'failed';
 }
 
+export function rowSavedAfterReload(rows, expectedRow) {
+  if (!expectedRow || typeof expectedRow !== 'object') return false;
+  const list = Array.isArray(rows) ? rows : [];
+  const rowId = expectedRow.row_id == null ? '' : String(expectedRow.row_id);
+  const found = rowId
+    ? list.find((row) => row && String(row.row_id ?? '') === rowId)
+    : null;
+  if (!found) return false;
+  const fields = ['perbaikan', 'status', 'point_id', 'review_request_id', 'anotasi_comment_id'];
+  for (const field of fields) {
+    if (!Object.prototype.hasOwnProperty.call(expectedRow, field)) continue;
+    const left = found[field] == null ? null : String(found[field]);
+    const right = expectedRow[field] == null ? null : String(expectedRow[field]);
+    if (left !== right) return false;
+  }
+  return true;
+}
+
+export function reconcileRowSaveOutcome(rows, expectedRow) {
+  return rowSavedAfterReload(rows, expectedRow) ? 'saved' : 'failed';
+}
+
+export function applySavedCommentLocally(annotations, rows, commentId, data) {
+  const text = data && data.comment != null ? String(data.comment) : null;
+  const key = String(commentId);
+  const nextAnnotations = (Array.isArray(annotations) ? annotations : []).map((annotation) => {
+    if (!annotation || String(annotation.id) !== key) return annotation;
+    const highlight = annotation.highlight && typeof annotation.highlight === 'object'
+      ? {
+          ...annotation.highlight,
+          content: {
+            ...(annotation.highlight.content && typeof annotation.highlight.content === 'object'
+              ? annotation.highlight.content
+              : {}),
+            ...(text === null ? {} : { text }),
+          },
+        }
+      : annotation.highlight;
+    return {
+      ...annotation,
+      ...(text === null ? {} : { comment: text }),
+      highlight,
+    };
+  });
+  const serverRow = data && data.row && typeof data.row === 'object' ? data.row : null;
+  const nextRows = (Array.isArray(rows) ? rows : []).map((row) => {
+    if (!serverRow || !row || typeof row !== 'object') return row;
+    if (String(row.row_id ?? '') !== String(serverRow.row_id ?? '')) return row;
+    return { ...row, ...serverRow };
+  });
+  return { annotations: nextAnnotations, rows: nextRows };
+}
+
 function replyOwnerId(reply) {
   const value = reply?.user_id ?? reply?.userId;
   return value == null ? null : String(value);
