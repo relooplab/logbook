@@ -153,3 +153,28 @@ export function dropAnnotationAfterGone(annotations, rows, id) {
       .filter((row) => !row || String(row.anotasi_comment_id ?? '') !== key),
   };
 }
+
+export const RESPONSE_GONE_MESSAGE = 'Anotasi ini sudah tidak ada.';
+export const DELETE_STILL_PRESENT_RELOAD_MESSAGE = 'Catatan belum bisa dihapus; muat ulang halaman lalu coba lagi.';
+
+export function saveResponse404Decision(latest, id) {
+  if (!latest) return { drop: true, message: RESPONSE_GONE_MESSAGE, retry: false };
+  return {
+    drop: annotationGoneAfterReload(latest.annotations, id),
+    message: RESPONSE_GONE_MESSAGE,
+    retry: false,
+  };
+}
+
+export function deleteCard404Decision(latest, id) {
+  if (!latest) return { drop: true, deleted: true, message: null, retry: false };
+  if (annotationGoneAfterReload(latest.annotations, id)) {
+    return { drop: false, deleted: true, message: null, retry: false };
+  }
+  return {
+    drop: false,
+    deleted: false,
+    message: DELETE_STILL_PRESENT_RELOAD_MESSAGE,
+    retry: false,
+  };
+}

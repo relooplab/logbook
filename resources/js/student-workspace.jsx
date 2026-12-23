@@ -46,6 +46,7 @@ import {
 import {
   annotationGoneAfterReload,
   applySavedCommentLocally,
+  deleteCard404Decision,
   dropAnnotationAfterGone,
   isUncertainNoteResult,
   reconcileDeleteOutcome,
@@ -56,6 +57,7 @@ import {
   requestedResolutionStatus,
   resolutionStatusOf,
   resolvePersistedAfterReload,
+  saveResponse404Decision,
 } from './student/noteReconcile.js';
 import { detachRowAnnotationLink } from './student/relinkRow.js';
 import {
@@ -1024,6 +1026,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         const ok = await putRowsSafe(nextRows);
         if (ok) {
           clearRetry();
+          setPanelError(null);
           setPendingRequest(null);
           setActiveRequestId(targetRequest.requestId);
           rememberPoint(targetRequest.requestId);
@@ -1033,6 +1036,8 @@ function StudentWorkspaceApp({ initialConfig }) {
         const retryPut = async () => {
           const retried = await actionRefs.current.putRowsSafe(nextRows);
           if (retried) {
+            clearRetry();
+            setPanelError(null);
             setPendingRequest(null);
             setActiveRequestId(targetRequest.requestId);
             rememberPoint(targetRequest.requestId);
@@ -1048,6 +1053,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     await refresh();
     clearRetry();
+    setPanelError(null);
     if (pendingRowId) setPendingRowId(null);
     dispatch({ type: 'SAVE_OK' });
     return true;
@@ -1165,13 +1171,18 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
     if (res.status === 404) {
       const latest = await refresh();
-      if (!latest) {
+      const decision = deleteCard404Decision(latest, card.id);
+      if (decision.drop) {
         const cleaned = dropAnnotationAfterGone(annotationsRef.current, rows, card.id);
         setAnnotations(cleaned.annotations);
         setRows(cleaned.rows);
         if (String(activeId) === String(card.id)) setActiveId(null);
-      } else if (reconcileDeleteOutcome(latest.annotations, card.id) !== 'deleted') {
-        return registerFailure(data);
+      }
+      if (decision.message) {
+        clearRetry();
+        setPanelError(decision.message);
+        dispatch({ type: 'RESET' });
+        return false;
       }
       finishSuccess();
       return true;
@@ -1233,6 +1244,24 @@ function StudentWorkspaceApp({ initialConfig }) {
       });
       const { res, data } = patch;
       if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+      if (res.status === 404) {
+        const latest = await refresh();
+        const decision = saveResponse404Decision(latest, commentId);
+        if (decision.drop) {
+          const cleaned = dropAnnotationAfterGone(
+            latest ? (latest.annotations || []) : annotationsRef.current,
+            latest ? (latest.rows || []) : rows,
+            commentId,
+          );
+          setAnnotations(cleaned.annotations);
+          setRows(cleaned.rows);
+          if (String(activeId) === String(commentId)) setActiveId(null);
+        }
+        clearRetry();
+        setPanelError(decision.message);
+        dispatch({ type: 'RESET' });
+        return false;
+      }
       if (isUncertainNoteResult(patch)) {
         const latest = await refresh();
         if (latest && reconcileEditOutcome(latest.annotations, commentId, text) === 'saved') {
@@ -1260,6 +1289,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const putOutcome = await putRowsSafeResult(nextRows);
     if (putOutcome.ok) {
       clearRetry();
+      setPanelError(null);
       setActiveRequestId(item.requestId);
       rememberPoint(item.requestId);
       dispatch({ type: 'SAVE_OK' });
@@ -1278,7 +1308,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     rememberRetry('saveResponse', [item]);
     return false;
-  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh]);
+  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId]);
 
   actionRefs.current = {
     createAnnotation,
