@@ -61,8 +61,29 @@ test('kartu basi ber-id mempertahankan status dan aksinya; kartu tanpa anotasi m
   assert.equal(staleOwn.needsAnnotation, true);
   assert.equal(staleOwn.hasAnnotation, false);
   assert.equal(staleOwn.userId, 10);
-  assert.equal(perm.canEdit(staleOwn), true);
-  assert.equal(perm.canDelete(staleOwn), true);
+  // Kontrak hasAnnotation:false: hanya aksi level baris (Tandai untuk baris ini),
+  // bukan aksi anotasi server (ubah teks, balas, tandai selesai, hapus anotasi).
+  assert.equal(perm.canEdit(staleOwn), false);
+  assert.equal(perm.canDelete(staleOwn), false);
+  assert.equal(perm.canReply(staleOwn), false);
+  assert.equal(perm.canResolve(staleOwn), false);
+});
+
+test('kartu ber-id tanpa anotasi tetap berpenanda Perlu anotasi walau tautan baris valid', () => {
+  const validCards = [
+    { id: 8, needsAnnotation: false, text: 'Teks baris tanpa anotasi', page: 3, ann: null },
+  ];
+  const mapped = buildSidebarAnnotations([], validCards, { userId: 10 });
+  assert.equal(mapped.length, 1);
+  assert.equal(mapped[0].id, 8);
+  assert.equal(mapped[0].comment, 'Teks baris tanpa anotasi');
+  assert.equal(mapped[0].hasAnnotation, false);
+  assert.equal(mapped[0].needsAnnotation, true);
+  const perm = studentNotePermissions({ canEdit: true, userId: 10, isProgramOwner: true });
+  assert.equal(perm.canEdit(mapped[0]), false);
+  assert.equal(perm.canDelete(mapped[0]), false);
+  assert.equal(perm.canReply(mapped[0]), false);
+  assert.equal(perm.canResolve(mapped[0]), false);
 });
 
 test('permissions mahasiswa mengikuti server: pemilik, anggota kelompok, resolved, milik sendiri', () => {

@@ -3,10 +3,16 @@ import test from 'node:test';
 
 import {
   annotationGoneAfterReload,
+  dropAnnotationAfterGone,
   editPersistedAfterReload,
   isUncertainNoteResult,
   reconcileDeleteOutcome,
   reconcileEditOutcome,
+  replyPersistedAfterReload,
+  replyTextSnapshot,
+  requestedResolutionStatus,
+  resolutionStatusOf,
+  resolvePersistedAfterReload,
 } from '../../resources/js/student/noteReconcile.js';
 
 test('hasil tidak pasti mencakup networkError, timeout, dan status 0', () => {
@@ -41,4 +47,68 @@ test('hapus dianggap sukses bila anotasi sudah tidak ada di data server', () => 
   assert.equal(annotationGoneAfterReload(null, 5), false);
   assert.equal(reconcileDeleteOutcome(annotations, 5), 'failed');
   assert.equal(reconcileDeleteOutcome(annotations, 6), 'deleted');
+});
+
+
+test('balasan baru milik pengguna dengan teks sama terdeteksi dari baseline sebelum kirim', () => {
+  const before = {
+    id: 5,
+    replies: [
+      { id: 1, user_id: 10, body: 'Teks sama' },
+      { id: 2, user_id: 11, body: 'Teks sama' },
+    ],
+  };
+  const baseline = replyTextSnapshot(before, 'Teks sama', 10);
+  assert.deepEqual(baseline, { count: 1, ids: ['1'] });
+  assert.equal(replyPersistedAfterReload(before, 'Teks sama', baseline, 10), false);
+  const after = {
+    id: 5,
+    replies: [
+      ...before.replies,
+      { id: 3, user_id: 10, body: 'Teks sama' },
+    ],
+  };
+  assert.equal(replyPersistedAfterReload(after, 'Teks sama', baseline, 10), true);
+  const otherUserOnly = {
+    id: 5,
+    replies: [...before.replies, { id: 4, user_id: 11, body: 'Teks sama' }],
+  };
+  assert.equal(replyPersistedAfterReload(otherUserOnly, 'Teks sama', baseline, 10), false);
+  const otherText = {
+    id: 5,
+    replies: [...before.replies, { id: 5, user_id: 10, body: 'Teks lain' }],
+  };
+  assert.equal(replyPersistedAfterReload(otherText, 'Teks sama', baseline, 10), false);
+  assert.equal(replyPersistedAfterReload(null, 'Teks sama', baseline, 10), false);
+});
+
+test('status permintaan toggle mahasiswa dibandingkan dengan status server', () => {
+  assert.equal(resolutionStatusOf({ resolutionStatus: 'open' }), 'open');
+  assert.equal(resolutionStatusOf({ resolution_status: 'addressed' }), 'addressed');
+  assert.equal(resolutionStatusOf({ resolved: true }), 'resolved');
+  assert.equal(resolutionStatusOf(null), 'open');
+
+  assert.equal(requestedResolutionStatus('open'), 'addressed');
+  assert.equal(requestedResolutionStatus('addressed'), 'open');
+  assert.equal(requestedResolutionStatus('resolved'), 'open');
+
+  assert.equal(resolvePersistedAfterReload({ resolution_status: 'addressed' }, 'open'), true);
+  assert.equal(resolvePersistedAfterReload({ resolution_status: 'open' }, 'open'), false);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'open' }, 'addressed'), true);
+  assert.equal(resolvePersistedAfterReload({ resolutionStatus: 'addressed' }, 'addressed'), false);
+  assert.equal(resolvePersistedAfterReload(null, 'open'), false);
+});
+
+test('hapus lokal hanya membuang anotasi target dan baris tertautnya, baris lain utuh', () => {
+  const annOther = { id: 7, comment: 'Lain' };
+  const annTarget = { id: 8, comment: 'Target' };
+  const rowOther = { row_id: 'r1', anotasi_comment_id: 7, perbaikan: 'Baris lain' };
+  const rowTarget = { row_id: 'r2', anotasi_comment_id: 8, perbaikan: 'Baris target' };
+  const rowLegacy = { row_id: 'r3', perbaikan: 'Tanpa anotasi' };
+  const dropped = dropAnnotationAfterGone([annOther, annTarget], [rowOther, rowTarget, rowLegacy], 8);
+  assert.deepEqual(dropped.annotations.map((a) => a.id), [7]);
+  assert.deepEqual(dropped.rows.map((r) => r.row_id), ['r1', 'r3']);
+  assert.equal(dropped.rows[0], rowOther);
+  assert.equal(dropped.rows[1], rowLegacy);
+  assert.equal(dropped.annotations[0], annOther);
 });

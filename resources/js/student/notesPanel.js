@@ -61,7 +61,7 @@ export function buildSidebarAnnotations(annotations = [], validCards = [], optio
       replies: ann?.replies || [],
       resolved: !!ann?.resolved,
       resolutionStatus: ann?.resolutionStatus || '',
-      needsAnnotation: !!card.needsAnnotation,
+      needsAnnotation: !!card.needsAnnotation || !ann,
       hasAnnotation: !!ann,
       isDosen: !!ann?.isDosen,
       user: ann?.user || '',
@@ -78,14 +78,15 @@ export function studentNotePermissions({ canEdit = false, userId = null, isProgr
     && a.userId !== null && a.userId !== undefined
     && String(a.userId) === String(userId)
     && !a.isDosen;
+  const hasAnnotation = (a) => a?.hasAnnotation !== false;
   const writable = !!canEdit;
   const canReply = writable && !!isProgramOwner;
   const canResolveBase = writable && !!isProgramOwner;
-  const canManage = (a) => writable && ownAnnotation(a);
+  const canManage = (a) => writable && ownAnnotation(a) && hasAnnotation(a);
 
   return {
-    canReply: () => canReply,
-    canResolve: (a) => canResolveBase && !!a?.isDosen && a?.resolutionStatus !== 'resolved',
+    canReply: (a) => canReply && hasAnnotation(a),
+    canResolve: (a) => canResolveBase && hasAnnotation(a) && !!a?.isDosen && a?.resolutionStatus !== 'resolved',
     canEdit: (a) => canManage(a),
     canDelete: (a) => canManage(a),
   };

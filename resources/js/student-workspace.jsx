@@ -44,9 +44,16 @@ import {
   retryEditDecision,
 } from './student/draftRetry.js';
 import {
+  annotationGoneAfterReload,
+  dropAnnotationAfterGone,
   isUncertainNoteResult,
   reconcileDeleteOutcome,
   reconcileEditOutcome,
+  replyPersistedAfterReload,
+  replyTextSnapshot,
+  requestedResolutionStatus,
+  resolutionStatusOf,
+  resolvePersistedAfterReload,
 } from './student/noteReconcile.js';
 import {
   buildPayloadFromSelection,
@@ -136,7 +143,7 @@ function HighlightBody({ annotationsById, onOpen }) {
 }
 
 function CardExtra({
-  card, annotation, busy, canEdit, editing, onEditStart, onResolveConflict,
+  card, annotation, busy, canEdit, canRelink, editing, onEditStart, onRelink, onResolveConflict,
 }) {
   const [copied, setCopied] = useState(false);
   const row = card?.row || null;
@@ -182,6 +189,10 @@ function CardExtra({
           <button type="button" onClick={copyValue} title="Salin komentar" className="annotation-text-btn">
             <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
+        )}
+        {canRelink && card?.row?.row_id && (
+          <button type="button" onClick={onRelink} disabled={busy}
+            className="annotation-text-btn disabled:opacity-50">Tandai untuk baris ini</button>
         )}
         {canEdit && (
           <button type="button" onClick={onEditStart} disabled={busy || editing}
@@ -293,6 +304,8 @@ function SourceContextDialog({ config, contextItem, onClose }) {
 function StudentWorkspaceApp({ initialConfig }) {
   const [config, setConfig] = useState(initialConfig);
   const [annotations, setAnnotations] = useState(() => (initialConfig?.annotations || []).map(toAnnotation));
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
   const [rows, setRows] = useState(initialConfig?.rows || []);
   const [points, setPoints] = useState(initialConfig?.points || []);
   const [summary, setSummary] = useState(initialConfig?.summary || {});
@@ -384,6 +397,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
   }, []);
   const clearRetry = useCallback(() => { retrySlotRef.current.clear(); }, []);
+  const relinkRow = useCallback((rowId) => {
+    if (!rowId) return;
+    setPendingRowId(rowId);
+    setPanelError(null);
+    setAreaMode(true);
+    if (isMobile) setPanelOpen(false);
+  }, [isMobile]);
 
   useEffect(() => {
     let mq;
@@ -423,7 +443,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         text: row.perbaikan || ann?.comment || row.anotasi_text || '',
         page: ann?.page || (String(row.halaman || '').match(/(\d+)/)?.[1] ?? null),
         category: row.kategori || null,
-        needsAnnotation: !row.tautan_valid || !row.anotasi_comment_id,
+        needsAnnotation: !row.tautan_valid || !row.anotasi_comment_id || !ann,
       };
     };
     const cards = fromRows.filter((row) => row.anotasi_comment_id || String(row.perbaikan || '').trim() !== '').map(cardFromRow);
@@ -498,14 +518,21 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, []);
 
   // R2: Enter atau Simpan pada teks catatan kosong menampilkan pesan validasi.
+  // Handler simpan React (saveCardText) sudah menolak teks kosong, tetapi
+  // AnnotationSidebar menahan pengiriman kosong sebelum memanggil onEdit dan
+  // tombol Simpan dinonaktifkan; jalur itu butuh perubahan components/pdf/*,
+  // jadi listener dipertahankan dan pesannya dibersihkan saat Batal/Escape.
   useEffect(() => {
-    const showEmptyError = () => setPanelError('Teks catatan tidak boleh kosong.');
+    const emptyMessage = 'Teks catatan tidak boleh kosong.';
+    const showEmptyError = () => setPanelError(emptyMessage);
+    const clearEmptyError = () => setPanelError((prev) => (prev === emptyMessage ? null : prev));
     const editTextarea = (target) => {
       if (!(target instanceof HTMLTextAreaElement)) return null;
       if (!target.matches('#workspace-cards .annotation-card__body textarea.annotation-field')) return null;
       return target;
     };
     const onKeyDown = (event) => {
+      if (event.key === 'Escape') { clearEmptyError(); return; }
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
       const ta = editTextarea(event.target);
       if (!ta || ta.value.trim() !== '') return;
@@ -516,6 +543,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const onAttempt = (event) => {
       const target = event.target;
       if (!(target instanceof HTMLButtonElement)) return;
+      if (target.textContent.trim() === 'Batal') { clearEmptyError(); return; }
       if (target.textContent.trim() !== 'Simpan') return;
       const body = target.closest('.annotation-card__body');
       const ta = body?.querySelector('textarea.annotation-field');
@@ -585,20 +613,63 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [pendingReload, applyConfig, refresh]);
 
   // Balasan diskusi & status selesai/buka kembali pada anotasi (endpoint lama).
-  const saveReply = useCallback(async (card, text) => {
+  const saveReply = useCallback(async (card, text, meta = null) => {
     if (!card?.id) return false;
     const trimmed = String(text || '').trim();
     if (!trimmed) return false;
     const url = String(urls.replyComment || '').replace('{id}', card.id);
     if (!url) return false;
+    const beforeAnnotation = annotationsRef.current.find((a) => String(a.id) === String(card.id)) || null;
+    const viewerId = meta && Object.prototype.hasOwnProperty.call(meta, 'userId') ? meta.userId : userId;
+    const baseline = meta?.baseline || replyTextSnapshot(beforeAnnotation, trimmed, viewerId);
+    const persistSuccess = () => {
+      clearRetry();
+      setPanelError(null);
+      dispatch({ type: 'SAVE_OK' });
+    };
+    const registerFailure = (verify) => {
+      rememberRetry('saveReply', [card, trimmed, { baseline, userId: viewerId, verify }]);
+    };
+    if (meta?.verify) {
+      const latest = await refresh();
+      if (!latest) {
+        const msg = 'Gagal memeriksa balasan terbaru. Coba lagi.';
+        setPanelError(msg);
+        dispatch({ type: 'SAVE_FAIL', error: msg });
+        registerFailure(true);
+        return false;
+      }
+      const afterAnn = (latest.annotations || []).find((a) => String(a.id) === String(card.id)) || null;
+      if (replyPersistedAfterReload(afterAnn, trimmed, baseline, viewerId)) {
+        persistSuccess();
+        return true;
+      }
+    }
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const { res, data } = await requestJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+    const result = await requestJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+    const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (isUncertainNoteResult(result)) {
+      const latest = await refresh();
+      if (latest) {
+        const afterAnn = (latest.annotations || []).find((a) => String(a.id) === String(card.id)) || null;
+        if (replyPersistedAfterReload(afterAnn, trimmed, baseline, viewerId)) {
+          persistSuccess();
+          return true;
+        }
+      }
+      const msg = data?.message || 'Gagal mengirim balasan.';
+      setPanelError(msg);
+      dispatch({ type: 'SAVE_FAIL', error: msg });
+      registerFailure(!latest);
+      return false;
+    }
     if (!res.ok) {
       const msg = data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal mengirim balasan.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
+      registerFailure(false);
       return false;
     }
     setAnnotations((prev) => prev.map((a) => (String(a.id) === String(card.id) ? {
@@ -609,22 +680,71 @@ function StudentWorkspaceApp({ initialConfig }) {
       resolved: (data?.resolution_status || a.resolutionStatus) === 'resolved',
     } : a)));
     await refresh();
-    dispatch({ type: 'SAVE_OK' });
+    persistSuccess();
     return true;
-  }, [urls.replyComment, handleConflict, clearRetry, refresh]);
+  }, [urls.replyComment, handleConflict, clearRetry, refresh, rememberRetry, userId]);
 
-  const toggleResolveAnnotation = useCallback(async (card) => {
+  const toggleResolveAnnotation = useCallback(async (card, desiredStatus = null, meta = null) => {
     if (!card?.id) return false;
     const url = String(urls.resolveComment || '').replace('{id}', card.id);
     if (!url) return false;
+    const currentAnn = annotationsRef.current.find((a) => String(a.id) === String(card.id)) || null;
+    const beforeStatus = resolutionStatusOf(currentAnn || card);
+    const desired = desiredStatus || requestedResolutionStatus(beforeStatus);
+    const persistSuccess = () => {
+      clearRetry();
+      setPanelError(null);
+      dispatch({ type: 'SAVE_OK' });
+    };
+    const registerFailure = (verify) => {
+      rememberRetry('toggleResolveAnnotation', [card, desired, { verify }]);
+    };
+    // Retry tidak boleh menjadi toggle buta: bila status server/state sudah
+    // sesuai permintaan, anggap selesai tanpa POST kedua.
+    if (desiredStatus && resolutionStatusOf(currentAnn || card) === desired) {
+      persistSuccess();
+      return true;
+    }
+    if (meta?.verify) {
+      const latest = await refresh();
+      if (!latest) {
+        const msg = 'Gagal memeriksa status terbaru. Coba lagi.';
+        setPanelError(msg);
+        dispatch({ type: 'SAVE_FAIL', error: msg });
+        registerFailure(true);
+        return false;
+      }
+      const afterAnn = (latest.annotations || []).find((a) => String(a.id) === String(card.id)) || null;
+      if (afterAnn && resolutionStatusOf(afterAnn) === desired) {
+        persistSuccess();
+        return true;
+      }
+    }
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const { res, data } = await requestJson(url, { method: 'POST' });
+    const result = await requestJson(url, { method: 'POST' });
+    const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (isUncertainNoteResult(result)) {
+      const latest = await refresh();
+      if (latest) {
+        const afterAnn = (latest.annotations || []).find((a) => String(a.id) === String(card.id)) || null;
+        if (resolvePersistedAfterReload(afterAnn, beforeStatus)) {
+          persistSuccess();
+          return true;
+        }
+      }
+      const msg = data?.message || 'Gagal mengubah status anotasi.';
+      setPanelError(msg);
+      dispatch({ type: 'SAVE_FAIL', error: msg });
+      registerFailure(!latest);
+      return false;
+    }
     if (!res.ok) {
       const msg = data?.message || 'Gagal mengubah status anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
+      registerFailure(false);
       return false;
     }
     setAnnotations((prev) => prev.map((a) => (String(a.id) === String(card.id) ? {
@@ -633,9 +753,9 @@ function StudentWorkspaceApp({ initialConfig }) {
       resolved: data?.resolution_status === 'resolved' || !!data?.is_resolved,
     } : a)));
     await refresh();
-    dispatch({ type: 'SAVE_OK' });
+    persistSuccess();
     return true;
-  }, [urls.resolveComment, handleConflict, clearRetry, refresh]);
+  }, [urls.resolveComment, handleConflict, clearRetry, refresh, rememberRetry]);
 
   const pullAnnotations = useCallback(async () => {
     if (!canPullAnnotations({ url: urls.pull, canEdit, busy: pullState.busy })) return;
@@ -895,6 +1015,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     setPanelError(null);
     clearRetry();
     dispatch({ type: 'SAVE_START' });
+    const closeMissing = () => {
+      clearRetry();
+      noteDraftsRef.current.cancelEdit(card.id);
+      setPanelError('Anotasi ini sudah tidak ada.');
+      dispatch({ type: 'SAVE_OK' });
+      return false;
+    };
     const registerRetry = () => rememberRetry('saveCardText', [card, text], null, {
       retryArgs: () => [card, resolveRetryEditText(noteDraftsRef.current.get(card.id), text)],
       shouldCancel: () => {
@@ -918,8 +1045,15 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
     const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
+    if (res.status === 404) {
+      await refresh();
+      return closeMissing();
+    }
     if (isUncertainNoteResult(result)) {
       const latest = await refresh();
+      if (latest && annotationGoneAfterReload(latest.annotations, card.id)) {
+        return closeMissing();
+      }
       if (latest && reconcileEditOutcome(latest.annotations, card.id, trimmed) === 'saved') {
         clearRetry();
         const plan = retryDraftCleanup('edit', noteDraftsRef.current.get(card.id), trimmed);
@@ -937,7 +1071,10 @@ function StudentWorkspaceApp({ initialConfig }) {
       return false;
     }
     adoptVersions(data);
-    await refresh();
+    const latest = await refresh();
+    if (latest && annotationGoneAfterReload(latest.annotations, card.id)) {
+      return closeMissing();
+    }
     clearRetry();
     dispatch({ type: 'SAVE_OK' });
     return true;
@@ -956,6 +1093,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       noteDraftsRef.current.clear(card.id);
       if (String(activeId) === String(card.id)) setActiveId(null);
       clearRetry();
+      setPanelError(null);
       dispatch({ type: 'SAVE_OK' });
     };
     const registerFailure = (data) => {
@@ -977,7 +1115,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     const { res, data } = result;
     if (res.status === 409) { await handleConflict(data?.message, data); return false; }
     if (res.status === 404) {
-      await refresh();
+      const latest = await refresh();
+      if (!latest) {
+        const cleaned = dropAnnotationAfterGone(annotationsRef.current, rows, card.id);
+        setAnnotations(cleaned.annotations);
+        setRows(cleaned.rows);
+        if (String(activeId) === String(card.id)) setActiveId(null);
+      }
       finishSuccess();
       return true;
     }
@@ -993,7 +1137,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     await refresh();
     finishSuccess();
     return true;
-  }, [canEdit, requestJson, urls.deleteComment, versionPayload, handleConflict, adoptVersions, refresh, activeId, clearRetry, rememberRetry]);
+  }, [canEdit, requestJson, urls.deleteComment, versionPayload, handleConflict, adoptVersions, refresh, activeId, rows, clearRetry, rememberRetry]);
 
   const resolveTextConflict = useCallback(async (card, choice) => {
     if (!card.row?.row_id || !canEdit) return false;
@@ -1060,6 +1204,8 @@ function StudentWorkspaceApp({ initialConfig }) {
     deleteCard,
     resolveTextConflict,
     saveResponse,
+    saveReply,
+    toggleResolveAnnotation,
     putRowsSafe,
   };
 
@@ -1131,8 +1277,10 @@ function StudentWorkspaceApp({ initialConfig }) {
         annotation={a}
         busy={anyBusy}
         canEdit={permissions.canEdit(a)}
+        canRelink={canEdit && a.hasAnnotation === false && !!card.row?.row_id}
         editing={!!draft.editing}
         onEditStart={() => noteDrafts.startEdit(a.id, card.text || a.comment || '')}
+        onRelink={() => relinkRow(card.row?.row_id)}
         onResolveConflict={resolveTextConflict}
       />
     );
@@ -1189,12 +1337,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             <div className="annotation-card__acts">
               {!card.id && row?.row_id && canEdit && (
                 <button type="button" disabled={anyBusy}
-                  onClick={() => {
-                    setPendingRowId(row.row_id);
-                    setPanelError(null);
-                    setAreaMode(true);
-                    if (isMobile) setPanelOpen(false);
-                  }}
+                  onClick={() => relinkRow(row.row_id)}
                   className="annotation-room__btn annotation-room__btn--primary disabled:opacity-50">
                   Tandai untuk baris ini
                 </button>

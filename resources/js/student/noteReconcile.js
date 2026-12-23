@@ -36,3 +36,67 @@ export function reconcileEditOutcome(annotations, id, sentText) {
 export function reconcileDeleteOutcome(annotations, id) {
   return annotationGoneAfterReload(annotations, id) ? 'deleted' : 'failed';
 }
+
+function replyOwnerId(reply) {
+  const value = reply?.user_id ?? reply?.userId;
+  return value == null ? null : String(value);
+}
+
+export function replyTextSnapshot(annotation, text, userId) {
+  const exact = String(text ?? '');
+  const replies = Array.isArray(annotation?.replies) ? annotation.replies : [];
+  const filterOwner = userId !== undefined;
+  const owner = filterOwner && userId != null ? String(userId) : null;
+  const matching = replies.filter((reply) => {
+    if (!reply || String(reply.body ?? '') !== exact) return false;
+    if (!filterOwner) return true;
+    if (owner === null) return false;
+    const replyOwner = replyOwnerId(reply);
+    return replyOwner !== null && replyOwner === owner;
+  });
+  return {
+    count: matching.length,
+    ids: matching
+      .map((reply) => reply.id)
+      .filter((id) => id != null)
+      .map(String),
+  };
+}
+
+export function replyPersistedAfterReload(annotation, text, baseline, userId) {
+  if (!annotation) return false;
+  const before = baseline && typeof baseline === 'object'
+    ? baseline
+    : { count: 0, ids: [] };
+  const after = replyTextSnapshot(annotation, text, userId);
+  const previousIds = new Set(Array.isArray(before.ids) ? before.ids.map(String) : []);
+  if (after.ids.some((id) => !previousIds.has(id))) return true;
+  return after.count > Number(before.count || 0);
+}
+
+export function resolutionStatusOf(annotation) {
+  if (!annotation) return 'open';
+  if (annotation.resolutionStatus) return annotation.resolutionStatus;
+  if (annotation.resolution_status) return annotation.resolution_status;
+  if (annotation.isResolved ?? annotation.is_resolved ?? annotation.resolved) return 'resolved';
+  return 'open';
+}
+
+export function requestedResolutionStatus(beforeStatus) {
+  return beforeStatus === 'open' || beforeStatus == null ? 'addressed' : 'open';
+}
+
+export function resolvePersistedAfterReload(annotation, beforeStatus) {
+  if (!annotation) return false;
+  return resolutionStatusOf(annotation) === requestedResolutionStatus(beforeStatus);
+}
+
+export function dropAnnotationAfterGone(annotations, rows, id) {
+  const key = String(id);
+  return {
+    annotations: (Array.isArray(annotations) ? annotations : [])
+      .filter((annotation) => !annotation || String(annotation.id) !== key),
+    rows: (Array.isArray(rows) ? rows : [])
+      .filter((row) => !row || String(row.anotasi_comment_id ?? '') !== key),
+  };
+}
