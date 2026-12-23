@@ -108,6 +108,15 @@ export function replyDraftDecisionAfterReload(annotation, text, baseline, userId
   return replyPersistedAfterReload(annotation, text, baseline, userId) ? 'clear' : 'keep';
 }
 
+export function replyDraftAfterPersist(currentText, persistedText) {
+  const current = String(currentText ?? '');
+  const trimmed = current.trim();
+  if (trimmed === '') return '';
+  const persisted = String(persistedText ?? '').trim();
+  if (persisted !== '' && trimmed === persisted) return '';
+  return current;
+}
+
 export function feedbackNoteForReconcile(catalog, note, viewerId) {
   if (!note) return null;
   const context = `Catatan mahasiswa: ${String(note.body ?? '')}`;

@@ -21,6 +21,7 @@ import {
   isUncertainNoteError,
   feedbackNoteForReconcile,
   feedbackNoteReplyPersisted,
+  replyDraftAfterPersist,
   replyTextSnapshot,
   resolutionStatusOf,
   resolvePersistedAfterReload,
@@ -72,13 +73,15 @@ export default function FeedbackPicker({
   const [submitting, setSubmitting] = useState(false);
   const [busyNote, setBusyNote] = useState(null);
   const [replyNoteId, setReplyNoteId] = useState(null);
-  const [replyText, setReplyText] = useState('');
+  const [replyDrafts, setReplyDrafts] = useState({});
   const [reloadTick, setReloadTick] = useState(0);
   const [pending, setPendingState] = useState(null);
   const [lockedNotes, setLockedNotes] = useState([]);
   const [reloadingLockedNotes, setReloadingLockedNotes] = useState(false);
   const lockedNotesRef = useRef([]);
   const pendingNoteRef = useRef({});
+  const replyDraftsRef = useRef({});
+  const replyNoteIdRef = useRef(null);
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
   const requestSeq = useRef(0);
@@ -115,6 +118,32 @@ export default function FeedbackPicker({
     lockedNotesRef.current = next;
     setLockedNotes(next);
   }, []);
+  const updateReplyDraft = useCallback((id, text) => {
+    const key = String(id);
+    const next = { ...replyDraftsRef.current };
+    if (text == null) delete next[key];
+    else next[key] = String(text);
+    replyDraftsRef.current = next;
+    setReplyDrafts(next);
+  }, []);
+  const setActiveReplyNote = useCallback((id) => {
+    replyNoteIdRef.current = id;
+    setReplyNoteId(id);
+  }, []);
+  const clearReplyDraftForNote = useCallback((id) => {
+    const key = String(id);
+    updateReplyDraft(key, null);
+    if (replyNoteIdRef.current != null && String(replyNoteIdRef.current) === key) {
+      setActiveReplyNote(null);
+    }
+  }, [updateReplyDraft, setActiveReplyNote]);
+  const settlePersistedReplyDraft = useCallback((id, sentText) => {
+    const key = String(id);
+    const current = replyDraftsRef.current[key] ?? '';
+    const remaining = replyDraftAfterPersist(current, sentText);
+    if (remaining === '') clearReplyDraftForNote(key);
+    else updateReplyDraft(key, remaining);
+  }, [clearReplyDraftForNote, updateReplyDraft]);
 
   const requestCatalog = useCallback(async ({ apply = true, silent = false } = {}) => {
     if (!open || !optionsUrl) return null;
@@ -170,8 +199,10 @@ export default function FeedbackPicker({
     setSelected(stored ? stored.ids : []);
     setActionError(stored ? (stored.message || DRAFT_UNCERTAIN_MESSAGE) : null);
     setNotice(null);
+    replyNoteIdRef.current = null;
     setReplyNoteId(null);
-    setReplyText('');
+    replyDraftsRef.current = {};
+    setReplyDrafts({});
     setBusyNote(null);
     setSubmitting(false);
     pendingNoteRef.current = {};
@@ -471,8 +502,7 @@ export default function FeedbackPicker({
           )
           : false;
         if (persisted) {
-          setReplyNoteId(null);
-          setReplyText('');
+          settlePersistedReplyDraft(id, pending.text);
           nextNotice = 'Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.';
           if (typeof onNotesChanged === 'function') onNotesChanged();
         } else {
@@ -522,7 +552,8 @@ export default function FeedbackPicker({
   }
 
   async function sendReply(note) {
-    const text = replyText.trim();
+    const key = String(note.id);
+    const text = String(replyDraftsRef.current[key] ?? '').trim();
     if (!text) {
       setActionError('Tulis tanggapan terlebih dahulu.');
       return;
@@ -562,8 +593,7 @@ export default function FeedbackPicker({
           ? feedbackNoteReplyPersisted(beforeNote, baseline, afterNote, afterAnnotation, text, ownerId)
           : false;
         if (persisted) {
-          setReplyNoteId(null);
-          setReplyText('');
+          settlePersistedReplyDraft(key, text);
           setNotice('Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.');
           if (typeof onNotesChanged === 'function') onNotesChanged();
         } else {
@@ -577,8 +607,7 @@ export default function FeedbackPicker({
       if (!res.ok || data?.ok === false) {
         setActionError(data?.message || 'Gagal menyimpan tanggapan. Coba lagi.');
       } else {
-        setReplyNoteId(null);
-        setReplyText('');
+        settlePersistedReplyDraft(key, text);
         setNotice('Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.');
         reload();
         if (typeof onNotesChanged === 'function') onNotesChanged();
@@ -662,7 +691,7 @@ export default function FeedbackPicker({
           {note.can_reply !== false && (
             <button
               type="button"
-              onClick={() => { setReplyNoteId(note.id); setReplyText(''); setActionError(null); }}
+              onClick={() => { setActiveReplyNote(note.id); setActionError(null); }}
               disabled={busyNote === note.id || !replyUrl || locked}
               className="inline-flex min-h-9 items-center gap-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
             >
@@ -692,8 +721,8 @@ export default function FeedbackPicker({
               maxLength={2000}
               autoFocus
               disabled={locked}
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
+              value={replyDrafts[String(note.id)] ?? ''}
+              onChange={(e) => updateReplyDraft(note.id, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -707,14 +736,14 @@ export default function FeedbackPicker({
               <button
                 type="button"
                 onClick={() => sendReply(note)}
-                disabled={busyNote === note.id || !replyText.trim() || locked}
+                disabled={busyNote === note.id || !String(replyDrafts[String(note.id)] ?? '').trim() || locked}
                 className="min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {busyNote === note.id ? 'Menyimpan…' : 'Kirim tanggapan'}
               </button>
               <button
                 type="button"
-                onClick={() => { setReplyNoteId(null); setReplyText(''); }}
+                onClick={() => { clearReplyDraftForNote(note.id); }}
                 disabled={busyNote === note.id || locked}
                 className="min-h-9 rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
               >

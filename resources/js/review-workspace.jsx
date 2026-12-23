@@ -109,6 +109,7 @@ import {
   isUncertainNoteError,
   lockNote,
   noteFailureMessage,
+  replyDraftAfterPersist,
   replyPersistedAfterReload,
   replyDraftDecisionAfterReload,
   replyTextSnapshot,
@@ -455,6 +456,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   if (commentsSeqRef.current === null) commentsSeqRef.current = createCommentsSequence();
   const commentsPendingRef = useRef(0);
   const noteDrafts = useNoteDrafts();
+  const noteDraftsRef = useRef(noteDrafts);
+  noteDraftsRef.current = noteDrafts;
   const [preservedReplyDrafts, setPreservedReplyDrafts] = useState({});
   const preservedReplyDraftsRef = useRef({});
   const pendingReplyChecksRef = useRef({});
@@ -748,20 +751,27 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (!keys.length) return;
     const viewerId = config.viewerId ?? null;
     const list = Array.isArray(nextAnnotations) ? nextAnnotations : [];
+    const drafts = noteDraftsRef.current;
     for (const key of keys) {
       const item = pending[key];
       delete pending[key];
       const annotation = list.find((a) => Number(a.id) === Number(key)) || null;
+      const current = drafts.get(key);
       if (replyDraftDecisionAfterReload(annotation, item.text, item.baseline, viewerId) === 'clear') {
-        noteDrafts.clearReply(key);
+        const remaining = replyDraftAfterPersist(current.replyText, item.text);
+        if (remaining === '') {
+          drafts.clearReply(key);
+          continue;
+        }
+        if (current.replying || current.replyText) drafts.cancelReply(key);
+        preserveReplyDraft(key, remaining);
         continue;
       }
-      const current = noteDrafts.get(key);
       const text = current.replyText || item.text;
-      if (current.replying || current.replyText) noteDrafts.cancelReply(key);
+      if (current.replying || current.replyText) drafts.cancelReply(key);
       preserveReplyDraft(key, text);
     }
-  }, [noteDrafts, preserveReplyDraft, config.viewerId]);
+  }, [preserveReplyDraft, config.viewerId]);
 
   const loadComments = useCallback(async (options = {}) => {
     const apply = options.apply !== false;
