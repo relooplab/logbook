@@ -13,6 +13,16 @@ import {
 } from './feedbackModel.js';
 import { applyBackgroundInert, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 import { DRAFT_REQUEST_TIMEOUT_MS } from './draftConflict.js';
+import {
+  NOTE_ACTION_TIMEOUT_MS,
+  isUncertainNoteError,
+  feedbackNoteForReconcile,
+  feedbackNoteReplyPersisted,
+  replyTextSnapshot,
+  resolutionStatusOf,
+  resolvePersistedAfterReload,
+  noteFailureMessage,
+} from '../../review/noteReconcile.js';
 
 // Operasi tambah ke draf yang belum pasti, bertahan selama halaman yang sama
 // hidup (tutup-buka atau remount komponen). Kunci: draftUrl.
@@ -41,6 +51,7 @@ export default function FeedbackPicker({
   resolveUrl,
   replyUrl,
   csrf = '',
+  viewerId = undefined,
   currentDraft = '',
   onAppended,
   onNotesChanged,
@@ -94,38 +105,50 @@ export default function FeedbackPicker({
 
   const reload = useCallback(() => setReloadTick((v) => v + 1), []);
 
-  const fetchOptions = useCallback(async () => {
-    if (!open || !optionsUrl) return;
+  const requestCatalog = useCallback(async ({ apply = true, silent = false } = {}) => {
+    if (!open || !optionsUrl) return null;
     const seq = ++requestSeq.current;
-    setLoading(true);
-    setError(null);
+    if (apply && !silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetch(optionsUrl, {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
       });
       const data = await res.json().catch(() => ({}));
-      if (seq !== requestSeq.current) return;
+      if (seq !== requestSeq.current) return null;
       if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
       const nextSources = Array.isArray(data.sources) ? data.sources : [];
-      setCatalog({
+      const nextCatalog = {
         sources: nextSources,
         student_notes: Array.isArray(data.student_notes) ? data.student_notes : [],
         guidance: data.guidance || null,
-      });
-      setCatalogLoaded(true);
-      setSelected((prev) => {
-        const locked = pendingRef.current;
-        if (locked) return locked.ids;
-        return prev.filter((id) => nextSources.some((s) => s.id === id));
-      });
+      };
+      if (apply) {
+        setCatalog(nextCatalog);
+        setCatalogLoaded(true);
+        setSelected((prev) => {
+          const locked = pendingRef.current;
+          if (locked) return locked.ids;
+          return prev.filter((id) => nextSources.some((s) => s.id === id));
+        });
+      }
+      return nextCatalog;
     } catch (e) {
-      if (seq !== requestSeq.current) return;
-      setError('Gagal memuat pilihan umpan balik. Periksa koneksi lalu coba lagi.');
+      if (seq !== requestSeq.current) return null;
+      if (apply && !silent) setError('Gagal memuat pilihan umpan balik. Periksa koneksi lalu coba lagi.');
+      return null;
     } finally {
-      if (seq === requestSeq.current) setLoading(false);
+      if (seq === requestSeq.current && apply && !silent) setLoading(false);
     }
   }, [open, optionsUrl]);
+
+  const fetchOptions = useCallback(async () => {
+    if (!open || !optionsUrl) return;
+    await requestCatalog({ apply: true });
+  }, [open, optionsUrl, requestCatalog]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -365,6 +388,51 @@ export default function FeedbackPicker({
     }
   }
 
+  async function postNote(url, body) {
+    let controller = null;
+    let timer = null;
+    let timedOut = false;
+    try {
+      controller = new AbortController();
+      timer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, NOTE_ACTION_TIMEOUT_MS);
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          'X-CSRF-TOKEN': csrf,
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    } catch (e) {
+      if (timedOut) {
+        return {
+          res: { ok: false, status: 0 },
+          data: { message: 'Waktu tunggu habis — periksa koneksi lalu coba lagi.' },
+          timeout: true,
+        };
+      }
+      return {
+        res: { ok: false, status: 0 },
+        data: { message: 'Jaringan gagal — periksa koneksi lalu coba lagi.' },
+        networkError: true,
+      };
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
+    }
+  }
+
+  function findStudentNote(catalogData, id) {
+    return (catalogData?.student_notes || []).find((item) => String(item.id) === String(id)) || null;
+  }
+
   async function sendReply(note) {
     const text = replyText.trim();
     if (!text) {
@@ -372,21 +440,40 @@ export default function FeedbackPicker({
       return;
     }
     if (!replyUrl) return;
+    const ownerId = viewerId == null ? undefined : viewerId;
+    const beforeNote = findStudentNote(catalog, note.id) || note;
+    const beforeAnnotation = feedbackNoteForReconcile(catalog, beforeNote, ownerId);
+    const baseline = replyTextSnapshot(beforeAnnotation, text, ownerId);
     setBusyNote(note.id);
     setActionError(null);
     setNotice(null);
     try {
-      const res = await fetch(replyUrl.replace('{id}', String(note.id)), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrf,
-        },
-        body: JSON.stringify({ reply: text }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const result = await postNote(replyUrl.replace('{id}', String(note.id)), { reply: text });
+      const { res, data } = result;
+      if (isUncertainNoteError(result)) {
+        const loaded = await requestCatalog({ apply: true, silent: true });
+        if (!loaded) {
+          setActionError(noteFailureMessage(data?.message, true));
+          return;
+        }
+        const afterNote = findStudentNote(loaded, note.id);
+        const afterAnnotation = feedbackNoteForReconcile(loaded, afterNote, ownerId);
+        const persisted = afterNote
+          ? feedbackNoteReplyPersisted(beforeNote, baseline, afterNote, afterAnnotation, text, ownerId)
+          : false;
+        if (persisted) {
+          setReplyNoteId(null);
+          setReplyText('');
+          setNotice('Tanggapan tersimpan. Centang tanggapan Anda untuk dimasukkan ke draf.');
+          if (typeof onNotesChanged === 'function') onNotesChanged();
+        } else {
+          setActionError(noteFailureMessage(
+            data?.message || 'Gagal menyimpan tanggapan. Periksa koneksi lalu coba lagi.',
+            false,
+          ));
+        }
+        return;
+      }
       if (!res.ok || data?.ok === false) {
         setActionError(data?.message || 'Gagal menyimpan tanggapan. Coba lagi.');
       } else {
@@ -396,8 +483,6 @@ export default function FeedbackPicker({
         reload();
         if (typeof onNotesChanged === 'function') onNotesChanged();
       }
-    } catch (e) {
-      setActionError('Gagal menyimpan tanggapan. Periksa koneksi lalu coba lagi.');
     } finally {
       setBusyNote(null);
     }
@@ -405,16 +490,38 @@ export default function FeedbackPicker({
 
   async function reopenNote(note) {
     if (!resolveUrl) return;
+    const ownerId = viewerId == null ? undefined : viewerId;
+    const beforeNote = findStudentNote(catalog, note.id) || note;
+    const beforeStatus = resolutionStatusOf(feedbackNoteForReconcile(catalog, beforeNote, ownerId));
     setBusyNote(note.id);
     setActionError(null);
     setNotice(null);
     try {
-      const res = await fetch(resolveUrl.replace('{id}', String(note.id)), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-      });
-      const data = await res.json().catch(() => ({}));
+      const result = await postNote(resolveUrl.replace('{id}', String(note.id)), undefined);
+      const { res, data } = result;
+      if (isUncertainNoteError(result)) {
+        const loaded = await requestCatalog({ apply: true, silent: true });
+        if (!loaded) {
+          setActionError(noteFailureMessage(
+            data?.message || 'Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.',
+            true,
+          ));
+          return;
+        }
+        const afterNote = findStudentNote(loaded, note.id);
+        const afterAnnotation = feedbackNoteForReconcile(loaded, afterNote, ownerId);
+        const persisted = resolvePersistedAfterReload(afterAnnotation, beforeStatus);
+        if (persisted) {
+          setNotice('Catatan dibuka kembali.');
+          if (typeof onNotesChanged === 'function') onNotesChanged();
+        } else {
+          setActionError(noteFailureMessage(
+            data?.message || 'Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.',
+            false,
+          ));
+        }
+        return;
+      }
       if (!res.ok || data?.ok === false) {
         setActionError(data?.message || 'Gagal membuka kembali catatan. Coba lagi.');
       } else {
@@ -422,8 +529,6 @@ export default function FeedbackPicker({
         reload();
         if (typeof onNotesChanged === 'function') onNotesChanged();
       }
-    } catch (e) {
-      setActionError('Gagal membuka kembali catatan. Periksa koneksi lalu coba lagi.');
     } finally {
       setBusyNote(null);
     }

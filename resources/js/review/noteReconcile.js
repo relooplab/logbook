@@ -1,3 +1,17 @@
+export const NOTE_ACTION_TIMEOUT_MS = 20000;
+export const LOCKED_NOTE_MESSAGE = 'Muat ulang catatan dulu';
+
+export function isNoteLocked(lockedIds, id) {
+  if (!Array.isArray(lockedIds)) return false;
+  return lockedIds.some((value) => String(value) === String(id));
+}
+
+export function lockNote(lockedIds, id) {
+  const list = Array.isArray(lockedIds) ? lockedIds : [];
+  if (isNoteLocked(list, id)) return list;
+  return [...list, String(id)];
+}
+
 export function createCommentsSequence() {
   let current = 0;
   return {
@@ -58,6 +72,7 @@ export function resolutionStatusOf(annotation) {
   if (!annotation) return null;
   if (annotation.resolutionStatus) return annotation.resolutionStatus;
   if (annotation.resolution_status) return annotation.resolution_status;
+  if (annotation.status) return annotation.status;
   if (annotation.isResolved ?? annotation.is_resolved ?? annotation.resolved) return 'resolved';
   return 'open';
 }
@@ -76,8 +91,33 @@ export function annotationGoneAfterReload(annotations, id) {
   return !annotations.some((annotation) => annotation && Number(annotation.id) === Number(id));
 }
 
+export function feedbackNoteForReconcile(catalog, note, viewerId) {
+  if (!note) return null;
+  const context = `Catatan mahasiswa: ${String(note.body ?? '')}`;
+  const sources = Array.isArray(catalog?.sources) ? catalog.sources : [];
+  const replies = sources
+    .filter((source) => source && source.kind === 'reply'
+      && String(source.context ?? '') === context)
+    .map((source) => ({
+      id: source.id,
+      body: source.body,
+      ...(viewerId != null ? { user_id: viewerId } : {}),
+    }));
+  const status = note.resolutionStatus ?? note.resolution_status ?? note.status ?? null;
+  return {
+    id: note.id,
+    resolutionStatus: status,
+    replies,
+  };
+}
+
+export function feedbackNoteReplyPersisted(beforeNote, beforeSnapshot, afterNote, afterAnnotation, text, viewerId) {
+  if (replyPersistedAfterReload(afterAnnotation, text, beforeSnapshot, viewerId)) return true;
+  return !beforeNote?.replied_by_me && !!afterNote?.replied_by_me;
+}
+
 export function noteFailureMessage(baseMessage, reloadFailed = false) {
   const base = String(baseMessage || '').trim() || 'Jaringan gagal — periksa koneksi lalu coba lagi.';
   if (!reloadFailed) return base;
-  return `${base} Data catatan terbaru gagal dimuat; muat ulang halaman lalu periksa lagi.`;
+  return `${base} Data catatan terbaru gagal dimuat; ${LOCKED_NOTE_MESSAGE} lalu periksa lagi.`;
 }

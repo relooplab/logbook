@@ -87,7 +87,7 @@ import {
   approvePayload,
   normalizeDecisionOutcome,
 } from './review/decisionBar.js';
-import { compareAvailable, compareTargets } from './review/compare.js';
+import { compareAvailable, compareDocForSelectedPoint, compareTargets } from './review/compare.js';
 import {
   NAV_SYNC_PAUSE_MAX_MS,
   NAV_SYNC_SETTLE_MS,
@@ -97,9 +97,13 @@ import {
   shouldStopCompareSyncPause,
 } from './review/compareNav.js';
 import {
+  NOTE_ACTION_TIMEOUT_MS,
+  LOCKED_NOTE_MESSAGE,
   annotationGoneAfterReload,
   createCommentsSequence,
+  isNoteLocked,
   isUncertainNoteError,
+  lockNote,
   noteFailureMessage,
   replyPersistedAfterReload,
   replyTextSnapshot,
@@ -438,11 +442,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [commentsLoading, setCommentsLoading] = useState(true);
   const [commentsError, setCommentsError] = useState(null);
   const [commentActionError, setCommentActionError] = useState(null);
+  const [lockedNotes, setLockedNotes] = useState([]);
   const [projectionNotice, setProjectionNotice] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
   const [locationNotice, setLocationNotice] = useState(null);
   const commentsSeqRef = useRef(null);
   if (commentsSeqRef.current === null) commentsSeqRef.current = createCommentsSequence();
+  const commentsPendingRef = useRef(0);
   const noteDrafts = useNoteDrafts();
   const [leftOpen, setLeftOpen] = useState(false);
   const [drafts, setDrafts] = useState({});
@@ -730,35 +736,42 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setCommentsError(null);
     }
     const startedSeq = seq;
-    const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
-    if (!reconcile && !sequence.isCurrent(seq)) {
-      if (apply) setCommentsLoading(false);
-      return null;
-    }
-    if (!res.ok || !Array.isArray(data)) {
-      if (apply) {
-        setCommentsError(data?.message || 'Gagal memuat catatan.');
-        setCommentsLoading(false);
+    commentsPendingRef.current += 1;
+    try {
+      const { res, data } = await fetchJson(commentsUrl, { method: 'GET' });
+      if (!reconcile && !sequence.isCurrent(seq)) {
+        return null;
       }
-      return null;
+      if (!res.ok || !Array.isArray(data)) {
+        if (apply) setCommentsError(data?.message || 'Gagal memuat catatan.');
+        return null;
+      }
+      const next = data.map(toAnnotation);
+      if (apply) {
+        setAnnotations(next);
+        setCommentsError(null);
+        setLockedNotes([]);
+        setCommentActionError((prev) => (prev && String(prev).includes(LOCKED_NOTE_MESSAGE) ? null : prev));
+      }
+      return {
+        annotations: next,
+        contentVersion: res.headers?.get?.('X-Content-Version') ?? null,
+        fileVersion: res.headers?.get?.('X-File-Version') ?? null,
+        seq,
+        stale: reconcile ? !sequence.isCurrent(startedSeq) : false,
+      };
+    } finally {
+      commentsPendingRef.current = Math.max(0, commentsPendingRef.current - 1);
+      if (commentsPendingRef.current === 0) setCommentsLoading(false);
     }
-    const next = data.map(toAnnotation);
-    if (apply) {
-      setAnnotations(next);
-      setCommentsLoading(false);
-    }
-    return {
-      annotations: next,
-      contentVersion: res.headers?.get?.('X-Content-Version') ?? null,
-      fileVersion: res.headers?.get?.('X-File-Version') ?? null,
-      seq,
-      stale: reconcile ? !sequence.isCurrent(startedSeq) : false,
-    };
   }, [commentsUrl, fetchJson]);
 
   const applyReconcileComments = useCallback((loaded) => {
     if (loaded && commentsSeqRef.current.isCurrent(loaded.seq)) {
       setAnnotations(loaded.annotations);
+      setCommentsError(null);
+      setLockedNotes([]);
+      setCommentActionError((prev) => (prev && String(prev).includes(LOCKED_NOTE_MESSAGE) ? null : prev));
       return true;
     }
     loadComments();
@@ -1428,14 +1441,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const canResolveNotes = canReviewNotes && (permissionFlags.canResolve !== undefined ? !!permissionFlags.canResolve : true);
   const canDeleteNotes = canReviewNotes && (permissionFlags.canDelete !== undefined ? !!permissionFlags.canDelete : true);
   const notePermissions = useMemo(() => ({
-    canReply: () => canReplyNotes,
-    canResolve: () => canResolveNotes,
+    canReply: (a) => canReplyNotes && !isNoteLocked(lockedNotes, a?.id),
+    canResolve: (a) => canResolveNotes && !isNoteLocked(lockedNotes, a?.id),
     // LogbookEntryPolicy::update hanya untuk pemilik entri: Ubah pasti 403 bagi dosen.
     canEdit: () => false,
     canDelete: (a) => canDeleteNotes && !!(a && a.isDosen),
-  }), [canReplyNotes, canResolveNotes, canDeleteNotes]);
+  }), [canReplyNotes, canResolveNotes, canDeleteNotes, lockedNotes]);
 
   const replyAnnotation = useCallback(async (id, text) => {
+    if (isNoteLocked(lockedNotes, id)) {
+      setCommentActionError(`${LOCKED_NOTE_MESSAGE}.`);
+      return false;
+    }
     const trimmed = String(text || '').trim();
     if (!trimmed || !urls.commentReply) return false;
     const viewerId = config.viewerId ?? null;
@@ -1446,7 +1463,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setProjectionNotice(null);
     try {
       const url = String(urls.commentReply).replace('{id}', String(id));
-      const result = await fetchJson(url, { method: 'POST', body: JSON.stringify({ reply: trimmed }) });
+      const result = await fetchJson(url, {
+        method: 'POST',
+        timeoutMs: NOTE_ACTION_TIMEOUT_MS,
+        body: JSON.stringify({ reply: trimmed }),
+      });
       const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
@@ -1455,6 +1476,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (isUncertainNoteError(result)) {
         const loaded = await loadComments({ apply: false, reconcile: true });
         if (!loaded) {
+          setLockedNotes((prev) => lockNote(prev, id));
+          noteDrafts.cancelReply(id);
           setCommentActionError(noteFailureMessage(data?.message, true));
           return false;
         }
@@ -1482,10 +1505,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId]);
+  }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId, lockedNotes, noteDrafts]);
 
   const toggleResolveAnnotation = useCallback(async (id) => {
     if (!urls.commentResolve) return false;
+    if (isNoteLocked(lockedNotes, id)) {
+      setCommentActionError(`${LOCKED_NOTE_MESSAGE}.`);
+      return false;
+    }
     const beforeAnnotation = annotationsRef.current.find((a) => Number(a.id) === Number(id)) || null;
     const beforeStatus = resolutionStatusOf(beforeAnnotation);
     setNoteBusy(true);
@@ -1493,7 +1520,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setProjectionNotice(null);
     try {
       const url = String(urls.commentResolve).replace('{id}', String(id));
-      const result = await fetchJson(url, { method: 'POST' });
+      const result = await fetchJson(url, { method: 'POST', timeoutMs: NOTE_ACTION_TIMEOUT_MS });
       const { res, data } = result;
       if (res.status === 409) {
         await handleConflict(data, data?.message);
@@ -1502,6 +1529,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (isUncertainNoteError(result)) {
         const loaded = await loadComments({ apply: false, reconcile: true });
         if (!loaded) {
+          setLockedNotes((prev) => lockNote(prev, id));
           setCommentActionError(noteFailureMessage(data?.message, true));
           return false;
         }
@@ -1531,7 +1559,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       setNoteBusy(false);
     }
-  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments, applyReconcileComments, applyProjection]);
+  }, [urls.commentResolve, fetchJson, handleConflict, refreshProjection, loadComments, applyReconcileComments, applyProjection, lockedNotes]);
 
   const finalizeDeletedAnnotation = useCallback((id, versionSources = []) => {
     const entryPatches = [];
@@ -1599,6 +1627,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       }
       const result = await fetchJson(url, {
         method: 'DELETE',
+        timeoutMs: NOTE_ACTION_TIMEOUT_MS,
         body: JSON.stringify({
           content_version: Number(entryRef.current?.content_version ?? 1),
           file_version: Number(entryRef.current?.file_version ?? 1),
@@ -1621,6 +1650,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (isUncertainNoteError(result)) {
         const loaded = await loadComments({ apply: false, reconcile: true });
         if (!loaded) {
+          setLockedNotes((prev) => lockNote(prev, id));
           setCommentActionError(noteFailureMessage(data?.message, true));
           return false;
         }
@@ -1645,8 +1675,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         return false;
       }
       finalizeDeletedAnnotation(id, [data]);
-      await refreshProjection();
       loadComments();
+      await refreshProjection();
       return true;
     } finally {
       setNoteBusy(false);
@@ -1689,10 +1719,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
     });
     const oldHasTarget = oldId != null && targetForDoc(point, oldId, entryId)?.page != null;
     const newHasTarget = targetForDoc(point, Number(entryId), entryId)?.page != null;
-    if (isNarrow && showingOld && !oldHasTarget && newHasTarget) setActiveDoc(Number(entryId));
+    const nextDoc = compareDocForSelectedPoint({
+      isNarrow,
+      compareAvailable: compare.available,
+      showingOld,
+      oldId,
+      entryId: Number(entryId),
+      oldHasTarget,
+      newHasTarget,
+    });
+    if (nextDoc != null) setActiveDoc(nextDoc);
     setLocationNotice(hasTarget ? null : 'Lokasi catatan ini tidak tersedia pada dokumen.');
     selectKey(pointSelectionKey(point));
-  }, [comparePaneVisible, oldId, showingOld, entryId, selectKey, isNarrow]);
+  }, [comparePaneVisible, compare.available, oldId, showingOld, entryId, selectKey, isNarrow]);
 
   const selectAnnotation = useCallback((a) => {
     if (!a) return;
@@ -2627,8 +2666,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
         </div>
       )}
       {commentActionError && (
-        <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs text-status-danger">
-          {commentActionError}
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs text-status-danger" data-comment-action-error>
+          <span>{commentActionError}</span>
+          {lockedNotes.length > 0 && (
+            <button
+              type="button"
+              data-tool="reload-locked-notes"
+              onClick={() => loadComments()}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
+            >
+              Muat ulang catatan
+            </button>
+          )}
         </div>
       )}
       {projectionNotice && (
@@ -2658,6 +2707,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
           onBuildFeedback={buildFeedbackFlow}
           buildFeedbackUrl={null}
           permissions={notePermissions}
+          cardProps={(a) => (isNoteLocked(lockedNotes, a?.id) ? { 'data-note-locked': '1' } : {})}
+          renderCardExtra={lockedNotes.length > 0 ? (a) => (
+            isNoteLocked(lockedNotes, a?.id) ? (
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-status-danger" data-note-lock={a.id}>
+                <span>{LOCKED_NOTE_MESSAGE}</span>
+                <button
+                  type="button"
+                  data-tool="reload-locked-note"
+                  onClick={() => loadComments()}
+                  className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
+                >
+                  Muat ulang catatan
+                </button>
+              </div>
+            ) : null
+          ) : undefined}
           emptyHint="Belum ada catatan anotasi pada entri ini."
           noteDrafts={noteDrafts}
           busy={noteBusy}
@@ -2783,6 +2848,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       currentDraft={revisiMessage}
       onAppended={onFeedbackAppended}
       onNotesChanged={loadComments}
+      viewerId={config.viewerId}
       onDraftVersion={onDraftVersion}
       onBeginRequest={beginDraftRequest}
       onEndRequest={endDraftRequest}

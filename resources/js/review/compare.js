@@ -31,6 +31,22 @@ export function compareAvailable(documents, currentEntryId) {
   return { available: true, oldDoc, newDoc };
 }
 
+/** Dokumen tujuan saat memilih poin di layar sempit; null bila tidak perlu pindah. */
+export function compareDocForSelectedPoint({
+  isNarrow = false,
+  compareAvailable = false,
+  showingOld = false,
+  oldId = null,
+  entryId = null,
+  oldHasTarget = false,
+  newHasTarget = false,
+} = {}) {
+  if (!isNarrow || !compareAvailable) return null;
+  if (showingOld && !oldHasTarget && newHasTarget && entryId != null) return Number(entryId);
+  if (!showingOld && !newHasTarget && oldHasTarget && oldId != null) return Number(oldId);
+  return null;
+}
+
 function unavailable(reason, text, extra = {}) {
   return { available: false, reason, text: text || '', page: null, location: null, entryId: null, doc: null, ...extra };
 }
