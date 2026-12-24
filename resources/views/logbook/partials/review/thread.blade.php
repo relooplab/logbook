@@ -1,13 +1,22 @@
-@if ($logbook->parentEntry)
+@php
+    $threadViewer = auth()->user();
+    $threadIsDosen = $threadViewer && $threadViewer->isDosen() && ! $threadViewer->isAdmin();
+    $threadShowParent = $logbook->parentEntry
+        && (! $threadIsDosen || ! $logbook->parentEntry->isUnsentDraft());
+    $threadVisibleChildren = $threadIsDosen
+        ? $logbook->revisionChildren->reject(fn ($child) => $child->isUnsentDraft())->values()
+        : $logbook->revisionChildren;
+@endphp
+@if ($threadShowParent)
     <div class="px-4 py-3 rounded-xl bg-brand/10 border border-brand/20 text-sm">
         <p class="font-semibold">Menjawab Sesi {{ $logbook->parentEntry->id }}</p>
         <a href="{{ route('logbook.show', $logbook->parentEntry) }}" class="text-brand hover:underline">Lihat anotasi sesi sebelumnya</a>
     </div>
 @endif
-@if ($logbook->revisionChildren->isNotEmpty())
+@if ($threadVisibleChildren->isNotEmpty())
     <div class="px-4 py-3 rounded-xl bg-bg-panel border border-border text-sm">
         <p class="font-semibold mb-1">Jawaban</p>
-        @foreach ($logbook->revisionChildren as $child)
+        @foreach ($threadVisibleChildren as $child)
             @php $childLabel = \App\Models\LogbookEntry::STATUS_LABELS[$child->status] ?? ucfirst($child->status); @endphp
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5">
                 <a href="{{ route('logbook.show', $child) }}" class="text-brand hover:underline">Revisi {{ $child->revision_round ?: '—' }} · {{ $childLabel }}</a>

@@ -141,7 +141,7 @@ class PdfCommentController extends Controller
         }
 
         // Notifikasi ke dosen penulis komentar bahwa mahasiswa sudah menanggapi.
-        if ($isOwner && $dosenAuthor && $comment->entry) {
+        if ($isOwner && $dosenAuthor && $comment->entry && ! $comment->entry->isUnsentDraft()) {
             $mahasiswa = $comment->entry->mahasiswaTa?->mahasiswa;
             $this->bestEffort(fn () => $dosenAuthor->notify(new \App\Notifications\ActivityNotification(
                 ($mahasiswa?->name ?? 'Mahasiswa').' menanggapi komentar Anda pada '.

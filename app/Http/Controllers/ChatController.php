@@ -180,6 +180,20 @@ class ChatController extends Controller
 
         $canUploadFiles = $conversation && $this->canUploadFiles($conversation, $user);
 
+        // Pesan lama yang menyematkan draf belum dikirim tidak boleh
+        // menampilkan tautan entri kepada dosen.
+        if ($messages) {
+            $messages = $messages->map(function ($message) use ($user) {
+                if ($user->isDosen()
+                    && $message->attachable instanceof LogbookEntry
+                    && $message->attachable->isUnsentDraft()) {
+                    $message->setRelation('attachable', null);
+                }
+
+                return $message;
+            });
+        }
+
         return view('chat.index', compact('user', 'rows', 'counts', 'filter', 'search', 'conversation', 'messages', 'active', 'hasOlder', 'viewingOlder', 'contextEntry', 'contextSeminar', 'contextQuote', 'canUploadFiles'));
     }
 
@@ -206,6 +220,11 @@ class ChatController extends Controller
         $contextEntry = null;
         if ($request->query('entry') !== null) {
             $contextEntry = LogbookEntry::findOrFail($request->query('entry'));
+            abort_if(
+                $contextEntry->isUnsentDraft() && ($user->isDosen() || $other->isDosen()),
+                403,
+                'Draf belum dikirim tidak dapat dijadikan referensi percakapan.'
+            );
             abort_unless($taId && (int) $contextEntry->mahasiswa_ta_id === (int) $taId
                 && $this->canAccess($contextEntry->mahasiswaTa, $user)
                 && $this->canAccess($contextEntry->mahasiswaTa, $other), 403);
@@ -265,6 +284,11 @@ class ChatController extends Controller
         $attach = null;
         if (! empty($validated['attachable_type']) && ! empty($validated['attachable_id'])) {
             $attach = $this->resolveAttachable($validated['attachable_type'], (int) $validated['attachable_id'], $user);
+            if ($attach instanceof LogbookEntry
+                && $attach->isUnsentDraft()
+                && ($user->isDosen() || $conversation->other($user)->isDosen())) {
+                abort(403, 'Draf belum dikirim tidak dapat disematkan ke percakapan dengan dosen.');
+            }
             if ($attach) {
                 abort_unless((! $conversation->mahasiswa_ta_id || $attach->mahasiswa_ta_id === $conversation->mahasiswa_ta_id)
                     && $this->canAccess($attach->mahasiswaTa, $conversation->other($user)), 403);
@@ -393,6 +417,10 @@ class ChatController extends Controller
             ->with('mahasiswaTa.mahasiswa')->orderByDesc('created_at')->limit(10)->get();
 
         $entries = LogbookEntry::whereHas('mahasiswaTa', $scope)
+            ->when(
+                $user->isDosen() || $conversation->other($user)->isDosen(),
+                fn ($q) => $q->excludeUnsentDrafts()
+            )
             ->with('mahasiswaTa.mahasiswa')->orderByDesc('created_at')->limit(20)->get();
 
         $logbooks = $entries->where('jenis', LogbookEntry::JENIS_LOGBOOK)->take(10)->values();
@@ -550,6 +578,11 @@ class ChatController extends Controller
 
     private function authorizeEntryContext(LogbookEntry $entry, Conversation $conversation, User $user): void
     {
+        abort_if(
+            $entry->isUnsentDraft() && ($user->isDosen() || $conversation->other($user)->isDosen()),
+            403,
+            'Draf belum dikirim tidak dapat dijadikan referensi percakapan.'
+        );
         abort_unless($conversation->mahasiswa_ta_id
             && $entry->mahasiswa_ta_id === $conversation->mahasiswa_ta_id
             && $this->canAccess($entry->mahasiswaTa, $user)

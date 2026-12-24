@@ -43,6 +43,14 @@ class QuickReviewController extends Controller
 
         if ($entry) {
             $this->authorize('review', $entry);
+
+            if ($request->user()->isDosen() && ! $request->user()->isAdmin()) {
+                $visibleChildren = $entry->revisionChildren
+                    ->reject(fn (LogbookEntry $child) => $child->isUnsentDraft())
+                    ->values();
+                $entry->setRelation('revisionChildren', $visibleChildren);
+                $entry->setAttribute('revision_children_exists', $visibleChildren->isNotEmpty());
+            }
         }
 
         $templates = $entry ? FeedbackTemplate::where('user_id', $request->user()->id)->get() : collect();
@@ -174,6 +182,8 @@ class QuickReviewController extends Controller
      */
     public function approveNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'feedback_dosen' => ['nullable', 'string', 'max:5000'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -194,6 +204,8 @@ class QuickReviewController extends Controller
      */
     public function revisiNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -210,6 +222,8 @@ class QuickReviewController extends Controller
 
     public function archiveNext(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'archive_reason' => ['nullable', 'string', 'max:5000'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -555,6 +569,7 @@ class QuickReviewController extends Controller
 
         return LogbookEntry::where('mahasiswa_ta_id', $taId)
             ->whereNotNull('feedback_dosen')
+            ->excludeUnsentDrafts()
             ->orderByDesc('id')
             ->value('feedback_dosen');
     }
@@ -567,6 +582,7 @@ class QuickReviewController extends Controller
             ->pluck('id');
 
         return LogbookEntry::where('status', LogbookEntry::STATUS_SUBMITTED)
+            ->excludeUnsentDrafts()
             ->where(function ($query) use ($taIds, $user) {
                 $query->whereIn('mahasiswa_ta_id', $taIds)
                     ->orWhere('dosen_id', $user->id)

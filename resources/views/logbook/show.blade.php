@@ -10,20 +10,26 @@
     $canReview = $user->can('review', $logbook);
     $canReopen = $user->can('reopen', $logbook);
     $reviewToken = $reviewToken ?? null;
+    $isDosenViewer = $user->isDosen() && ! $user->isAdmin();
+    $visibleRevisionChildren = $isDosenViewer
+        ? $logbook->revisionChildren->reject(fn ($child) => $child->isUnsentDraft())->values()
+        : $logbook->revisionChildren;
+    $visibleParentEntry = $logbook->parentEntry
+        && (! $isDosenViewer || ! $logbook->parentEntry->isUnsentDraft());
     $chatRecipient = $user->isMahasiswa() ? $logbook->reviewDosen() : $logbook->mahasiswaTa?->mahasiswa;
     $canDiscuss = $logbook->mahasiswaTa && $chatRecipient && $chatRecipient->id !== $user->id
         && (($user->isMahasiswa() && $logbook->mahasiswaTa->user_id === $user->id)
             || ($user->isDosen() && ($logbook->mahasiswaTa->isPembimbing($user) || $logbook->mahasiswaTa->isPenguji($user))));
 
     // Navigasi "Kembali" konteks-sensitif pada halaman detail entri.
-    if ($logbook->parentEntry) {
+    if ($visibleParentEntry) {
         // Entri ini adalah revisi yang menjawab entri induk → kembali ke sesi sebelumnya.
         $backUrl = route('logbook.show', $logbook->parentEntry);
         $backLabel = '← Lihat entri induk (sesi sebelumnya)';
-    } elseif ($logbook->revisionChildren->count() === 1) {
+    } elseif ($visibleRevisionChildren->count() === 1) {
         // Entri ini adalah induk dari tepat satu revisi berikutnya (umumnya dosen
         // datang dari sini) → kembali ke revisi tersebut.
-        $child = $logbook->revisionChildren->first();
+        $child = $visibleRevisionChildren->first();
         $backUrl = route('logbook.show', $child);
         $backLabel = '← Kembali ke ' . ($child->revision_round ? 'Revisi ke-' . $child->revision_round : 'Revisi');
     } else {

@@ -135,11 +135,15 @@ class DashboardController extends Controller
         $priority = ['red' => 0, 'yellow' => 1, 'green' => 2];
 
         $list = $query->latest()->get()
-            ->map(fn ($ta) => [
-                'ta' => $ta,
-                'regularity' => $ta->regularity_status,
-                'tooltip' => $ta->regularity_tooltip,
-            ])
+            ->map(function ($ta) {
+                $regularity = \App\Support\DosenRoster::regularityFor($ta);
+
+                return [
+                    'ta' => $ta,
+                    'regularity' => $regularity['status'],
+                    'tooltip' => \App\Support\DosenRoster::regularityTooltip($regularity),
+                ];
+            })
             ->sortBy(fn ($item) => $priority[$item['regularity']] ?? 3)
             ->values();
 

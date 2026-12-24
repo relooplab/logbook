@@ -83,7 +83,9 @@ class ReviewNotesPresenter
             if (! $sourceEntry
                 || (int) $found->logbook_entry_id !== $sourceEntryId
                 || $commentVersion !== $sourceVersion
-                || $this->evidence->currentFileVersion($sourceEntry) !== $sourceVersion) {
+                || $this->evidence->currentFileVersion($sourceEntry) !== $sourceVersion
+                || ! $found->user
+                || ! app(\App\Policies\LogbookEntryPolicy::class)->view($found->user, $sourceEntry)) {
                 return null;
             }
 

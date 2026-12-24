@@ -46,6 +46,8 @@ class MahasiswaTaController extends Controller
             abort(403);
         }
 
+        $isDosenViewer = $user->isDosen() && ! $user->isAdmin();
+
         $mahasiswaTa->load([
             'mahasiswa',
             'members',
@@ -55,13 +57,16 @@ class MahasiswaTaController extends Controller
             'penguji2',
             'finalization',
             'selesaiOleh',
-            'entries.mahasiswaTa.mahasiswa',
         ]);
 
         $completion = app(\App\Services\TaCompletionService::class);
         $canSetSelesai = $completion->canSetSelesai($user, $mahasiswaTa);
 
-        $entries = $mahasiswaTa->entries()->with('comments')->orderByDesc('created_at')->get();
+        $entries = $mahasiswaTa->entries()
+            ->with('comments')
+            ->when($isDosenViewer, fn ($q) => $q->excludeUnsentDrafts())
+            ->orderByDesc('created_at')
+            ->get();
 
         $approved = $entries->where('jenis', LogbookEntry::JENIS_LOGBOOK)->where('status', LogbookEntry::STATUS_APPROVED)->count();
         $target = $mahasiswaTa->target_sesi ?? 7;
@@ -92,8 +97,14 @@ class MahasiswaTaController extends Controller
         $heatmap = $this->dashboardService->buildHeatmap($mahasiswaTa, $entries);
 
         // Health indicator (self-awareness).
-        $regularity = $mahasiswaTa->regularity_status;
-        $regularityTooltip = $mahasiswaTa->regularity_tooltip;
+        if ($isDosenViewer) {
+            $regularityData = \App\Support\DosenRoster::regularityFor($mahasiswaTa);
+            $regularity = $regularityData['status'];
+            $regularityTooltip = \App\Support\DosenRoster::regularityTooltip($regularityData);
+        } else {
+            $regularity = $mahasiswaTa->regularity_status;
+            $regularityTooltip = $mahasiswaTa->regularity_tooltip;
+        }
 
         // Daftar dosen aktif untuk dropdown ganti penguji (pembimbing).
         $dosenList = User::role('dosen')

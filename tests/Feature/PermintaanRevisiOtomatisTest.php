@@ -382,9 +382,6 @@ class PermintaanRevisiOtomatisTest extends TestCase
         ])->assertCreated();
         $e0 = LogbookEntry::findOrFail($res->json('entry_id'));
 
-        $cOld = $this->annotate($e0, $this->dosen, 'Catatan versi berkas lama.', 3);
-        $this->assertSame(1, (int) $cOld['file_version']);
-
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $e0->id), array_merge([
             'tanggal_bimbingan' => now()->toDateString(),
             'topik' => $e0->topik,
@@ -398,6 +395,19 @@ class PermintaanRevisiOtomatisTest extends TestCase
             'confirm_new_despite_revision' => 1,
         ], $this->versions($e0)))->assertOk();
         $e0 = $e0->fresh();
+
+        // Catatan dosen versi berkas lama (data terkirim sebelum aturan draf).
+        $cOldModel = $e0->comments()->create([
+            'user_id' => $this->dosen->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'file_version' => 1,
+            'page_number' => 3,
+            'comment' => 'Catatan versi berkas lama.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+        $cOld = ['id' => $cOldModel->id, 'file_version' => 1];
+        $this->assertSame(1, (int) $cOld['file_version']);
 
         $cOther = $this->annotate($e0, $this->dosen2, 'Catatan milik dosen lain.', 4);
         $cResolved = $this->annotate($e0, $this->dosen, 'Catatan yang sudah selesai.', 5);

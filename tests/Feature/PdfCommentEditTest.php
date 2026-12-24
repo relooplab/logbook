@@ -75,6 +75,8 @@ class PdfCommentEditTest extends AuditSmokeTest
     public function test_non_author_cannot_edit(): void
     {
         $comment = $this->ownComment();
+        // Dosen bukan penulis; entri draf bukan inti tes ini → kirim entri dulu.
+        $this->entryDraft->update(['status' => LogbookEntry::STATUS_SUBMITTED, 'submitted_at' => now()]);
 
         // Dosen reviewer pun tidak boleh mengubah komentar milik mahasiswa.
         $this->actingAs($this->dosen)->patchJson(route('pdf-comments.update', $comment), [

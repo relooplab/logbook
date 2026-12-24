@@ -43,9 +43,19 @@ class DosenArchiveReviewTest extends AuditSmokeTest
     public function test_archive_accepts_short_reason_and_requires_submitted_status(): void
     {
         $url = '/logbook/'.$this->entrySubmitted->id.'/archive';
-        // Entri belum submitted: ditolak dengan redirect + pesan ramah,
-        // bukan 403 mentah (keputusan basi / belum waktunya).
-        $this->actingAs($this->dosen)->post('/logbook/'.$this->entryDraft->id.'/archive', [
+        // Entri sudah terkirim tetapi belum menunggu review: ditolak dengan
+        // redirect + pesan ramah, bukan 403 mentah (keputusan basi / belum waktunya).
+        $terkirimBelumSubmitted = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 90,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Terkirim belum menunggu review',
+            'status' => LogbookEntry::STATUS_APPROVED,
+            'submitted_at' => now(),
+        ]);
+        $this->actingAs($this->dosen)->post('/logbook/'.$terkirimBelumSubmitted->id.'/archive', [
             'archive_reason' => self::REASON,
         ])->assertRedirect()->assertSessionHas('error');
         $this->actingAs($this->dosen)->post($url, ['archive_reason' => 'singkat'])->assertRedirect();

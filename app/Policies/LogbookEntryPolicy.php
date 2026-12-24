@@ -76,6 +76,11 @@ class LogbookEntryPolicy
             return true;
         }
 
+        // Draf belum dikirim tidak terlihat oleh dosen lewat alamat mana pun.
+        if ($user->isDosen() && $entry->isUnsentDraft()) {
+            return false;
+        }
+
         // Dosen pembimbing/penguji langsung (penguji pada program yang sama).
         if (in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true)) {
             return true;
@@ -122,6 +127,7 @@ class LogbookEntryPolicy
     public function review(User $user, LogbookEntry $entry): bool
     {
         return $user->isDosen()
+            && ! $entry->isUnsentDraft()
             && $entry->status === LogbookEntry::STATUS_SUBMITTED
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
     }
@@ -133,6 +139,7 @@ class LogbookEntryPolicy
     public function reopen(User $user, LogbookEntry $entry): bool
     {
         return $user->isDosen()
+            && ! $entry->isUnsentDraft()
             && $entry->status === LogbookEntry::STATUS_APPROVED
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
     }
@@ -144,7 +151,9 @@ class LogbookEntryPolicy
      */
     public function isReviewer(User $user, LogbookEntry $entry): bool
     {
-        return $user->isDosen() && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
+        return $user->isDosen()
+            && ! $entry->isUnsentDraft()
+            && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
     }
 
     /**

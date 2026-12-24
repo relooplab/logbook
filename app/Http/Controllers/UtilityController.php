@@ -42,12 +42,18 @@ class UtilityController extends Controller
         ->values();
 
         // Entry logbook — hanya dari TA yang terhubung dengan pencari.
-        $entries = LogbookEntry::where(function ($w) use ($q) {
+        $entriesQuery = LogbookEntry::where(function ($w) use ($q) {
             $w->where('topik', 'like', "%{$q}%")
                 ->orWhere('progres_kendala', 'like', "%{$q}%")
                 ->orWhereHas('mahasiswaTa.mahasiswa', fn ($m) => $m->where('name', 'like', "%{$q}%"));
         })
-        ->with('mahasiswaTa.mahasiswa')
+        ->with('mahasiswaTa.mahasiswa');
+
+        if ($user->isDosen() && ! $user->isAdmin()) {
+            $entriesQuery->excludeUnsentDrafts();
+        }
+
+        $entries = $entriesQuery
         ->get()
         ->filter(function ($e) use ($user) {
             if ($user->isAdmin()) {
@@ -60,6 +66,10 @@ class UtilityController extends Controller
             // Mahasiswa pemilik/anggota TA.
             if ($ta->isMember($user)) {
                 return true;
+            }
+            // Draf belum dikirim tidak boleh muncul untuk dosen.
+            if ($user->isDosen() && $e->isUnsentDraft()) {
+                return false;
             }
             // Dosen pembimbing/penguji.
             if ($user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user))) {

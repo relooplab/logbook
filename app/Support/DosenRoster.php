@@ -46,6 +46,7 @@ class DosenRoster
         $approved = LogbookEntry::whereIn('mahasiswa_ta_id', $tas->pluck('id'))
             ->where('jenis', LogbookEntry::JENIS_LOGBOOK)
             ->where('status', LogbookEntry::STATUS_APPROVED)
+            ->excludeUnsentDrafts()
             ->selectRaw('mahasiswa_ta_id, count(*) as total')
             ->groupBy('mahasiswa_ta_id')
             ->pluck('total', 'mahasiswa_ta_id');
@@ -56,7 +57,7 @@ class DosenRoster
             $labels = $naming->faseLabels($ta);
             $keys = array_keys($labels);
             $index = array_search($ta->fase, $keys, true);
-            $ritme = self::ritme($ta->regularityData());
+            $ritme = self::ritme(self::regularityFor($ta));
             $waiting = $waitingByProgram[$ta->id] ?? [];
 
             $filters = [self::FILTER_ALL];
@@ -93,6 +94,31 @@ class DosenRoster
             fn ($a, $b) => ($b['ritme']['days'] ?? -1) <=> ($a['ritme']['days'] ?? -1),
             fn ($a, $b) => strcmp($a['name'], $b['name']),
         ])->values();
+    }
+
+    /**
+     * Regularity dari entri yang boleh dilihat dosen: draf belum dikirim
+     * tidak ikut dihitung sebagai sesi bimbingan.
+     */
+    public static function regularityFor(MahasiswaTa $ta): array
+    {
+        $dates = $ta->entries()
+            ->excludeUnsentDrafts()
+            ->whereNotNull('tanggal_bimbingan')
+            ->orderByDesc('tanggal_bimbingan')
+            ->limit(5)
+            ->pluck('tanggal_bimbingan');
+
+        return MahasiswaTa::regularityFromDates($dates);
+    }
+
+    public static function regularityTooltip(array $regularity): string
+    {
+        if ($regularity['days_since'] === null) {
+            return 'Belum pernah bimbingan';
+        }
+
+        return "Terakhir bimbingan {$regularity['days_since']} hari lalu (biasanya tiap {$regularity['avg_interval']} hari)";
     }
 
     /**

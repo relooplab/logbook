@@ -41,6 +41,7 @@ class MaterialsReviewQueue
         $taIds = $this->guidedTaIds($user);
 
         return LogbookEntry::where('status', LogbookEntry::STATUS_SUBMITTED)
+            ->excludeUnsentDrafts()
             ->where(function ($q) use ($taIds, $user) {
                 $q->whereIn('mahasiswa_ta_id', $taIds)
                     ->orWhere('dosen_id', $user->id);

@@ -908,10 +908,12 @@ class FullReviewG1bR1Test extends TestCase
         // Versi berkas sumber tidak cocok: jangan menautkan koordinat/berkas salah.
         $s2 = $this->scenarioRequestsOnly('Topik Versi Sumber');
         $r1b = $this->createRevisionDraft($s2['e0'], 'versi-sumber.pdf');
+        // Proyeksi dosen hanya untuk entri terkirim; draft bukan inti tes ini.
+        $r1b->update(['status' => LogbookEntry::STATUS_SUBMITTED, 'submitted_at' => now()]);
         $e0b = $s2['e0']->fresh();
         $e0b->update(['file_version' => (int) $e0b->file_version + 1]);
         $reqB = $s2['requests'][1];
-        $payloadB = $this->requestPayload($this->project($r1b, $this->dosen), $reqB->point_id, $reqB->id);
+        $payloadB = $this->requestPayload($this->project($r1b->fresh(), $this->dosen), $reqB->point_id, $reqB->id);
         $this->assertSame('Cantumkan sumber data pada tabel.', $payloadB['text']);
         $this->assertFalse($payloadB['source_link_valid']);
         $this->assertFalse($payloadB['location_available']);

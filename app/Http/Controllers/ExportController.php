@@ -21,7 +21,13 @@ class ExportController extends Controller
 
         $mahasiswaTa->load(['mahasiswa', 'pembimbing1', 'pembimbing2']);
 
-        $entries = $mahasiswaTa->entries()->orderBy('created_at')->get();
+        $user = auth()->user();
+        $isDosen = $user?->isDosen() && ! $user->isAdmin();
+
+        $entries = $mahasiswaTa->entries()
+            ->when($isDosen, fn ($q) => $q->excludeUnsentDrafts())
+            ->orderBy('created_at')
+            ->get();
         $approved = $entries->where('status', 'approved')->count();
 
         $pdf = Pdf::loadView('exports.rekap-bimbingan', [
@@ -46,7 +52,29 @@ class ExportController extends Controller
 
         $filename = 'bimbingan-'.$mahasiswaTa->mahasiswa->nim.'-'.now()->format('Ymd').'.xlsx';
 
-        return Excel::download(new MahasiswaTaExport($mahasiswaTa), $filename);
+        $user = auth()->user();
+        $isDosen = $user?->isDosen() && ! $user->isAdmin();
+
+        $export = new class($mahasiswaTa, $isDosen) extends MahasiswaTaExport
+        {
+            private bool $hideUnsentDrafts;
+
+            public function __construct(MahasiswaTa $mahasiswaTa, bool $hideUnsentDrafts)
+            {
+                parent::__construct($mahasiswaTa);
+                $this->hideUnsentDrafts = $hideUnsentDrafts;
+            }
+
+            public function collection()
+            {
+                return $this->mahasiswaTa->entries()
+                    ->when($this->hideUnsentDrafts, fn ($q) => $q->excludeUnsentDrafts())
+                    ->orderBy('created_at')
+                    ->get();
+            }
+        };
+
+        return Excel::download($export, $filename);
     }
 
     /**

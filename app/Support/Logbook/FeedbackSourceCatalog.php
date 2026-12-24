@@ -45,7 +45,7 @@ class FeedbackSourceCatalog
      *
      * @return array<int, LogbookEntry>
      */
-    public function chain(LogbookEntry $entry): array
+    public function chain(LogbookEntry $entry, ?User $viewer = null): array
     {
         $chain = [];
         $seen = [];
@@ -56,7 +56,16 @@ class FeedbackSourceCatalog
             $cursor = $cursor->parent_entry_id ? LogbookEntry::find($cursor->parent_entry_id) : null;
         }
 
-        return $chain;
+        if ($viewer === null) {
+            return $chain;
+        }
+
+        $policy = app(LogbookEntryPolicy::class);
+
+        return array_values(array_filter(
+            $chain,
+            fn (LogbookEntry $node) => $policy->view($viewer, $node)
+        ));
     }
 
     /** Komentar dianggap aktif bila entri segar & versinya sesuai berkas aktif. */
@@ -78,7 +87,7 @@ class FeedbackSourceCatalog
     public function catalog(LogbookEntry $entry, User $viewer): array
     {
         $entry = $entry->fresh() ?? $entry;
-        $chain = $this->chain($entry);
+        $chain = $this->chain($entry, $viewer);
         $entriesById = [];
         foreach ($chain as $node) {
             $entriesById[(int) $node->id] = $node;

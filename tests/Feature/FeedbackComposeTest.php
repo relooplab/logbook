@@ -671,7 +671,9 @@ class FeedbackComposeTest extends AuditSmokeTest
         ])->assertForbidden();
         $this->assertSame(0, \App\Models\ReviewDraftOperation::where('operation_id', 'op-forbidden-2')->count());
 
-        $draftEntry = $this->makeEntry(LogbookEntry::STATUS_DRAFT);
+        // Entri sudah terkirim tetapi belum berstatus menunggu review:
+        // status selain draft juga harus tetap 409 tanpa menyisakan operasi.
+        $draftEntry = $this->makeEntry(LogbookEntry::STATUS_APPROVED, ['submitted_at' => now()]);
         $this->actingAs($this->dosen)->postJson(route('quick-review.feedback-draft', $draftEntry), [
             'operation_id' => 'op-conflict-status',
             'source_ids' => ['comment:'.$own->id],

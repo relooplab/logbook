@@ -516,6 +516,13 @@ class FullReviewG1aR3Test extends TestCase
         $this->assertSame(3, (int) $draft->fresh()->content_version);
         $this->assertSame(1, $draft->comments()->count());
 
+        // Diskusi dosen hanya untuk entri terkirim; bagian draf mahasiswa selesai.
+        $draft->update([
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+        $draft = $draft->fresh();
+
         // Diskusi dosen tanpa field versi + operation_id: retry persis tetap sah.
         $noVerPayload = $this->discussionPayload('Diskusi no versi retry.', [
             'operation_id' => 'r3-dosen-novers-retry',
@@ -558,7 +565,13 @@ class FullReviewG1aR3Test extends TestCase
         $this->assertSame(3, $draft->comments()->count());
 
         // PDF diganti ke v3: retry diskusi lama ditolak.
-        $this->replacePdf($draft, 'v3.pdf');
+        $v3 = $draft->fresh();
+        $v3->update([
+            'lampiran_path' => 'lampiran/'.$v3->id.'/v3.pdf',
+            'lampiran_original_name' => 'v3.pdf',
+            'file_version' => ((int) $v3->file_version) + 1,
+            'content_version' => ((int) $v3->content_version) + 1,
+        ]);
         $this->assertSame(3, (int) $draft->fresh()->file_version);
         $this->actingAs($this->dosen)->postJson(
             route('logbook.pdf.store-comment', $draft),

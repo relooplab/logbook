@@ -1,0 +1,563 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Conversation;
+use App\Models\LogbookEntry;
+use App\Models\MahasiswaTa;
+use App\Models\Message;
+use App\Models\PdfComment;
+use App\Models\User;
+use App\Notifications\ActivityNotification;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * Dosen tidak boleh melihat logbook/revisi yang belum dikirim mahasiswa,
+ * lewat daftar, ringkasan, dashboard, halaman induk, chat, pencarian,
+ * ataupun alamat langsung (detail, PDF, viewer, komentar, review-data,
+ * Quick Review, draf review, ekspor).
+ */
+class DosenTidakMelihatDrafTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private User $admin;
+
+    private User $dosen1;
+
+    private User $dosen2;
+
+    private User $dosen3;
+
+    private User $mhs;
+
+    private User $anggota;
+
+    private MahasiswaTa $ta;
+
+    private LogbookEntry $draftLogbook;
+
+    private LogbookEntry $draftRevisi;
+
+    private LogbookEntry $sentLogbook;
+
+    private LogbookEntry $parentDraft;
+
+    private LogbookEntry $parentSent;
+
+    private LogbookEntry $sentRevisi;
+
+    private LogbookEntry $sentRevisionInProgress;
+
+    private PdfComment $draftComment;
+
+    private PdfComment $draftRevisionComment;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        Storage::fake('local');
+        Notification::fake();
+
+        foreach (['admin', 'dosen', 'mahasiswa'] as $role) {
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        }
+
+        $suffix = substr(md5(uniqid('', true)), 0, 8);
+
+        $this->admin = $this->makeUser('Admin Draf '.$suffix, 'admin');
+        $this->dosen1 = $this->makeUser('Pembimbing 1 '.$suffix, 'dosen');
+        $this->dosen2 = $this->makeUser('Pembimbing 2 '.$suffix, 'dosen');
+        $this->dosen3 = $this->makeUser('Penerima Revisi '.$suffix, 'dosen');
+        $this->mhs = $this->makeUser('Mahasiswa Pemilik '.$suffix, 'mahasiswa');
+        $this->anggota = $this->makeUser('Anggota Kelompok '.$suffix, 'mahasiswa');
+
+        $this->ta = MahasiswaTa::create([
+            'user_id' => $this->mhs->id,
+            'jenis' => MahasiswaTa::JENIS_TA,
+            'pembimbing_1_id' => $this->dosen1->id,
+            'pembimbing_2_id' => $this->dosen2->id,
+            'penguji_1_id' => $this->dosen3->id,
+            'judul_ta' => 'Judul Uji Draf '.$suffix,
+            'status_ta' => MahasiswaTa::STATUS_AKTIF,
+            'fase' => 'proposal',
+            'target_sesi' => 7,
+        ]);
+        $this->ta->members()->attach($this->anggota->id);
+
+        $this->putPdf('lampiran/uji/draf-logbook.pdf');
+        $this->putPdf('lampiran/uji/draf-revisi.pdf');
+        $this->putPdf('lampiran/uji/terkirim-logbook.pdf');
+        $this->putPdf('lampiran/uji/induk-draf.pdf');
+        $this->putPdf('lampiran/uji/induk-terkirim.pdf');
+        $this->putPdf('lampiran/uji/revisi-terkirim.pdf');
+        $this->putPdf('lampiran/uji/revisi-dikerjakan-terkirim.pdf');
+
+        $this->draftLogbook = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 1,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Draf rahasia logbook',
+            'progres_kendala' => 'Isi draf logbook belum dikirim.',
+            'status' => LogbookEntry::STATUS_DRAFT,
+            'submitted_at' => null,
+            'lampiran_path' => 'lampiran/uji/draf-logbook.pdf',
+            'lampiran_original_name' => 'draf-logbook.pdf',
+        ]);
+
+        $this->sentLogbook = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 2,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Logbook terkirim',
+            'progres_kendala' => 'Isi logbook yang sudah dikirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+            'lampiran_path' => 'lampiran/uji/terkirim-logbook.pdf',
+            'lampiran_original_name' => 'terkirim-logbook.pdf',
+        ]);
+
+        $this->parentDraft = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 3,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Induk dengan anak draf',
+            'progres_kendala' => 'Induk yang sudah dikirim.',
+            'status' => LogbookEntry::STATUS_REVISI,
+            'submitted_at' => now(),
+            'lampiran_path' => 'lampiran/uji/induk-draf.pdf',
+            'lampiran_original_name' => 'induk-draf.pdf',
+        ]);
+
+        $this->draftRevisi = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $this->parentDraft->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Draf revisi rahasia',
+            'progres_kendala' => 'Isi draf revisi belum dikirim.',
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => null,
+            'lampiran_path' => 'lampiran/uji/draf-revisi.pdf',
+            'lampiran_original_name' => 'draf-revisi.pdf',
+        ]);
+
+        $this->parentSent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 4,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Induk revisi terkirim',
+            'progres_kendala' => 'Induk untuk revisi terkirim.',
+            'status' => LogbookEntry::STATUS_REVISI,
+            'submitted_at' => now(),
+            'lampiran_path' => 'lampiran/uji/induk-terkirim.pdf',
+            'lampiran_original_name' => 'induk-terkirim.pdf',
+        ]);
+
+        $this->sentRevisi = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $this->parentSent->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Revisi terkirim',
+            'progres_kendala' => 'Isi revisi yang sudah dikirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+            'lampiran_path' => 'lampiran/uji/revisi-terkirim.pdf',
+            'lampiran_original_name' => 'revisi-terkirim.pdf',
+        ]);
+
+        $this->sentRevisionInProgress = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Revisi dikerjakan terkirim',
+            'progres_kendala' => 'Revisi berstatus dikerjakan yang sudah pernah dikirim.',
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => now(),
+            'lampiran_path' => 'lampiran/uji/revisi-dikerjakan-terkirim.pdf',
+            'lampiran_original_name' => 'revisi-dikerjakan-terkirim.pdf',
+        ]);
+
+        $this->draftComment = $this->draftLogbook->comments()->create([
+            'user_id' => $this->mhs->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'Anotasi rahasia pada draf logbook.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $this->draftRevisionComment = $this->draftRevisi->comments()->create([
+            'user_id' => $this->mhs->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'Anotasi rahasia pada draf revisi.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+    }
+
+    private function makeUser(string $name, string $role): User
+    {
+        $suffix = substr(md5(uniqid('', true)), 0, 10);
+        $user = User::create([
+            'name' => $name,
+            'email' => $role.'-'.$suffix.'@uji-draf.test',
+            'password' => bcrypt('password'),
+            'registration_status' => 'active',
+            'nim' => $role === 'mahasiswa' ? 'NIM'.$suffix : null,
+            'nidn' => $role === 'dosen' ? 'NIDN'.$suffix : null,
+        ]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    private function putPdf(string $path): void
+    {
+        Storage::disk('local')->put($path, "%PDF-1.4\n% uji draf\n");
+    }
+
+    /** @return array<int, User> */
+    private function dosenPembaca(): array
+    {
+        return [$this->dosen1, $this->dosen2, $this->dosen3];
+    }
+
+    private function assertDosenTidakBisaMengaksesDraf(LogbookEntry $entry, PdfComment $comment): void
+    {
+        foreach ($this->dosenPembaca() as $dosen) {
+            $label = $dosen->name.' pada entri #'.$entry->id;
+
+            foreach ([
+                route('logbook.show', $entry),
+                route('logbook.pdf', $entry),
+                route('logbook.catatan-pdf', $entry),
+                route('logbook.pdf-viewer', $entry),
+                route('logbook.pdf.burn', $entry),
+                route('logbook.pdf.comments', $entry),
+                route('logbook.workspace-data', $entry),
+                route('logbook.review-data', $entry),
+            ] as $url) {
+                $response = str_starts_with($this->getPath($url), '/logbook/'.$entry->id.'/') && str_ends_with($url, '/workspace-data')
+                    ? $this->actingAs($dosen)->getJson($url)
+                    : $this->actingAs($dosen)->get($url);
+                $this->assertSame(403, $response->status(), 'GET '.$url.' harus 403 untuk '.$label);
+            }
+
+            $this->actingAs($dosen)->postJson(route('logbook.pdf.store-comment', $entry), [
+                'file_type' => PdfComment::FILE_TYPE_DRAFT,
+                'comment' => 'Coba menulis komentar.',
+                'page_number' => 1,
+                'pos_x' => 0.1,
+                'pos_y' => 0.1,
+                'x2' => 0.2,
+                'y2' => 0.2,
+            ])->assertForbidden();
+
+            $this->actingAs($dosen)->postJson(route('pdf-comments.resolve', $comment))->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('pdf-comments.reply', $comment), ['reply' => 'Balasan dosen.'])->assertForbidden();
+            $this->actingAs($dosen)->patchJson(route('pdf-comments.update', $comment), ['comment' => 'Ubah.'])->assertForbidden();
+            $this->actingAs($dosen)->deleteJson(route('pdf-comments.destroy', $comment))->assertForbidden();
+
+            $this->actingAs($dosen)->postJson(route('action-items.store', $entry), ['text' => 'Tindak lanjut.'])->assertForbidden();
+
+            $this->actingAs($dosen)->postJson(route('review-drafts.store'), [
+                'logbook_entry_id' => $entry->id,
+                'feedback_dosen' => 'Draf keputusan dosen.',
+                'review_decision' => 'approve',
+            ])->assertForbidden();
+            $this->actingAs($dosen)->deleteJson(route('review-drafts.destroy', $entry))->assertForbidden();
+
+            $this->actingAs($dosen)->getJson(route('quick-review.feedback-sources', $entry))->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('quick-review.build-feedback', $entry))->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('quick-review.feedback-draft', $entry), [
+                'source_ids' => ['comment:'.$comment->id],
+            ])->assertForbidden();
+
+            $this->actingAs($dosen)->postJson(route('quick-review.approve-next', $entry))->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('quick-review.revisi-next', $entry), [
+                'feedback_dosen' => 'Mohon lengkapi pembahasan pada bab hasil.',
+            ])->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('quick-review.archive-next', $entry))->assertForbidden();
+
+            $this->actingAs($dosen)->postJson(route('logbook.approve', $entry))->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('logbook.request-revisi', $entry), [
+                'feedback_dosen' => 'Mohon lengkapi pembahasan pada bab hasil.',
+            ])->assertForbidden();
+            $this->actingAs($dosen)->postJson(route('logbook.archive', $entry))->assertForbidden();
+
+            $this->actingAs($dosen)->get(route('quick-review.index', ['item' => $entry->id]))->assertNotFound();
+        }
+    }
+
+    private function getPath(string $url): string
+    {
+        return (string) parse_url($url, PHP_URL_PATH);
+    }
+
+    public function test_dosen_ditolak_mengakses_draf_logbook_lewat_semua_jalur(): void
+    {
+        $this->assertDosenTidakBisaMengaksesDraf($this->draftLogbook, $this->draftComment);
+    }
+
+    public function test_dosen_ditolak_mengakses_draf_revisi_lewat_semua_jalur(): void
+    {
+        $this->assertDosenTidakBisaMengaksesDraf($this->draftRevisi, $this->draftRevisionComment);
+    }
+
+    public function test_daftar_ringkasan_dashboard_quick_review_dan_halaman_mahasiswa_tidak_memuat_draf(): void
+    {
+        $expectedTotal = $this->ta->entries()
+            ->whereNotIn('id', [$this->draftLogbook->id, $this->draftRevisi->id])
+            ->count();
+
+        foreach ($this->dosenPembaca() as $dosen) {
+            $index = $this->actingAs($dosen)->get(route('logbook.index'))->assertOk();
+            $index->assertDontSee('Draf rahasia logbook')
+                ->assertDontSee('Draf revisi rahasia')
+                ->assertDontSee(route('logbook.show', $this->draftLogbook), false)
+                ->assertDontSee(route('logbook.show', $this->draftRevisi), false);
+            $ids = $index->viewData('entries')->getCollection()->pluck('id')->all();
+            $this->assertNotContains($this->draftLogbook->id, $ids);
+            $this->assertNotContains($this->draftRevisi->id, $ids);
+            $this->assertSame($expectedTotal, (int) $index->viewData('summary')->total);
+            $parentRow = $index->viewData('entries')->getCollection()->firstWhere('id', $this->parentDraft->id);
+            $this->assertNotNull($parentRow);
+            $this->assertNotSame('Terkunci', $parentRow->statusLabel());
+
+            $dashboard = $this->actingAs($dosen)->get(route('dashboard'))->assertOk();
+            $dashboard->assertDontSee('Draf rahasia logbook')
+                ->assertDontSee('Draf revisi rahasia')
+                ->assertDontSee(route('logbook.show', $this->draftLogbook), false)
+                ->assertDontSee(route('logbook.show', $this->draftRevisi), false);
+
+            $quick = $this->actingAs($dosen)->get(route('quick-review.index'))->assertOk();
+            $quick->assertDontSee('Draf rahasia logbook')
+                ->assertDontSee('Draf revisi rahasia')
+                ->assertDontSee(route('logbook.show', $this->draftLogbook), false)
+                ->assertDontSee(route('logbook.show', $this->draftRevisi), false);
+
+            $mahasiswa = $this->actingAs($dosen)->get(route('mahasiswa-ta.show', $this->ta))->assertOk();
+            $mahasiswa->assertDontSee('Draf rahasia logbook')
+                ->assertDontSee('Draf revisi rahasia')
+                ->assertDontSee(route('logbook.show', $this->draftLogbook), false)
+                ->assertDontSee(route('logbook.show', $this->draftRevisi), false);
+            $visibleIds = $mahasiswa->viewData('entries')->pluck('id')->all();
+            $this->assertNotContains($this->draftLogbook->id, $visibleIds);
+            $this->assertNotContains($this->draftRevisi->id, $visibleIds);
+
+            $search = $this->actingAs($dosen)->getJson(route('global-search', ['q' => 'Draf rahasia']))->assertOk();
+            $this->assertStringNotContainsString('Draf rahasia logbook', $search->getContent());
+            $this->assertStringNotContainsString('Draf revisi rahasia', $search->getContent());
+        }
+    }
+
+    public function test_halaman_induk_dan_thread_tidak_menyebut_anak_revisi_draf_untuk_dosen(): void
+    {
+        foreach ($this->dosenPembaca() as $dosen) {
+            $response = $this->actingAs($dosen)->get(route('logbook.show', $this->parentDraft))->assertOk();
+            $response->assertDontSee(route('logbook.show', $this->draftRevisi), false)
+                ->assertDontSee(route('logbook.edit', $this->draftRevisi), false)
+                ->assertDontSee('Revisi 1 · Draf')
+                ->assertDontSee('Kembali ke Revisi')
+                ->assertDontSee('Terkunci');
+        }
+
+        // Mahasiswa tetap melihat dan bisa melanjutkan draf revisinya.
+        $this->actingAs($this->mhs)->get(route('logbook.show', $this->parentDraft))
+            ->assertOk()
+            ->assertSee(route('logbook.show', $this->draftRevisi), false)
+            ->assertSee(route('logbook.edit', $this->draftRevisi), false)
+            ->assertSee('Lanjutkan draf');
+    }
+
+    public function test_setelah_mahasiswa_mengirim_dosen_kembali_bisa_mengakses_dan_daftar_memuatnya(): void
+    {
+        $this->draftLogbook->update([
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+        $this->draftRevisi->update([
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+
+        foreach ($this->dosenPembaca() as $dosen) {
+            foreach ([$this->draftLogbook, $this->draftRevisi] as $entry) {
+                $this->actingAs($dosen)->get(route('logbook.show', $entry))->assertOk();
+                $this->actingAs($dosen)->get(route('logbook.pdf', $entry))->assertOk();
+                $this->actingAs($dosen)->get(route('logbook.pdf-viewer', $entry))->assertOk();
+                $this->actingAs($dosen)->getJson(route('logbook.pdf.comments', $entry))->assertOk();
+                $this->actingAs($dosen)->getJson(route('logbook.review-data', $entry))->assertOk();
+                $this->actingAs($dosen)->get(route('quick-review.index', ['item' => $entry->id]))->assertOk();
+            }
+
+            // Komentar pada entri yang sudah dikirim tetap bisa diresolusi dosen.
+            $this->actingAs($dosen)->postJson(route('pdf-comments.resolve', $this->draftComment->id))->assertOk();
+
+            $index = $this->actingAs($dosen)->get(route('logbook.index'))->assertOk();
+            $index->assertSee('Draf rahasia logbook')->assertSee('Draf revisi rahasia');
+        }
+    }
+
+    public function test_pemilik_anggota_dan_admin_tetap_bisa(): void
+    {
+        foreach ([$this->mhs, $this->anggota] as $viewer) {
+            $this->actingAs($viewer)->get(route('logbook.show', $this->draftLogbook))->assertOk();
+            $this->actingAs($viewer)->get(route('logbook.pdf', $this->draftLogbook))->assertOk();
+            $this->actingAs($viewer)->get(route('logbook.pdf-viewer', $this->draftLogbook))->assertOk();
+            $this->actingAs($viewer)->getJson(route('logbook.pdf.comments', $this->draftLogbook))->assertOk();
+            $this->actingAs($viewer)->getJson(route('logbook.review-data', $this->draftLogbook))->assertOk();
+            $this->actingAs($viewer)->get(route('logbook.show', $this->draftRevisi))->assertOk();
+        }
+
+        // Admin tidak berubah: daftar dan halaman program tetap memuat draf.
+        $this->actingAs($this->admin)->get(route('logbook.index'))
+            ->assertOk()
+            ->assertSee('Draf rahasia logbook')
+            ->assertSee('Draf revisi rahasia');
+        $this->actingAs($this->admin)->get(route('mahasiswa-ta.show', $this->ta))
+            ->assertOk()
+            ->assertSee('Draf rahasia logbook')
+            ->assertSee('Draf revisi rahasia');
+    }
+
+    public function test_entri_revision_in_progress_yang_sudah_dikirim_tetap_terlihat_dosen(): void
+    {
+        foreach ($this->dosenPembaca() as $dosen) {
+            $this->actingAs($dosen)->get(route('logbook.show', $this->sentRevisionInProgress))->assertOk();
+            $this->actingAs($dosen)->getJson(route('logbook.review-data', $this->sentRevisionInProgress))->assertOk();
+            $this->actingAs($dosen)->get(route('logbook.index'))
+                ->assertOk()
+                ->assertSee('Revisi dikerjakan terkirim');
+            $this->actingAs($dosen)->get(route('mahasiswa-ta.show', $this->ta))
+                ->assertOk()
+                ->assertSee('Revisi dikerjakan terkirim');
+        }
+    }
+
+    public function test_chat_dosen_tidak_menampilkan_atau_menautkan_draf(): void
+    {
+        $conversation = Conversation::create([
+            'user_one_id' => min($this->mhs->id, $this->dosen1->id),
+            'user_two_id' => max($this->mhs->id, $this->dosen1->id),
+            'mahasiswa_ta_id' => $this->ta->id,
+        ]);
+
+        $this->actingAs($this->dosen1)->get(route('chat.show', ['conversation' => $conversation, 'entry' => $this->draftLogbook->id]))
+            ->assertForbidden();
+        $this->actingAs($this->dosen1)->get(route('chat.start', [
+            'user' => $this->mhs->id,
+            'ta' => $this->ta->id,
+            'entry' => $this->draftLogbook->id,
+        ]))->assertForbidden();
+        $this->actingAs($this->mhs)->get(route('chat.start', [
+            'user' => $this->dosen1->id,
+            'ta' => $this->ta->id,
+            'entry' => $this->draftLogbook->id,
+        ]))->assertForbidden();
+
+        $options = $this->actingAs($this->dosen1)->postJson(route('chat.attach-options', $conversation))->assertOk();
+        $this->assertStringNotContainsString('Draf rahasia logbook', $options->getContent());
+        $this->assertStringNotContainsString('Draf revisi rahasia', $options->getContent());
+
+        $this->actingAs($this->dosen1)->post(route('chat.store', $conversation), [
+            'body' => 'Coba sematkan draf.',
+            'attachable_type' => 'logbook',
+            'attachable_id' => $this->draftLogbook->id,
+        ])->assertForbidden();
+        $this->actingAs($this->mhs)->post(route('chat.store', $conversation), [
+            'body' => 'Coba sematkan draf saya.',
+            'attachable_type' => 'logbook',
+            'attachable_id' => $this->draftLogbook->id,
+        ])->assertForbidden();
+
+        // Pesan lama yang menyematkan draf tidak boleh menampilkan tautan ke dosen.
+        Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id' => $this->mhs->id,
+            'body' => 'Referensi lama.',
+            'attachable_type' => LogbookEntry::class,
+            'attachable_id' => $this->draftLogbook->id,
+        ]);
+        $this->actingAs($this->dosen1)->get(route('chat.show', $conversation))
+            ->assertOk()
+            ->assertDontSee(route('logbook.show', $this->draftLogbook), false)
+            ->assertDontSee('Draf rahasia logbook');
+    }
+
+    public function test_draf_tidak_mengirim_notifikasi_atau_tautan_ke_dosen(): void
+    {
+        Notification::fake();
+
+        $this->draftLogbook->notifyDosen('Ada draf baru.', route('logbook.show', $this->draftLogbook));
+        $this->draftLogbook->notifyReviewers('Ada draf baru.', route('logbook.show', $this->draftLogbook));
+        $this->draftLogbook->notifyParties('Ada draf baru.', route('logbook.show', $this->draftLogbook));
+        Notification::assertNotSentTo([$this->dosen1, $this->dosen2, $this->dosen3], ActivityNotification::class);
+
+        // Balasan mahasiswa pada komentar lama di draf tidak mengirim tautan draf ke dosen.
+        $dosenComment = $this->draftLogbook->comments()->create([
+            'user_id' => $this->dosen3->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'Komentar lama dosen pada draf.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+        $this->actingAs($this->mhs)->postJson(route('pdf-comments.reply', $dosenComment->id), [
+            'reply' => 'Tanggapan mahasiswa.',
+        ])->assertOk();
+        Notification::assertNotSentTo([$this->dosen1, $this->dosen2, $this->dosen3], ActivityNotification::class);
+
+        // Ack balasan dosen pada draf tidak mengirim notifikasi ke dosen.
+        $this->draftRevisi->update([
+            'riwayat_perbaikan' => [[
+                'halaman' => 'Bab 1',
+                'komentar_dosen' => 'Perbaiki.',
+                'perbaikan' => 'Sudah.',
+                'status' => 'Sudah',
+                'dosen_reply' => 'Cek ulang.',
+                'dosen_reply_at' => now()->toIso8601String(),
+            ]],
+        ]);
+        $this->actingAs($this->mhs)->postJson(route('logbook.jawaban-ack', $this->draftRevisi), ['index' => 0])
+            ->assertOk();
+        Notification::assertNotSentTo([$this->dosen1, $this->dosen2, $this->dosen3], ActivityNotification::class);
+    }
+
+    public function test_ekspor_dosen_tidak_memuat_draf(): void
+    {
+        // Ekspor dosen tidak boleh memuat feedback/entri draf belum dikirim.
+        $this->draftLogbook->update(['feedback_dosen' => 'UMPAN_BALIK_DRAF_RAHASIA']);
+
+        $pdf = $this->actingAs($this->dosen1)->get(route('logbook.export.pdf', $this->ta));
+        $pdf->assertOk();
+        $this->assertStringNotContainsString('UMPAN_BALIK_DRAF_RAHASIA', $pdf->getContent());
+
+        $excel = $this->actingAs($this->dosen1)->get(route('logbook.export.excel', $this->ta));
+        $excel->assertOk();
+    }
+}

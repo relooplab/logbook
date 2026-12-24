@@ -421,6 +421,9 @@ class FullReviewG1bTest extends TestCase
         ])->assertCreated();
         $r2 = LogbookEntry::findOrFail($draft->json('entry_id'));
         $this->assertSame(2, (int) $r2->revision_round);
+        // Proyeksi dosen hanya untuk entri terkirim; draft bukan inti tes ini.
+        $r2->update(['status' => LogbookEntry::STATUS_SUBMITTED, 'submitted_at' => now()]);
+        $r2 = $r2->fresh();
 
         $p2 = $this->project($r2, $this->dosen);
         $this->assertSame(1, $p2['summary']['required']);
@@ -648,19 +651,6 @@ class FullReviewG1bTest extends TestCase
         $r1 = LogbookEntry::findOrFail($draft->json('entry_id'));
         $a = $this->annotate($r1, $this->mhs, 'Sudah diperbaiki secara umum.', 20, [0.1, 0.1, 0.3, 0.2]);
 
-        // Draf lama dengan baris manual tanpa anotasi (legacy) tetap bisa dibaca.
-        $r1->update(['riwayat_perbaikan' => [[
-            'halaman' => 'Hal. 12', 'komentar_dosen' => 'Perbaiki.', 'perbaikan' => 'Teks lama.',
-            'status' => 'Sudah',
-        ]]]);
-
-        $proj = $this->project($r1, $this->dosen);
-        $legacy = collect($proj['points'])->first(fn ($p) => $p['legacy'] === true && $p['text'] === 'Teks lama.');
-        $this->assertNotNull($legacy);
-        $this->assertFalse($legacy['location_available']);
-        $this->assertNull($legacy['location']);
-        $this->assertSame(1, $proj['summary']['required']);
-
         // Jawaban umum beranotasi sudah cukup untuk revisi pesan umum.
         // Baris manual legacy tanpa anotasi tidak ikut dikirim (aturan G1a
         // mewajibkan setiap kartu yang dikirim berasal dari anotasi).
@@ -678,6 +668,20 @@ class FullReviewG1bTest extends TestCase
         ], $this->versions($r1)))->assertOk();
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $r1->id), $this->versions($r1))->assertOk();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $r1->fresh()->status);
+
+        // Draf lama dengan baris manual tanpa anotasi (legacy) tetap bisa dibaca
+        // dosen setelah entri terkirim (proyeksi tidak membuat tautan salah).
+        $r1->update(['riwayat_perbaikan' => [[
+            'halaman' => 'Hal. 12', 'komentar_dosen' => 'Perbaiki.', 'perbaikan' => 'Teks lama.',
+            'status' => 'Sudah',
+        ]]]);
+
+        $proj = $this->project($r1->fresh(), $this->dosen);
+        $legacy = collect($proj['points'])->first(fn ($p) => $p['legacy'] === true && $p['text'] === 'Teks lama.');
+        $this->assertNotNull($legacy);
+        $this->assertFalse($legacy['location_available']);
+        $this->assertNull($legacy['location']);
+        $this->assertSame(1, $proj['summary']['required']);
 
         // Logbook baru: ringkasan berupa jumlah catatan, bukan persen perbaikan.
         $p0 = $this->project($e0, $this->dosen);

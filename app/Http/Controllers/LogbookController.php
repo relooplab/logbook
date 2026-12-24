@@ -373,6 +373,7 @@ class LogbookController extends Controller
             $query = LogbookEntry::where(fn ($q) => $q->whereIn('mahasiswa_ta_id', $taIds)
                 ->orWhereIn('mahasiswa_ta_id', $relatedTaIds)
                 ->orWhere('dosen_id', $user->id))
+                ->excludeUnsentDrafts()
                 ->with(['mahasiswaTa.mahasiswa', 'dosen']);
         } else {
             $query = LogbookEntry::with(['mahasiswaTa.mahasiswa']);
@@ -424,7 +425,15 @@ class LogbookController extends Controller
             $query->select(['id', 'mahasiswa_ta_id', 'dosen_id', 'jenis', 'sesi_ke', 'topik', 'status',
                 'tanggal_bimbingan', 'tanggal_pengiriman', 'submitted_at', 'created_at']);
         }
-        $entries = $query->with(['mahasiswaTa.mahasiswa.universities', 'dosen'])->withExists('revisionChildren')
+        $isDosenViewer = $user->isDosen() && ! $user->isAdmin();
+        $entriesQuery = $query->with(['mahasiswaTa.mahasiswa.universities', 'dosen']);
+        if ($isDosenViewer) {
+            // Anak revisi yang masih draf tidak ikut dihitung untuk dosen.
+            $entriesQuery->withExists(['revisionChildren' => fn ($q) => $q->excludeUnsentDrafts()]);
+        } else {
+            $entriesQuery->withExists('revisionChildren');
+        }
+        $entries = $entriesQuery
             ->latest()->orderByDesc('id')->paginate((int) $request->query('per_page', 20))->withQueryString();
 
         // Banner daftar mahasiswa: revisi pending + satu aksi lanjutan.
@@ -506,8 +515,7 @@ class LogbookController extends Controller
                     return false; // terkunci: sudah punya revisi anak
                 }
 
-                return $e->status === LogbookEntry::STATUS_DRAFT
-                    || ($e->status === LogbookEntry::STATUS_REVISION_IN_PROGRESS && $e->submitted_at === null);
+                return $e->isUnsentDraft();
             };
 
             $canCreateRevision = function (LogbookEntry $e) use ($childrenMap, $activeChildStatuses): bool {
@@ -626,11 +634,24 @@ class LogbookController extends Controller
     public function show(Request $request, LogbookEntry $logbook): View
     {
         $this->authorize('view', $logbook);
+        $isDosenViewer = $request->user()->isDosen() && ! $request->user()->isAdmin();
+
         $logbook->load([
             'mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'mahasiswaTa.pembimbing2', 'dosen', 'comments.user',
             'parentEntry.comments.user', 'parentEntry.parentEntry', 'revisionChildren',
             'actionItems', 'reviewOpener',
         ]);
+
+        if ($isDosenViewer) {
+            $visibleChildren = $logbook->revisionChildren
+                ->reject(fn (LogbookEntry $child) => $child->isUnsentDraft())
+                ->values();
+            $logbook->setRelation('revisionChildren', $visibleChildren);
+            $logbook->setAttribute('revision_children_exists', $visibleChildren->isNotEmpty());
+            if ($logbook->parentEntry?->isUnsentDraft()) {
+                $logbook->setRelation('parentEntry', null);
+            }
+        }
 
         $draftPdf = $logbook->lampiran_path ? Storage::disk('local')->path($logbook->lampiran_path) : null;
         $catatanPdf = $logbook->catatan_perbaikan_path ? Storage::disk('local')->path($logbook->catatan_perbaikan_path) : null;
@@ -639,6 +660,7 @@ class LogbookController extends Controller
         $templates = FeedbackTemplate::where('user_id', $request->user()->id)->get();
         $lastFeedback = LogbookEntry::where('mahasiswa_ta_id', $logbook->mahasiswa_ta_id)
             ->whereNotNull('feedback_dosen')
+            ->excludeUnsentDrafts()
             ->orderByDesc('id')
             ->value('feedback_dosen');
 
@@ -647,6 +669,7 @@ class LogbookController extends Controller
         // arahkan mahasiswa menjawab lewat jalur revisi.
         $otherPendingRevisions = LogbookEntry::pendingRevisionsFor($logbook->mahasiswaTa)
             ->reject(fn (LogbookEntry $e) => $e->id === $logbook->id || $e->parent_entry_id === $logbook->id)
+            ->reject(fn (LogbookEntry $e) => $isDosenViewer && $e->isUnsentDraft())
             ->values();
 
         // Draf keputusan milik reviewer saat ini untuk siklus aktif saja.
@@ -854,7 +877,8 @@ class LogbookController extends Controller
             if (! $sourceEntry
                 || (int) $found->logbook_entry_id !== $sourceEntryId
                 || $commentVersion !== $sourceVersion
-                || $evidence->currentFileVersion($sourceEntry) !== $sourceVersion) {
+                || $evidence->currentFileVersion($sourceEntry) !== $sourceVersion
+                || ! app(\App\Policies\LogbookEntryPolicy::class)->view($found->user, $sourceEntry)) {
                 return null;
             }
 
@@ -885,7 +909,8 @@ class LogbookController extends Controller
         $rows[$validated['index']]['dosen_reply_ack_at'] = now()->toIso8601String();
         $logbook->update(['riwayat_perbaikan' => array_values($rows)]);
 
-        if ($dosenId = $logbook->dosen_id) {
+        $dosenId = $logbook->dosen_id;
+        if ($dosenId && ! $logbook->isUnsentDraft()) {
             $this->bestEffort(fn () => \App\Models\User::find($dosenId)?->notify(new ActivityNotification(
                 'Mahasiswa menindaklanjuti balasan Anda (baris '.($validated['index'] + 1).').',
                 route('logbook.show', $logbook).'#jawaban-baris-'.$validated['index'],
@@ -1158,6 +1183,8 @@ class LogbookController extends Controller
 
     public function approve(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'feedback_dosen' => ['nullable', 'string', 'max:5000'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -1171,6 +1198,8 @@ class LogbookController extends Controller
 
     public function requestRevisi(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -1183,6 +1212,8 @@ class LogbookController extends Controller
 
     public function archive(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'archive_reason' => ['nullable', 'string', 'max:5000'],
             'review_token' => ['nullable', 'string', 'max:100'],
@@ -1198,6 +1229,8 @@ class LogbookController extends Controller
      */
     public function reopen(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'review_token' => ['nullable', 'string', 'max:100'],
         ]);
@@ -1212,6 +1245,8 @@ class LogbookController extends Controller
      */
     public function reopenRevisi(Request $request, LogbookEntry $logbook, \App\Services\Logbook\ReviewDecisionService $decisions): RedirectResponse|JsonResponse
     {
+        $this->authorize('view', $logbook);
+
         $validated = $request->validate([
             'feedback_dosen' => ['required', 'string', 'min:20'],
             'review_token' => ['nullable', 'string', 'max:100'],

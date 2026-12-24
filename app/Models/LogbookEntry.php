@@ -208,24 +208,39 @@ class LogbookEntry extends Model
     }
 
     /**
+     * Draf belum dikirim: submitted_at kosong DAN status draft atau
+     * revision_in_progress. Satu-satunya definisi yang dipakai policy,
+     * daftar/ringkasan dosen, view, dan notifikasi.
+     */
+    public function isUnsentDraft(): bool
+    {
+        return $this->submitted_at === null
+            && in_array($this->status, [self::STATUS_DRAFT, self::STATUS_REVISION_IN_PROGRESS], true);
+    }
+
+    /**
+     * Scope kebalikan isUnsentDraft(): keluarkan draf belum dikirim dari
+     * query daftar/ringkasan yang dibaca dosen. Entri revision_in_progress
+     * dengan submitted_at terisi tetap lolos (sudah pernah dikirim).
+     */
+    public function scopeExcludeUnsentDrafts(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereNotNull('submitted_at')
+                ->orWhereNotIn('status', [self::STATUS_DRAFT, self::STATUS_REVISION_IN_PROGRESS]);
+        });
+    }
+
+    /**
      * True when the entry still allows editing by the owner (draft).
      * Begitu entri sudah masuk alur review (submitted/approved/revisi),
      * entri tidak boleh diedit langsung; perbaikan harus lewat jalur revisi baru.
      */
     public function isEditable(): bool
     {
-        if ($this->submitted_at !== null) {
-            return false;
-        }
-
-        if ($this->isLockedByActiveRevision()) {
-            return false;
-        }
-
         // Draft biasa, atau draft revisi anak yang belum pernah di-submit
         // (status revision_in_progress dengan submitted_at masih kosong).
-        return $this->status === self::STATUS_DRAFT
-            || $this->status === self::STATUS_REVISION_IN_PROGRESS;
+        return $this->isUnsentDraft() && ! $this->isLockedByActiveRevision();
     }
 
     /**
@@ -510,7 +525,8 @@ class LogbookEntry extends Model
         if ($ownerId = $this->mahasiswaTa?->user_id) {
             $recipients[] = $ownerId;
         }
-        if ($dosen = $this->reviewDosen()) {
+        // Draf belum dikirim tidak boleh mengirim tautan entri ke dosen.
+        if (! $this->isUnsentDraft() && ($dosen = $this->reviewDosen())) {
             $recipients[] = $dosen->id;
         }
 
@@ -532,6 +548,10 @@ class LogbookEntry extends Model
      */
     public function notifyDosen(string $message, ?string $url = null, string $subject = 'Entri Baru Menunggu Review'): void
     {
+        if ($this->isUnsentDraft()) {
+            return;
+        }
+
         if ($dosen = $this->reviewDosen()) {
             try {
                 $dosen->notify(new ActivityNotification($message, $url, $subject));
@@ -546,6 +566,10 @@ class LogbookEntry extends Model
      */
     public function notifyReviewers(string $message, ?string $url = null, string $subject = 'Entri Baru Menunggu Review'): void
     {
+        if ($this->isUnsentDraft()) {
+            return;
+        }
+
         $recipients = [$this->reviewDosen()?->id];
 
         $recipients[] = $this->mahasiswaTa?->pembimbing_1_id;
