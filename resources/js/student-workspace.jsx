@@ -82,6 +82,8 @@ import {
   hasUnsavedEdits,
   isSubmitStatus,
   canSetCardStatus,
+  hasRowIdentity,
+  rowMatches,
   updateRowStatus,
   requestContextLabel,
 } from './student/reviewLogic.js';
@@ -501,7 +503,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   useEffect(() => {
     const onFocusRow = (event) => {
       const detail = event?.detail || {};
-      if (!detail.rowId && detail.annotationId === null) return;
+      const requestId = detail.review_request_id ?? detail.reviewRequestId;
+      if (!detail.rowId && detail.annotationId == null
+        && (requestId === null || requestId === undefined || requestId === '')) return;
       setFocusRowRequest({ ...detail, nonce: Date.now() });
     };
     window.addEventListener('lb-workspace-focus-row', onFocusRow);
@@ -515,20 +519,52 @@ function StudentWorkspaceApp({ initialConfig }) {
       && focusRowRequest.annotationId !== '') {
       setActiveId(Number(focusRowRequest.annotationId));
     }
+    const requestId = focusRowRequest.review_request_id ?? focusRowRequest.reviewRequestId;
+    const wantsRequest = requestId !== null && requestId !== undefined && String(requestId).trim() !== '';
     let cancelled = false;
     let tries = 0;
     let timer = null;
+    let tabClicked = false;
     const attempt = () => {
       if (cancelled) return;
+      const tabSel = wantsRequest ? '[data-panel-tab="second"]' : '[data-panel-tab="catatan"]';
+      const tab = document.querySelector(tabSel);
+      if (tab && tab.getAttribute('aria-selected') !== 'true' && !tabClicked) {
+        tabClicked = true;
+        tab.click();
+        timer = window.setTimeout(() => {
+          tabClicked = false;
+          attempt();
+        }, 50);
+        return;
+      }
       const rowId = focusRowRequest.rowId != null ? String(focusRowRequest.rowId).replace(/"/g, '\\"') : '';
       const annId = focusRowRequest.annotationId != null ? String(focusRowRequest.annotationId) : '';
-      let card = rowId ? document.querySelector(`[data-row-id="${rowId}"]`) : null;
-      if (!card && annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
-      if (card) {
+      let card = null;
+      let target = null;
+      if (wantsRequest) {
+        const reqKey = String(requestId).replace(/"/g, '\\"');
+        card = document.querySelector(`[data-workspace-request="${reqKey}"]`);
+        if (card) target = card.querySelector('select[data-card-status]') || card.querySelector('select');
+      } else {
+        if (annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
+        if (!card && rowId) {
+          card = Array.from(document.querySelectorAll(`[data-row-id="${rowId}"]`))
+            .find((el) => el.querySelector('select[data-card-status]')) || null;
+        }
+        if (card) target = card.querySelector('select[data-card-status]');
+      }
+      if (card && target) {
         try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
-        const select = card.querySelector('select[data-card-status]');
-        if (select) select.focus({ preventScroll: true });
-        setFocusRowRequest(null);
+        if (wantsRequest) setActiveRequestId(requestId);
+        target.focus({ preventScroll: true });
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (cancelled || !target.isConnected) return;
+            target.focus({ preventScroll: true });
+            setFocusRowRequest(null);
+          });
+        });
         return;
       }
       if (tries < 40) {
@@ -930,6 +966,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         requiredItems: requiredItems.map((item) => ({
           requestId: item.requestId,
           text: item.text,
+          isGeneral: item.isGeneral === true,
           response: item.answered ? {
             status: item.status,
             reason: item.reason,
@@ -1396,10 +1433,10 @@ function StudentWorkspaceApp({ initialConfig }) {
         adoptVersions(data);
       }
     }
-    const nextRows = baseRows.map((r) => (String(r.row_id || '') === String(matchRow.row_id || '')
+    const nextRows = baseRows.map((r) => (rowMatches(r, matchRow)
       ? { ...r, perbaikan: text, status: draft.status, point_id: item.pointId, review_request_id: item.requestId }
       : r));
-    const expectedRow = nextRows.find((r) => String(r.row_id || '') === String(matchRow.row_id || '')) || null;
+    const expectedRow = nextRows.find((r) => rowMatches(r, matchRow)) || null;
     const putOutcome = await putRowsSafeResult(nextRows);
     if (putOutcome.ok) {
       clearRetry();
@@ -1425,15 +1462,15 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId]);
 
   const saveRowStatus = useCallback(async (card, status) => {
-    const rowId = card?.row?.row_id;
-    if (!rowId || !canEdit || mode !== 'revision') return false;
+    const row = card?.row;
+    if (!hasRowIdentity(row) || !canEdit || mode !== 'revision') return false;
     if (!isSubmitStatus(status)) {
       setPanelError('Pilih status Sudah, Sebagian, atau Belum.');
       return false;
     }
     const baseRows = rowsRef.current;
-    const nextRows = updateRowStatus(baseRows, rowId, status);
-    const expectedRow = nextRows.find((row) => String(row.row_id ?? '') === String(rowId)) || null;
+    const nextRows = updateRowStatus(baseRows, row, status);
+    const expectedRow = nextRows.find((candidate) => rowMatches(candidate, row)) || null;
     if (!expectedRow) {
       setPanelError('Baris tanggapan tidak ditemukan.');
       return false;
@@ -1692,6 +1729,8 @@ function StudentWorkspaceApp({ initialConfig }) {
                   <label className="block text-xs text-text-secondary" htmlFor={`status-${item.requestId}`}>Status tanggapan</label>
                   <select
                     id={`status-${item.requestId}`}
+                    data-card-status
+                    aria-label="Status tanggapan"
                     value={draft.status}
                     onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, status: e.target.value } }))}
                     className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"

@@ -19,6 +19,39 @@ export function rowsMissingStatus(rows) {
     .filter((row) => row && typeof row === 'object' && !isSubmitStatus(row.status));
 }
 
+function nonEmptyId(value) {
+  return value !== null && value !== undefined && String(value).trim() !== '';
+}
+
+export function hasRowIdentity(row) {
+  return !!(row && typeof row === 'object'
+    && (nonEmptyId(row.row_id) || nonEmptyId(row.anotasi_comment_id)));
+}
+
+/**
+ * Cocokkan satu baris dengan identitas target: row_id bila ada, bila tidak
+ * anotasi_comment_id. Target boleh row_id (string/angka), baris, atau
+ * {rowId, annotationId}.
+ */
+export function rowMatches(row, target) {
+  if (!row || typeof row !== 'object' || target === null || target === undefined) return false;
+  if (typeof target === 'string' || typeof target === 'number') {
+    return nonEmptyId(target) && nonEmptyId(row.row_id)
+      && String(row.row_id) === String(target);
+  }
+  if (typeof target !== 'object') return false;
+  const rowId = target.row_id ?? target.rowId;
+  if (nonEmptyId(rowId)) {
+    return nonEmptyId(row.row_id) && String(row.row_id) === String(rowId);
+  }
+  const annotationId = target.anotasi_comment_id ?? target.annotationId;
+  if (nonEmptyId(annotationId)) {
+    return nonEmptyId(row.anotasi_comment_id)
+      && String(row.anotasi_comment_id) === String(annotationId);
+  }
+  return false;
+}
+
 /**
  * Kontrol "Status tanggapan" di kartu anotasi hanya untuk anotasi mahasiswa
  * yang barisnya tidak terikat permintaan, pada mode revisi yang dapat diedit.
@@ -27,7 +60,7 @@ export function canSetCardStatus({ mode = 'logbook', canEdit = false, annotation
   if (mode !== 'revision' || !canEdit) return false;
   if (!annotation || annotation.isDosen === true) return false;
   if (annotation.hasAnnotation === false) return false;
-  if (!row || !row.row_id) return false;
+  if (!hasRowIdentity(row)) return false;
   if (row.review_request_id !== null && row.review_request_id !== undefined
     && String(row.review_request_id).trim() !== '' && Number(row.review_request_id) > 0) {
     return false;
@@ -36,12 +69,15 @@ export function canSetCardStatus({ mode = 'logbook', canEdit = false, annotation
 }
 
 export function updateRowStatus(rows, rowId, status) {
-  if (!isSubmitStatus(status)) return Array.isArray(rows) ? rows : [];
+  const list = Array.isArray(rows) ? rows : [];
+  if (!isSubmitStatus(status)) return list;
   const key = rowId == null ? '' : String(rowId);
-  if (!key) return Array.isArray(rows) ? rows : [];
-  return (Array.isArray(rows) ? rows : []).map((row) => {
+  if (!key.trim()) return list;
+  const targetObject = typeof rowId === 'object' && rowId !== null;
+  if (targetObject && !hasRowIdentity(rowId)) return list;
+  return list.map((row) => {
     if (!row || typeof row !== 'object') return row;
-    if (String(row.row_id ?? '') !== key) return row;
+    if (!rowMatches(row, rowId)) return row;
     return { ...row, status };
   });
 }

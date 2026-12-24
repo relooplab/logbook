@@ -2,6 +2,7 @@
  * Keputusan murni untuk respons yang hilang/tidak pasti pada ubah teks dan
  * hapus kartu: hasil nyata ditentukan dari data server yang dimuat ulang.
  */
+import { rowMatches } from './reviewLogic.js';
 
 export function isUncertainNoteResult(result) {
   if (!result) return false;
@@ -40,10 +41,7 @@ export function reconcileDeleteOutcome(annotations, id) {
 export function rowSavedAfterReload(rows, expectedRow) {
   if (!expectedRow || typeof expectedRow !== 'object') return false;
   const list = Array.isArray(rows) ? rows : [];
-  const rowId = expectedRow.row_id == null ? '' : String(expectedRow.row_id);
-  const found = rowId
-    ? list.find((row) => row && String(row.row_id ?? '') === rowId)
-    : null;
+  const found = list.find((row) => row && rowMatches(row, expectedRow));
   if (!found) return false;
   const fields = ['perbaikan', 'status', 'point_id', 'review_request_id', 'anotasi_comment_id'];
   for (const field of fields) {

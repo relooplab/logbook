@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as reviewLogic from '../../resources/js/student/reviewLogic.js';
 import { sourceContext } from '../../resources/js/student/sourceContext.js';
+import { reconcileRowSaveOutcome } from '../../resources/js/student/noteReconcile.js';
 
 function doneRevisionProjection(overrides = {}) {
   return {
@@ -178,4 +180,82 @@ test('permintaan pesan umum berlabel Pesan umum dosen dan tidak memakai teks buk
   assert.match(reviewLogic.requestContextLabel(oldItem), /Bukti lama tidak tersedia/);
   const oldCtx = sourceContext({ entry: {}, documents: [] }, oldItem);
   assert.match(String(oldCtx.reason || ''), /Bukti lama tidak tersedia/);
+});
+
+test('baris lama tanpa row_id tetap bisa diberi status lewat anotasi_comment_id', () => {
+  const { canSetCardStatus, rowsMissingStatus, updateRowStatus, submitGate, rowMatches } = reviewLogic;
+  assert.equal(typeof rowMatches, 'function');
+  const annotation = { id: 5, userId: 10, isDosen: false, hasAnnotation: true };
+  const legacy = { row_id: null, anotasi_comment_id: 42, review_request_id: null, status: null };
+
+  assert.equal(canSetCardStatus({ mode: 'revision', canEdit: true, annotation, row: legacy }), true);
+  assert.deepEqual(rowsMissingStatus([legacy]), [legacy]);
+
+  const rows = [
+    { row_id: null, anotasi_comment_id: 41, status: null, perbaikan: 'Satu' },
+    { row_id: null, anotasi_comment_id: 42, status: null, perbaikan: 'Dua' },
+    { row_id: 'r3', anotasi_comment_id: 43, status: 'Draf', perbaikan: 'Tiga' },
+  ];
+  assert.equal(rowMatches(rows[1], legacy), true);
+  assert.equal(rowMatches(rows[0], legacy), false);
+
+  const next = updateRowStatus(rows, legacy, 'Sudah');
+  assert.equal(next[0], rows[0]);
+  assert.equal(next[1].status, 'Sudah');
+  assert.equal(next[1].perbaikan, 'Dua');
+  assert.equal(next[2], rows[2]);
+  assert.equal(rows[1].status, null);
+
+  const byRef = updateRowStatus(rows, { row_id: null, anotasi_comment_id: 41 }, 'Sebagian');
+  assert.equal(byRef[0].status, 'Sebagian');
+  assert.equal(byRef[1], rows[1]);
+  assert.equal(byRef[2], rows[2]);
+
+  const blocked = submitGate({
+    mode: 'revision',
+    projection: doneRevisionProjection(),
+    rows: [
+      { row_id: null, anotasi_comment_id: 51, status: null },
+      { row_id: null, anotasi_comment_id: 52, status: 'Draf' },
+    ],
+    hasFile: true,
+    saveStatus: 'saved',
+  });
+  assert.equal(blocked.ok, false);
+  const reason = blocked.reasons.find((r) => r.message.includes('2 tanggapan belum diberi status'));
+  assert.ok(reason, JSON.stringify(blocked.reasons));
+  assert.deepEqual(reason.rowIds, []);
+  assert.equal(reason.firstRowId, null);
+  assert.equal(reason.firstAnnotationId, 51);
+});
+
+test('rekonsiliasi mengenali baris lama tanpa row_id setelah server memberinya row_id', () => {
+  const expected = {
+    row_id: null,
+    anotasi_comment_id: 77,
+    perbaikan: 'Tanggapan lama',
+    status: 'Sudah',
+    point_id: null,
+    review_request_id: null,
+  };
+  const saved = [{
+    row_id: 'uuid-baru',
+    anotasi_comment_id: 77,
+    perbaikan: 'Tanggapan lama',
+    status: 'Sudah',
+    point_id: null,
+    review_request_id: null,
+  }];
+  assert.equal(reconcileRowSaveOutcome(saved, expected), 'saved');
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], status: 'Belum' }], expected), 'failed');
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], anotasi_comment_id: 78 }], expected), 'failed');
+});
+
+test('ringkasan langkah 4 mempertahankan isGeneral untuk label Pesan umum dosen', () => {
+  const student = readFileSync(new URL('../../resources/js/student-workspace.jsx', import.meta.url), 'utf8');
+  const blade = readFileSync(new URL('../../resources/views/logbook/create-revisi.blade.php', import.meta.url), 'utf8');
+  assert.match(student, /requiredItems:\s*requiredItems\.map\(\(item\)\s*=>\s*\(\{[\s\S]*?isGeneral:\s*item\.isGeneral/);
+  const renderList = blade.slice(blade.indexOf('function renderReviewList()'));
+  assert.match(renderList, /item\.isGeneral/);
+  assert.match(renderList, /Pesan umum dosen/);
 });

@@ -689,9 +689,10 @@
             list.innerHTML = points.map(function (item) {
                 var done = !!(item.response && item.response.valid);
                 var label = done ? (item.response.status || 'Sudah') : 'Belum lengkap';
+                var general = item.isGeneral ? '<span class="block text-xs text-text-secondary">Pesan umum dosen</span>' : '';
                 var reason = item.response && item.response.reason ? '<span class="block text-xs text-text-secondary">Tanggapan: ' + escapeHtml(item.response.reason) + '</span>' : '';
                 return '<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
-                    '<span class="min-w-0 text-sm"><span class="font-medium">' + escapeHtml(item.text) + '</span>' + reason + '</span>' +
+                    '<span class="min-w-0 text-sm">' + general + '<span class="font-medium">' + escapeHtml(item.text) + '</span>' + reason + '</span>' +
                     '<span class="badge ' + (done ? 'badge-success' : 'badge-pending') + '">' + escapeHtml(label) + '</span></li>';
             }).join('');
         } else if (list && rows.length) {
@@ -731,7 +732,11 @@
         var row = firstMissingStatusRow();
         if (!row) return;
         showStep(3);
-        var detail = { rowId: row.row_id || null, annotationId: row.anotasi_comment_id || null };
+        var detail = {
+            rowId: row.row_id || null,
+            annotationId: row.anotasi_comment_id || null,
+            review_request_id: row.review_request_id ?? null
+        };
         window.setTimeout(function () {
             window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
         }, 0);
