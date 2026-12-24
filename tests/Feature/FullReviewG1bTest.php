@@ -361,11 +361,19 @@ class FullReviewG1bTest extends TestCase
         $this->assertSame('Sumber data belum lengkap untuk semua sampel.', $ownBlocked['own_assessment']['note']);
 
         // Minta Revisi oleh dosen 2 tidak menerbitkan penilaian dosen 1.
+        $feedbackDosen2 = 'Mohon lengkapi kembali sesuai catatan pada dokumen.';
         $this->actingAs($this->dosen2)->postJson(route('logbook.request-revisi', $r1->id), [
-            'feedback_dosen' => 'Mohon lengkapi kembali sesuai catatan pada dokumen.',
+            'feedback_dosen' => $feedbackDosen2,
             'review_token' => $this->freshToken($r1, $this->dosen2),
         ])->assertOk();
-        $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $r1->id)->count());
+        $publishedDosen2 = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->get();
+        $this->assertCount(1, $publishedDosen2, 'Pesan umum dosen 2 menjadi satu permintaan umum.');
+        $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $r1->id)
+            ->whereIn('point_id', [$req1->point_id, $req2->point_id])->count(),
+            'Penilaian privat dosen 1 tidak boleh diterbitkan oleh dosen 2.');
+        $this->assertSame($this->dosen2->id, (int) $publishedDosen2->first()->author_id);
+        $this->assertNull($publishedDosen2->first()->source_comment_id);
+        $this->assertSame($feedbackDosen2, $publishedDosen2->first()->text_snapshot);
         $this->assertSame(LogbookEntry::STATUS_REVISI, $r1->fresh()->status);
     }
 
@@ -624,7 +632,13 @@ class FullReviewG1bTest extends TestCase
         $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $e0->id), [
             'feedback_dosen' => 'Perbaiki pembahasan hasil pengujian secara umum.',
         ])->assertOk();
-        $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $e0->id)->count());
+        $generalRequests = LogbookReviewRequest::where('logbook_entry_id', $e0->id)->get();
+        $this->assertCount(1, $generalRequests);
+        $generalRequest = $generalRequests->first();
+        $this->assertSame(LogbookReviewRequest::KIND_PERBAIKAN, $generalRequest->kind);
+        $this->assertSame(LogbookReviewRequest::STATUS_ACTIVE, $generalRequest->status);
+        $this->assertNull($generalRequest->source_comment_id);
+        $this->assertSame('Perbaiki pembahasan hasil pengujian secara umum.', $generalRequest->text_snapshot);
 
         $draft = $this->actingAs($this->mhs)->postJson(route('logbook.store-revisi-draft'), [
             'parent_entry_id' => $e0->id,
@@ -645,7 +659,7 @@ class FullReviewG1bTest extends TestCase
         $this->assertNotNull($legacy);
         $this->assertFalse($legacy['location_available']);
         $this->assertNull($legacy['location']);
-        $this->assertSame(0, $proj['summary']['required']);
+        $this->assertSame(1, $proj['summary']['required']);
 
         // Jawaban umum beranotasi sudah cukup untuk revisi pesan umum.
         // Baris manual legacy tanpa anotasi tidak ikut dikirim (aturan G1a
@@ -653,7 +667,13 @@ class FullReviewG1bTest extends TestCase
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $r1->id), array_merge([
             'tanggal_pengiriman' => now()->toDateString(),
             'riwayat_perbaikan' => [
-                ['anotasi_comment_id' => $a['id'], 'perbaikan' => 'Sudah diperbaiki secara umum.', 'status' => 'Sudah'],
+                [
+                    'anotasi_comment_id' => $a['id'],
+                    'perbaikan' => 'Sudah diperbaiki secara umum.',
+                    'status' => 'Sudah',
+                    'point_id' => (int) $generalRequest->point_id,
+                    'review_request_id' => (int) $generalRequest->id,
+                ],
             ],
         ], $this->versions($r1)))->assertOk();
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $r1->id), $this->versions($r1))->assertOk();
@@ -983,10 +1003,14 @@ class FullReviewG1bTest extends TestCase
         ])->assertOk();
 
         $published = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->get();
-        $this->assertCount(1, $published);
-        $this->assertSame(LogbookReviewRequest::KIND_INFORMATIF, $published->first()->kind);
-        $this->assertSame((int) $req2->point_id, (int) $published->first()->point_id);
-        $this->assertSame(0, $published->where('kind', LogbookReviewRequest::KIND_PERBAIKAN)->count());
+        $this->assertCount(2, $published);
+        $informatif = $published->where('kind', LogbookReviewRequest::KIND_INFORMATIF)->values();
+        $this->assertCount(1, $informatif);
+        $this->assertSame((int) $req2->point_id, (int) $informatif[0]->point_id);
+        $perbaikan = $published->where('kind', LogbookReviewRequest::KIND_PERBAIKAN)->values();
+        $this->assertCount(1, $perbaikan);
+        $this->assertNull($perbaikan[0]->source_comment_id, 'Permintaan perbaikan adalah pesan umum.');
+        $this->assertSame('Mohon lengkapi data, catatan tambahan ada di dokumen.', $perbaikan[0]->text_snapshot);
         $this->assertFalse($published->contains('point_id', $req1->point_id), 'Tinjau nanti tidak diterbitkan sebagai tugas.');
     }
 

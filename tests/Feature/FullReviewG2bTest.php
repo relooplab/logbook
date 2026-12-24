@@ -427,7 +427,15 @@ class FullReviewG2bTest extends TestCase
         $this->assertSame('blocked', $p2['verification']);
         $this->assertSame(1, $proj1['review']['blocked']);
         $this->assertTrue($proj1['review']['approval_blocked']);
-        $this->assertSame($proj2['review'], $proj1['review']);
+        $perViewerKeys = ['note_requests', 'request_count'];
+        $this->assertSame(
+            array_diff_key($proj2['review'], array_flip($perViewerKeys)),
+            array_diff_key($proj1['review'], array_flip($perViewerKeys))
+        );
+        $this->assertSame([], $proj1['review']['note_requests']);
+        $this->assertSame([], $proj2['review']['note_requests']);
+        $this->assertSame(1, $proj1['review']['request_count'], 'Hitungan milik dosen 1: satu perlu_perbaikan.');
+        $this->assertSame(0, $proj2['review']['request_count'], 'Hitungan milik dosen 2: tidak ada perlu_perbaikan.');
     }
 
     // ------------------------------------------------------------------ R1: penilaian & decision
@@ -996,7 +1004,12 @@ class FullReviewG2bTest extends TestCase
         $this->assertCount(1, $published);
         $this->assertSame($pMarked->id, (int) $published[0]->point_id);
         $this->assertSame(LogbookReviewRequest::KIND_PERBAIKAN, $published[0]->kind);
-        $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $general->id)->count(), 'Pesan umum tidak menerbitkan poin.');
+        $generalPublished = LogbookReviewRequest::where('logbook_entry_id', $general->id)->get();
+        $this->assertCount(1, $generalPublished, 'Pesan umum menjadi satu permintaan perbaikan umum.');
+        $this->assertSame(LogbookReviewRequest::KIND_PERBAIKAN, $generalPublished[0]->kind);
+        $this->assertSame(LogbookReviewRequest::STATUS_ACTIVE, $generalPublished[0]->status);
+        $this->assertNull($generalPublished[0]->source_comment_id);
+        $this->assertSame('Silakan perbaiki bagian yang ditandai dan lengkapi data.', $generalPublished[0]->text_snapshot);
         $this->assertSame(0, LogbookReviewRequest::where('logbook_entry_id', $stale->id)->count());
 
         // Notifikasi sekali per entri terproses (2 entri → 1 notif mahasiswa masing-masing).
@@ -1010,6 +1023,10 @@ class FullReviewG2bTest extends TestCase
             'feedback_dosen' => 'Tolong lengkapi pembahasan hasil dan simpulkan dengan jelas.',
         ])->assertRedirect()->assertSessionHas('bulk_review_results');
         $this->assertSame(LogbookEntry::STATUS_REVISI, $general2->fresh()->status);
+        $general2Published = LogbookReviewRequest::where('logbook_entry_id', $general2->id)->get();
+        $this->assertCount(1, $general2Published);
+        $this->assertNull($general2Published[0]->source_comment_id);
+        $this->assertSame('Tolong lengkapi pembahasan hasil dan simpulkan dengan jelas.', $general2Published[0]->text_snapshot);
     }
 
     public function test_halaman_review_bahan_menampilkan_pratinjau_dan_kontrol_batch(): void

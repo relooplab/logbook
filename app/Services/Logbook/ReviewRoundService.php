@@ -356,6 +356,178 @@ class ReviewRoundService
         throw ValidationException::withMessages(['riwayat_perbaikan' => self::COVERAGE_REQUIRED_MESSAGE]);
     }
 
+    // ------------------------------------------------------------ otomatis
+
+    /**
+     * Satu-satunya penentu catatan PDF reviewer yang otomatis menjadi
+     * permintaan perbaikan pada entri + putaran berjalan. Dipakai bersama
+     * oleh penerbitan (requestRevisi) dan proyeksi (note_requests).
+     *
+     * @return Collection<int, PdfComment>
+     */
+    public function autoRequestComments(LogbookEntry $entry, User $reviewer): Collection
+    {
+        $cycle = $this->cycle($entry);
+        $comments = PdfComment::with('user')
+            ->where('logbook_entry_id', $entry->id)
+            ->where('user_id', $reviewer->id)
+            ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
+            ->orderBy('id')
+            ->get();
+
+        $commentIds = $comments->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($commentIds === []) {
+            return collect();
+        }
+
+        $points = LogbookReviewPoint::whereIn('source_comment_id', $commentIds)
+            ->get(['id', 'source_comment_id']);
+        $pointSource = [];
+        foreach ($points as $point) {
+            $pointSource[(int) $point->id] = (int) $point->source_comment_id;
+        }
+
+        $blocked = [];
+        $assessments = LogbookReviewAssessment::where('logbook_entry_id', $entry->id)
+            ->where('cycle', $cycle)
+            ->where('reviewer_id', $reviewer->id)
+            ->get(['source_comment_id', 'point_id']);
+        foreach ($assessments as $assessment) {
+            if ($assessment->source_comment_id) {
+                $blocked[(int) $assessment->source_comment_id] = true;
+            }
+            if ($assessment->point_id && isset($pointSource[(int) $assessment->point_id])) {
+                $blocked[$pointSource[(int) $assessment->point_id]] = true;
+            }
+        }
+
+        $published = LogbookReviewRequest::where('logbook_entry_id', $entry->id)
+            ->get(['source_comment_id', 'point_id']);
+        foreach ($published as $request) {
+            if ($request->source_comment_id) {
+                $blocked[(int) $request->source_comment_id] = true;
+            }
+            if ($request->point_id && isset($pointSource[(int) $request->point_id])) {
+                $blocked[$pointSource[(int) $request->point_id]] = true;
+            }
+        }
+
+        return $comments->filter(function (PdfComment $comment) use ($entry, $blocked) {
+            $id = (int) $comment->id;
+            if (isset($blocked[$id])) {
+                return false;
+            }
+            if (! $this->isSourceCommentValidForEntry($comment, $entry)) {
+                return false;
+            }
+            if (! $comment->isOpen()) {
+                return false;
+            }
+
+            return trim((string) $comment->comment) !== '';
+        })->values();
+    }
+
+    private function pointForSourceComment(LogbookEntry $entry, PdfComment $sourceComment, User $reviewer): LogbookReviewPoint
+    {
+        $point = LogbookReviewPoint::where('mahasiswa_ta_id', $entry->mahasiswa_ta_id)
+            ->where('source_comment_id', $sourceComment->id)
+            ->first();
+        if (! $point) {
+            $point = LogbookReviewPoint::create([
+                'mahasiswa_ta_id' => $entry->mahasiswa_ta_id,
+                'origin_entry_id' => $entry->id,
+                'source_comment_id' => $sourceComment->id,
+                'created_by' => $reviewer->id,
+            ]);
+        } elseif (! $this->pointInThread($point, $entry)) {
+            throw ValidationException::withMessages(['source_comment_id' => self::POINT_INVALID_MESSAGE]);
+        }
+
+        return $point;
+    }
+
+    /**
+     * Catatan PDF yang lolos penentu dijadikan penilaian perlu_perbaikan
+     * (tanpa catatan) agar ikut diterbitkan lewat jalur penilaian yang ada.
+     */
+    public function createAutomaticAssessments(LogbookEntry $entry, User $reviewer, int $cycle): int
+    {
+        $created = 0;
+        foreach ($this->autoRequestComments($entry, $reviewer) as $comment) {
+            $point = $this->pointForSourceComment($entry, $comment, $reviewer);
+            LogbookReviewAssessment::firstOrCreate(
+                [
+                    'logbook_entry_id' => $entry->id,
+                    'cycle' => $cycle,
+                    'point_id' => $point->id,
+                    'reviewer_id' => $reviewer->id,
+                ],
+                [
+                    'review_request_id' => null,
+                    'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+                    'note' => null,
+                    'source_comment_id' => $comment->id,
+                ]
+            );
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * Bila belum ada permintaan perbaikan aktif pada entri + putaran itu,
+     * pesan umum dosen menjadi satu poin tanpa sumber dan satu permintaan.
+     */
+    public function publishGeneralRevisionRequest(LogbookEntry $entry, User $reviewer, string $feedback, int $cycle): ?LogbookReviewRequest
+    {
+        $hasActive = LogbookReviewRequest::where('logbook_entry_id', $entry->id)
+            ->where('cycle', $cycle)
+            ->where('kind', LogbookReviewRequest::KIND_PERBAIKAN)
+            ->where('status', LogbookReviewRequest::STATUS_ACTIVE)
+            ->exists();
+        if ($hasActive) {
+            return null;
+        }
+
+        $point = LogbookReviewPoint::create([
+            'mahasiswa_ta_id' => $entry->mahasiswa_ta_id,
+            'origin_entry_id' => $entry->id,
+            'source_comment_id' => null,
+            'created_by' => $reviewer->id,
+        ]);
+
+        $request = LogbookReviewRequest::create([
+            'point_id' => $point->id,
+            'mahasiswa_ta_id' => $entry->mahasiswa_ta_id,
+            'logbook_entry_id' => $entry->id,
+            'parent_entry_id' => $entry->parent_entry_id,
+            'jenis' => $entry->jenis,
+            'author_id' => $reviewer->id,
+            'author_name' => $reviewer->name,
+            'source_comment_id' => null,
+            'source_entry_id' => $entry->id,
+            'source_author_name' => null,
+            'source_file_version' => $this->evidence->currentFileVersion($entry),
+            'source_file_path' => $entry->lampiran_path,
+            'round' => (int) ($entry->revision_round ?? 0),
+            'cycle' => $cycle,
+            'kind' => LogbookReviewRequest::KIND_PERBAIKAN,
+            'status' => LogbookReviewRequest::STATUS_ACTIVE,
+            'text_snapshot' => $feedback,
+            'instruction' => null,
+            'page_number' => null,
+            'location' => null,
+            'published_at' => now(),
+        ]);
+
+        $entry->review_state_version = ((int) ($entry->review_state_version ?? 1)) + 1;
+        $entry->save();
+
+        return $request->fresh();
+    }
+
     // ------------------------------------------------------------ assessment
 
     /**
@@ -408,19 +580,7 @@ class ReviewRoundService
         }
 
         if (! $point && $sourceComment) {
-            $point = LogbookReviewPoint::where('mahasiswa_ta_id', $entry->mahasiswa_ta_id)
-                ->where('source_comment_id', $sourceComment->id)
-                ->first();
-            if (! $point) {
-                $point = LogbookReviewPoint::create([
-                    'mahasiswa_ta_id' => $entry->mahasiswa_ta_id,
-                    'origin_entry_id' => $entry->id,
-                    'source_comment_id' => $sourceComment->id,
-                    'created_by' => $reviewer->id,
-                ]);
-            } elseif (! $this->pointInThread($point, $entry)) {
-                throw ValidationException::withMessages(['source_comment_id' => self::POINT_INVALID_MESSAGE]);
-            }
+            $point = $this->pointForSourceComment($entry, $sourceComment, $reviewer);
         }
 
         if (! $point) {
@@ -761,6 +921,13 @@ class ReviewRoundService
             ->whereIn('logbook_entry_id', $visibleIds)
             ->orderBy('id')->get()->groupBy('point_id');
 
+        $decisionFeedbacks = LogbookReviewDecision::whereIn('logbook_entry_id', $visibleIds)
+            ->where('decision', LogbookReviewDecision::DECISION_REVISI)
+            ->get(['logbook_entry_id', 'cycle', 'feedback_snapshot'])
+            ->mapWithKeys(fn ($decision) => [
+                (int) $decision->logbook_entry_id.':'.(int) $decision->cycle => $decision->feedback_snapshot,
+            ]);
+
         // Penilaian internal terkait poin pada seluruh thread (untuk histori
         // verifikasi per poin); matriks persetujuan tetap hanya putaran aktif.
         $threadAssessments = LogbookReviewAssessment::whereIn('logbook_entry_id', array_keys($entries->all()))
@@ -793,6 +960,10 @@ class ReviewRoundService
             foreach ($requests as $request) {
                 $text = $request->text_snapshot;
                 $sourceInfo = $this->requestSourceInfo($request);
+                $decisionKey = (int) $request->logbook_entry_id.':'.(int) $request->cycle;
+                $isGeneral = empty($request->source_comment_id)
+                    && $decisionFeedbacks->has($decisionKey)
+                    && (string) ($decisionFeedbacks->get($decisionKey) ?? '') === (string) $text;
                 $requestPayloads[] = [
                     'id' => (int) $request->id,
                     'point_id' => (int) $request->point_id,
@@ -820,6 +991,7 @@ class ReviewRoundService
                     'published_at' => $request->published_at?->toIso8601String(),
                     'required' => $request->isActiveObligation() && $request->logbook_entry_id === ($sourceEntry?->id) && $request->cycle === ($sourceEntry ? $this->obligationCycle($entry, $sourceEntry) : 0),
                     'is_current_round' => $sourceEntry ? ((int) $request->logbook_entry_id === (int) $sourceEntry->id && (int) $request->cycle === $this->obligationCycle($entry, $sourceEntry)) : false,
+                    'is_general' => $isGeneral,
                 ];
             }
 
@@ -1116,6 +1288,21 @@ class ReviewRoundService
         ];
 
         if ($isReviewer) {
+            $noteRequests = [];
+            $requestCount = 0;
+            if ($entry->status === LogbookEntry::STATUS_SUBMITTED) {
+                $noteRequests = $this->autoRequestComments($entry, $viewer)->map(fn (PdfComment $comment) => [
+                    'comment_id' => (int) $comment->id,
+                    'page_number' => $comment->page_number !== null ? (int) $comment->page_number : null,
+                    'text' => (string) $comment->comment,
+                ])->values()->all();
+                $requestCount = LogbookReviewAssessment::where('logbook_entry_id', $entry->id)
+                    ->where('cycle', $cycle)
+                    ->where('reviewer_id', $viewer->id)
+                    ->where('decision', LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN)
+                    ->count() + count($noteRequests);
+            }
+
             $payload['review'] = [
                 'points' => $matrix['points'],
                 'accepted' => $matrix['accepted'],
@@ -1127,6 +1314,8 @@ class ReviewRoundService
                 'can_approve' => $matrix['blocked'] === 0 && $matrix['pending'] === 0,
                 'requires_confirmation' => $matrix['blocked'] === 0 && $matrix['pending'] > 0,
                 'approval_blocked' => $matrix['blocked'] > 0,
+                'note_requests' => $noteRequests,
+                'request_count' => $requestCount,
             ];
         }
 

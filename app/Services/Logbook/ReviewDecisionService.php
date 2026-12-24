@@ -163,7 +163,14 @@ class ReviewDecisionService
 
                 $feedback = (string) ($data['feedback_dosen'] ?? '');
                 $cycle = $this->rounds->cycle($entry);
+                // Catatan PDF reviewer yang belum dinilai otomatis menjadi
+                // penilaian perlu_perbaikan lalu diterbitkan jalur yang sama.
+                $this->rounds->createAutomaticAssessments($entry, $actor, $cycle);
                 $published = $this->rounds->publishFromAssessments($entry, $actor, $cycle);
+                $general = $this->rounds->publishGeneralRevisionRequest($entry, $actor, $feedback, $cycle);
+                if ($general) {
+                    $published[] = $general;
+                }
 
                 $newStateVersion = ((int) ($entry->review_state_version ?? 1)) + 1;
                 $applied = $this->transition->tryApply($entry, LogbookEntry::STATUS_REVISI, [
@@ -368,15 +375,19 @@ class ReviewDecisionService
                 }
 
                 $freshRevisi = $entry->fresh();
+                $cycle = $this->rounds->cycle($freshRevisi);
                 // Keputusan approved lama tetap immutable; reopenRevisi
                 // mencatat keputusan baru pada siklus baru.
                 LogbookReviewDecision::create([
                     'logbook_entry_id' => $freshRevisi->id,
                     'reviewer_id' => $actor->id,
-                    'cycle' => $this->rounds->cycle($freshRevisi),
+                    'cycle' => $cycle,
                     'decision' => LogbookReviewDecision::DECISION_REVISI,
                     'feedback_snapshot' => $feedback,
                 ]);
+                $freshRevisi = $this->rounds->publishGeneralRevisionRequest($freshRevisi, $actor, $feedback, $cycle) !== null
+                    ? $freshRevisi->fresh()
+                    : $freshRevisi;
 
                 return $this->outcome(self::RESULT_OK, $freshRevisi, 200, 'Entri dibuka kembali dan dikembalikan untuk revisi.', [
                     'entry' => $freshRevisi,
