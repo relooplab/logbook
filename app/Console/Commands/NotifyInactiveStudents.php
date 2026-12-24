@@ -51,7 +51,7 @@ class NotifyInactiveStudents extends Command
                 continue;
             }
 
-            // Tanggal aktivitas terakhir.
+            // Tanggal aktivitas terakhir untuk email mahasiswa (definisi tetap).
             $lastEntry = LogbookEntry::where('mahasiswa_ta_id', $ta->id)
                 ->orderByDesc('created_at')
                 ->first();
@@ -68,11 +68,24 @@ class NotifyInactiveStudents extends Command
                 $appUrl,
             ));
 
+            // Salinan ke pembimbing 1 hanya memakai entri yang bukan draf.
+            $visibleLastEntry = LogbookEntry::where('mahasiswa_ta_id', $ta->id)
+                ->excludeUnsentDrafts()
+                ->orderByDesc('created_at')
+                ->first();
+            $visibleLastDate = $visibleLastEntry?->created_at?->translatedFormat('d M Y');
+            $visibleInactiveDays = $visibleLastEntry
+                ? (int) $visibleLastEntry->created_at->diffInDays(now())
+                : (int) $ta->created_at?->diffInDays(now()) ?? $weeks * 7;
+            $copy = $visibleLastEntry
+                ? "Ini adalah salinan untuk pembimbing.\n\nMahasiswa {$ta->mahasiswa->name} ({$ta->mahasiswa->nim}) tidak ada aktivitas bimbingan sejak {$visibleLastDate} ({$visibleInactiveDays} hari). Fase TA saat ini: {$ta->faseLabel()}."
+                : "Ini adalah salinan untuk pembimbing.\n\nMahasiswa {$ta->mahasiswa->name} ({$ta->mahasiswa->nim}) belum memiliki entri bimbingan yang terkirim. Fase TA saat ini: {$ta->faseLabel()}.";
+
             // CC pembimbing 1 via Mail raw (agar satu email menyertakan CC).
             if ($ta->pembimbing1) {
                 Mail::raw(
-                    "Ini adalah salinan untuk pembimbing.\n\nMahasiswa {$ta->mahasiswa->name} ({$ta->mahasiswa->nim}) tidak ada aktivitas bimbingan sejak {$lastDate} ({$inactiveDays} hari). Fase TA saat ini: {$ta->faseLabel()}.",
-                    function ($message) use ($ta, $appUrl) {
+                    $copy,
+                    function ($message) use ($ta) {
                         $message->to($ta->pembimbing1->email)
                             ->subject('[Logbook] Salinan: Mahasiswa tidak aktif bimbingan');
                     }

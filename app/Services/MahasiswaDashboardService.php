@@ -116,8 +116,9 @@ class MahasiswaDashboardService
             }
         }
 
-        // Item "masa depan" sesi berikutnya (selalu di paling bawah).
-        $next = $ta ? $ta->entries()->where('jenis', LogbookEntry::JENIS_LOGBOOK)->count() + 1 : 1;
+        // Item "masa depan" sesi berikutnya (selalu di paling bawah),
+        // dihitung dari entri yang diterima (sudah difilter sesuai peran).
+        $next = $ta ? collect($entries)->where('jenis', LogbookEntry::JENIS_LOGBOOK)->count() + 1 : 1;
         $last = $entries->first();
         $daysSince = $last ? (int) $last->created_at->diffInDays(now()) : null;
         $items[] = [
@@ -136,15 +137,13 @@ class MahasiswaDashboardService
 
     public function buildHeatmap(?MahasiswaTa $ta, $entries): array
     {
-        $counts = [];
-        if ($ta) {
-            $counts = $ta->entries()
-                ->selectRaw('date(created_at) as d, count(*) as c')
-                ->groupBy('d')
-                ->pluck('c', 'd')
-                ->map(fn ($c) => (int) $c)
-                ->toArray();
-        }
+        // Hitung dari entri yang diterima (sudah difilter sesuai peran),
+        // bukan query ulang semua entri program.
+        $counts = collect($entries)
+            ->filter(fn ($e) => $e->created_at !== null)
+            ->groupBy(fn ($e) => $e->created_at->toDateString())
+            ->map(fn ($group) => $group->count())
+            ->all();
 
         // 7 kolom x ~52 minggu (12 bulan).
         $weeks = [];

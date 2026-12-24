@@ -8,6 +8,7 @@ use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
 use App\Models\User;
 use App\Notifications\WeeklyDigestNotification;
+use App\Support\DosenRoster;
 use Illuminate\Console\Command;
 
 class SendWeeklyDigest extends Command
@@ -32,17 +33,24 @@ class SendWeeklyDigest extends Command
                 ->pluck('id');
 
             $waiting = LogbookEntry::whereIn('mahasiswa_ta_id', $taIds)
-                ->where('status', LogbookEntry::STATUS_SUBMITTED)->count();
+                ->where('status', LogbookEntry::STATUS_SUBMITTED)
+                ->excludeUnsentDrafts()
+                ->count();
 
             $redCount = 0;
             $taRows = MahasiswaTa::whereIn('id', $taIds)->get();
             foreach ($taRows as $ta) {
-                if ($ta->regularity_status === 'red') $redCount++;
+                if (DosenRoster::regularityFor($ta)['status'] === 'red') {
+                    $redCount++;
+                }
             }
 
-            $unresolvedComments = PdfComment::whereIn('logbook_entry_id', function ($q) use ($taIds) {
-                $q->select('id')->from('logbook_entries')->whereIn('mahasiswa_ta_id', $taIds);
-            })->whereIn('resolution_status', [PdfComment::STATUS_OPEN, PdfComment::STATUS_ADDRESSED])->count();
+            $unresolvedComments = PdfComment::whereIn(
+                'logbook_entry_id',
+                LogbookEntry::whereIn('mahasiswa_ta_id', $taIds)
+                    ->excludeUnsentDrafts()
+                    ->select('id')
+            )->whereIn('resolution_status', [PdfComment::STATUS_OPEN, PdfComment::STATUS_ADDRESSED])->count();
 
             $dosen->notify(new WeeklyDigestNotification(
                 "Digest mingguan Anda:\n• {$waiting} entri menunggu review\n• {$redCount} mahasiswa status merah\n• {$unresolvedComments} komentar PDF belum direspons",

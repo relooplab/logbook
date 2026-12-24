@@ -9,8 +9,12 @@ use App\Models\Message;
 use App\Models\PdfComment;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
+use App\Notifications\InactivityReminderNotification;
+use App\Notifications\WeeklyDigestNotification;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
@@ -559,5 +563,222 @@ class DosenTidakMelihatDrafTest extends TestCase
 
         $excel = $this->actingAs($this->dosen1)->get(route('logbook.export.excel', $this->ta));
         $excel->assertOk();
+    }
+
+    public function test_definisi_draf_dan_scope_sepakat_untuk_semua_kombinasi(): void
+    {
+        $matrix = [];
+
+        foreach (LogbookEntry::STATUSES as $status) {
+            foreach (LogbookEntry::JENISES as $jenis) {
+                foreach ([null, now()] as $submittedAt) {
+                    $entry = LogbookEntry::create([
+                        'mahasiswa_ta_id' => $this->ta->id,
+                        'jenis' => $jenis,
+                        'status' => $status,
+                        'submitted_at' => $submittedAt,
+                        'topik' => 'Matriks '.$status.' '.$jenis.' '.($submittedAt ? 'terkirim' : 'kosong'),
+                        'progres_kendala' => 'Uji matriks definisi draf.',
+                    ]);
+
+                    $expectedDraft = $submittedAt === null
+                        && ($status === LogbookEntry::STATUS_DRAFT
+                            || ($status === LogbookEntry::STATUS_REVISION_IN_PROGRESS && $jenis === LogbookEntry::JENIS_REVISI));
+                    $expectedEditable = $submittedAt === null
+                        && in_array($status, [LogbookEntry::STATUS_DRAFT, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true);
+
+                    $matrix[] = [$entry, $expectedDraft, $expectedEditable];
+                }
+            }
+        }
+
+        $visibleIds = LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)
+            ->excludeUnsentDrafts()
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        foreach ($matrix as [$entry, $expectedDraft, $expectedEditable]) {
+            $label = $entry->status.'/'.$entry->jenis.'/'.($entry->submitted_at ? 'isi' : 'kosong');
+            $this->assertSame($expectedDraft, $entry->isUnsentDraft(), 'isUnsentDraft salah untuk '.$label);
+            $this->assertSame(! $expectedDraft, in_array((int) $entry->id, $visibleIds, true), 'scopeExcludeUnsentDrafts tidak sepakat untuk '.$label);
+            $this->assertSame($expectedEditable, $entry->isEditable(), 'isEditable salah untuk '.$label);
+        }
+
+        // Induk terkunci oleh anak revisi tetap tidak bisa diedit.
+        $lockedParent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => null,
+            'topik' => 'Induk terkunci.',
+        ]);
+        LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $lockedParent->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'status' => LogbookEntry::STATUS_DRAFT,
+            'submitted_at' => null,
+            'topik' => 'Anak draf.',
+        ]);
+        $this->assertFalse($lockedParent->fresh()->isEditable());
+    }
+
+    public function test_induk_lama_tetap_tampil_di_quick_review_dan_detail_setelah_revisi_anak_dikirim(): void
+    {
+        $legacyParent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 6,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Induk lama yang pernah ditinjau',
+            'progres_kendala' => 'Induk lama revision_in_progress.',
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => null,
+            'feedback_dosen' => 'UMPAN_BALIK_INDUK_LAMA_TETAP_TERLIHAT',
+        ]);
+
+        $legacyParent->comments()->create([
+            'user_id' => $this->dosen3->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'KOMENTAR_INDUK_LAMA_TETAP_TERLIHAT',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $child = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $legacyParent->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Revisi anak sudah dikirim',
+            'progres_kendala' => 'Anak revisi terkirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+
+        foreach ($this->dosenPembaca() as $dosen) {
+            foreach ([
+                route('logbook.show', $legacyParent),
+                route('logbook.show', $child),
+                route('quick-review.index', ['item' => $child->id]),
+            ] as $url) {
+                $response = $this->actingAs($dosen)->get($url)->assertOk();
+                $response->assertSee('UMPAN_BALIK_INDUK_LAMA_TETAP_TERLIHAT')
+                    ->assertSee('KOMENTAR_INDUK_LAMA_TETAP_TERLIHAT');
+            }
+        }
+    }
+
+    public function test_heatmap_dan_sesi_berikutnya_dihitung_dari_entri_terlihat(): void
+    {
+        $today = now()->toDateString();
+
+        $dosenView = $this->actingAs($this->dosen1)->get(route('mahasiswa-ta.show', $this->ta))->assertOk();
+        $dosenToday = collect($dosenView->viewData('heatmap'))->flatten(1)->firstWhere('date', $today);
+        $this->assertSame(5, $dosenToday['count']);
+        $dosenFuture = collect($dosenView->viewData('timeline'))->firstWhere('type', 'future');
+        $this->assertStringStartsWith('Sesi 4 ', $dosenFuture['label']);
+
+        foreach ([$this->mhs, $this->admin] as $viewer) {
+            $response = $this->actingAs($viewer)->get(route('mahasiswa-ta.show', $this->ta))->assertOk();
+            $todayCell = collect($response->viewData('heatmap'))->flatten(1)->firstWhere('date', $today);
+            $this->assertSame(7, $todayCell['count']);
+            $future = collect($response->viewData('timeline'))->firstWhere('type', 'future');
+            $this->assertStringStartsWith('Sesi 5 ', $future['label']);
+        }
+    }
+
+    public function test_digest_mingguan_dosen_tidak_menghitung_draf(): void
+    {
+        LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)
+            ->update(['tanggal_bimbingan' => now()->subDays(60)->toDateString()]);
+        LogbookEntry::whereKey($this->draftLogbook->id)
+            ->update(['tanggal_bimbingan' => now()->toDateString()]);
+
+        $this->artisan('ta:weekly-digest')->assertSuccessful();
+
+        $notifications = Notification::sent($this->dosen1, WeeklyDigestNotification::class);
+        $this->assertCount(1, $notifications);
+        $message = $notifications->first()->message;
+        $this->assertStringContainsString('• 2 entri menunggu review', $message);
+        $this->assertStringContainsString('• 1 mahasiswa status merah', $message);
+        $this->assertStringContainsString('• 0 komentar PDF belum direspons', $message);
+
+        Notification::assertSentTo($this->mhs, WeeklyDigestNotification::class, function (WeeklyDigestNotification $notification) {
+            return str_contains($notification->message, 'Status bimbingan: Green');
+        });
+    }
+
+    public function test_salinan_pengingat_pembimbing_menghitung_hari_dari_entri_terkirim(): void
+    {
+        $sentAt = now()->subDays(60);
+        $draftAt = now()->subDays(30);
+        LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)->update(['created_at' => $sentAt]);
+        LogbookEntry::whereKey([$this->draftLogbook->id, $this->draftRevisi->id])->update(['created_at' => $draftAt]);
+
+        $rawMessages = [];
+        Event::listen(MessageSending::class, function (MessageSending $event) use (&$rawMessages) {
+            $rawMessages[] = $event->message;
+        });
+
+        $this->artisan('ta:notify-inactive')->assertSuccessful();
+
+        $sentDate = $sentAt->translatedFormat('d M Y');
+        $draftDate = $draftAt->translatedFormat('d M Y');
+
+        Notification::assertSentTo($this->mhs, InactivityReminderNotification::class, function (InactivityReminderNotification $notification) use ($draftDate) {
+            return $notification->inactiveDays === '30' && $notification->lastActivityDate === $draftDate;
+        });
+
+        $copies = collect($rawMessages)
+            ->map(fn ($message) => (string) $message->getTextBody())
+            ->filter(fn ($text) => str_contains($text, $this->mhs->name) && str_contains($text, 'salinan untuk pembimbing'))
+            ->values();
+        $this->assertCount(1, $copies);
+        $copy = $copies->first();
+        $this->assertStringContainsString('sejak '.$sentDate.' (60 hari)', $copy);
+        $this->assertStringNotContainsString('sejak '.$draftDate, $copy);
+
+        // Tanpa entri terkirim: salinan pembimbing tetap wajar dan tidak memakai tanggal draf.
+        $rawMessages = [];
+        $oldDraftAt = now()->subDays(40);
+        $draftOnlyMhs = $this->makeUser('Mahasiswa Belum Kirim '.substr(md5(uniqid('', true)), 0, 6), 'mahasiswa');
+        $draftOnlyTa = MahasiswaTa::create([
+            'user_id' => $draftOnlyMhs->id,
+            'jenis' => MahasiswaTa::JENIS_TA,
+            'pembimbing_1_id' => $this->dosen1->id,
+            'judul_ta' => 'Judul Draf Lama '.substr(md5(uniqid('', true)), 0, 6),
+            'status_ta' => MahasiswaTa::STATUS_AKTIF,
+            'fase' => 'proposal',
+            'target_sesi' => 7,
+        ]);
+        $draftOnly = LogbookEntry::create([
+            'mahasiswa_ta_id' => $draftOnlyTa->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK,
+            'sesi_ke' => 1,
+            'tanggal_bimbingan' => $oldDraftAt->toDateString(),
+            'topik' => 'Draf lama satu-satunya.',
+            'progres_kendala' => 'Belum pernah dikirim.',
+            'status' => LogbookEntry::STATUS_DRAFT,
+            'submitted_at' => null,
+        ]);
+        LogbookEntry::whereKey($draftOnly->id)->update(['created_at' => $oldDraftAt]);
+
+        $this->artisan('ta:notify-inactive')->assertSuccessful();
+
+        $copiesWithoutSent = collect($rawMessages)
+            ->map(fn ($message) => (string) $message->getTextBody())
+            ->filter(fn ($text) => str_contains($text, $draftOnlyMhs->name) && str_contains($text, 'salinan untuk pembimbing'))
+            ->values();
+        $this->assertCount(1, $copiesWithoutSent);
+        $copyWithoutSent = $copiesWithoutSent->first();
+        $this->assertStringNotContainsString($oldDraftAt->translatedFormat('d M Y'), $copyWithoutSent);
+        $this->assertStringNotContainsString('draf', mb_strtolower($copyWithoutSent));
+        $this->assertStringContainsString('belum memiliki entri bimbingan yang terkirim', $copyWithoutSent);
     }
 }

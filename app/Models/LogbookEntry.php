@@ -208,26 +208,34 @@ class LogbookEntry extends Model
     }
 
     /**
-     * Draf belum dikirim: submitted_at kosong DAN status draft atau
-     * revision_in_progress. Satu-satunya definisi yang dipakai policy,
-     * daftar/ringkasan dosen, view, dan notifikasi.
+     * Draf belum dikirim: submitted_at kosong DAN status draft, atau status
+     * revision_in_progress khusus jenis revisi. Sama dengan aturan induk sah
+     * RevisionChain::isValidParent(). Induk lama berjenis logbook berstatus
+     * revision_in_progress dengan submitted_at kosong BUKAN draf.
      */
     public function isUnsentDraft(): bool
     {
         return $this->submitted_at === null
-            && in_array($this->status, [self::STATUS_DRAFT, self::STATUS_REVISION_IN_PROGRESS], true);
+            && ($this->status === self::STATUS_DRAFT
+                || ($this->status === self::STATUS_REVISION_IN_PROGRESS && $this->jenis === self::JENIS_REVISI));
     }
 
     /**
      * Scope kebalikan isUnsentDraft(): keluarkan draf belum dikirim dari
      * query daftar/ringkasan yang dibaca dosen. Entri revision_in_progress
-     * dengan submitted_at terisi tetap lolos (sudah pernah dikirim).
+     * dengan submitted_at terisi atau berjenis logbook (induk lama) tetap lolos.
      */
     public function scopeExcludeUnsentDrafts(Builder $query): Builder
     {
         return $query->where(function (Builder $q) {
             $q->whereNotNull('submitted_at')
-                ->orWhereNotIn('status', [self::STATUS_DRAFT, self::STATUS_REVISION_IN_PROGRESS]);
+                ->orWhereNotIn('status', [self::STATUS_DRAFT, self::STATUS_REVISION_IN_PROGRESS])
+                ->orWhere(function (Builder $q) {
+                    $q->where('status', self::STATUS_REVISION_IN_PROGRESS)
+                        ->where(function (Builder $q) {
+                            $q->whereNull('jenis')->orWhere('jenis', '!=', self::JENIS_REVISI);
+                        });
+                });
         });
     }
 
@@ -238,9 +246,18 @@ class LogbookEntry extends Model
      */
     public function isEditable(): bool
     {
-        // Draft biasa, atau draft revisi anak yang belum pernah di-submit
-        // (status revision_in_progress dengan submitted_at masih kosong).
-        return $this->isUnsentDraft() && ! $this->isLockedByActiveRevision();
+        if ($this->submitted_at !== null) {
+            return false;
+        }
+
+        if ($this->isLockedByActiveRevision()) {
+            return false;
+        }
+
+        // Hak edit tidak bergantung pada definisi draf dosen: semua entri
+        // berstatus draft / revision_in_progress yang belum terkirim dapat diedit.
+        return $this->status === self::STATUS_DRAFT
+            || $this->status === self::STATUS_REVISION_IN_PROGRESS;
     }
 
     /**
