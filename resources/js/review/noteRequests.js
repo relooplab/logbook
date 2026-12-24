@@ -191,3 +191,63 @@ export function approveConfirmationState(review) {
     needsConfirmation: pendingCount > 0 || noteRequests.length > 0,
   };
 }
+
+export const PROJECTION_RELOAD_MESSAGE =
+  'Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.';
+
+/**
+ * Rencana Setujui dari proyeksi yang baru dimuat ulang (bukan closure lama).
+ * `null`/tanpa review berarti muat ulang gagal: jangan menyetujui.
+ */
+export function approveStartPlan(projection) {
+  const review = projection && typeof projection === 'object' ? projection.review : null;
+  if (!review || typeof review !== 'object') {
+    return { ok: false, reason: 'reload_failed', message: 'Gagal memuat data terbaru. Coba lagi.' };
+  }
+  if (review.approval_blocked) {
+    return {
+      ok: true,
+      action: 'blocked',
+      blockingIds: (review.blocking_point_ids || []).map(Number),
+      review,
+    };
+  }
+  const state = review.requires_confirmation
+    ? 'confirmation'
+    : (review.can_approve ? 'ready' : 'unavailable');
+  const confirmState = approveConfirmationState(review);
+  if (state === 'confirmation' || confirmState.requiresNoteConfirm) {
+    return {
+      ok: true,
+      action: 'confirm',
+      pendingIds: state === 'confirmation'
+        ? (review.pending_point_ids || []).map(Number)
+        : [],
+      count: state === 'confirmation'
+        ? Number(review.pending ?? confirmState.pendingCount ?? 0)
+        : 0,
+      noteRequests: confirmState.requiresNoteConfirm ? confirmState.noteRequests : [],
+      review,
+    };
+  }
+  return { ok: true, action: 'approve', review };
+}
+
+/** Notice anotasi hanya dihapus bila id-nya sama dengan catatan yang berubah. */
+export function clearSavedAnnotationNoticeFor(notice, id) {
+  if (!notice) return null;
+  return sameId(notice.id, id) ? null : notice;
+}
+
+/** Tandai notice sudah tersimpan sebagai Catatan saja agar tidak dikirim ulang. */
+export function markSavedAnnotationNotice(notice, id) {
+  if (!notice || !sameId(notice.id, id)) return notice;
+  return { ...notice, saved: true };
+}
+
+/** Draf poin baru hanya boleh dikosongkan bila isi saat ini sama dengan payload terkirim. */
+export function shouldClearNewPointAfterSave(current, sent) {
+  if (!current || !sent) return false;
+  return String(current.decision ?? '') === String(sent.decision ?? '')
+    && String(current.note ?? '').trim() === String(sent.note ?? '').trim();
+}

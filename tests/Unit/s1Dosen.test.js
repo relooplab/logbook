@@ -6,13 +6,18 @@ import {
   NOTE_ONLY_LABEL,
   NOTE_REQUEST_LABEL,
   GREEN_REVISI_GENERAL_HINT,
+  PROJECTION_RELOAD_MESSAGE,
   annotationNoteState,
   approveConfirmationState,
+  approveStartPlan,
+  clearSavedAnnotationNoticeFor,
+  markSavedAnnotationNotice,
   noteRequestsFrom,
   noteStatePayload,
   requestCountFrom,
   revisionRequestItems,
   revisiDialogModel,
+  shouldClearNewPointAfterSave,
 } from '../../resources/js/review/noteRequests.js';
 
 const entrySubmitted = { id: 10, status: 'submitted' };
@@ -203,4 +208,86 @@ test('konfirmasi Setujui membaca note_requests milik viewer dan konfirmasi poin 
   assert.equal(noNotes.noteCount, 0);
   assert.equal(noNotes.requiresNoteConfirm, false);
   assert.deepEqual(noteRequestsFrom({ note_requests: null }), []);
+});
+
+test('Setujui memakai proyeksi terbaru dan menolak saat muat ulang gagal', () => {
+  const failed = approveStartPlan(null);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.reason, 'reload_failed');
+  assert.match(failed.message, /Coba lagi/);
+  assert.equal(approveStartPlan({}).ok, false);
+  assert.equal(approveStartPlan({ review: null }).ok, false);
+
+  // State lokal lama kosong tidak dipakai: note_requests dari proyeksi baru memaksa dialog.
+  const fresh = approveStartPlan({
+    review: {
+      can_approve: true,
+      requires_confirmation: false,
+      pending: 0,
+      pending_point_ids: [],
+      note_requests: [{ comment_id: 81, page_number: 3, text: 'Catatan tab kedua.' }],
+    },
+  });
+  assert.equal(fresh.ok, true);
+  assert.equal(fresh.action, 'confirm');
+  assert.deepEqual(fresh.pendingIds, []);
+  assert.equal(fresh.count, 0);
+  assert.equal(fresh.noteRequests.length, 1);
+  assert.equal(fresh.noteRequests[0].comment_id, 81);
+
+  const confirmPending = approveStartPlan({
+    review: {
+      can_approve: false,
+      requires_confirmation: true,
+      pending: 2,
+      pending_point_ids: [4, 5],
+      note_requests: [{ comment_id: 82, page_number: 1, text: 'Catatan.' }],
+    },
+  });
+  assert.equal(confirmPending.action, 'confirm');
+  assert.deepEqual(confirmPending.pendingIds, [4, 5]);
+  assert.equal(confirmPending.count, 2);
+  assert.equal(confirmPending.noteRequests.length, 1);
+
+  const blocked = approveStartPlan({
+    review: {
+      approval_blocked: true,
+      blocking_point_ids: [9],
+      note_requests: [],
+    },
+  });
+  assert.equal(blocked.action, 'blocked');
+  assert.deepEqual(blocked.blockingIds, [9]);
+
+  const ready = approveStartPlan({
+    review: { can_approve: true, requires_confirmation: false, note_requests: [] },
+  });
+  assert.equal(ready.action, 'approve');
+  assert.equal(PROJECTION_RELOAD_MESSAGE, 'Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
+});
+
+test('notice anotasi hanya dibersihkan atau ditandai untuk id yang cocok', () => {
+  const notice = { id: 12, text: 'Catatan.' };
+  assert.equal(clearSavedAnnotationNoticeFor(null, 12), null);
+  assert.equal(clearSavedAnnotationNoticeFor(notice, 12), null);
+  assert.equal(clearSavedAnnotationNoticeFor(notice, '12'), null);
+  const other = { id: 13, text: 'Lain.' };
+  assert.equal(clearSavedAnnotationNoticeFor(notice, 13), notice);
+  assert.equal(clearSavedAnnotationNoticeFor(other, 12), other);
+
+  const marked = markSavedAnnotationNotice(notice, 12);
+  assert.equal(marked.saved, true);
+  assert.equal(marked.text, 'Catatan.');
+  assert.notEqual(marked, notice);
+  assert.equal(notice.saved, undefined);
+  assert.equal(markSavedAnnotationNotice(notice, 13), notice);
+  assert.equal(markSavedAnnotationNotice(null, 12), null);
+});
+
+test('draf poin hanya dikosongkan bila isi saat ini sama dengan yang dikirim', () => {
+  const sent = { decision: 'perlu_perbaikan', note: '  Perbaiki tabel.  ' };
+  assert.equal(shouldClearNewPointAfterSave({ decision: 'perlu_perbaikan', note: 'Perbaiki tabel.' }, sent), true);
+  assert.equal(shouldClearNewPointAfterSave({ decision: 'perlu_perbaikan', note: 'Perbaiki tabel. Tambah.' }, sent), false);
+  assert.equal(shouldClearNewPointAfterSave({ decision: 'catatan', note: 'Perbaiki tabel.' }, sent), false);
+  assert.equal(shouldClearNewPointAfterSave(null, sent), false);
 });

@@ -130,11 +130,15 @@ import {
 } from './review/notesModel.js';
 import {
   ANNOTATION_SAVED_NOTICE,
+  PROJECTION_RELOAD_MESSAGE,
   annotationNoteState,
-  approveConfirmationState,
+  approveStartPlan,
+  clearSavedAnnotationNoticeFor,
+  markSavedAnnotationNotice,
   noteRequestsFrom,
   noteStatePayload,
   revisiDialogModel,
+  shouldClearNewPointAfterSave,
 } from './review/noteRequests.js';
 import { lastPointKey } from './student/shortcuts.js';
 
@@ -518,7 +522,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [noteStateBusyId, setNoteStateBusyId] = useState(null);
   const [newPoint, setNewPoint] = useState({ decision: 'perlu_perbaikan', note: '' });
   const [newPointError, setNewPointError] = useState(null);
+  const [newPointBusy, setNewPointBusy] = useState(false);
   const [annotationBusy, setAnnotationBusy] = useState(false);
+  const [approvePreparing, setApprovePreparing] = useState(false);
 
   const [dialog, setDialog] = useState(null);
   const [navIntent, setNavIntent] = useState(null);
@@ -574,6 +580,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
   draftConflictRef.current = draftConflict;
   const draftRequestBusyRef = useRef(false);
   const timedOutDraftRef = useRef(null);
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+  const newPointRef = useRef(newPoint);
+  newPointRef.current = newPoint;
+  const annotationSavePromiseRef = useRef(null);
+  const approvePreparingRef = useRef(false);
+  const decisionBusyRef = useRef(false);
+  const newPointBusyRef = useRef(false);
+  const savedAnnotationBusyRef = useRef(false);
 
   const onAnnotationDirtyChange = useCallback((dirty) => {
     const next = dirty === true;
@@ -943,41 +958,56 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   // --------------------------------------------------------------- anotasi -> poin baru
-  const createReviewAnnotation = useCallback(async (selection, commentText) => {
+  const createReviewAnnotation = useCallback((selection, commentText) => {
     const text = String(commentText || '').trim();
-    if (!text) return false;
-    setAnnotationBusy(true);
-    setNewPointError(null);
-    const corrected = correctAreaSelection(selection, utilsRefs.current[entryId]?.getViewer?.());
-    const payload = buildPayloadFromSelection(entryId, 'draft', corrected, text);
-    const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
-    const { res, data } = await fetchJson(urls.storeComment, {
-      method: 'POST',
-      body: JSON.stringify({
-        file_type: 'draft',
-        payload,
-        comment: text,
-        content_version: Number(entry.content_version || 1),
-        file_version: Number(entry.file_version || 1),
-        operation_id: `g2b-review-${entryId}-${page}-${Date.now()}`,
-      }),
+    if (!text) return Promise.resolve(false);
+    const run = (async () => {
+      setAnnotationBusy(true);
+      setNewPointError(null);
+      setProjectionNotice(null);
+      try {
+        const corrected = correctAreaSelection(selection, utilsRefs.current[entryId]?.getViewer?.());
+        const payload = buildPayloadFromSelection(entryId, 'draft', corrected, text);
+        const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
+        const { res, data } = await fetchJson(urls.storeComment, {
+          method: 'POST',
+          body: JSON.stringify({
+            file_type: 'draft',
+            payload,
+            comment: text,
+            content_version: Number(entry.content_version || 1),
+            file_version: Number(entry.file_version || 1),
+            operation_id: `g2b-review-${entryId}-${page}-${Date.now()}`,
+          }),
+        });
+        setAnnotationBusy(false);
+        if (!res.ok || !data?.id) {
+          setNewPointError(data?.message || 'Gagal menyimpan anotasi pada PDF.');
+          return false;
+        }
+        if (data.content_version) setEntry((prev) => ({ ...prev, content_version: data.content_version }));
+        // Formulir poin tidak dibuka otomatis dan tidak dihitung draf belum
+        // tersimpan; cukup pemberitahuan dengan dua pilihan aksi.
+        setSavedAnnotationNotice({ id: Number(data.id), text });
+        setSavedAnnotationError(null);
+        setPendingAnnotation(null);
+        setNewPointError(null);
+        setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+        loadComments();
+        const projection = await refreshProjection();
+        if (!projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+        return true;
+      } catch (e) {
+        setAnnotationBusy(false);
+        setNewPointError('Gagal menyimpan anotasi pada PDF.');
+        return false;
+      }
+    })();
+    annotationSavePromiseRef.current = run;
+    run.finally(() => {
+      if (annotationSavePromiseRef.current === run) annotationSavePromiseRef.current = null;
     });
-    setAnnotationBusy(false);
-    if (!res.ok || !data?.id) {
-      setNewPointError(data?.message || 'Gagal menyimpan anotasi pada PDF.');
-      return false;
-    }
-    if (data.content_version) setEntry((prev) => ({ ...prev, content_version: data.content_version }));
-    // Formulir poin tidak dibuka otomatis dan tidak dihitung draf belum
-    // tersimpan; cukup pemberitahuan dengan dua pilihan aksi.
-    setSavedAnnotationNotice({ id: Number(data.id), text });
-    setSavedAnnotationError(null);
-    setPendingAnnotation(null);
-    setNewPointError(null);
-    setNewPoint({ decision: 'perlu_perbaikan', note: '' });
-    loadComments();
-    await refreshProjection();
-    return true;
+    return run;
   }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments, refreshProjection]);
 
   const openPointFormForNotice = useCallback((notice) => {
@@ -990,9 +1020,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   const saveAnnotationAsNote = useCallback(async (notice) => {
-    if (!notice?.id || savedAnnotationBusy) return false;
+    if (!notice?.id || notice.saved || savedAnnotationBusyRef.current) return false;
+    savedAnnotationBusyRef.current = true;
     setSavedAnnotationBusy(true);
     setSavedAnnotationError(null);
+    setProjectionNotice(null);
     const payload = noteStatePayload(
       { id: notice.id, comment: notice.text },
       'note',
@@ -1017,14 +1049,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setToken(adopted.review_token);
       setStateVersion(adopted.review_state_version);
       setNewPoint({ decision: 'perlu_perbaikan', note: '' });
-      await refreshProjection();
+      const projection = await refreshProjection();
       loadComments();
-      setSavedAnnotationNotice((prev) => (prev && Number(prev.id) === Number(notice.id) ? null : prev));
+      if (!projection) {
+        setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+        setSavedAnnotationNotice((prev) => markSavedAnnotationNotice(prev, notice.id));
+        return true;
+      }
+      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, notice.id));
       return true;
     } finally {
+      savedAnnotationBusyRef.current = false;
       setSavedAnnotationBusy(false);
     }
-  }, [savedAnnotationBusy, urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
+  }, [urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   const toggleAnnotationNoteState = useCallback(async (annotation, targetState) => {
     if (!annotation?.id || !urls.assessments) return false;
@@ -1054,8 +1092,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
       tokenRef.current = adopted.review_token;
       setToken(adopted.review_token);
       setStateVersion(adopted.review_state_version);
+      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
       const projection = await refreshProjection();
-      if (!projection) setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
+      if (!projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
       loadComments();
       return true;
     } finally {
@@ -1064,36 +1103,47 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   const saveNewPoint = useCallback(async () => {
-    if (!pendingAnnotation) return;
-    const check = validateAssessment(newPoint);
+    if (!pendingAnnotation || newPointBusyRef.current) return;
+    const currentPoint = newPointRef.current || newPoint;
+    const check = validateAssessment(currentPoint);
     if (!check.ok) {
       setNewPointError(check.message);
       return;
     }
+    const sentPoint = { decision: currentPoint.decision, note: currentPoint.note };
     const payload = buildAssessmentPayload({
-      decision: newPoint.decision,
-      note: newPoint.note,
+      decision: sentPoint.decision,
+      note: sentPoint.note,
       sourceCommentId: pendingAnnotation.id,
     }, tokenRef.current);
+    newPointBusyRef.current = true;
+    setNewPointBusy(true);
     setNewPointError(null);
-    const { res, data } = await fetchJson(urls.assessments, { method: 'POST', body: JSON.stringify(payload) });
-    if (res.status === 409) {
-      await handleConflict(data);
-      setNewPointError(data?.message || 'Keadaan review berubah — data server dimuat ulang.');
-      return;
+    try {
+      const { res, data } = await fetchJson(urls.assessments, { method: 'POST', body: JSON.stringify(payload) });
+      if (res.status === 409) {
+        await handleConflict(data);
+        setNewPointError(data?.message || 'Keadaan review berubah — data server dimuat ulang.');
+        return;
+      }
+      if (!res.ok || !data?.ok) {
+        setNewPointError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan poin baru.');
+        return;
+      }
+      const adopted = adoptAssessmentResult({ review_token: tokenRef.current, review_state_version: stateVersion }, data);
+      tokenRef.current = adopted.review_token;
+      setToken(adopted.review_token);
+      setStateVersion(adopted.review_state_version);
+      if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
+        setPendingAnnotation(null);
+        setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+      }
+      await refreshProjection();
+      loadComments();
+    } finally {
+      newPointBusyRef.current = false;
+      setNewPointBusy(false);
     }
-    if (!res.ok || !data?.ok) {
-      setNewPointError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan poin baru.');
-      return;
-    }
-    const adopted = adoptAssessmentResult({ review_token: tokenRef.current, review_state_version: stateVersion }, data);
-    tokenRef.current = adopted.review_token;
-    setToken(adopted.review_token);
-    setStateVersion(adopted.review_state_version);
-    setPendingAnnotation(null);
-    setNewPoint({ decision: 'perlu_perbaikan', note: '' });
-    await refreshProjection();
-    loadComments();
   }, [pendingAnnotation, newPoint, fetchJson, urls.assessments, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   // --------------------------------------------------------------- keputusan
@@ -1121,7 +1171,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
     }
     setDecisionError(outcome.message);
     const refreshed = await refreshProjection();
-    const currentReview = refreshed?.review ?? review;
+    const currentReview = refreshed?.review ?? reviewRef.current ?? review;
+    reviewRef.current = currentReview;
     if (outcome.error === 'confirmation_required') {
       const pendingIds = outcome.pendingPointIds || [];
       const pendingCount = outcome.pendingCount;
@@ -1143,15 +1194,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [finishSuccess, stateVersion, refreshProjection, review]);
 
   const postDecision = useCallback(async (url, payload) => {
+    if (decisionBusyRef.current) return;
+    decisionBusyRef.current = true;
     setDecisionBusy(true);
     setDecisionError(null);
-    const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify(payload) });
-    setDecisionBusy(false);
-    await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
+    try {
+      const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify(payload) });
+      await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
+    } finally {
+      decisionBusyRef.current = false;
+      setDecisionBusy(false);
+    }
   }, [fetchJson, handleDecisionOutcome]);
 
   const sendApprove = useCallback(() => {
-    const built = approvePayload({ review, token: tokenRef.current, feedback: approveFeedback });
+    const currentReview = reviewRef.current ?? review;
+    const built = approvePayload({ review: currentReview, token: tokenRef.current, feedback: approveFeedback });
     if (!built.ok) {
       setDecisionError(built.message);
       if (built.reason === 'blocked') {
@@ -1161,7 +1219,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           type: 'confirm',
           pendingIds: built.pendingPointIds || [],
           count: built.pendingCount,
-          noteRequests: noteRequestsFrom(review),
+          noteRequests: noteRequestsFrom(currentReview),
         });
       }
       return;
@@ -1170,7 +1228,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [review, approveFeedback, postDecision, urls.approve]);
 
   const sendConfirmApprove = useCallback(() => {
-    const built = approvePayload({ review, token: tokenRef.current, confirmed: true, feedback: approveFeedback });
+    const currentReview = reviewRef.current ?? review;
+    const built = approvePayload({ review: currentReview, token: tokenRef.current, confirmed: true, feedback: approveFeedback });
     if (!built.ok) {
       // Mis. state berubah menjadi blocked: tampilkan pesan dan perbarui/tutup dialog.
       setDecisionError(built.message);
@@ -1181,7 +1240,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           type: 'confirm',
           pendingIds: built.pendingPointIds || [],
           count: built.pendingCount,
-          noteRequests: noteRequestsFrom(review),
+          noteRequests: noteRequestsFrom(currentReview),
         });
       } else {
         setDialog(null);
@@ -1217,26 +1276,55 @@ function ReviewWorkspaceApp({ initialConfig }) {
     run();
   }, [unsavedDraftIds]);
 
-  const startApprove = useCallback(() => {
-    const state = approvalState(review);
-    if (state === 'blocked') {
-      setDialog({ type: 'blocked', blockingIds: (review?.blocking_point_ids || []).map(Number) });
-      return;
+  const startApprove = useCallback(async () => {
+    if (approvePreparingRef.current || decisionBusyRef.current) return;
+    const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : document.querySelector('[data-decision="approve"]');
+    approvePreparingRef.current = true;
+    setApprovePreparing(true);
+    setDecisionError(null);
+    try {
+      // Tunggu penyimpanan anotasi yang masih berjalan sebelum memuat proyeksi.
+      while (annotationSavePromiseRef.current) {
+        const pending = annotationSavePromiseRef.current;
+        try {
+          await pending;
+        } catch (e) {
+          // Hasil muat ulang proyeksi di bawah tetap menentukan keputusan.
+        }
+        if (annotationSavePromiseRef.current === pending) annotationSavePromiseRef.current = null;
+      }
+      const fresh = await refreshProjection();
+      const plan = approveStartPlan(fresh);
+      if (!plan.ok) {
+        setDecisionError(plan.message);
+        return;
+      }
+      reviewRef.current = plan.review;
+      if (plan.action === 'blocked') {
+        if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
+        setDialog({ type: 'blocked', blockingIds: plan.blockingIds });
+        return;
+      }
+      // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
+      // dikirim digabung menjadi satu dialog (tidak beruntun).
+      if (plan.action === 'confirm') {
+        if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
+        setDialog({
+          type: 'confirm',
+          pendingIds: plan.pendingIds,
+          count: plan.count,
+          noteRequests: plan.noteRequests,
+        });
+        return;
+      }
+      guardUnsavedDrafts('approve', sendApprove);
+    } finally {
+      approvePreparingRef.current = false;
+      setApprovePreparing(false);
     }
-    const confirmState = approveConfirmationState(review);
-    // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
-    // dikirim digabung menjadi satu dialog (tidak beruntun).
-    if (state === 'confirmation' || confirmState.requiresNoteConfirm) {
-      setDialog({
-        type: 'confirm',
-        pendingIds: state === 'confirmation' ? (review?.pending_point_ids || []).map(Number) : [],
-        count: state === 'confirmation' ? Number(review?.pending ?? confirmState.pendingCount ?? 0) : 0,
-        noteRequests: confirmState.requiresNoteConfirm ? confirmState.noteRequests : [],
-      });
-      return;
-    }
-    guardUnsavedDrafts('approve', sendApprove);
-  }, [review, guardUnsavedDrafts, sendApprove]);
+  }, [refreshProjection, guardUnsavedDrafts, sendApprove]);
 
   const confirmApprove = useCallback(() => {
     guardUnsavedDrafts('confirm', sendConfirmApprove);
@@ -1735,7 +1823,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         applyReconcileComments(loaded);
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
-        else setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
+        else setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+        setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, id));
         if (persisted) return true;
         setCommentActionError(noteFailureMessage(data?.message, false));
         return false;
@@ -1750,6 +1839,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         resolutionStatus: status || a.resolutionStatus,
         resolved: data?.is_resolved ?? (status === 'resolved'),
       } : a)));
+      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, id));
       loadComments();
       await refreshProjection();
       return true;
@@ -1783,6 +1873,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       });
     }
     setAnnotations((prev) => prev.filter((a) => Number(a.id) !== Number(id)));
+    setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, id));
     noteDrafts.clear(id);
     setActiveKey((prev) => (prev === annotationSelectionKey(id) ? null : prev));
     window.requestAnimationFrame(() => {
@@ -2479,7 +2570,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const hasNoteConfirm = dialog.type === 'confirm'
       && Array.isArray(dialog.noteRequests) && dialog.noteRequests.length > 0;
     if (dialog.type !== 'delete-note' || !dialogReturnRef.current) {
-      dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+      if (active || !dialogReturnRef.current) dialogReturnRef.current = active;
     }
     const timer = window.setTimeout(() => {
       const el = dialogRef.current;
@@ -2513,8 +2607,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }
       } else if (fromDraftConflict && (!origin || origin === document.body || !origin.isConnected)) {
         reopenRef.current?.focus?.({ preventScroll: true });
-      } else {
-        origin?.focus?.({ preventScroll: true });
+      } else if (origin && origin.isConnected) {
+        origin.focus?.({ preventScroll: true });
       }
     };
   }, [dialog]);
@@ -2571,26 +2665,28 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-saved-annotation-notice>
           <p className="text-xs font-semibold text-text-primary">{ANNOTATION_SAVED_NOTICE}</p>
           <p className="mt-1 break-words text-xs text-text-secondary">{savedAnnotationNotice.text}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              data-annotation-only
-              disabled={savedAnnotationBusy}
-              onClick={() => saveAnnotationAsNote(savedAnnotationNotice)}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              {savedAnnotationBusy ? 'Menyimpan…' : 'Catatan saja'}
-            </button>
-            <button
-              type="button"
-              data-annotation-assess
-              disabled={savedAnnotationBusy}
-              onClick={() => openPointFormForNotice(savedAnnotationNotice)}
-              className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              Atur penilaian
-            </button>
-          </div>
+          {!savedAnnotationNotice.saved && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                data-annotation-only
+                disabled={savedAnnotationBusy}
+                onClick={() => saveAnnotationAsNote(savedAnnotationNotice)}
+                className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                {savedAnnotationBusy ? 'Menyimpan…' : 'Catatan saja'}
+              </button>
+              <button
+                type="button"
+                data-annotation-assess
+                disabled={savedAnnotationBusy}
+                onClick={() => openPointFormForNotice(savedAnnotationNotice)}
+                className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                Atur penilaian
+              </button>
+            </div>
+          )}
           {savedAnnotationError && (
             <p role="alert" data-annotation-notice-error className="mt-1 text-[11px] text-status-danger">{savedAnnotationError}</p>
           )}
@@ -2605,9 +2701,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
               <button
                 key={d}
                 type="button"
+                disabled={newPointBusy}
                 aria-pressed={newPoint.decision === d}
                 onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
-                className={`rounded-md px-2 py-1 text-xs font-semibold ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
+                className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-50 ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
               >
                 {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
               </button>
@@ -2620,17 +2717,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
             id="new-point-note"
             rows={2}
             maxLength={2000}
+            disabled={newPointBusy}
             value={newPoint.note}
             onChange={(e) => setNewPoint((prev) => ({ ...prev, note: e.target.value }))}
-            className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+            className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" disabled={annotationBusy} onClick={saveNewPoint}
+            <button type="button" disabled={annotationBusy || newPointBusy} onClick={saveNewPoint}
+              aria-busy={newPointBusy || undefined}
               className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
               Simpan poin
             </button>
-            <button type="button" onClick={() => { setPendingAnnotation(null); setNewPointError(null); setNewPoint({ decision: 'perlu_perbaikan', note: '' }); }}
-              className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">
+            <button type="button" disabled={newPointBusy}
+              onClick={() => { setPendingAnnotation(null); setNewPointError(null); setNewPoint({ decision: 'perlu_perbaikan', note: '' }); }}
+              className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50">
               Batal
             </button>
           </div>
@@ -2666,7 +2766,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <button
           type="button"
           data-decision="approve"
-          disabled={decisionBusy || state === 'unavailable'}
+          disabled={decisionBusy || approvePreparing || state === 'unavailable'}
+          aria-busy={approvePreparing || undefined}
           onClick={startApprove}
           title={approveHint}
           aria-label={approveHint}
@@ -3399,7 +3500,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   {confirmDialogNotes.length > 0 ? (
                     <>
-                      <button type="button" data-confirm-back autoFocus onClick={() => setDialog(null)}
+                      <button type="button" data-confirm-back onClick={() => setDialog(null)}
                         className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                         Kembali
                       </button>
