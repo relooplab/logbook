@@ -128,6 +128,14 @@ import {
   pointLinkedAnnotationId,
   pointSelectionKey,
 } from './review/notesModel.js';
+import {
+  ANNOTATION_SAVED_NOTICE,
+  annotationNoteState,
+  approveConfirmationState,
+  noteRequestsFrom,
+  noteStatePayload,
+  revisiDialogModel,
+} from './review/noteRequests.js';
 import { lastPointKey } from './student/shortcuts.js';
 
 const NATIVE = 100;
@@ -504,6 +512,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [compareOpen, setCompareOpen] = useState(false);
   const [docReadyTick, setDocReadyTick] = useState(0);
   const [pendingAnnotation, setPendingAnnotation] = useState(null);
+  const [savedAnnotationNotice, setSavedAnnotationNotice] = useState(null);
+  const [savedAnnotationBusy, setSavedAnnotationBusy] = useState(false);
+  const [savedAnnotationError, setSavedAnnotationError] = useState(null);
+  const [noteStateBusyId, setNoteStateBusyId] = useState(null);
   const [newPoint, setNewPoint] = useState({ decision: 'perlu_perbaikan', note: '' });
   const [newPointError, setNewPointError] = useState(null);
   const [annotationBusy, setAnnotationBusy] = useState(false);
@@ -956,11 +968,100 @@ function ReviewWorkspaceApp({ initialConfig }) {
       return false;
     }
     if (data.content_version) setEntry((prev) => ({ ...prev, content_version: data.content_version }));
-    setPendingAnnotation({ id: Number(data.id), text });
+    // Formulir poin tidak dibuka otomatis dan tidak dihitung draf belum
+    // tersimpan; cukup pemberitahuan dengan dua pilihan aksi.
+    setSavedAnnotationNotice({ id: Number(data.id), text });
+    setSavedAnnotationError(null);
+    setPendingAnnotation(null);
+    setNewPointError(null);
     setNewPoint({ decision: 'perlu_perbaikan', note: '' });
     loadComments();
+    await refreshProjection();
     return true;
-  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments]);
+  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments, refreshProjection]);
+
+  const openPointFormForNotice = useCallback((notice) => {
+    if (!notice) return;
+    setSavedAnnotationNotice(null);
+    setSavedAnnotationError(null);
+    setNewPointError(null);
+    setPendingAnnotation({ id: notice.id, text: notice.text });
+    setNewPoint({ decision: 'perlu_perbaikan', note: notice.text });
+  }, []);
+
+  const saveAnnotationAsNote = useCallback(async (notice) => {
+    if (!notice?.id || savedAnnotationBusy) return false;
+    setSavedAnnotationBusy(true);
+    setSavedAnnotationError(null);
+    const payload = noteStatePayload(
+      { id: notice.id, comment: notice.text },
+      'note',
+      tokenRef.current,
+    );
+    try {
+      const { res, data } = await fetchJson(urls.assessments, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 409) {
+        await handleConflict(data);
+        setSavedAnnotationError(data?.message || 'Keadaan review berubah — data server dimuat ulang.');
+        return false;
+      }
+      if (!res.ok || !data?.ok) {
+        setSavedAnnotationError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan catatan.');
+        return false;
+      }
+      const adopted = adoptAssessmentResult({ review_token: tokenRef.current, review_state_version: stateVersion }, data);
+      tokenRef.current = adopted.review_token;
+      setToken(adopted.review_token);
+      setStateVersion(adopted.review_state_version);
+      setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+      await refreshProjection();
+      loadComments();
+      setSavedAnnotationNotice((prev) => (prev && Number(prev.id) === Number(notice.id) ? null : prev));
+      return true;
+    } finally {
+      setSavedAnnotationBusy(false);
+    }
+  }, [savedAnnotationBusy, urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
+
+  const toggleAnnotationNoteState = useCallback(async (annotation, targetState) => {
+    if (!annotation?.id || !urls.assessments) return false;
+    const note = String(annotation.comment ?? '').trim();
+    if (!note) {
+      setCommentActionError('Teks catatan kosong tidak dapat dinilai.');
+      return false;
+    }
+    setNoteStateBusyId(annotation.id);
+    setCommentActionError(null);
+    setProjectionNotice(null);
+    const payload = noteStatePayload(annotation, targetState, tokenRef.current);
+    try {
+      const { res, data } = await fetchJson(urls.assessments, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 409) {
+        await handleConflict(data, data?.message);
+        return false;
+      }
+      if (!res.ok || !data?.ok) {
+        setCommentActionError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal mengubah keadaan catatan.');
+        return false;
+      }
+      const adopted = adoptAssessmentResult({ review_token: tokenRef.current, review_state_version: stateVersion }, data);
+      tokenRef.current = adopted.review_token;
+      setToken(adopted.review_token);
+      setStateVersion(adopted.review_state_version);
+      const projection = await refreshProjection();
+      if (!projection) setProjectionNotice('Ringkasan belum diperbarui; muat ulang halaman untuk memperbarui ringkasan.');
+      loadComments();
+      return true;
+    } finally {
+      setNoteStateBusyId(null);
+    }
+  }, [urls.assessments, fetchJson, handleConflict, stateVersion, refreshProjection, loadComments]);
 
   const saveNewPoint = useCallback(async () => {
     if (!pendingAnnotation) return;
@@ -990,6 +1091,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setToken(adopted.review_token);
     setStateVersion(adopted.review_state_version);
     setPendingAnnotation(null);
+    setNewPoint({ decision: 'perlu_perbaikan', note: '' });
     await refreshProjection();
     loadComments();
   }, [pendingAnnotation, newPoint, fetchJson, urls.assessments, handleConflict, stateVersion, refreshProjection, loadComments]);
@@ -1018,14 +1120,27 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setStateVersion(adopted.review_state_version);
     }
     setDecisionError(outcome.message);
-    await refreshProjection();
+    const refreshed = await refreshProjection();
+    const currentReview = refreshed?.review ?? review;
     if (outcome.error === 'confirmation_required') {
-      setDialog({ type: 'confirm', pendingIds: outcome.pendingPointIds, count: outcome.pendingCount });
+      const pendingIds = outcome.pendingPointIds || [];
+      const pendingCount = outcome.pendingCount;
+      const notes = noteRequestsFrom({
+        ...(currentReview || {}),
+        ...(pendingCount != null ? { pending: pendingCount } : {}),
+        ...(pendingIds.length ? { pending_point_ids: pendingIds } : {}),
+      });
+      setDialog({
+        type: 'confirm',
+        pendingIds,
+        count: pendingCount,
+        noteRequests: notes,
+      });
     } else if (outcome.error === 'blocked') {
       setDialog({ type: 'blocked', blockingIds: outcome.blockingPointIds });
     }
     // Semua 409/403 tetap di item yang sama; tidak ada pindah otomatis.
-  }, [finishSuccess, stateVersion, refreshProjection]);
+  }, [finishSuccess, stateVersion, refreshProjection, review]);
 
   const postDecision = useCallback(async (url, payload) => {
     setDecisionBusy(true);
@@ -1042,7 +1157,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (built.reason === 'blocked') {
         setDialog({ type: 'blocked', blockingIds: built.blockingPointIds || [] });
       } else if (built.reason === 'confirmation_required') {
-        setDialog({ type: 'confirm', pendingIds: built.pendingPointIds || [], count: built.pendingCount });
+        setDialog({
+          type: 'confirm',
+          pendingIds: built.pendingPointIds || [],
+          count: built.pendingCount,
+          noteRequests: noteRequestsFrom(review),
+        });
       }
       return;
     }
@@ -1057,7 +1177,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (built.reason === 'blocked') {
         setDialog({ type: 'blocked', blockingIds: built.blockingPointIds || [] });
       } else if (built.reason === 'confirmation_required') {
-        setDialog({ type: 'confirm', pendingIds: built.pendingPointIds || [], count: built.pendingCount });
+        setDialog({
+          type: 'confirm',
+          pendingIds: built.pendingPointIds || [],
+          count: built.pendingCount,
+          noteRequests: noteRequestsFrom(review),
+        });
       } else {
         setDialog(null);
       }
@@ -1098,8 +1223,16 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDialog({ type: 'blocked', blockingIds: (review?.blocking_point_ids || []).map(Number) });
       return;
     }
-    if (state === 'confirmation') {
-      setDialog({ type: 'confirm', pendingIds: (review?.pending_point_ids || []).map(Number), count: review?.pending });
+    const confirmState = approveConfirmationState(review);
+    // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
+    // dikirim digabung menjadi satu dialog (tidak beruntun).
+    if (state === 'confirmation' || confirmState.requiresNoteConfirm) {
+      setDialog({
+        type: 'confirm',
+        pendingIds: state === 'confirmation' ? (review?.pending_point_ids || []).map(Number) : [],
+        count: state === 'confirmation' ? Number(review?.pending ?? confirmState.pendingCount ?? 0) : 0,
+        noteRequests: confirmState.requiresNoteConfirm ? confirmState.noteRequests : [],
+      });
       return;
     }
     guardUnsavedDrafts('approve', sendApprove);
@@ -2200,6 +2333,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
     () => points.filter((p) => ['perlu_perbaikan', 'catatan'].includes(p.own_assessment?.decision)).length,
     [points],
   );
+  const revisiModel = useMemo(
+    () => revisiDialogModel({ review, points, annotations }),
+    [review, points, annotations],
+  );
 
   const selectionTip = (
     <SelectionTip onSave={createReviewAnnotation} onDirtyChange={onAnnotationDirtyChange} />
@@ -2339,6 +2476,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
     focusConflictUseRef.current = false;
     const fromDraftConflict = dialog.type === 'revisi' && dialogFromDraftConflictRef.current;
     dialogFromDraftConflictRef.current = false;
+    const hasNoteConfirm = dialog.type === 'confirm'
+      && Array.isArray(dialog.noteRequests) && dialog.noteRequests.length > 0;
     if (dialog.type !== 'delete-note' || !dialogReturnRef.current) {
       dialogReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
@@ -2346,6 +2485,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const el = dialogRef.current;
       if (!el) return;
       const focusable = (focusConflictUse && el.querySelector('[data-draft-use-server]'))
+        || (hasNoteConfirm && el.querySelector('[data-confirm-back]'))
         || el.querySelector('textarea, button, input, select, [tabindex]');
       focusable?.focus?.({ preventScroll: true });
     }, 0);
@@ -2425,47 +2565,80 @@ function ReviewWorkspaceApp({ initialConfig }) {
     </div>
   );
 
-  const pointFlowNotice = pendingAnnotation ? (
-    <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-new-point-panel>
-      <p className="text-xs font-semibold text-text-primary">Poin baru dari anotasi Anda</p>
-      <p className="mt-1 text-xs text-text-secondary">Teks anotasi: {pendingAnnotation.text}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Jenis poin baru">
-        {['perlu_perbaikan', 'catatan'].map((d) => (
-          <button
-            key={d}
-            type="button"
-            aria-pressed={newPoint.decision === d}
-            onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
-            className={`rounded-md px-2 py-1 text-xs font-semibold ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
-          >
-            {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
-          </button>
-        ))}
-      </div>
-      <label htmlFor="new-point-note" className="mt-2 block text-[11px] text-text-secondary">
-        Catatan / instruksi (wajib) — Tinjau nanti tidak menerbitkan tugas.
-      </label>
-      <textarea
-        id="new-point-note"
-        rows={2}
-        maxLength={2000}
-        value={newPoint.note}
-        onChange={(e) => setNewPoint((prev) => ({ ...prev, note: e.target.value }))}
-        className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
-      />
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <button type="button" disabled={annotationBusy} onClick={saveNewPoint}
-          className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
-          Simpan poin
-        </button>
-        <button type="button" onClick={() => { setPendingAnnotation(null); setNewPointError(null); }}
-          className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">
-          Batal
-        </button>
-      </div>
-      {newPointError && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointError}</p>}
-    </div>
-  ) : null;
+  const pointFlowNotice = (
+    <>
+      {savedAnnotationNotice && !pendingAnnotation && (
+        <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-saved-annotation-notice>
+          <p className="text-xs font-semibold text-text-primary">{ANNOTATION_SAVED_NOTICE}</p>
+          <p className="mt-1 break-words text-xs text-text-secondary">{savedAnnotationNotice.text}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              data-annotation-only
+              disabled={savedAnnotationBusy}
+              onClick={() => saveAnnotationAsNote(savedAnnotationNotice)}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              {savedAnnotationBusy ? 'Menyimpan…' : 'Catatan saja'}
+            </button>
+            <button
+              type="button"
+              data-annotation-assess
+              disabled={savedAnnotationBusy}
+              onClick={() => openPointFormForNotice(savedAnnotationNotice)}
+              className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              Atur penilaian
+            </button>
+          </div>
+          {savedAnnotationError && (
+            <p role="alert" data-annotation-notice-error className="mt-1 text-[11px] text-status-danger">{savedAnnotationError}</p>
+          )}
+        </div>
+      )}
+      {pendingAnnotation && (
+        <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-new-point-panel>
+          <p className="text-xs font-semibold text-text-primary">Poin baru dari anotasi Anda</p>
+          <p className="mt-1 text-xs text-text-secondary">Teks anotasi: {pendingAnnotation.text}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Jenis poin baru">
+            {['perlu_perbaikan', 'catatan'].map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={newPoint.decision === d}
+                onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
+                className={`rounded-md px-2 py-1 text-xs font-semibold ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
+              >
+                {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="new-point-note" className="mt-2 block text-[11px] text-text-secondary">
+            Catatan / instruksi (wajib) — Tinjau nanti tidak menerbitkan tugas.
+          </label>
+          <textarea
+            id="new-point-note"
+            rows={2}
+            maxLength={2000}
+            value={newPoint.note}
+            onChange={(e) => setNewPoint((prev) => ({ ...prev, note: e.target.value }))}
+            className="mt-1 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+          />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" disabled={annotationBusy} onClick={saveNewPoint}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+              Simpan poin
+            </button>
+            <button type="button" onClick={() => { setPendingAnnotation(null); setNewPointError(null); setNewPoint({ decision: 'perlu_perbaikan', note: '' }); }}
+              className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold">
+              Batal
+            </button>
+          </div>
+          {newPointError && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointError}</p>}
+        </div>
+      )}
+    </>
+  );
 
   // Bilah keputusan (dipakai saat ruang anotasi ditutup = kembali ke review ringkas).
   const decisionBar = (
@@ -2505,10 +2678,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
           type="button"
           data-decision="revisi"
           disabled={decisionBusy}
+          aria-label={`Minta Revisi (${revisiModel.count} permintaan)`}
           onClick={() => { setDecisionError(null); setDialog({ type: 'revisi' }); }}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <Send className="h-3.5 w-3.5" /> Minta Revisi
+          <Send className="h-3.5 w-3.5" /> Minta Revisi (<span data-request-count>{revisiModel.count}</span>)
         </button>
         <button
           type="button"
@@ -2814,21 +2988,53 @@ function ReviewWorkspaceApp({ initialConfig }) {
           buildFeedbackUrl={null}
           permissions={notePermissions}
           cardProps={(a) => (isNoteLocked(lockedNotes, a?.id) ? { 'data-note-locked': '1' } : {})}
-          renderCardExtra={lockedNotes.length > 0 ? (a) => (
-            isNoteLocked(lockedNotes, a?.id) ? (
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-status-danger" data-note-lock={a.id}>
-                <span>{LOCKED_NOTE_MESSAGE}</span>
-                <button
-                  type="button"
-                  data-tool="reload-locked-note"
-                  onClick={() => loadComments()}
-                  className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
-                >
-                  Muat ulang catatan
-                </button>
-              </div>
-            ) : null
-          ) : undefined}
+          renderCardExtra={(a) => {
+            const locked = lockedNotes.length > 0 && isNoteLocked(lockedNotes, a?.id);
+            const stateInfo = annotationNoteState(a, {
+              review,
+              points,
+              viewerId: config.viewerId,
+              entry,
+              canReview: canReviewNotes,
+            });
+            if (!locked && !stateInfo) return null;
+            const stateBusy = noteStateBusyId != null && String(noteStateBusyId) === String(a?.id);
+            return (
+              <>
+                {locked && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-status-danger" data-note-lock={a.id}>
+                    <span>{LOCKED_NOTE_MESSAGE}</span>
+                    <button
+                      type="button"
+                      data-tool="reload-locked-note"
+                      onClick={() => loadComments()}
+                      className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Muat ulang catatan
+                    </button>
+                  </div>
+                )}
+                {stateInfo && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]" data-note-state-for={a.id}>
+                    <button
+                      type="button"
+                      data-note-state-toggle={stateInfo.state}
+                      data-note-state-label={stateInfo.label}
+                      disabled={locked || stateBusy}
+                      aria-label={`Keadaan catatan: ${stateInfo.label}. Klik untuk menukar menjadi ${stateInfo.targetLabel}.`}
+                      onClick={() => toggleAnnotationNoteState(a, stateInfo.targetState)}
+                      className="min-h-8 inline-flex flex-wrap items-center gap-1 rounded-md border border-border bg-bg-panel px-2 py-1 text-left font-semibold text-text-primary disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <span data-note-state={stateInfo.state}>{stateInfo.label}</span>
+                      <span className="font-normal text-text-secondary">
+                        · {stateBusy ? 'Menyimpan…' : `Tukar ke: ${stateInfo.targetLabel}`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          }}
           emptyHint="Belum ada catatan anotasi pada entri ini."
           noteDrafts={sidebarNoteDrafts}
           busy={noteBusy}
@@ -2994,6 +3200,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
     spreadDisabled: comparePaneVisible,
     spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
   });
+  const confirmDialogNotes = dialog?.type === 'confirm' && Array.isArray(dialog.noteRequests)
+    ? dialog.noteRequests
+    : [];
+  const confirmDialogPendingCount = dialog?.type === 'confirm'
+    ? Number(dialog.count ?? dialog.pendingIds?.length ?? 0)
+    : 0;
 
   return (
     <>
@@ -3142,7 +3354,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   <button type="button" onClick={() => { setDialog(null); const first = (dialog.blockingIds || [])[0]; const p = points.find((x) => Number(x.point_id) === Number(first)); if (p) selectPoint(p); }}
                     className="whitespace-nowrap rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white">Tinjau ulang poin</button>
                   <button type="button" onClick={() => setDialog({ type: 'revisi' })}
-                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi</button>
+                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi ({revisiModel.count})</button>
                   <button type="button" onClick={() => setDialog(null)}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Tutup</button>
                 </div>
@@ -3152,27 +3364,60 @@ function ReviewWorkspaceApp({ initialConfig }) {
             {dialog.type === 'confirm' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Konfirmasi Persetujuan</h3>
-                <p className="text-sm text-text-secondary">
-                  Masih ada {Number(dialog.count ?? dialog.pendingIds?.length ?? 0)} poin belum ditinjau atau ditunda.
-                  Menyetujui sekarang berarti poin tersebut <strong>tidak</strong> ditandai diterima satu per satu.
-                </p>
-                <ul className="list-disc pl-5 text-xs text-text-secondary">
-                  {(dialog.pendingIds || []).map((id) => {
-                    const p = points.find((x) => Number(x.point_id) === Number(id));
-                    return <li key={id}>Poin #{id}{p?.text ? `: ${p.text}` : ''}</li>;
-                  })}
-                </ul>
+                {confirmDialogPendingCount > 0 && (
+                  <p className="text-sm text-text-secondary">
+                    Masih ada {confirmDialogPendingCount} poin belum ditinjau atau ditunda.
+                    Menyetujui sekarang berarti poin tersebut <strong>tidak</strong> ditandai diterima satu per satu.
+                  </p>
+                )}
+                {(dialog.pendingIds || []).length > 0 && (
+                  <ul className="list-disc pl-5 text-xs text-text-secondary">
+                    {(dialog.pendingIds || []).map((id) => {
+                      const p = points.find((x) => Number(x.point_id) === Number(id));
+                      return <li key={id}>Poin #{id}{p?.text ? `: ${p.text}` : ''}</li>;
+                    })}
+                  </ul>
+                )}
+                {confirmDialogNotes.length > 0 && (
+                  <>
+                    <p className="text-sm text-text-secondary" data-confirm-notes>
+                      Ada <strong>{confirmDialogNotes.length}</strong> catatan yang belum pernah dikirim ke mahasiswa dan akan ditutup bila Anda menyetujui entri ini.
+                    </p>
+                    <ul className="list-disc pl-5 text-xs text-text-secondary">
+                      {confirmDialogNotes.map((note, idx) => (
+                        <li key={note.comment_id ?? idx}>
+                          Hal. {note.page_number != null ? note.page_number : '—'} — {note.text || 'Tanpa teks'}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 <label htmlFor="approve-feedback" className="text-xs text-text-secondary">Pesan untuk mahasiswa (opsional)</label>
                 <textarea id="approve-feedback" rows={2} maxLength={5000} value={approveFeedback}
                   onChange={(e) => setApproveFeedback(e.target.value)}
                   className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
-                    className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-                    Ya, setujui tanpa meninjau {Number(dialog.count ?? dialog.pendingIds?.length ?? 0)} poin
-                  </button>
-                  <button type="button" onClick={() => setDialog(null)}
-                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                  {confirmDialogNotes.length > 0 ? (
+                    <>
+                      <button type="button" data-confirm-back autoFocus onClick={() => setDialog(null)}
+                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                        Kembali
+                      </button>
+                      <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
+                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                        Tetap setujui
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
+                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                        Ya, setujui tanpa meninjau {confirmDialogPendingCount} poin
+                      </button>
+                      <button type="button" onClick={() => setDialog(null)}
+                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                    </>
+                  )}
                 </div>
               </>
             )}
@@ -3180,6 +3425,26 @@ function ReviewWorkspaceApp({ initialConfig }) {
             {dialog.type === 'revisi' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Minta Revisi</h3>
+                <div className="rounded-lg border border-border bg-bg-panel p-2.5 text-xs" data-revisi-request-summary>
+                  <p className="font-semibold text-text-primary">
+                    Permintaan yang akan dikirim: <span data-revisi-request-count>{revisiModel.count}</span>
+                  </p>
+                  {revisiModel.items.length > 0 ? (
+                    <ul className="mt-1 list-disc pl-4 text-text-secondary">
+                      {revisiModel.items.map((item, idx) => (
+                        <li key={item.key ?? idx} data-revisi-request-item>
+                          Hal. {item.page_number != null ? item.page_number : '—'} — {item.text || 'Tanpa teks'}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-text-secondary" data-revisi-empty>
+                      {revisiModel.zero
+                        ? revisiModel.explanation
+                        : 'Permintaan berasal dari penilaian poin Anda.'}
+                    </p>
+                  )}
+                </div>
                 <p className="text-xs text-text-secondary">
                   Hanya poin berstatus Perlu perbaikan/Catatan milik Anda yang diterbitkan ({revisionableCount} poin ditandai); bila kosong, pesan umum dikirim ke mahasiswa.
                 </p>
