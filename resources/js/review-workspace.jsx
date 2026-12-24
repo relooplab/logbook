@@ -4,7 +4,6 @@ import 'react-pdf-highlighter-plus/style/style.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  AreaHighlight,
   PdfHighlighter,
   PdfLoader,
   TextHighlight,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
+import LockedAreaHighlight from './components/pdf/LockedAreaHighlight.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
 import OutlinePane from './components/pdf/OutlinePane.jsx';
@@ -190,7 +190,7 @@ function HighlightBody({ metaById, onOpen }) {
   }
   return (
     <div onClick={open}>
-      <AreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
+      <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
     </div>
   );
 }

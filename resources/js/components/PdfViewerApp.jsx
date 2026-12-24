@@ -3,13 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { Check, FileText, ListTree, Zap } from 'lucide-react';
 
 import {
-  AreaHighlight,
   PdfHighlighter,
   PdfLoader,
   TextHighlight,
   useHighlightContainerContext,
 } from 'react-pdf-highlighter-plus';
 import SelectionTip from './pdf/SelectionTip.jsx';
+import LockedAreaHighlight from './pdf/LockedAreaHighlight.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import FeedbackPicker from './pdf/FeedbackPicker.jsx';
@@ -113,7 +113,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
     }
     return (
       <div onClick={open} title={tip}>
-        <AreaHighlight
+        <LockedAreaHighlight
           highlight={highlight}
           isScrolledTo={isScrolledTo}
           highlightColor={color}
@@ -155,7 +155,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
     );
   }
   return (
-    <AreaHighlight
+    <LockedAreaHighlight
       highlight={highlight}
       isScrolledTo={isScrolledTo}
       highlightColor={color}

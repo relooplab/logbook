@@ -256,6 +256,8 @@
     box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 8px 28px rgb(0 0 0 / .12);
     border-radius: 4px;
 }
+.annotation-room__stage .area-highlight-locked .AreaHighlight__part { cursor: pointer !important; }
+.annotation-room__stage .area-highlight-locked .AreaHighlight__part > div { pointer-events: none; }
 .dark .annotation-room__stage .page { box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 10px 32px rgb(0 0 0 / .45); }
 /* Ruang gulir bawah agar halaman terakhir bebas dari kapsul. */
 .annotation-room__stage .PdfHighlighter { padding-bottom: 88px; box-sizing: border-box; }
