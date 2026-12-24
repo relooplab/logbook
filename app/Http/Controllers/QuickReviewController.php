@@ -38,11 +38,19 @@ class QuickReviewController extends Controller
         }
         $queueIndex = $selectedId === null ? 0 : $queueIds->search((int) $selectedId);
         $entryId = $queueIds->get($queueIndex);
-        $entry = $entryId ? LogbookEntry::with(['mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'dosen', 'comments', 'parentEntry.comments', 'revisionChildren'])
+        $entry = $entryId ? LogbookEntry::with(['mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'dosen', 'comments', 'parentEntry', 'revisionChildren'])
             ->findOrFail($entryId) : null;
 
         if ($entry) {
             $this->authorize('review', $entry);
+
+            $visibleAncestors = $entry->visibleAncestorChain($request->user());
+            if ($entry->parentEntry && (int) ($visibleAncestors[0]->id ?? 0) !== (int) $entry->parentEntry->id) {
+                $entry->setRelation('parentEntry', null);
+            }
+            if ($visibleAncestors !== []) {
+                $visibleAncestors[0]->loadMissing('comments');
+            }
 
             if ($request->user()->isDosen() && ! $request->user()->isAdmin()) {
                 $visibleChildren = $entry->revisionChildren

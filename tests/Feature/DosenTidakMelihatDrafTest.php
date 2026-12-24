@@ -781,4 +781,167 @@ class DosenTidakMelihatDrafTest extends TestCase
         $this->assertStringNotContainsString('draf', mb_strtolower($copyWithoutSent));
         $this->assertStringContainsString('belum memiliki entri bimbingan yang terkirim', $copyWithoutSent);
     }
+
+    public function test_induk_langsung_draf_tidak_menampilkan_umpan_balik_dan_komentarnya_kepada_dosen(): void
+    {
+        $draftParent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Induk draf langsung',
+            'progres_kendala' => 'Draf revisi belum dikirim.',
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => null,
+            'feedback_dosen' => 'UMPAN_BALIK_INDUK_DRAF_LANGSUNG_RAHASIA',
+        ]);
+
+        $draftParent->comments()->create([
+            'user_id' => $this->dosen3->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'KOMENTAR_INDUK_DRAF_LANGSUNG_RAHASIA',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $child = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $draftParent->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 2,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Anak dari induk draf langsung',
+            'progres_kendala' => 'Revisi anak sudah dikirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+            'feedback_dosen' => 'UMPAN_BALIK_ANAK_DARI_INDUK_DRAF',
+        ]);
+
+        foreach ($this->dosenPembaca() as $dosen) {
+            $quick = $this->actingAs($dosen)->get(route('quick-review.index', ['item' => $child->id]))->assertOk();
+            $quick->assertDontSee('UMPAN_BALIK_INDUK_DRAF_LANGSUNG_RAHASIA')
+                ->assertDontSee('KOMENTAR_INDUK_DRAF_LANGSUNG_RAHASIA')
+                ->assertDontSee(route('logbook.show', $draftParent), false);
+            $quickEntry = $quick->viewData('reviewWorkspace')['projection']['entry'];
+            $this->assertArrayHasKey('parent_entry_id', $quickEntry);
+            $this->assertNull($quickEntry['parent_entry_id']);
+
+            $detail = $this->actingAs($dosen)->get(route('logbook.show', $child))->assertOk();
+            $detail->assertDontSee('UMPAN_BALIK_INDUK_DRAF_LANGSUNG_RAHASIA')
+                ->assertDontSee('KOMENTAR_INDUK_DRAF_LANGSUNG_RAHASIA')
+                ->assertDontSee(route('logbook.show', $draftParent), false);
+            $detailEntry = $detail->viewData('reviewWorkspace')['projection']['entry'];
+            $this->assertArrayHasKey('parent_entry_id', $detailEntry);
+            $this->assertNull($detailEntry['parent_entry_id']);
+
+            $reviewData = $this->actingAs($dosen)->getJson(route('logbook.review-data', $child))->assertOk();
+            $reviewData->assertJsonPath('entry.parent_entry_id', null);
+            $this->assertStringNotContainsString('UMPAN_BALIK_INDUK_DRAF_LANGSUNG_RAHASIA', $reviewData->getContent());
+            $this->assertStringNotContainsString('KOMENTAR_INDUK_DRAF_LANGSUNG_RAHASIA', $reviewData->getContent());
+        }
+
+        $mhsDetail = $this->actingAs($this->mhs)->get(route('logbook.show', $child))->assertOk();
+        $mhsDetail->assertSee('UMPAN_BALIK_INDUK_DRAF_LANGSUNG_RAHASIA')
+            ->assertSee('KOMENTAR_INDUK_DRAF_LANGSUNG_RAHASIA');
+
+        $mhsReviewData = $this->actingAs($this->mhs)->getJson(route('logbook.review-data', $child))->assertOk();
+        $mhsReviewData->assertJsonPath('entry.parent_entry_id', $draftParent->id);
+    }
+
+    public function test_kakek_draf_tidak_menampilkan_umpan_balik_dan_komentarnya_kepada_dosen(): void
+    {
+        $grandDraft = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 1,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Kakek draf',
+            'progres_kendala' => 'Draf kakek belum dikirim.',
+            'status' => LogbookEntry::STATUS_REVISION_IN_PROGRESS,
+            'submitted_at' => null,
+            'feedback_dosen' => 'UMPAN_BALIK_KAKEK_DRAF_RAHASIA',
+        ]);
+
+        $grandDraft->comments()->create([
+            'user_id' => $this->dosen3->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'KOMENTAR_KAKEK_DRAF_RAHASIA',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $parent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $grandDraft->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 2,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Induk tengah terlihat',
+            'progres_kendala' => 'Induk tengah sudah dikirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now()->subMinute(),
+            'feedback_dosen' => 'UMPAN_BALIK_INDUK_TENGAH_TERLIHAT',
+        ]);
+
+        $parent->comments()->create([
+            'user_id' => $this->dosen3->id,
+            'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'page_number' => 1,
+            'comment' => 'KOMENTAR_INDUK_TENGAH_TERLIHAT',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $child = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'parent_entry_id' => $parent->id,
+            'dosen_id' => $this->dosen3->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'revision_round' => 3,
+            'tanggal_pengiriman' => now()->toDateString(),
+            'topik' => 'Anak dari induk berkakek draf',
+            'progres_kendala' => 'Revisi anak sudah dikirim.',
+            'status' => LogbookEntry::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+            'feedback_dosen' => 'UMPAN_BALIK_ANAK_BERKAKEK_DRAF',
+        ]);
+
+        foreach ($this->dosenPembaca() as $dosen) {
+            $quick = $this->actingAs($dosen)->get(route('quick-review.index', ['item' => $child->id]))->assertOk();
+            $quick->assertDontSee('UMPAN_BALIK_KAKEK_DRAF_RAHASIA')
+                ->assertDontSee('KOMENTAR_KAKEK_DRAF_RAHASIA')
+                ->assertDontSee(route('logbook.show', $grandDraft), false)
+                ->assertSee('UMPAN_BALIK_INDUK_TENGAH_TERLIHAT')
+                ->assertSee('KOMENTAR_INDUK_TENGAH_TERLIHAT');
+
+            $detail = $this->actingAs($dosen)->get(route('logbook.show', $child))->assertOk();
+            $detail->assertDontSee('UMPAN_BALIK_KAKEK_DRAF_RAHASIA')
+                ->assertDontSee('KOMENTAR_KAKEK_DRAF_RAHASIA')
+                ->assertDontSee(route('logbook.show', $grandDraft), false)
+                ->assertSee('UMPAN_BALIK_INDUK_TENGAH_TERLIHAT')
+                ->assertSee('KOMENTAR_INDUK_TENGAH_TERLIHAT');
+
+            $childData = $this->actingAs($dosen)->getJson(route('logbook.review-data', $child))->assertOk();
+            $childData->assertJsonPath('entry.parent_entry_id', $parent->id);
+            $this->assertStringNotContainsString('KOMENTAR_KAKEK_DRAF_RAHASIA', $childData->getContent());
+
+            $parentData = $this->actingAs($dosen)->getJson(route('logbook.review-data', $parent))->assertOk();
+            $parentData->assertJsonPath('entry.parent_entry_id', null);
+            $this->assertStringNotContainsString('UMPAN_BALIK_KAKEK_DRAF_RAHASIA', $parentData->getContent());
+            $this->assertStringNotContainsString('KOMENTAR_KAKEK_DRAF_RAHASIA', $parentData->getContent());
+        }
+
+        $mhsDetail = $this->actingAs($this->mhs)->get(route('logbook.show', $child))->assertOk();
+        $mhsDetail->assertSee('KOMENTAR_KAKEK_DRAF_RAHASIA')
+            ->assertSee('UMPAN_BALIK_INDUK_TENGAH_TERLIHAT');
+
+        $mhsParentData = $this->actingAs($this->mhs)->getJson(route('logbook.review-data', $parent))->assertOk();
+        $mhsParentData->assertJsonPath('entry.parent_entry_id', $grandDraft->id);
+    }
 }

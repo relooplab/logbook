@@ -638,9 +638,17 @@ class LogbookController extends Controller
 
         $logbook->load([
             'mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'mahasiswaTa.pembimbing2', 'dosen', 'comments.user',
-            'parentEntry.comments.user', 'parentEntry.parentEntry', 'revisionChildren',
+            'parentEntry.parentEntry', 'revisionChildren',
             'actionItems', 'reviewOpener',
         ]);
+
+        $visibleAncestors = $logbook->visibleAncestorChain($request->user());
+        if ($logbook->parentEntry && (int) ($visibleAncestors[0]->id ?? 0) !== (int) $logbook->parentEntry->id) {
+            $logbook->setRelation('parentEntry', null);
+        }
+        if ($visibleAncestors !== []) {
+            $visibleAncestors[0]->loadMissing('comments.user');
+        }
 
         if ($isDosenViewer) {
             $visibleChildren = $logbook->revisionChildren
@@ -648,9 +656,6 @@ class LogbookController extends Controller
                 ->values();
             $logbook->setRelation('revisionChildren', $visibleChildren);
             $logbook->setAttribute('revision_children_exists', $visibleChildren->isNotEmpty());
-            if ($logbook->parentEntry?->isUnsentDraft()) {
-                $logbook->setRelation('parentEntry', null);
-            }
         }
 
         $draftPdf = $logbook->lampiran_path ? Storage::disk('local')->path($logbook->lampiran_path) : null;

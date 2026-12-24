@@ -240,6 +240,40 @@ class LogbookEntry extends Model
     }
 
     /**
+     * Rantai leluhur (induk langsung ke akar) yang boleh dirender untuk
+     * pembaca. Untuk dosen bukan admin, rantai dipotong pada leluhur pertama
+     * yang belum terkirim (isUnsentDraft()); node itu dan di atasnya tidak
+     * termasuk. Mahasiswa/admin melihat rantai apa adanya.
+     *
+     * @return array<int, self>
+     */
+    public function visibleAncestorChain(?User $viewer = null): array
+    {
+        $viewer ??= auth()->user();
+        $hideUnsentDrafts = $viewer && $viewer->isDosen() && ! $viewer->isAdmin();
+
+        $chain = [];
+        $seen = [(int) $this->id => true];
+        $cursor = $this->parentEntry;
+        $depth = 0;
+        while ($cursor && $depth < 5) {
+            $id = (int) $cursor->id;
+            if (isset($seen[$id])) {
+                break;
+            }
+            if ($hideUnsentDrafts && $cursor->isUnsentDraft()) {
+                break;
+            }
+            $seen[$id] = true;
+            $chain[] = $cursor;
+            $cursor = $cursor->parentEntry;
+            $depth++;
+        }
+
+        return $chain;
+    }
+
+    /**
      * True when the entry still allows editing by the owner (draft).
      * Begitu entri sudah masuk alur review (submitted/approved/revisi),
      * entri tidak boleh diedit langsung; perbaikan harus lewat jalur revisi baru.

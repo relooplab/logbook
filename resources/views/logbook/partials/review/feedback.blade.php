@@ -20,12 +20,8 @@
             // yang berpayload geometri) di seluruh rantai: pelengkap feedback;
             // yang berpayload tampil di tabel Anotasi PDF sesi.
             $supportChainIds = [$logbook->id];
-            $supportCursor = $logbook->parentEntry;
-            $supportDepth = 0;
-            while ($supportCursor && $supportDepth < 5) {
-                $supportChainIds[] = $supportCursor->id;
-                $supportCursor = $supportCursor->parentEntry;
-                $supportDepth++;
+            foreach ($logbook->visibleAncestorChain(auth()->user()) as $supportAncestor) {
+                $supportChainIds[] = $supportAncestor->id;
             }
             $supportingComments = \App\Models\PdfComment::whereIn('logbook_entry_id', $supportChainIds)
                 ->whereNull('payload')

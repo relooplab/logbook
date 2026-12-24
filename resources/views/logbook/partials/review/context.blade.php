@@ -4,14 +4,7 @@
     // $useFeedbackButtons (bool), $lastFeedback (?string) opsional.
     $useFeedbackButtons = $useFeedbackButtons ?? false;
     $lastFeedback = $lastFeedback ?? null;
-    $chain = [];
-    $cursor = $logbook->parentEntry;
-    $depth = 0;
-    while ($cursor && $depth < 5) {
-        $chain[] = $cursor;
-        $cursor = $cursor->parentEntry;
-        $depth++;
-    }
+    $chain = $logbook->visibleAncestorChain(auth()->user());
     $directParent = $chain[0] ?? null;
     $olderAncestors = array_slice($chain, 1);
     $directComments = $directParent?->comments ?? collect();

@@ -1277,7 +1277,9 @@ class ReviewRoundService
                 'review_token' => $this->token($entry),
                 'content_version' => (int) ($entry->content_version ?? 1),
                 'file_version' => (int) ($entry->file_version ?? 1),
-                'parent_entry_id' => $entry->parent_entry_id ? (int) $entry->parent_entry_id : null,
+                'parent_entry_id' => $entry->parent_entry_id && in_array((int) $entry->parent_entry_id, $visibleIds, true)
+                    ? (int) $entry->parent_entry_id
+                    : null,
                 'program_id' => (int) $entry->mahasiswa_ta_id,
             ],
             'summary' => $summary,
