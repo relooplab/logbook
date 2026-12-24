@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as reviewLogic from '../../resources/js/student/reviewLogic.js';
@@ -251,11 +250,96 @@ test('rekonsiliasi mengenali baris lama tanpa row_id setelah server memberinya r
   assert.equal(reconcileRowSaveOutcome([{ ...saved[0], anotasi_comment_id: 78 }], expected), 'failed');
 });
 
-test('ringkasan langkah 4 mempertahankan isGeneral untuk label Pesan umum dosen', () => {
-  const student = readFileSync(new URL('../../resources/js/student-workspace.jsx', import.meta.url), 'utf8');
-  const blade = readFileSync(new URL('../../resources/views/logbook/create-revisi.blade.php', import.meta.url), 'utf8');
-  assert.match(student, /requiredItems:\s*requiredItems\.map\(\(item\)\s*=>\s*\(\{[\s\S]*?isGeneral:\s*item\.isGeneral/);
-  const renderList = blade.slice(blade.indexOf('function renderReviewList()'));
-  assert.match(renderList, /item\.isGeneral/);
-  assert.match(renderList, /Pesan umum dosen/);
+test('kontrol status kartu Catatan muncul untuk baris terikat permintaan yang tidak punya kartu Jawaban', () => {
+  const { canSetCardStatus, updateRowStatus } = reviewLogic;
+  const annotation = { id: 5, userId: 10, isDosen: false, hasAnnotation: true };
+  const bound = {
+    row_id: 'r1',
+    review_request_id: 7,
+    point_id: 70,
+    anotasi_comment_id: 5,
+    status: null,
+  };
+
+  assert.equal(canSetCardStatus({
+    mode: 'revision',
+    canEdit: true,
+    annotation,
+    row: bound,
+    rows: [bound],
+    requestCardIds: [100],
+  }), true);
+  assert.equal(canSetCardStatus({
+    mode: 'revision',
+    canEdit: true,
+    annotation,
+    row: bound,
+    rows: [bound],
+    requestCardIds: [7],
+  }), false);
+
+  const next = updateRowStatus([bound], bound, 'Sudah');
+  assert.equal(next[0].status, 'Sudah');
+  assert.equal(next[0].review_request_id, 7);
+  assert.equal(next[0].point_id, 70);
+  assert.equal(next[0].row_id, 'r1');
+});
+
+test('kontrol status kartu anotasi yatim tidak muncul bila tidak ada baris nyata di rows', () => {
+  const { canSetCardStatus } = reviewLogic;
+  const annotation = { id: 5, userId: 10, isDosen: false, hasAnnotation: true };
+  const realRows = [{ row_id: 'lain', anotasi_comment_id: 9, review_request_id: null, status: null }];
+  const synthetic = {
+    anotasi_comment_id: 5,
+    tautan_valid: true,
+    perbaikan: 'Teks catatan',
+    status: null,
+  };
+  assert.equal(canSetCardStatus({
+    mode: 'revision',
+    canEdit: true,
+    annotation,
+    row: synthetic,
+    rows: realRows,
+    requestCardIds: [],
+  }), false);
+
+  const legacy = { row_id: null, anotasi_comment_id: 5, review_request_id: null, status: null };
+  assert.equal(canSetCardStatus({
+    mode: 'revision',
+    canEdit: true,
+    annotation,
+    row: legacy,
+    rows: [legacy],
+    requestCardIds: [],
+  }), true);
+});
+
+test('pembentuk payload requiredItems mempertahankan isGeneral dan ringkasan tanggapan', () => {
+  const { requiredItemsPayload } = reviewLogic;
+  assert.equal(typeof requiredItemsPayload, 'function');
+  const p = doneRevisionProjection();
+  p.points[0].requests[0].is_general = true;
+  const payload = requiredItemsPayload(reviewLogic.revisionItems(p));
+  assert.deepEqual(payload, [{
+    requestId: 100,
+    text: 'Perbaiki tabel',
+    isGeneral: true,
+    response: {
+      status: 'Sudah',
+      reason: 'Tabel sudah diperbaiki',
+      valid: true,
+    },
+  }]);
+
+  const unanswered = doneRevisionProjection();
+  unanswered.points[0].responses = [];
+  delete unanswered.points[0].requests[0].is_general;
+  const plain = requiredItemsPayload(reviewLogic.revisionItems(unanswered));
+  assert.deepEqual(plain, [{
+    requestId: 100,
+    text: 'Perbaiki tabel',
+    isGeneral: false,
+    response: null,
+  }]);
 });

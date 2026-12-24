@@ -86,6 +86,7 @@ import {
   rowMatches,
   updateRowStatus,
   requestContextLabel,
+  requiredItemsPayload,
 } from './student/reviewLogic.js';
 import {
   isCardComplete,
@@ -249,6 +250,22 @@ function CardExtra({
       </details>
     </div>
   );
+}
+
+function firstUsableControl(container) {
+  if (!container) return null;
+  const candidates = container.querySelectorAll(
+    'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+  );
+  for (const el of Array.from(candidates)) {
+    if (el.disabled || el.hidden || el.closest('[hidden]')) continue;
+    if (el.getAttribute('aria-hidden') === 'true' || el.tabIndex < 0) continue;
+    const style = typeof window !== 'undefined' && window.getComputedStyle
+      ? window.getComputedStyle(el) : null;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+    return el;
+  }
+  return null;
 }
 
 function PdfReadyProbe({ pdfDocument, onPages, onTextDetect }) {
@@ -499,6 +516,16 @@ function StudentWorkspaceApp({ initialConfig }) {
     prevWizardStepRef.current = wizardStep;
   }, [wizardStep]);
 
+  const requiredItems = useMemo(() => (mode === 'revision'
+    ? revisionItems({ entry, summary, points })
+    : []), [mode, entry, summary, points]);
+  const requestCardIds = useMemo(
+    () => requiredItems.map((item) => item.requestId),
+    [requiredItems],
+  );
+  const requiredItemsRef = useRef(requiredItems);
+  requiredItemsRef.current = requiredItems;
+
   // Klik pesan gerbang kirim membawa ke kartu pertama yang kurang di langkah 3.
   useEffect(() => {
     const onFocusRow = (event) => {
@@ -520,7 +547,9 @@ function StudentWorkspaceApp({ initialConfig }) {
       setActiveId(Number(focusRowRequest.annotationId));
     }
     const requestId = focusRowRequest.review_request_id ?? focusRowRequest.reviewRequestId;
-    const wantsRequest = requestId !== null && requestId !== undefined && String(requestId).trim() !== '';
+    const hasRequestId = requestId !== null && requestId !== undefined && String(requestId).trim() !== '';
+    const wantsRequest = hasRequestId
+      && requiredItemsRef.current.some((item) => String(item.requestId) === String(requestId));
     let cancelled = false;
     let tries = 0;
     let timer = null;
@@ -545,16 +574,24 @@ function StudentWorkspaceApp({ initialConfig }) {
       if (wantsRequest) {
         const reqKey = String(requestId).replace(/"/g, '\\"');
         card = document.querySelector(`[data-workspace-request="${reqKey}"]`);
-        if (card) target = card.querySelector('select[data-card-status]') || card.querySelector('select');
+        if (card) {
+          target = card.querySelector('select[data-card-status]') || card.querySelector('select')
+            || firstUsableControl(card);
+        }
       } else {
         if (annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
         if (!card && rowId) {
-          card = Array.from(document.querySelectorAll(`[data-row-id="${rowId}"]`))
-            .find((el) => el.querySelector('select[data-card-status]')) || null;
+          const rowCards = Array.from(document.querySelectorAll(`[data-row-id="${rowId}"]`));
+          const workspaceCards = rowCards.filter((el) => el.hasAttribute('data-workspace-card'));
+          const pool = workspaceCards.length ? workspaceCards : rowCards;
+          card = pool.find((el) => el.querySelector('select[data-card-status]'))
+            || pool[0] || null;
         }
-        if (card) target = card.querySelector('select[data-card-status]');
+        if (card) target = card.querySelector('select[data-card-status]') || firstUsableControl(card);
       }
+      if (card && !target && tries >= 10) target = card;
       if (card && target) {
+        if (target === card && !card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
         try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
         if (wantsRequest) setActiveRequestId(requestId);
         target.focus({ preventScroll: true });
@@ -584,10 +621,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     annotations.forEach((a) => { map[String(a.id)] = a; });
     return map;
   }, [annotations]);
-
-  const requiredItems = useMemo(() => (mode === 'revision'
-    ? revisionItems({ entry, summary, points })
-    : []), [mode, entry, summary, points]);
 
   const flatCards = useMemo(() => {
     const linkedIds = new Set();
@@ -963,16 +996,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         entry,
         saveStatus: save.status,
         localDirty,
-        requiredItems: requiredItems.map((item) => ({
-          requestId: item.requestId,
-          text: item.text,
-          isGeneral: item.isGeneral === true,
-          response: item.answered ? {
-            status: item.status,
-            reason: item.reason,
-            valid: item.done,
-          } : null,
-        })),
+        requiredItems: requiredItemsPayload(requiredItems),
       },
     }));
   }, [rows, summary, entry, save.status, localDirty, requiredItems]);
@@ -1574,7 +1598,14 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (!card) return null;
     const draft = noteDrafts.get(a.id);
     const row = card.row || null;
-    const canSetStatus = canSetCardStatus({ mode, canEdit, annotation: a, row });
+    const canSetStatus = canSetCardStatus({
+      mode,
+      canEdit,
+      annotation: a,
+      row,
+      rows,
+      requestCardIds,
+    });
     const statusValue = isSubmitStatus(row?.status) ? row.status : '';
     return (
       <CardExtra

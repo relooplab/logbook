@@ -54,18 +54,44 @@ export function rowMatches(row, target) {
 
 /**
  * Kontrol "Status tanggapan" di kartu anotasi hanya untuk anotasi mahasiswa
- * yang barisnya tidak terikat permintaan, pada mode revisi yang dapat diedit.
+ * yang barisnya nyata (ada di rows), pada mode revisi yang dapat diedit.
+ * Baris terikat permintaan hanya boleh memakai kartu Catatan bila permintaan
+ * itu tidak punya kartu di tab Jawaban (requestCardIds adalah daftar
+ * permintaan yang dirender di requiredItems).
  */
-export function canSetCardStatus({ mode = 'logbook', canEdit = false, annotation = null, row = null } = {}) {
+export function canSetCardStatus({
+  mode = 'logbook',
+  canEdit = false,
+  annotation = null,
+  row = null,
+  rows = null,
+  requestCardIds = null,
+} = {}) {
   if (mode !== 'revision' || !canEdit) return false;
   if (!annotation || annotation.isDosen === true) return false;
   if (annotation.hasAnnotation === false) return false;
   if (!hasRowIdentity(row)) return false;
+  if (Array.isArray(rows) && !rows.some((candidate) => rowMatches(candidate, row))) return false;
   if (row.review_request_id !== null && row.review_request_id !== undefined
     && String(row.review_request_id).trim() !== '' && Number(row.review_request_id) > 0) {
-    return false;
+    if (!Array.isArray(requestCardIds)) return false;
+    if (requestCardIds.some((id) => Number(id) === Number(row.review_request_id))) return false;
   }
   return true;
+}
+
+/** Payload event lb-workspace-state untuk ringkasan permintaan wajib. */
+export function requiredItemsPayload(items) {
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    requestId: item.requestId,
+    text: item.text,
+    isGeneral: item.isGeneral === true,
+    response: item.answered ? {
+      status: item.status,
+      reason: item.reason,
+      valid: item.done,
+    } : null,
+  }));
 }
 
 export function updateRowStatus(rows, rowId, status) {
