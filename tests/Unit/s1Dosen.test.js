@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   ANNOTATION_SAVED_NOTICE,
+  ANNOTATION_SAVED_NOTE_ONLY_NOTICE,
   NOTE_ONLY_LABEL,
   NOTE_REQUEST_LABEL,
   GREEN_REVISI_GENERAL_HINT,
@@ -10,6 +11,7 @@ import {
   annotationNoteState,
   approveConfirmationState,
   approveStartPlan,
+  clearSavedAnnotationNoticeAfterResolve,
   clearSavedAnnotationNoticeFor,
   markSavedAnnotationNotice,
   noteRequestsFrom,
@@ -17,6 +19,7 @@ import {
   requestCountFrom,
   revisionRequestItems,
   revisiDialogModel,
+  savedAnnotationNoticeHeading,
   shouldClearNewPointAfterSave,
 } from '../../resources/js/review/noteRequests.js';
 
@@ -290,4 +293,24 @@ test('draf poin hanya dikosongkan bila isi saat ini sama dengan yang dikirim', (
   assert.equal(shouldClearNewPointAfterSave({ decision: 'perlu_perbaikan', note: 'Perbaiki tabel. Tambah.' }, sent), false);
   assert.equal(shouldClearNewPointAfterSave({ decision: 'catatan', note: 'Perbaiki tabel.' }, sent), false);
   assert.equal(shouldClearNewPointAfterSave(null, sent), false);
+});
+
+test('pemberitahuan Catatan saja tersimpan memakai teks baru tanpa aksi kirim ulang', () => {
+  assert.equal(ANNOTATION_SAVED_NOTE_ONLY_NOTICE, 'Tersimpan sebagai catatan saja.');
+  const notice = { id: 91, text: 'Lengkapi pembahasan.' };
+  assert.equal(savedAnnotationNoticeHeading(null), ANNOTATION_SAVED_NOTICE);
+  assert.equal(savedAnnotationNoticeHeading(notice), ANNOTATION_SAVED_NOTICE);
+  const saved = markSavedAnnotationNotice(notice, 91);
+  assert.equal(savedAnnotationNoticeHeading(saved), ANNOTATION_SAVED_NOTE_ONLY_NOTICE);
+  assert.equal(saved.saved, true);
+  assert.equal(saved.text, 'Lengkapi pembahasan.');
+});
+
+test('notice resolve hanya dibersihkan bila penyelesaian terbukti tersimpan', () => {
+  const notice = { id: 92, text: 'Catatan.' };
+  assert.equal(clearSavedAnnotationNoticeAfterResolve(notice, 92, false), notice);
+  assert.equal(clearSavedAnnotationNoticeAfterResolve(notice, 93, false), notice);
+  assert.equal(clearSavedAnnotationNoticeAfterResolve(notice, 93, true), notice);
+  assert.equal(clearSavedAnnotationNoticeAfterResolve(notice, 92, true), null);
+  assert.equal(clearSavedAnnotationNoticeAfterResolve(null, 92, true), null);
 });

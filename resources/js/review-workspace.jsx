@@ -129,15 +129,16 @@ import {
   pointSelectionKey,
 } from './review/notesModel.js';
 import {
-  ANNOTATION_SAVED_NOTICE,
   PROJECTION_RELOAD_MESSAGE,
   annotationNoteState,
   approveStartPlan,
+  clearSavedAnnotationNoticeAfterResolve,
   clearSavedAnnotationNoticeFor,
   markSavedAnnotationNotice,
   noteRequestsFrom,
   noteStatePayload,
   revisiDialogModel,
+  savedAnnotationNoticeHeading,
   shouldClearNewPointAfterSave,
 } from './review/noteRequests.js';
 import { lastPointKey } from './student/shortcuts.js';
@@ -527,6 +528,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [approvePreparing, setApprovePreparing] = useState(false);
 
   const [dialog, setDialog] = useState(null);
+  const dialogLatestRef = useRef(dialog);
+  dialogLatestRef.current = dialog;
   const [navIntent, setNavIntent] = useState(null);
   const bypassUnloadRef = useRef(false);
   const navTokenRef = useRef(0);
@@ -760,10 +763,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
         { review_token: tokenRef.current, review_state_version: stateVersion },
         { review_token: next.entry.review_token, review_state_version: next.entry.review_state_version },
       );
+      tokenRef.current = adopted.review_token;
       setToken(adopted.review_token);
       setStateVersion(adopted.review_state_version);
     }
     if (Array.isArray(next.documents)) setDocuments(next.documents);
+    setProjectionNotice(null);
   }, [stateVersion]);
 
   const refreshProjection = useCallback(async (options = {}) => {
@@ -1281,6 +1286,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : document.querySelector('[data-decision="approve"]');
+    if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
     approvePreparingRef.current = true;
     setApprovePreparing(true);
     setDecisionError(null);
@@ -1303,14 +1309,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       }
       reviewRef.current = plan.review;
       if (plan.action === 'blocked') {
-        if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
         setDialog({ type: 'blocked', blockingIds: plan.blockingIds });
         return;
       }
       // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
       // dikirim digabung menjadi satu dialog (tidak beruntun).
       if (plan.action === 'confirm') {
-        if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
         setDialog({
           type: 'confirm',
           pendingIds: plan.pendingIds,
@@ -1824,7 +1828,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         const projection = await refreshProjection({ apply: false });
         if (projection) applyProjection(projection);
         else setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-        setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, id));
+        setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeAfterResolve(prev, id, persisted));
         if (persisted) return true;
         setCommentActionError(noteFailureMessage(data?.message, false));
         return false;
@@ -2594,6 +2598,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
+      if (dialogLatestRef.current) return;
       const origin = dialogReturnRef.current;
       if (dialog.type === 'delete-note') {
         if (origin && origin !== document.body && origin.isConnected) {
@@ -2610,6 +2615,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       } else if (origin && origin.isConnected) {
         origin.focus?.({ preventScroll: true });
       }
+      if (!decisionBusyRef.current) dialogReturnRef.current = null;
     };
   }, [dialog]);
 
@@ -2663,7 +2669,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     <>
       {savedAnnotationNotice && !pendingAnnotation && (
         <div className="rounded-lg border border-brand/40 bg-brand/10 p-3" role="status" data-saved-annotation-notice>
-          <p className="text-xs font-semibold text-text-primary">{ANNOTATION_SAVED_NOTICE}</p>
+          <p className="text-xs font-semibold text-text-primary">{savedAnnotationNoticeHeading(savedAnnotationNotice)}</p>
           <p className="mt-1 break-words text-xs text-text-secondary">{savedAnnotationNotice.text}</p>
           {!savedAnnotationNotice.saved && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -2958,6 +2964,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
           {locationNotice}
         </p>
       )}
+      {projectionNotice && (
+        <div role="status" data-projection-notice className="rounded-lg border border-border bg-bg-panel px-3 py-2 text-xs text-text-secondary">
+          {projectionNotice}
+        </div>
+      )}
       {pointFlowNotice}
       {!pendingAnnotation && annotationBusy && (
         <p className="text-[11px] text-text-secondary" role="status">Menyimpan anotasi…</p>
@@ -3059,11 +3070,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
               Muat ulang catatan
             </button>
           )}
-        </div>
-      )}
-      {projectionNotice && (
-        <div role="status" data-projection-notice className="rounded-lg border border-border bg-bg-panel p-2 text-xs text-text-secondary">
-          {projectionNotice}
         </div>
       )}
       {commentsLoading && annotations.length === 0 && !commentsError && (
@@ -3376,6 +3382,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
             </div>
           )}
 
+          {projectionNotice && (
+            <div role="status" data-projection-notice className="rounded-lg border border-border bg-bg-panel px-3 py-2 text-xs text-text-secondary">
+              {projectionNotice}
+            </div>
+          )}
+
           {decisionError && (
             <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
               {decisionError}
@@ -3454,7 +3466,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => { setDialog(null); const first = (dialog.blockingIds || [])[0]; const p = points.find((x) => Number(x.point_id) === Number(first)); if (p) selectPoint(p); }}
                     className="whitespace-nowrap rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white">Tinjau ulang poin</button>
-                  <button type="button" onClick={() => setDialog({ type: 'revisi' })}
+                  <button type="button" onClick={() => { dialogReturnRef.current = null; setDialog({ type: 'revisi' }); }}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi ({revisiModel.count})</button>
                   <button type="button" onClick={() => setDialog(null)}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Tutup</button>

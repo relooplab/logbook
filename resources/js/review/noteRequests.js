@@ -8,6 +8,7 @@ import { buildAssessmentPayload } from './assessment.js';
  */
 
 export const ANNOTATION_SAVED_NOTICE = 'Catatan tersimpan dan masuk permintaan revisi.';
+export const ANNOTATION_SAVED_NOTE_ONLY_NOTICE = 'Tersimpan sebagai catatan saja.';
 export const NOTE_REQUEST_LABEL = 'Masuk permintaan revisi';
 export const NOTE_ONLY_LABEL = 'Catatan saja';
 export const GREEN_REVISI_GENERAL_HINT =
@@ -233,10 +234,19 @@ export function approveStartPlan(projection) {
   return { ok: true, action: 'approve', review };
 }
 
+export function savedAnnotationNoticeHeading(notice) {
+  return notice?.saved === true ? ANNOTATION_SAVED_NOTE_ONLY_NOTICE : ANNOTATION_SAVED_NOTICE;
+}
+
 /** Notice anotasi hanya dihapus bila id-nya sama dengan catatan yang berubah. */
 export function clearSavedAnnotationNoticeFor(notice, id) {
   if (!notice) return null;
   return sameId(notice.id, id) ? null : notice;
+}
+
+/** Penyelesaian catatan hanya membersihkan notice bila terbukti tersimpan. */
+export function clearSavedAnnotationNoticeAfterResolve(notice, id, persisted) {
+  return persisted === true ? clearSavedAnnotationNoticeFor(notice, id) : notice;
 }
 
 /** Tandai notice sudah tersimpan sebagai Catatan saja agar tidak dikirim ulang. */
