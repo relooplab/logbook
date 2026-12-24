@@ -138,7 +138,7 @@
             @endphp
         @endauth
 
-        <nav class="flex-1 px-3 space-y-1 overflow-y-auto mt-1">
+        <nav class="sidebar-scroll flex-1 px-3 space-y-1 overflow-y-auto mt-1">
             <div class="{{ $groupLabel }}">Ringkasan</div>
             <a href="{{ route('dashboard') }}" class="{{ $navLink }} {{ $active('dashboard') }}">
                 <span class="material-symbols-outlined icon-md">dashboard</span>

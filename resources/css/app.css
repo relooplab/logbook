@@ -548,3 +548,28 @@ select.form-control { padding-right: 34px; }
 .petunjuk-intro { font-size: .875rem; color: rgb(var(--text-secondary)); }
 .petunjuk-intro p, .petunjuk-intro blockquote { margin: .4rem 0; }
 .petunjuk-nav summary::-webkit-details-marker { display: none; }
+
+/* Batang scroll sidebar lebih tipis; track transparan agar menyatu di tema gelap. */
+.sidebar-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+    background: rgb(var(--text-secondary) / .35);
+    border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--text-secondary) / .6);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    .sidebar-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(var(--text-secondary) / .35) transparent;
+    }
+}
