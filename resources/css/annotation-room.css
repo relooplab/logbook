@@ -239,7 +239,7 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
-    padding: 24px 24px 96px;
+    padding: 24px 24px 0;
     background: rgb(var(--room-stage));
 }
 .annotation-room__stage-body {
@@ -927,7 +927,7 @@ details:not([open]) > .annotation-card__menu { display: none; }
     .annotation-room__panel-btn-label { display: none; }
     .annotation-room__title-text strong { font-size: 13px; }
     .annotation-room__title-text small { font-size: 11px; }
-    .annotation-room__stage { padding: 14px 10px 112px; }
+    .annotation-room__stage { padding: 14px 10px 0; }
     .annotation-room__stage .PdfHighlighter,
     .annotation-room__stage [data-pane-doc] > .PdfHighlighter { padding-bottom: 104px; }
     .annotation-room__capsule {
@@ -1006,7 +1006,7 @@ details:not([open]) > .annotation-card__menu { display: none; }
 @media (max-width: 540px) {
     .annotation-room__title-text small { max-width: 150px; }
     .annotation-room__panel { max-height: 74%; }
-    .annotation-room__stage { padding: 12px 8px 112px; }
+    .annotation-room__stage { padding: 12px 8px 0; }
 }
 @media (max-width: 370px) {
     .annotation-room__header { padding: 0 6px; gap: 4px; }
