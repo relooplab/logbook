@@ -508,6 +508,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
   const reopenRef = useRef(null);
   const dialogReturnRef = useRef(null);
+  const dialogTriggerExplicitRef = useRef(false);
   const dialogRef = useRef(null);
   const [isNarrow, setIsNarrow] = useState(() => {
     try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; }
@@ -1166,7 +1167,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (outcome.ok) {
       setDecisionError(null);
       finishSuccess(outcome);
-      return;
+      return false;
     }
     if (outcome.reviewToken) {
       const adopted = adoptAssessmentResult({ review_token: tokenRef.current, review_state_version: stateVersion }, outcome);
@@ -1192,10 +1193,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
         count: pendingCount,
         noteRequests: notes,
       });
+      return true;
     } else if (outcome.error === 'blocked') {
       setDialog({ type: 'blocked', blockingIds: outcome.blockingPointIds });
+      return true;
     }
     // Semua 409/403 tetap di item yang sama; tidak ada pindah otomatis.
+    return false;
   }, [finishSuccess, stateVersion, refreshProjection, review]);
 
   const postDecision = useCallback(async (url, payload) => {
@@ -1203,12 +1207,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
     decisionBusyRef.current = true;
     setDecisionBusy(true);
     setDecisionError(null);
+    let openedDialog = false;
     try {
       const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify(payload) });
-      await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
+      openedDialog = await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
     } finally {
       decisionBusyRef.current = false;
       setDecisionBusy(false);
+      if (!openedDialog && !dialogLatestRef.current) {
+        dialogReturnRef.current = null;
+        dialogTriggerExplicitRef.current = false;
+      }
     }
   }, [fetchJson, handleDecisionOutcome]);
 
@@ -1226,6 +1235,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
           count: built.pendingCount,
           noteRequests: noteRequestsFrom(currentReview),
         });
+      } else if (!dialogLatestRef.current) {
+        dialogReturnRef.current = null;
+        dialogTriggerExplicitRef.current = false;
       }
       return;
     }
@@ -1286,7 +1298,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : document.querySelector('[data-decision="approve"]');
-    if (trigger instanceof HTMLElement && trigger.isConnected) dialogReturnRef.current = trigger;
+    if (trigger instanceof HTMLElement && trigger.isConnected) {
+      dialogReturnRef.current = trigger;
+      dialogTriggerExplicitRef.current = true;
+    } else {
+      dialogReturnRef.current = null;
+      dialogTriggerExplicitRef.current = false;
+    }
     approvePreparingRef.current = true;
     setApprovePreparing(true);
     setDecisionError(null);
@@ -1305,6 +1323,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const plan = approveStartPlan(fresh);
       if (!plan.ok) {
         setDecisionError(plan.message);
+        if (!dialogLatestRef.current) {
+          dialogReturnRef.current = null;
+          dialogTriggerExplicitRef.current = false;
+        }
         return;
       }
       reviewRef.current = plan.review;
@@ -1901,6 +1923,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     dialogReturnRef.current = trigger instanceof HTMLElement
       ? trigger
       : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    dialogTriggerExplicitRef.current = false;
     setDialog({ type: 'delete-note', id: ann.id, text: ann.comment || '' });
   }, [annotations]);
 
@@ -2342,6 +2365,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (!shouldGuardNavigation(true, href, window.location.href)) return;
       event.preventDefault();
       event.stopPropagation();
+      dialogReturnRef.current = null;
+      dialogTriggerExplicitRef.current = false;
       setNavIntent({ href, label: (anchor.textContent || '').trim() });
       setDialog({ type: 'leave', target: { href, label: (anchor.textContent || '').trim() } });
     };
@@ -2459,6 +2484,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const openDraftConflictFromRoom = useCallback(() => {
     if (annotationDirtyRef.current) return;
+    dialogReturnRef.current = null;
+    dialogTriggerExplicitRef.current = false;
     dialogFromDraftConflictRef.current = true;
     focusConflictUseRef.current = true;
     closeRoom();
@@ -2573,7 +2600,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     dialogFromDraftConflictRef.current = false;
     const hasNoteConfirm = dialog.type === 'confirm'
       && Array.isArray(dialog.noteRequests) && dialog.noteRequests.length > 0;
-    if (dialog.type !== 'delete-note' || !dialogReturnRef.current) {
+    if (!dialogTriggerExplicitRef.current && (dialog.type !== 'delete-note' || !dialogReturnRef.current)) {
       const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
         : null;
@@ -2615,7 +2642,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
       } else if (origin && origin.isConnected) {
         origin.focus?.({ preventScroll: true });
       }
-      if (!decisionBusyRef.current) dialogReturnRef.current = null;
+      if (!decisionBusyRef.current) {
+        dialogReturnRef.current = null;
+        dialogTriggerExplicitRef.current = false;
+      }
     };
   }, [dialog]);
 
@@ -2784,9 +2814,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <button
           type="button"
           data-decision="revisi"
-          disabled={decisionBusy}
+          disabled={decisionBusy || approvePreparing}
           aria-label={`Minta Revisi (${revisiModel.count} permintaan)`}
-          onClick={() => { setDecisionError(null); setDialog({ type: 'revisi' }); }}
+          onClick={(event) => {
+            if (approvePreparingRef.current || decisionBusyRef.current) return;
+            dialogReturnRef.current = event.currentTarget;
+            dialogTriggerExplicitRef.current = true;
+            setDecisionError(null);
+            setDialog({ type: 'revisi' });
+          }}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
           <Send className="h-3.5 w-3.5" /> Minta Revisi (<span data-request-count>{revisiModel.count}</span>)
@@ -2794,8 +2830,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <button
           type="button"
           data-decision="archive"
-          disabled={decisionBusy}
-          onClick={() => { setDecisionError(null); setDialog({ type: 'archive' }); }}
+          disabled={decisionBusy || approvePreparing}
+          onClick={(event) => {
+            if (approvePreparingRef.current || decisionBusyRef.current) return;
+            dialogReturnRef.current = event.currentTarget;
+            dialogTriggerExplicitRef.current = true;
+            setDecisionError(null);
+            setDialog({ type: 'archive' });
+          }}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
           <Archive className="h-3.5 w-3.5" /> Arsipkan
@@ -3368,7 +3410,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
             <button
               ref={reopenRef}
               type="button"
-              onClick={() => setRoomOpen(true)}
+              disabled={decisionBusy || approvePreparing}
+              onClick={() => {
+                if (approvePreparingRef.current || decisionBusyRef.current) return;
+                setRoomOpen(true);
+              }}
               className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
               Buka Ruang Anotasi
@@ -3466,7 +3512,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => { setDialog(null); const first = (dialog.blockingIds || [])[0]; const p = points.find((x) => Number(x.point_id) === Number(first)); if (p) selectPoint(p); }}
                     className="whitespace-nowrap rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white">Tinjau ulang poin</button>
-                  <button type="button" onClick={() => { dialogReturnRef.current = null; setDialog({ type: 'revisi' }); }}
+                  <button type="button" onClick={() => {
+                    const revisiTrigger = document.querySelector('[data-decision="revisi"]');
+                    dialogReturnRef.current = revisiTrigger instanceof HTMLElement ? revisiTrigger : null;
+                    dialogTriggerExplicitRef.current = revisiTrigger instanceof HTMLElement;
+                    setDialog({ type: 'revisi' });
+                  }}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi ({revisiModel.count})</button>
                   <button type="button" onClick={() => setDialog(null)}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Tutup</button>
