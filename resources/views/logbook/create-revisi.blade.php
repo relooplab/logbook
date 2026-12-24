@@ -312,7 +312,7 @@
                 @endif
 
                 @if ($ws)
-                    <div id="student-workspace-root" class="mt-4" data-mode="revision" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}">
+                    <div id="student-workspace-root" class="mt-4" data-mode="revision" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}" data-wizard-step="{{ $initialStep ?? 1 }}">
                         <p class="mb-2 text-xs font-semibold uppercase tracking-widest text-text-secondary">Permintaan Wajib</p>
                         <div id="workspace-request-list" class="space-y-2" data-request-fallback>
                             @forelse ($requiredRequests as $item)
@@ -320,12 +320,15 @@
                                     $req = $item['request'];
                                     $resp = $item['response'];
                                     $done = $resp && !empty($resp['valid']);
+                                    $isGeneral = !empty($req['is_general']);
                                     $sourceOk = !empty($req['source_link_valid']);
                                 @endphp
                                 <div class="rounded-lg border border-border bg-bg-panel p-3" data-request-id="{{ $req['id'] }}" data-point-id="{{ $point['point_id'] ?? '' }}">
                                     <p class="text-sm font-medium text-text-primary">{{ $req['text'] ?? '' }}</p>
                                     <p class="mt-1 text-xs text-text-secondary">
-                                        @if ($sourceOk)
+                                        @if ($isGeneral)
+                                            Pesan umum dosen
+                                        @elseif ($sourceOk)
                                             Konteks lama: Hal. {{ $req['page_number'] ?? '—' }} · versi berkas {{ $req['source_file_version'] ?? '—' }}
                                         @else
                                             Bukti lama tidak tersedia — teks tersimpan: {{ $req['text'] ?? '' }}
@@ -474,9 +477,13 @@
                                     $req = $item['request'];
                                     $resp = $item['response'];
                                     $done = $resp && !empty($resp['valid']);
+                                    $isGeneral = !empty($req['is_general']);
                                 @endphp
                                 <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">
                                     <span class="min-w-0 text-sm">
+                                        @if ($isGeneral)
+                                            <span class="block text-xs text-text-secondary">Pesan umum dosen</span>
+                                        @endif
                                         <span class="font-medium">{{ $req['text'] ?? '' }}</span>
                                         @if ($resp && !empty($resp['reason']))
                                             <span class="block text-xs text-text-secondary">Tanggapan: {{ $resp['reason'] }}</span>
@@ -576,6 +583,8 @@
     var totalSteps = 4;
     var stepButtons = document.querySelectorAll('.wizard-step');
     var panels = document.querySelectorAll('.wizard-panel');
+    var workspaceRootEl = document.getElementById('student-workspace-root');
+    var kirimHintEl = document.getElementById('kirim-hint');
     var fileInputEl = document.getElementById('lampiran');
     var uploadHintEl = document.getElementById('upload-hint');
     var tanggalEl = document.getElementById('tanggal_pengiriman');
@@ -709,26 +718,77 @@
         }
         updateUploadGate();
     }
+    function firstMissingStatusRow() {
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var valid = ['Sudah', 'Sebagian', 'Belum'];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            if (row && valid.indexOf(row.status) === -1) return row;
+        }
+        return null;
+    }
+    function goToFirstMissingStatus() {
+        var row = firstMissingStatusRow();
+        if (!row) return;
+        showStep(3);
+        var detail = { rowId: row.row_id || null, annotationId: row.anotasi_comment_id || null };
+        window.setTimeout(function () {
+            window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
+        }, 0);
+    }
     function updateUploadGate() {
         var reasons = [];
         if (!fileValid()) reasons.push('unggah file jawaban di langkah 2');
         var points = (workspaceState && workspaceState.requiredItems) || [];
         var missing = points.filter(function (i) { return !(i.response && i.response.valid); });
         if (points.length > 0 && missing.length > 0) reasons.push(missing.length + ' permintaan wajib belum ditanggapi');
+        var rows = (workspaceState && workspaceState.rows) || [];
         if (points.length === 0) {
-            var rows = (workspaceState && workspaceState.rows) || [];
             var hasNote = rows.some(function (r) { return (r.perbaikan || r.anotasi_text || '').trim() !== '' && r.tautan_valid !== false; });
             if (!hasNote) reasons.push('tandai PDF dan tulis tanggapan beranotasi');
         }
+        var validStatuses = ['Sudah', 'Sebagian', 'Belum'];
+        var missingStatusRows = rows.filter(function (r) { return r && validStatuses.indexOf(r.status) === -1; });
+        var statusReason = missingStatusRows.length > 0 ? missingStatusRows.length + ' tanggapan belum diberi status' : '';
+        if (statusReason) reasons.push(statusReason);
         if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) reasons.push('tunggu perubahan terakhir tersimpan');
         if (workspaceState && workspaceState.localDirty) reasons.push('simpan atau batalkan perubahan yang belum tersimpan');
         var kirim = document.getElementById('btn-kirim');
         if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
         var hint = document.getElementById('kirim-hint');
-        if (hint) {
-            if (reasons.length) { hint.textContent = 'Belum bisa dikirim — ' + reasons.join(' + ') + '.'; hint.classList.remove('hidden'); }
-            else { hint.textContent = ''; hint.classList.add('hidden'); }
+        if (!hint) return;
+        hint.textContent = '';
+        if (!reasons.length) {
+            hint.classList.add('hidden');
+            hint.setAttribute('data-clickable', '0');
+            hint.style.cursor = '';
+            return;
         }
+        hint.classList.remove('hidden');
+        hint.appendChild(document.createTextNode('Belum bisa dikirim — '));
+        var first = true;
+        reasons.forEach(function (text) {
+            if (!first) hint.appendChild(document.createTextNode(' + '));
+            first = false;
+            if (statusReason && text === statusReason) {
+                var statusBtn = document.createElement('button');
+                statusBtn.type = 'button';
+                statusBtn.setAttribute('data-goto-missing-status', '');
+                statusBtn.className = 'font-semibold underline';
+                statusBtn.textContent = text;
+                statusBtn.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    goToFirstMissingStatus();
+                });
+                hint.appendChild(statusBtn);
+            } else {
+                hint.appendChild(document.createTextNode(text));
+            }
+        });
+        hint.appendChild(document.createTextNode('.'));
+        hint.setAttribute('data-clickable', statusReason ? '1' : '0');
+        hint.style.cursor = statusReason ? 'pointer' : '';
     }
     function renderStepperProgress() {
         // Panel ringkasan "Kemajuan": langkah sebelum langkah aktif dihitung selesai.
@@ -753,14 +813,35 @@
             el.textContent = (n === currentStep) ? '(sedang dibuka)' : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
         });
         renderStepperProgress();
+        if (workspaceRootEl) workspaceRootEl.setAttribute('data-wizard-step', String(currentStep));
         syncSummaryPanel();
+        try { window.dispatchEvent(new CustomEvent('lb-wizard-step', { detail: { step: currentStep } })); } catch (e) { /* abaikan */ }
+    }
+    function applyStepUrl(step, mode) {
+        try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('step', String(step));
+            if (mode === 'push') window.history.pushState({ lbWizardStep: step }, '', url.toString());
+            else if (mode === 'replace') window.history.replaceState({ lbWizardStep: step }, '', url.toString());
+            else window.history.replaceState({ lbWizardStep: step }, '', window.location.href);
+        } catch (e) { /* abaikan */ }
+    }
+    function stepFromLocation() {
+        var stateStep = window.history.state ? parseInt(window.history.state.lbWizardStep, 10) : NaN;
+        if (stateStep >= 1 && stateStep <= totalSteps) return stateStep;
+        var queryStep = parseInt(new URL(window.location.href).searchParams.get('step'), 10);
+        return (queryStep >= 1 && queryStep <= totalSteps) ? queryStep : 1;
     }
     function showStep(n, options) {
         if (typeof n !== 'number' || n < 1 || n > totalSteps) n = 1;
         if (n > 1 && !stepComplete(1)) n = 1;
         if (n === 3 && !draftEntryId) n = 2;
         if (n === 4 && !fileValid()) n = 2;
+        var previous = currentStep;
         currentStep = n;
+        if ((!options || !options.fromHistory) && (!options || !options.silent) && n !== previous) {
+            applyStepUrl(n, 'push');
+        }
         renderSteps();
         if (!options || !options.silent) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -916,8 +997,23 @@
           });
     });
 
+    window.addEventListener('popstate', function () {
+        showStep(stepFromLocation(), { silent: true, fromHistory: true });
+    });
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) showStep(stepFromLocation(), { silent: true, fromHistory: true });
+    });
+    if (kirimHintEl) {
+        kirimHintEl.addEventListener('click', function (event) {
+            var target = event.target;
+            if (target && target.closest && target.closest('[data-goto-missing-status]')) return;
+            if (kirimHintEl.getAttribute('data-clickable') === '1') goToFirstMissingStatus();
+        });
+    }
+
     renderSteps();
     showStep(currentStep, { silent: true });
+    applyStepUrl(currentStep, 'state');
     if (window.LbUpload && window.LbUpload.refreshAll) window.LbUpload.refreshAll();
 </script>
 @endsection

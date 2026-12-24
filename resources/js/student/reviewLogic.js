@@ -9,6 +9,53 @@
 
 export const RESPONSE_STATUSES = ['Sudah', 'Sebagian', 'Belum'];
 
+export function isSubmitStatus(status) {
+  return RESPONSE_STATUSES.includes(status);
+}
+
+/** Baris revisi yang statusnya belum dipilih sebagai Sudah/Sebagian/Belum. */
+export function rowsMissingStatus(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object' && !isSubmitStatus(row.status));
+}
+
+/**
+ * Kontrol "Status tanggapan" di kartu anotasi hanya untuk anotasi mahasiswa
+ * yang barisnya tidak terikat permintaan, pada mode revisi yang dapat diedit.
+ */
+export function canSetCardStatus({ mode = 'logbook', canEdit = false, annotation = null, row = null } = {}) {
+  if (mode !== 'revision' || !canEdit) return false;
+  if (!annotation || annotation.isDosen === true) return false;
+  if (annotation.hasAnnotation === false) return false;
+  if (!row || !row.row_id) return false;
+  if (row.review_request_id !== null && row.review_request_id !== undefined
+    && String(row.review_request_id).trim() !== '' && Number(row.review_request_id) > 0) {
+    return false;
+  }
+  return true;
+}
+
+export function updateRowStatus(rows, rowId, status) {
+  if (!isSubmitStatus(status)) return Array.isArray(rows) ? rows : [];
+  const key = rowId == null ? '' : String(rowId);
+  if (!key) return Array.isArray(rows) ? rows : [];
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    if (!row || typeof row !== 'object') return row;
+    if (String(row.row_id ?? '') !== key) return row;
+    return { ...row, status };
+  });
+}
+
+export function requestContextLabel(item) {
+  const text = String(item?.text ?? '');
+  if (item?.isGeneral === true) return 'Pesan umum dosen';
+  const source = item?.source || {};
+  if (source.source_link_valid) {
+    return `Konteks lama: Hal. ${source.page_number ?? '—'} · versi berkas ${source.source_file_version ?? '—'}`;
+  }
+  return `Bukti lama tidak tersedia — teks tersimpan: ${text}`;
+}
+
 export function formatSummary(summary) {
   const s = summary || {};
   if (s.mode === 'revision') {
@@ -66,6 +113,7 @@ export function revisionItems(projection) {
         pointId: pointId != null ? Number(pointId) : null,
         text: req.text || point.text || '',
         instruction: req.instruction || null,
+        isGeneral: req.is_general === true,
         source: {
           source_entry_id: req.source_entry_id ?? point.origin_entry_id ?? null,
           source_file_version: req.source_file_version ?? null,
@@ -158,7 +206,7 @@ export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } 
   });
 }
 
-export function submitGate({ mode = 'logbook', projection = null, cards = [], hasFile = false, saveStatus = 'saved' } = {}) {
+export function submitGate({ mode = 'logbook', projection = null, cards = [], rows = [], hasFile = false, saveStatus = 'saved' } = {}) {
   const reasons = [];
   const savingOk = saveStatus === 'saved' || saveStatus === 'idle';
   if (!savingOk) {
@@ -203,6 +251,20 @@ export function submitGate({ mode = 'logbook', projection = null, cards = [], ha
           });
         }
       }
+    }
+    const rowList = Array.isArray(rows) && rows.length > 0
+      ? rows
+      : (Array.isArray(projection?.rows) ? projection.rows : (Array.isArray(rows) ? rows : []));
+    const missingRows = rowsMissingStatus(rowList);
+    if (missingRows.length > 0) {
+      reasons.push({
+        section: 'status',
+        message: `${missingRows.length} tanggapan belum diberi status`,
+        rowIds: missingRows.map((row) => row.row_id).filter((id) => id !== null && id !== undefined && id !== ''),
+        firstRowId: missingRows[0]?.row_id ?? null,
+        firstAnnotationId: missingRows[0]?.anotasi_comment_id ?? null,
+        linkSection: 'workspace-cards',
+      });
     }
   } else {
     const completion = logbookCompletion({ cards, hasFile });

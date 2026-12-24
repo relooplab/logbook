@@ -75,10 +75,15 @@ import {
   createRetrySlot,
 } from './student/saveState.js';
 import {
+  RESPONSE_STATUSES,
   formatSummary,
   revisionItems,
   validateResponse,
   hasUnsavedEdits,
+  isSubmitStatus,
+  canSetCardStatus,
+  updateRowStatus,
+  requestContextLabel,
 } from './student/reviewLogic.js';
 import {
   isCardComplete,
@@ -109,6 +114,14 @@ function readConfig() {
   } catch (e) {
     return null;
   }
+}
+
+function readWizardStep() {
+  const root = document.getElementById('student-workspace-root');
+  const raw = root?.getAttribute('data-wizard-step');
+  if (raw === null || raw === undefined || raw === '') return null;
+  const step = Number(raw);
+  return Number.isFinite(step) && step >= 1 && step <= 4 ? step : null;
 }
 
 function csrfFrom(config) {
@@ -149,6 +162,7 @@ function HighlightBody({ annotationsById, onOpen }) {
 
 function CardExtra({
   card, annotation, busy, canEdit, canRelink, editing, onEditStart, onRelink, onResolveConflict,
+  canSetStatus = false, statusValue = '', onStatusChange,
 }) {
   const [copied, setCopied] = useState(false);
   const row = card?.row || null;
@@ -187,6 +201,30 @@ function CardExtra({
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'annotation')}
               className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
           </div>
+        </div>
+      )}
+      {canSetStatus && (
+        <div className="space-y-1">
+          <label
+            htmlFor={`card-status-${card?.id ?? 'catatan'}`}
+            className="block text-xs text-text-secondary"
+          >
+            Status tanggapan
+          </label>
+          <select
+            id={`card-status-${card?.id ?? 'catatan'}`}
+            data-card-status
+            aria-label="Status tanggapan"
+            value={statusValue}
+            disabled={busy}
+            onChange={(event) => onStatusChange?.(event.target.value)}
+            className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
+          >
+            <option value="">— Pilih status —</option>
+            {RESPONSE_STATUSES.map((status) => (
+              <option key={status} value={status}>{status}</option>
+            ))}
+          </select>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -332,6 +370,8 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [areaMode, setAreaMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [roomOpen, setRoomOpen] = useState(true);
+  const [wizardStep, setWizardStep] = useState(readWizardStep);
+  const [focusRowRequest, setFocusRowRequest] = useState(null);
   const [scale, setScale] = useState('page-width');
   const [pdfPage, setPdfPage] = useState(1);
   const [numPages, setNumPages] = useState(0);
@@ -380,6 +420,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   const hasFile = !!config?.hasFile;
   const userId = config?.viewer?.userId ?? null;
   const entryId = config?.entryId ?? entry?.id ?? null;
+  const stepGated = wizardStep !== null;
+  const roomStepActive = !stepGated || wizardStep === 3;
+  const roomVisible = roomOpen && roomStepActive;
   const versionPayload = useCallback(() => entryVersions.versions(), [entryVersions]);
   const adoptVersions = useCallback((payload) => {
     const next = entryVersions.adopt(payload);
@@ -424,6 +467,81 @@ function StudentWorkspaceApp({ initialConfig }) {
       else if (mq.removeListener) mq.removeListener(update);
     };
   }, []);
+
+  // Sintesis langkah wizard dari Blade: ruang PDF hanya hidup di langkah 3.
+  useEffect(() => {
+    const onStep = (event) => {
+      const next = Number(event?.detail?.step);
+      if (Number.isFinite(next) && next >= 1 && next <= 4) {
+        setWizardStep(next);
+        return;
+      }
+      setWizardStep(readWizardStep());
+    };
+    const syncFromDom = () => setWizardStep(readWizardStep());
+    window.addEventListener('lb-wizard-step', onStep);
+    window.addEventListener('popstate', syncFromDom);
+    window.addEventListener('pageshow', syncFromDom);
+    return () => {
+      window.removeEventListener('lb-wizard-step', onStep);
+      window.removeEventListener('popstate', syncFromDom);
+      window.removeEventListener('pageshow', syncFromDom);
+    };
+  }, []);
+
+  const prevWizardStepRef = useRef(wizardStep);
+  useEffect(() => {
+    const prev = prevWizardStepRef.current;
+    if (wizardStep === 3 && prev !== 3) setRoomOpen(true);
+    if (wizardStep !== null && wizardStep !== 3) setContextItem(null);
+    prevWizardStepRef.current = wizardStep;
+  }, [wizardStep]);
+
+  // Klik pesan gerbang kirim membawa ke kartu pertama yang kurang di langkah 3.
+  useEffect(() => {
+    const onFocusRow = (event) => {
+      const detail = event?.detail || {};
+      if (!detail.rowId && detail.annotationId === null) return;
+      setFocusRowRequest({ ...detail, nonce: Date.now() });
+    };
+    window.addEventListener('lb-workspace-focus-row', onFocusRow);
+    return () => window.removeEventListener('lb-workspace-focus-row', onFocusRow);
+  }, []);
+
+  useEffect(() => {
+    if (!focusRowRequest || !roomVisible) return undefined;
+    setPanelOpen(true);
+    if (focusRowRequest.annotationId !== null && focusRowRequest.annotationId !== undefined
+      && focusRowRequest.annotationId !== '') {
+      setActiveId(Number(focusRowRequest.annotationId));
+    }
+    let cancelled = false;
+    let tries = 0;
+    let timer = null;
+    const attempt = () => {
+      if (cancelled) return;
+      const rowId = focusRowRequest.rowId != null ? String(focusRowRequest.rowId).replace(/"/g, '\\"') : '';
+      const annId = focusRowRequest.annotationId != null ? String(focusRowRequest.annotationId) : '';
+      let card = rowId ? document.querySelector(`[data-row-id="${rowId}"]`) : null;
+      if (!card && annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
+      if (card) {
+        try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
+        const select = card.querySelector('select[data-card-status]');
+        if (select) select.focus({ preventScroll: true });
+        setFocusRowRequest(null);
+        return;
+      }
+      if (tries < 40) {
+        tries += 1;
+        timer = window.setTimeout(attempt, 50);
+      }
+    };
+    timer = window.setTimeout(attempt, 0);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [focusRowRequest, roomVisible]);
 
   const annotationsById = useMemo(() => {
     const map = {};
@@ -1306,12 +1424,51 @@ function StudentWorkspaceApp({ initialConfig }) {
     return false;
   }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId]);
 
+  const saveRowStatus = useCallback(async (card, status) => {
+    const rowId = card?.row?.row_id;
+    if (!rowId || !canEdit || mode !== 'revision') return false;
+    if (!isSubmitStatus(status)) {
+      setPanelError('Pilih status Sudah, Sebagian, atau Belum.');
+      return false;
+    }
+    const baseRows = rowsRef.current;
+    const nextRows = updateRowStatus(baseRows, rowId, status);
+    const expectedRow = nextRows.find((row) => String(row.row_id ?? '') === String(rowId)) || null;
+    if (!expectedRow) {
+      setPanelError('Baris tanggapan tidak ditemukan.');
+      return false;
+    }
+    clearRetry();
+    dispatch({ type: 'EDIT' });
+    dispatch({ type: 'SAVE_START' });
+    const outcome = await putRowsSafeResult(nextRows);
+    if (outcome.ok) {
+      clearRetry();
+      setPanelError(null);
+      dispatch({ type: 'SAVE_OK' });
+      return true;
+    }
+    if (outcome.conflict) return false;
+    if (outcome.uncertain) {
+      const latest = await refresh();
+      if (latest && reconcileRowSaveOutcome(latest.rows, expectedRow) === 'saved') {
+        clearRetry();
+        setPanelError(null);
+        dispatch({ type: 'SAVE_OK' });
+        return true;
+      }
+    }
+    rememberRetry('saveRowStatus', [card, status]);
+    return false;
+  }, [canEdit, mode, putRowsSafeResult, clearRetry, rememberRetry, refresh]);
+
   actionRefs.current = {
     createAnnotation,
     saveCardText,
     deleteCard,
     resolveTextConflict,
     saveResponse,
+    saveRowStatus,
     saveReply,
     toggleResolveAnnotation,
     putRowsSafe,
@@ -1379,6 +1536,9 @@ function StudentWorkspaceApp({ initialConfig }) {
     const card = cardsById[String(a.id)];
     if (!card) return null;
     const draft = noteDrafts.get(a.id);
+    const row = card.row || null;
+    const canSetStatus = canSetCardStatus({ mode, canEdit, annotation: a, row });
+    const statusValue = isSubmitStatus(row?.status) ? row.status : '';
     return (
       <CardExtra
         card={card}
@@ -1390,6 +1550,9 @@ function StudentWorkspaceApp({ initialConfig }) {
         onEditStart={() => noteDrafts.startEdit(a.id, card.text || a.comment || '')}
         onRelink={() => relinkRow(card.row?.row_id)}
         onResolveConflict={resolveTextConflict}
+        canSetStatus={canSetStatus}
+        statusValue={statusValue}
+        onStatusChange={(value) => { if (value) saveRowStatus(card, value); }}
       />
     );
   };
@@ -1398,6 +1561,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const needs = !!(a.needsAnnotation || card?.needsAnnotation);
     return {
       'data-workspace-card': a.id,
+      'data-row-id': card?.row?.row_id || '',
       'data-annotation-status': a.resolutionStatus || '',
       ...(needs ? { 'data-needs-annotation': '1' } : {}),
       ...(needs && a.hasAnnotation === false ? { 'data-annotation-missing': '1' } : {}),
@@ -1415,7 +1579,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         const row = card.row || null;
         const key = String(card.id ?? row?.row_id ?? `relink-${index}`);
         return (
-          <div key={key} className="annotation-card" data-workspace-card={card.id || ''} data-annotation-status={ann?.resolutionStatus || ''}>
+          <div key={key} className="annotation-card" data-workspace-card={card.id || ''} data-row-id={row?.row_id || ''} data-annotation-status={ann?.resolutionStatus || ''}>
             <div className="annotation-card__head">
               <span className={`annotation-avatar annotation-avatar--${ann?.isDosen ? 'd' : 'm'}`} aria-hidden="true">
                 {String(ann?.user || (ann?.isDosen ? 'Dosen' : 'Catatan')).trim().slice(0, 2).toUpperCase()}
@@ -1487,35 +1651,35 @@ function StudentWorkspaceApp({ initialConfig }) {
                   onClick={(event) => {
                     setActiveRequestId(item.requestId);
                     rememberPoint(item.requestId);
-                    openContext(item, event.currentTarget);
+                    if (!item.isGeneral) openContext(item, event.currentTarget);
                     if (isMobile) setPanelOpen(false);
                   }}
                   className="block w-full text-left">
                   <p className="text-sm font-medium text-text-primary">{item.text}</p>
                 </button>
                 <p className="mt-1 text-[11px] text-text-secondary">
-                  {item.source.source_link_valid
-                    ? `Konteks lama: Hal. ${item.source.page_number ?? '—'} · versi berkas ${item.source.source_file_version ?? '—'}`
-                    : `Bukti lama tidak tersedia — teks tersimpan: ${item.text}`}
+                  {requestContextLabel(item)}
                 </p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  <button type="button"
-                    onClick={(event) => {
-                      setActiveRequestId(item.requestId);
-                      rememberPoint(item.requestId);
-                      openContext(item, event.currentTarget);
-                      if (isMobile) setPanelOpen(false);
-                    }}
-                    className="annotation-text-btn annotation-text-btn--pos">
-                    Lihat konteks lama (hanya baca)
-                  </button>
-                  {item.source.source_link_valid && sourceUrl && (
-                    <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                      className="annotation-text-btn">
-                      Buka di tab baru ↗
-                    </a>
-                  )}
-                </div>
+                {!item.isGeneral && (
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <button type="button"
+                      onClick={(event) => {
+                        setActiveRequestId(item.requestId);
+                        rememberPoint(item.requestId);
+                        openContext(item, event.currentTarget);
+                        if (isMobile) setPanelOpen(false);
+                      }}
+                      className="annotation-text-btn annotation-text-btn--pos">
+                      Lihat konteks lama (hanya baca)
+                    </button>
+                    {item.source.source_link_valid && sourceUrl && (
+                      <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
+                        className="annotation-text-btn">
+                        Buka di tab baru ↗
+                      </a>
+                    )}
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {item.done ? (
                     <span className="badge badge-success">{item.status}</span>
@@ -1846,7 +2010,7 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   return (
     <>
-      {roomOpen ? (
+      {roomVisible ? (
         <AnnotationRoom
           variant="mahasiswa"
           title={mode === 'revision' ? 'Revisi' : `Logbook${config?.entry?.revision_round ? ` · ${config.entry.revision_round}` : ''}`}
@@ -1872,8 +2036,8 @@ function StudentWorkspaceApp({ initialConfig }) {
         >
           {pdfPane}
         </AnnotationRoom>
-      ) : closedCard}
-      {!roomOpen ? contextDialog : null}
+      ) : (roomStepActive ? closedCard : null)}
+      {!roomVisible && roomStepActive ? contextDialog : null}
     </>
   );
 }

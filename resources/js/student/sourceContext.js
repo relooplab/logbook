@@ -7,6 +7,22 @@ export function sourceContext(projection, item) {
   const text = String(item?.text ?? '').trim();
   const source = item?.source || null;
   const page = source?.page_number ?? null;
+  const isGeneral = item?.isGeneral === true || item?.is_general === true || item?.source?.is_general === true;
+
+  // Permintaan ber-is_general (kontrak server): pesan umum dosen, tanpa
+  // menyebut bukti lama tidak tersedia.
+  if (isGeneral) {
+    return {
+      available: false,
+      doc: null,
+      url: null,
+      page: null,
+      text,
+      reason: text
+        ? 'Pesan umum dosen — tidak terikat halaman atau berkas lama.'
+        : 'Pesan umum dosen.',
+    };
+  }
 
   // Pesan revisi umum tanpa permintaan terstruktur: tidak ada tautan sumber.
   if (!source) {
