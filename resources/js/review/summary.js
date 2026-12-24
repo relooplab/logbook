@@ -11,7 +11,7 @@ export const REVIEW_FILTERS = [
   { key: 'accepted', label: 'Diterima' },
   { key: 'blocked', label: 'Perlu perbaikan' },
   { key: 'tinjau_nanti', label: 'Tinjau nanti' },
-  { key: 'legacy', label: 'Format lama' },
+  { key: 'legacy', label: 'Catatan mahasiswa' },
 ];
 
 function count(value) {
@@ -62,6 +62,19 @@ export function verificationLabel(verification) {
   if (verification === 'accepted') return 'Diterima';
   if (verification === 'blocked') return 'Perlu perbaikan';
   return 'Perlu ditinjau';
+}
+
+/** Label badge netral kartu poin; poin tanpa nomor dibedakan menurut asalnya. */
+export function pointBadgeLabel(point) {
+  if (!point || point.legacy !== true) return verificationLabel(point?.verification);
+  return point.origin === 'catatan' ? 'Catatan mahasiswa' : 'Tanpa lokasi';
+}
+
+/** Chip filter yang relevan: Semua dan chip aktif selalu tampil. */
+export function visibleFilters(points, activeKey = 'semua') {
+  const list = Array.isArray(points) ? points : [];
+  const present = new Set(list.map((p) => pointStatusKey(p)));
+  return REVIEW_FILTERS.filter((f) => f.key === 'semua' || f.key === activeKey || present.has(f.key));
 }
 
 /** Menyaring tampilan daftar poin; objek summary/review tidak disentuh. */

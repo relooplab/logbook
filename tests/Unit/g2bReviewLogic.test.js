@@ -7,6 +7,8 @@ import {
   reviewProgressText,
   filterPoints,
   pointStatusKey,
+  pointBadgeLabel,
+  visibleFilters,
   verificationLabel,
 } from '../../resources/js/review/summary.js';
 import {
@@ -120,7 +122,7 @@ test('reviewProgressText menyebut poin diterima/pending/blokir dari matriks serv
 test('filter hanya menyaring tampilan dan mempertahankan total ringkasan', () => {
   const keys = REVIEW_FILTERS.map((f) => f.key);
   assert.deepEqual(keys, ['semua', 'pending', 'accepted', 'blocked', 'tinjau_nanti', 'legacy']);
-  assert.deepEqual(REVIEW_FILTERS.map((f) => f.label), ['Semua', 'Perlu ditinjau', 'Diterima', 'Perlu perbaikan', 'Tinjau nanti', 'Format lama']);
+  assert.deepEqual(REVIEW_FILTERS.map((f) => f.label), ['Semua', 'Perlu ditinjau', 'Diterima', 'Perlu perbaikan', 'Tinjau nanti', 'Catatan mahasiswa']);
 
   const all = filterPoints(points, 'semua');
   assert.equal(all.length, 5);
@@ -136,6 +138,25 @@ test('filter hanya menyaring tampilan dan mempertahankan total ringkasan', () =>
   const before = JSON.stringify({ review, total: points.length });
   for (const key of keys) filterPoints(points, key);
   assert.equal(JSON.stringify({ review, total: points.length }), before);
+});
+
+test('chip filter hanya menampilkan status yang punya poin, kecuali Semua dan chip aktif', () => {
+  const one = [points[0]];
+  assert.deepEqual(visibleFilters(one, 'semua').map((f) => f.key), ['semua', 'accepted']);
+  assert.deepEqual(visibleFilters(one, 'pending').map((f) => f.key), ['semua', 'pending', 'accepted']);
+  assert.deepEqual(visibleFilters([], 'semua').map((f) => f.key), ['semua']);
+  assert.deepEqual(visibleFilters([], 'legacy').map((f) => f.key), ['semua', 'legacy']);
+  const allKeys = visibleFilters(points, 'semua').map((f) => f.key);
+  assert.deepEqual(allKeys, ['semua', 'pending', 'accepted', 'blocked', 'tinjau_nanti', 'legacy']);
+});
+
+test('label badge kartu membedakan catatan mahasiswa beranotasi dan tanpa lokasi', () => {
+  assert.equal(pointBadgeLabel({ legacy: true, origin: 'catatan' }), 'Catatan mahasiswa');
+  assert.equal(pointBadgeLabel({ legacy: true, origin: 'legacy' }), 'Tanpa lokasi');
+  assert.equal(pointBadgeLabel({ legacy: true }), 'Tanpa lokasi');
+  assert.equal(pointBadgeLabel({ legacy: false, verification: 'pending' }), 'Perlu ditinjau');
+  assert.equal(pointBadgeLabel({ legacy: false, verification: 'accepted' }), 'Diterima');
+  assert.equal(pointBadgeLabel({ legacy: false, verification: 'blocked' }), 'Perlu perbaikan');
 });
 
 test('status poin dan label verifikasi tidak hanya bergantung warna', () => {

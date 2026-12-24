@@ -34,7 +34,7 @@
                     <li><span data-filter="accepted" data-filter-label="diterima" class="inline-flex rounded-full border border-border px-2 py-0.5">Diterima</span></li>
                     <li><span data-filter="blocked" data-filter-label="perlu perbaikan" class="inline-flex rounded-full border border-border px-2 py-0.5">Perlu perbaikan</span></li>
                     <li><span data-filter="tinjau_nanti" data-filter-label="tinjau nanti" class="inline-flex rounded-full border border-border px-2 py-0.5">Tinjau nanti</span></li>
-                    <li><span data-filter="legacy" data-filter-label="legacy" class="inline-flex rounded-full border border-border px-2 py-0.5">Format lama</span></li>
+                    <li><span data-filter="legacy" data-filter-label="catatan mahasiswa" class="inline-flex rounded-full border border-border px-2 py-0.5">Catatan mahasiswa</span></li>
                 </ul>
                 <p class="text-xs text-text-secondary" role="status">Memuat ruang peninjauan… PDF dan penilaian per poin memerlukan JavaScript.</p>
             </div>

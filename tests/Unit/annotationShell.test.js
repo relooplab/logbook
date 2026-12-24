@@ -93,7 +93,7 @@ test('ponsel: bilah atas memisahkan versi & status, tombol utama ikon punya aria
   assert.match(tools, /data-tool="zoom-fit-width"/);
   assert.match(tools, /data-tool="zoom-fit-page"/);
   // Key internal legacy tetap, label tampilan Indonesia baku.
-  assert.match(readFileSync(new URL('../../resources/js/review/summary.js', import.meta.url), 'utf8'), /\{ key: 'legacy', label: 'Format lama' \}/);
+  assert.match(readFileSync(new URL('../../resources/js/review/summary.js', import.meta.url), 'utf8'), /\{ key: 'legacy', label: 'Catatan mahasiswa' \}/);
 });
 
 test('viewer "Buka PDF", ruang mahasiswa, ruang dosen memakai shell & model yang sama', () => {

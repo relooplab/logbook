@@ -27,7 +27,7 @@ export function pointLinkedAnnotationId(point) {
   return null;
 }
 
-/** Kunci stabil: point_id untuk poin terstruktur, id anotasi untuk poin lama. */
+/** Kunci stabil: point_id untuk poin bernomor, id anotasi untuk poin lama. */
 export function pointSelectionKey(point) {
   if (!point) return null;
   if (point.point_id != null) return `p:${point.point_id}`;

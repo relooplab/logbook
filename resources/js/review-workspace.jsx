@@ -59,12 +59,12 @@ import {
 } from './components/pdf/annotationAdapter.js';
 import { correctAreaSelection } from './components/pdf/areaPosition.js';
 import {
-  REVIEW_FILTERS,
   formatReviewSummary,
   reviewProgressText,
   filterPoints,
   pointStatusKey,
-  verificationLabel,
+  pointBadgeLabel,
+  visibleFilters,
 } from './review/summary.js';
 import {
   ASSESSMENT_DECISIONS,
@@ -307,8 +307,8 @@ function PointCard({
         <span className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
           {point.point_id != null && <span>Poin #{point.point_id}</span>}
           <span>{point.page_number != null ? `Hal. ${point.page_number}` : 'Tanpa halaman'}</span>
-          <span className={`badge ${statusKey === 'accepted' ? 'badge-success' : statusKey === 'blocked' ? 'badge-danger' : 'badge-pending'}`}>
-            {legacy ? 'Format lama' : verificationLabel(point.verification)}
+          <span className={`badge ${legacy ? 'badge-neutral' : statusKey === 'accepted' ? 'badge-success' : statusKey === 'blocked' ? 'badge-danger' : 'badge-pending'}`}>
+            {pointBadgeLabel(point)}
           </span>
           {own?.decision === 'tinjau_nanti' && <span className="badge badge-neutral">Tinjau nanti</span>}
           {own?.decision === 'catatan' && <span className="badge badge-info">Catatan</span>}
@@ -345,12 +345,11 @@ function PointCard({
         </ul>
       )}
 
-      {legacy ? (
+      {legacy || point.point_id == null ? (
         <p className="mt-2 text-[11px] text-text-secondary">
-          Entri lama tanpa poin terstruktur — gunakan keputusan Setujui / Minta Revisi / Arsipkan. Teks tersimpan tetap ditampilkan tanpa lokasi palsu.
+          {point.origin !== 'catatan' ? 'Lokasinya di PDF tidak tersedia. ' : ''}
+          Catatan ini tidak dinilai per poin. Gunakan Setujui atau Minta Revisi untuk seluruh entri.
         </p>
-      ) : point.point_id == null ? (
-        <p className="mt-2 text-[11px] text-text-secondary">Catatan lama tanpa anotasi sah — tidak dapat dinilai per poin.</p>
       ) : (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Penilaian poin ${point.point_id}`}>
@@ -653,6 +652,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const approveHint = mode === 'quick' && quick?.nextUrl
     ? 'Setujui entri ini dan lanjut ke berikutnya'
     : 'Setujui entri ini';
+  const shownFilters = useMemo(() => visibleFilters(points, filter), [points, filter]);
+  useEffect(() => {
+    if (!shownFilters.some((f) => f.key === filter)) setFilter('semua');
+  }, [shownFilters, filter]);
   const visiblePoints = useMemo(() => filterPoints(points, filter), [points, filter]);
   const unsavedDraftIds = useMemo(() => unsavedDraftPointIds(points, drafts), [points, drafts]);
   const guardReasons = useMemo(() => {
@@ -2382,7 +2385,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const pointPanel = (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Filter poin">
-        {REVIEW_FILTERS.map((f) => (
+        {shownFilters.map((f) => (
           <button
             key={f.key}
             type="button"
@@ -2398,7 +2401,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         ))}
       </div>
       <p className="text-[11px] text-text-secondary">
-        Menampilkan {visiblePoints.length} dari {points.length} poin · total &amp; syarat persetujuan tidak berubah oleh filter.
+        Menampilkan {visiblePoints.length} dari {points.length} poin.
       </p>
       {visiblePoints.length === 0 && (
         <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
