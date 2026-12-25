@@ -80,6 +80,9 @@ class FinalizationCoverPengesahanTest extends TestCase
             $this->assertStringContainsString('aria-describedby="finalisasi-help-'.$item.'"', $html);
         }
         $this->assertStringContainsString('lembar pengesahan yang sudah ditandatangani', $html);
+        $this->assertStringContainsString('siap dijilid (camera-ready)', $html);
+        $this->assertStringNotContainsString('Cukup satu keputusan', $html);
+        $this->assertStringNotContainsString('termasuk perbaikan pasca-sidang', $html);
     }
 
     public function test_empat_persetujuan_membuat_ta_selesai(): void
@@ -100,6 +103,8 @@ class FinalizationCoverPengesahanTest extends TestCase
         $this->assertSame('sidang', $ta->fresh()->fase);
         $this->actingAs($this->dosen)->post(route('finalization.approve', [$f, 'full_file']))->assertSessionHasNoErrors();
         $this->assertSame('achievement', $ta->fresh()->fase);
+        // Setelah Selesai, ajakan mengunggah tidak lagi relevan.
+        $this->assertStringNotContainsString('data-final-intro', $this->page($ta->fresh()));
     }
 
     public function test_formulir_lama_dengan_pengesahan_terpisah_ditolak_dengan_petunjuk(): void

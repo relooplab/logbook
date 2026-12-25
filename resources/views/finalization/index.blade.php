@@ -9,8 +9,6 @@
     $approvedCount = collect($items)->filter(fn ($item) => $finalization->{$item.'_status'} === \App\Models\ThesisFinalization::STATUS_APPROVED)->count();
     $totalItems = count($items);
     $persen = $totalItems > 0 ? (int) round($approvedCount / $totalItems * 100) : 0;
-    $reviewerNames = $finalization->reviewers()->pluck('name')->unique()->implode(', ');
-    $reviewerLabel = $reviewerNames !== '' ? $reviewerNames : 'dosen terkait';
     $isFinished = $mahasiswaTa->isFinalFase();
     $canEdit = fn (string $item) => ! $isFinished && in_array($finalization->itemState($item), ['empty', 'draft', 'rejected'], true);
     $editableItems = collect($items)->filter(fn ($item) => $canEdit($item));
@@ -56,11 +54,12 @@
         <div class="min-w-0">
             <p class="text-xs font-semibold uppercase tracking-widest text-brand">Tahap penyelesaian</p>
             <h1 id="finalisasi-heading" class="mt-1 font-heading text-2xl font-bold text-text-primary">Finalisasi {{ $jenisLabel }}</h1>
-            <p class="mt-1 max-w-3xl text-sm text-text-secondary">
-                Berkas berikut diperiksa dan disetujui oleh dosen terkait ({{ $reviewerLabel }}). Cukup satu keputusan dosen terkait untuk tiap berkas.
-                Setelah semua disetujui, status {{ $jenisLabel }} Anda otomatis
-                <strong class="font-semibold text-text-primary">Selesai</strong>. Pembimbing atau penguji juga dapat menetapkan status Selesai.
-            </p>
+            @unless ($isFinished)
+                <p class="mt-1 max-w-3xl text-sm text-text-secondary" data-final-intro>
+                    Unggah versi final yang <strong class="font-semibold text-text-primary">siap dijilid (camera-ready)</strong>: tidak ada lagi revisi, catatan, atau coretan.
+                    Setelah semua berkas disetujui dosen, status {{ $jenisLabel }} Anda otomatis Selesai.
+                </p>
+            @endunless
         </div>
         <a href="{{ route('dashboard') }}" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-medium {{ $focusRing }}">← Dashboard</a>
     </div>

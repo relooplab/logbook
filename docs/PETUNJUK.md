@@ -648,14 +648,14 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
    - **Disetujui** — sudah diputuskan setuju oleh satu dosen terkait (pembimbing atau penguji), tampil nama dosen pemutus dan waktunya;
    - **Perlu diperbaiki** — ditolak atau diminta revisi; nama dosen serta alasannya menempel di kartu tersebut;
    - **Diarsipkan** — sisa berkas yang belum selesai ketika program sudah **Selesai**; tidak ditagih dan tidak menunggu keputusan, riwayatnya tetap tersimpan.
-3. Untuk TA ada empat berkas; untuk **KP** hanya **File lengkap (PDF)**. Penjelasan singkat juga tampil di kartu tiap berkas:
+3. Unggah hanya versi final yang **siap dijilid** (*camera-ready*): tidak ada lagi revisi, catatan, atau coretan. Untuk TA ada empat berkas; untuk **KP** hanya **File lengkap (PDF)**. Penjelasan singkat juga tampil di kartu tiap berkas:
 
    | Berkas | Isi |
    |---|---|
    | **Abstrak** (teks) | Ringkasan TA: latar belakang, tujuan, metode, hasil, dan kesimpulan; maks. 5.000 karakter |
    | **Kata kunci** (teks) | Istilah utama topik TA, umumnya 3–5 kata kunci dipisah koma, sama dengan yang tercantum di bawah abstrak |
    | **Cover & lembar pengesahan (PDF)** | **Satu PDF** berisi halaman sampul, lalu lembar pengesahan yang sudah ditandatangani |
-   | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran, termasuk perbaikan pasca-sidang |
+   | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
 
    Bila lembar pengesahan Anda sudah terlanjur dikirim sebagai berkas terpisah, halaman tetap menampilkan lima berkas dan Anda tidak perlu mengunggah ulang.
 4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (maks. 25 MB per berkas), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap.

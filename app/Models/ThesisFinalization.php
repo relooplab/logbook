@@ -163,7 +163,7 @@ class ThesisFinalization extends Model
             'pengesahan' => 'Hasil pindai lembar pengesahan yang sudah ditandatangani.',
             'full_file' => $this->mahasiswaTa?->isKp()
                 ? 'Laporan KP final yang utuh dalam satu PDF, dari sampul sampai lampiran.'
-                : 'Naskah TA final yang utuh dalam satu PDF, dari sampul sampai lampiran, termasuk perbaikan pasca-sidang.',
+                : 'Naskah TA final yang utuh dalam satu PDF, dari sampul sampai lampiran.',
             default => '',
         };
     }
