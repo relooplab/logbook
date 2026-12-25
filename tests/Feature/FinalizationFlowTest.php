@@ -147,7 +147,7 @@ class FinalizationFlowTest extends TestCase
 
         $this->actingAs($ta->mahasiswa)
             ->post(route('finalization.store', $ta), [
-                'aksi' => 'kirim',
+                'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
                 'abstrak' => 'Isi abstrak lengkap.',
                 'cover' => $this->pdf('cover.pdf'),
             ])
@@ -198,7 +198,7 @@ class FinalizationFlowTest extends TestCase
 
         $this->actingAs($ta->mahasiswa)
             ->post(route('finalization.store', $ta), [
-                'aksi' => 'kirim',
+                'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
                 'keyword' => 'kata kunci baru',
             ])
             ->assertRedirect()
@@ -263,7 +263,7 @@ class FinalizationFlowTest extends TestCase
         $ta = $this->program(['pembimbing_1_id' => $this->user('dosen')->id]);
 
         $response = $this->actingAs($ta->mahasiswa)
-            ->post(route('finalization.store', $ta), ['aksi' => 'kirim']);
+            ->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN)]);
 
         $response->assertSessionHasErrors('aksi');
         $this->assertSame('Belum ada berkas yang bisa dikirim.', session('errors')->first('aksi'));

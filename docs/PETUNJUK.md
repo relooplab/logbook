@@ -658,7 +658,7 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
    | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
 
    Bila lembar pengesahan Anda sudah terlanjur dikirim sebagai berkas terpisah, halaman tetap menampilkan lima berkas dan Anda tidak perlu mengunggah ulang.
-4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (maks. 25 MB per berkas), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap.
+4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (maks. 25 MB per berkas), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang; waktu pernyataannya terlihat oleh dosen. **Simpan draf** tidak memerlukan checklist.
 5. Berkas yang sudah **Menunggu persetujuan** atau **Disetujui** terkunci dan tidak bisa ditimpa; gunakan tautan **Lihat**/**Lihat PDF** untuk membukanya. Setiap keputusan menampilkan **nama dosen pemutus** beserta waktu dan alasannya (bila ada), ditambah **Riwayat keputusan** ringkas yang tetap tersimpan meskipun berkas dikirim ulang. **Satu keputusan** dosen terkait (pembimbing atau penguji) sudah cukup untuk tiap berkas; setelah diputuskan, berkas tidak lagi menunggu dosen lain dan tidak ada chip **Menunggu** yang tersisa. **Nilai akhir hanya dapat diisi oleh pembimbing**.
 6. Berkas yang **Perlu diperbaiki** cukup diunggah ulang lalu klik **Kirim untuk disetujui**; persetujuan berkas lain tidak ikut direset. Berkas versi baru kembali menunggu **satu keputusan** dosen terkait (boleh dosen yang berbeda); riwayat keputusan lama tetap tersimpan.
 
@@ -965,6 +965,7 @@ Halaman **Review Finalisasi** dapat dibuka oleh semua dosen terkait program — 
 
 1. Menu **Finalisasi** di sidebar (badge angka = jumlah mahasiswa yang berkas finalisasinya menunggu persetujuan Anda) dan baris **Finalisasi: ...** di **Kotak masuk** (tombol **Periksa**) membuka **Review Finalisasi**. Halaman ini menampilkan kartu per mahasiswa yang Anda bimbing atau uji beserta progres **n dari N berkas disetujui** dan jumlah berkas yang menunggu keputusan Anda.
 2. Setiap item (Abstrak, Kata kunci, Cover & lembar pengesahan, File lengkap; KP hanya File lengkap) menampilkan chip keadaan, tautan **Lihat PDF** (berkas) atau **Lihat isi** (teks), **nama dosen pemutus** beserta waktu keputusan, alasan bila ditolak/diminta revisi, dan **Riwayat keputusan** ringkas yang permanen. Chip **Menunggu** hanya muncul selama berkas belum diputuskan; setelah satu keputusan diambil, berkas tidak lagi menunggu dosen lain dan chip pending lama tidak ditampilkan.
+   Baris **Mahasiswa menyatakan siap dijilid** menampilkan kapan mahasiswa terakhir mencentang checklist siap dijilid saat mengirim berkas. Kiriman sebelum fitur ini ada tidak memiliki baris tersebut.
 3. Untuk item yang menunggu keputusan Anda:
    - klik **Setujui**, atau
    - tulis alasan penolakan (wajib 5–1000 karakter) lalu klik **Tolak…**;

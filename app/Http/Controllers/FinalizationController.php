@@ -45,6 +45,7 @@ class FinalizationController extends Controller
 
         $rules = [
             'aksi' => ['nullable', Rule::in(['draft', 'kirim'])],
+            'pernyataan' => ['nullable', 'array'],
         ];
         if (! $isKp) {
             $rules['abstrak'] = ['nullable', 'string', 'max:5000'];
@@ -70,6 +71,16 @@ class FinalizationController extends Controller
         if (! $isKp && ! in_array('pengesahan', $items, true) && $request->hasFile('pengesahan')) {
             throw ValidationException::withMessages([
                 'cover' => 'Cover dan lembar pengesahan kini diunggah sebagai satu PDF. Muat ulang halaman, lalu unggah berkas gabungannya.',
+            ]);
+        }
+
+        // Checklist siap dijilid wajib lengkap setiap kali mengirim (draf bebas).
+        if ($aksi === 'kirim' && array_diff(
+            array_keys(ThesisFinalization::pernyataanFor($mahasiswaTa)),
+            array_filter((array) ($validated['pernyataan'] ?? []), 'is_string')
+        ) !== []) {
+            throw ValidationException::withMessages([
+                'pernyataan' => 'Centang semua pernyataan siap dijilid sebelum mengirim. Bila berkas belum final, gunakan Simpan draf.',
             ]);
         }
 
@@ -196,6 +207,7 @@ class FinalizationController extends Controller
 
                     if ($send !== []) {
                         $now = now();
+                        $data['siap_jilid_at'] = $now;
                         foreach ($send as $item) {
                             $data[$item.'_status'] = ThesisFinalization::STATUS_SUBMITTED;
                             $data[$item.'_submitted_at'] = $now;

@@ -46,6 +46,14 @@ class ThesisFinalization extends Model
 
     public const LABEL_COVER_GABUNGAN = 'Cover & lembar pengesahan';
 
+    /** Checklist wajib sebelum berkas dikirim untuk disetujui. */
+    public const PERNYATAAN = [
+        'revisi' => 'Semua revisi dari pembimbing dan penguji sudah selesai',
+        'bersih' => 'Naskah bersih: tidak ada komentar, coretan, atau bagian yang masih kosong',
+        'pengesahan' => 'Lembar pengesahan sudah ditandatangani lengkap',
+        'siap_jilid' => 'Berkas ini siap dijilid apa adanya',
+    ];
+
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_SUBMITTED = 'submitted';
@@ -70,7 +78,7 @@ class ThesisFinalization extends Model
         'full_file_path', 'full_file_original_name',
         'abstrak_status', 'keyword_status', 'cover_status',
         'pengesahan_status', 'full_file_status', 'nilai',
-        'last_reminded_at',
+        'last_reminded_at', 'siap_jilid_at',
         'abstrak_submitted_at', 'keyword_submitted_at', 'cover_submitted_at',
         'pengesahan_submitted_at', 'full_file_submitted_at',
         'abstrak_auto_reminded_at', 'keyword_auto_reminded_at', 'cover_auto_reminded_at',
@@ -85,6 +93,7 @@ class ThesisFinalization extends Model
     {
         return [
             'last_reminded_at' => 'datetime',
+            'siap_jilid_at' => 'datetime',
             'abstrak_submitted_at' => 'datetime',
             'keyword_submitted_at' => 'datetime',
             'cover_submitted_at' => 'datetime',
@@ -149,6 +158,12 @@ class ThesisFinalization extends Model
         }
 
         return self::ITEM_LABELS[$item] ?? $item;
+    }
+
+    /** Butir checklist kirim; KP tidak punya item lembar pengesahan. */
+    public static function pernyataanFor(?MahasiswaTa $ta): array
+    {
+        return $ta?->isKp() ? array_diff_key(self::PERNYATAAN, ['pengesahan' => true]) : self::PERNYATAAN;
     }
 
     /** Penjelasan singkat isi item untuk mahasiswa. */

@@ -81,7 +81,7 @@ class FinalizationVote57IntegrationTest extends TestCase
     private function submit(MahasiswaTa $ta, array $payload): void
     {
         $this->actingAs($ta->mahasiswa)
-            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim'], $payload))
+            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN)], $payload))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
     }
@@ -489,7 +489,7 @@ class FinalizationVote57IntegrationTest extends TestCase
         // Kirim versi perbaikan abstrak berhasil; riwayat dan jejak approval pertama tetap.
         $this->actingAs($student)
             ->post(route('finalization.store', $ta), [
-                'aksi' => 'kirim',
+                'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
                 'abstrak' => 'Abstrak versi perbaikan.',
             ])
             ->assertRedirect()

@@ -372,11 +372,24 @@
     </div>
 
     @if ($editableItems->isNotEmpty())
+            <fieldset class="card border border-border p-4 sm:p-5" data-final-checklist>
+                <legend class="sr-only">Pernyataan siap dijilid</legend>
+                <p class="font-heading text-base font-semibold text-text-primary" aria-hidden="true">Sebelum mengirim, pastikan:</p>
+                <div class="mt-3 space-y-2.5">
+                    @foreach (\App\Models\ThesisFinalization::pernyataanFor($mahasiswaTa) as $key => $teks)
+                        <label class="flex cursor-pointer items-start gap-3 text-sm text-text-primary">
+                            <input type="checkbox" name="pernyataan[]" value="{{ $key }}" required class="mt-0.5 h-4 w-4 shrink-0 accent-brand {{ $focusRing }}">
+                            <span>{{ $teks }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-3 text-xs text-text-secondary">Belum final? Pilih Simpan draf, tidak perlu mencentang. Waktu pernyataan ini terlihat oleh dosen.</p>
+            </fieldset>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" name="aksi" value="kirim" class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold {{ $focusRing }}">
                     Kirim untuk disetujui
                 </button>
-                <button type="submit" name="aksi" value="draft" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">
+                <button type="submit" name="aksi" value="draft" formnovalidate class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">
                     Simpan draf
                 </button>
             </div>
