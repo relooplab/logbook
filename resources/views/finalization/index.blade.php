@@ -215,7 +215,7 @@
             @endphp
             <div id="finalisasi-item-{{ $item }}" class="card border p-4 sm:p-5 {{ $state === 'rejected' && ! $archived ? 'border-status-danger/40' : 'border-border' }}" data-final-item="{{ $item }}" data-state="{{ $state }}" @if ($archived) data-archived="1" @endif>
                 <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div class="flex min-w-0 items-start gap-3">
+                    <div class="flex min-w-0 flex-1 items-start gap-3">
                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $archived ? 'bg-bg-hover text-text-secondary' : ($state === 'approved' ? 'bg-status-success/10 text-status-success' : ($state === 'rejected' ? 'bg-status-danger/10 text-status-danger' : ($state === 'submitted' ? 'bg-status-pending/10 text-status-pending' : 'bg-bg-hover text-text-secondary'))) }}" aria-hidden="true">
                             <span class="material-symbols-outlined icon-sm">{{ $isFile ? 'picture_as_pdf' : ($item === 'abstrak' ? 'notes' : 'sell') }}</span>
                         </span>
