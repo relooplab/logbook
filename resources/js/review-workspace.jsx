@@ -888,9 +888,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   useEffect(() => {
     const wasOpen = roomWasOpenRef.current;
     roomWasOpenRef.current = roomOpen;
-    // Muat ulang saat ruang dibuka bila catatan sudah pernah termuat; saat
-    // muat awal masih tertunda/gagal, biarkan proses yang ada yang selesai.
-    if (roomOpen && !wasOpen && commentsLoadedRef.current) loadComments();
+    // Muat ulang saat ruang dibuka bila catatan sudah pernah termuat atau muat
+    // awal sudah selesai (termasuk gagal); bila muat awal masih tertunda,
+    // biarkan proses yang ada yang selesai.
+    if (roomOpen && !wasOpen && (commentsLoadedRef.current || commentsPendingRef.current === 0)) loadComments();
   }, [roomOpen, loadComments]);
 
   const handleConflict = useCallback(async (data, message) => {
@@ -3130,24 +3131,26 @@ function ReviewWorkspaceApp({ initialConfig }) {
     };
   }, [noteDrafts, lockedNotes, preservedReplyDrafts, takePreservedReplyDraft]);
 
+  const commentsErrorBlock = commentsError ? (
+    <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-3 text-xs text-status-danger">
+      <p className="font-semibold">Gagal memuat catatan.</p>
+      <p className="mt-1 break-words text-text-secondary">
+        {commentsError === 'Gagal memuat catatan.' ? 'Periksa koneksi lalu coba lagi.' : commentsError}
+      </p>
+      <button
+        type="button"
+        data-tool="retry-comments"
+        onClick={() => loadComments()}
+        className="mt-2 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+      >
+        Coba lagi
+      </button>
+    </div>
+  ) : null;
+
   const notesPanel = (
     <div className="space-y-2" data-review-notes>
-      {commentsError && (
-        <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 p-3 text-xs text-status-danger">
-          <p className="font-semibold">Gagal memuat catatan.</p>
-          <p className="mt-1 break-words text-text-secondary">
-            {commentsError === 'Gagal memuat catatan.' ? 'Periksa koneksi lalu coba lagi.' : commentsError}
-          </p>
-          <button
-            type="button"
-            data-tool="retry-comments"
-            onClick={() => loadComments()}
-            className="mt-2 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            Coba lagi
-          </button>
-        </div>
-      )}
+      {commentsErrorBlock}
       {commentActionError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs text-status-danger" data-comment-action-error>
           <span>{commentActionError}</span>
@@ -3252,7 +3255,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     disabled: flowBusy,
     onClick: buildFeedbackFlow,
   } : null;
-  const backLabel = mode === 'quick' ? 'Kembali ke Antrean' : 'Kembali ke peninjauan';
+  const backLabel = 'Kembali ke peninjauan';
 
   const roomContent = (
     <>
@@ -3490,6 +3493,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
               {decisionError}
             </div>
           )}
+
+          {commentsErrorBlock}
 
           {decisionBar}
         </div>
