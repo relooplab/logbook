@@ -474,6 +474,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const commentsSeqRef = useRef(null);
   if (commentsSeqRef.current === null) commentsSeqRef.current = createCommentsSequence();
   const commentsPendingRef = useRef(0);
+  const commentsLoadedRef = useRef(false);
   const noteDrafts = useNoteDrafts();
   const noteDraftsRef = useRef(noteDrafts);
   noteDraftsRef.current = noteDrafts;
@@ -502,7 +503,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const retryRef = useRef({});
   const [reloadNote, setReloadNote] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [roomOpen, setRoomOpen] = useState(true);
+  const [roomOpen, setRoomOpen] = useState(() => mode === 'quick');
+  const roomWasOpenRef = useRef(roomOpen);
   const [scale, setScale] = useState('page-width');
   const [pageMeta, setPageMeta] = useState({});
   const [utilsTick, setUtilsTick] = useState(0);
@@ -846,6 +848,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const next = data.map(toAnnotation);
       if (apply) {
         setAnnotations(next);
+        commentsLoadedRef.current = true;
         setCommentsError(null);
         setLockedNotes([]);
         setCommentActionError((prev) => (prev && String(prev).includes(LOCKED_NOTE_MESSAGE) ? null : prev));
@@ -877,9 +880,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return false;
   }, [loadComments, resolvePendingReplyChecks]);
 
+  // Muat catatan sekali saat mount (walau ruang tertutup), lalu tiap ruang dibuka.
   useEffect(() => {
-    if (!roomOpen) return;
     loadComments();
+  }, [loadComments]);
+
+  useEffect(() => {
+    const wasOpen = roomWasOpenRef.current;
+    roomWasOpenRef.current = roomOpen;
+    // Muat ulang saat ruang dibuka bila catatan sudah pernah termuat; saat
+    // muat awal masih tertunda/gagal, biarkan proses yang ada yang selesai.
+    if (roomOpen && !wasOpen && commentsLoadedRef.current) loadComments();
   }, [roomOpen, loadComments]);
 
   const handleConflict = useCallback(async (data, message) => {
@@ -3441,7 +3452,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <div className="space-y-3" data-review-workspace data-mode={mode}>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
             <div className="min-w-0">
-              <h3 className="font-heading text-sm font-semibold text-text-primary">Ruang anotasi PDF ditutup</h3>
+              <h3 className="font-heading text-sm font-semibold text-text-primary">{mode === 'quick' ? 'Ruang anotasi PDF ditutup' : 'Dokumen PDF'}</h3>
               <p className="mt-1 text-xs text-text-secondary" data-review-summary-text>{summaryText} · {progressText}</p>
               <p className="mt-1 text-[11px] text-text-secondary">Tidak ada penilaian, draf, atau keputusan yang dikirim karena membuka/menutup ruang.</p>
             </div>
@@ -3453,6 +3464,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 if (approvePreparingRef.current || decisionBusyRef.current
                   || isDecisionDialogOpen(dialogLatestRef.current)) return;
                 setRoomOpen(true);
+                if (activeKey) requestScroll();
               }}
               className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
