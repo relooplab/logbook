@@ -194,7 +194,7 @@ Students send **seminar/examination materials** (invitation + presentation mater
 
 Students submit **final requirements** for TA/KP approval by supervising lecturers:
 
-- **TA items**: Abstract, Keywords, Cover, Approval Page, and Full File (PDF).
+- **TA items**: Abstract, Keywords, Cover & Approval Page (one PDF), and Full File (PDF).
 - **KP items**: Full File (PDF) only.
 - **Approval workflow** — each item must be **approved by both supervisors** (Supervisor 1 & 2) before it is considered final.
 - **Rejection & unlock** — lecturers can reject an item (status becomes `rejected`) or unlock an already-approved item.
@@ -327,7 +327,7 @@ If your account is permitted to be an examiner, you can record examination sessi
 
 1. Open the **Finalization** menu on your TA/KP detail page.
 2. Fill in **Abstract** and **Keywords** (TA only).
-3. Upload **Cover** and **Approval Page** (PDF, TA only).
+3. Upload the **Cover & Approval Page** as one PDF (TA only).
 4. Upload the **Full File** (PDF) — required for both TA and KP.
 5. Click **Submit for Approval** → each item is sent to both supervisors.
 6. Monitor approval status: `pending` → `approved` (if both supervisors approve) or `rejected` (if any rejects).
@@ -397,7 +397,7 @@ A fast mode to review the queue one by one:
 #### 4.2.7 Approving Thesis/Internship Finalization
 
 1. Open the **Finalization Review** menu (in the sidebar) to see the list of finalizations from your supervised students.
-2. Review each item (Abstract, Keywords, Cover, Approval Page, Full File).
+2. Review each item (Abstract, Keywords, Cover & Approval Page, Full File).
 3. Click **Approve** or **Reject** per item.
 4. An item is considered **final** only if **both supervisors** approve it.
 5. (Optional) Enter the final **Grade** (0–100).

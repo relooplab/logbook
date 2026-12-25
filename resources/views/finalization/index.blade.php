@@ -189,7 +189,7 @@
         @foreach ($items as $item)
             @php
                 $state = $finalization->itemState($item);
-                $label = \App\Models\ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                $label = $finalization->itemLabel($item);
                 $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
                 $editable = $canEdit($item);
                 $itemApprovals = $finalization->approvals->where('item', $item);
@@ -221,6 +221,9 @@
                         </span>
                         <div class="min-w-0">
                             <h2 class="font-heading text-base font-semibold text-text-primary">{{ $displayLabel }}</h2>
+                            @if ($editable)
+                                <p id="finalisasi-help-{{ $item }}" class="mt-1 text-sm text-text-secondary" data-final-help>{{ $finalization->itemHelp($item) }}</p>
+                            @endif
                             @if (in_array($state, ['approved', 'rejected'], true) && $deciderName)
                                 <p class="mt-1 text-xs text-text-secondary" data-final-decider>
                                     @if ($state === 'approved')
@@ -351,17 +354,17 @@
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
                                 {{ $state === 'empty' ? 'Pilih '.$label.' (PDF, maks. 25 MB)' : 'Unggah '.$label.' pengganti (PDF, maks. 25 MB)' }}
                             </label>
-                            <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" accept="application/pdf" class="block w-full text-sm text-text-secondary file:mr-3 file:rounded-control file:border-0 file:bg-bg-hover file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text-primary">
+                            <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" aria-describedby="finalisasi-help-{{ $item }}" accept="application/pdf" class="block w-full text-sm text-text-secondary file:mr-3 file:rounded-control file:border-0 file:bg-bg-hover file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text-primary">
                         @elseif ($item === 'abstrak')
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
                                 {{ $state === 'empty' ? 'Tulis abstrak' : 'Perbarui abstrak' }}
                             </label>
-                            <textarea id="finalisasi-input-{{ $item }}" name="abstrak" rows="5" maxlength="5000" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ old('abstrak', $finalization->abstrak) }}</textarea>
+                            <textarea id="finalisasi-input-{{ $item }}" name="abstrak" aria-describedby="finalisasi-help-abstrak" rows="5" maxlength="5000" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ old('abstrak', $finalization->abstrak) }}</textarea>
                         @else
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
                                 {{ $state === 'empty' ? 'Isi '.$label : 'Perbarui '.$label }}
                             </label>
-                            <input type="text" id="finalisasi-input-{{ $item }}" name="{{ $item }}" maxlength="255" value="{{ old($item, $finalization->{$item}) }}" placeholder="Pisahkan dengan koma, mis. TPA, metana, mitigasi" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            <input type="text" id="finalisasi-input-{{ $item }}" name="{{ $item }}" aria-describedby="finalisasi-help-{{ $item }}" maxlength="255" value="{{ old($item, $finalization->{$item}) }}" placeholder="Pisahkan dengan koma, mis. TPA, metana, mitigasi" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                         @endif
                     </div>
                 @endif

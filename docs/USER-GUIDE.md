@@ -199,7 +199,7 @@ Mahasiswa mengirim **bahan seminar/sidang** (undangan + materi) kepada dosen pem
 
 Mahasiswa mengirim **kelengkapan akhir** TA/KP untuk persetujuan dosen pembimbing:
 
-- **Item TA**: Abstrak, Kata Kunci, Cover, Lembar Pengesahan, dan File Lengkap (PDF).
+- **Item TA**: Abstrak, Kata Kunci, Cover & Lembar Pengesahan (satu PDF), dan File Lengkap (PDF).
 - **Item KP**: File Lengkap (PDF) saja.
 - **Alur persetujuan** — setiap item harus **disetujui oleh kedua pembimbing** (Pembimbing 1 & 2) sebelum dianggap final.
 - **Penolakan & buka kembali** — dosen dapat menolak item (status menjadi `rejected`) atau membuka kembali item yang sudah disetujui.
@@ -346,7 +346,7 @@ Jika akun Anda diizinkan menjadi penguji, Anda dapat mencatat riwayat sidang/men
 
 1. Buka menu **Finalisasi** pada halaman detail TA/KP Anda.
 2. Isi **Abstrak** dan **Kata Kunci** (khusus TA).
-3. Unggah **Cover** dan **Lembar Pengesahan** (PDF, khusus TA).
+3. Unggah **Cover & Lembar Pengesahan** sebagai satu PDF (khusus TA).
 4. Unggah **File Lengkap** (PDF) — wajib untuk TA dan KP.
 5. Klik **Kirim untuk Persetujuan** → setiap item dikirim ke kedua pembimbing.
 6. Pantau status persetujuan: `pending` → `approved` (jika kedua pembimbing menyetujui) atau `rejected` (jika ada yang menolak).
@@ -417,7 +417,7 @@ Mode cepat untuk meninjau antrean satu per satu:
 #### 4.2.7 Menyetujui Finalisasi TA/KP
 
 1. Buka menu **Review Finalisasi** (di sidebar) untuk melihat daftar finalisasi mahasiswa bimbingan Anda.
-2. Periksa setiap item (Abstrak, Kata Kunci, Cover, Pengesahan, File Lengkap).
+2. Periksa setiap item (Abstrak, Kata Kunci, Cover & Lembar Pengesahan, File Lengkap).
 3. Klik **Setujui** atau **Tolak** per item.
 4. Item dianggap **final** hanya jika **kedua pembimbing** menyetujui.
 5. (Opsional) Isi **Nilai** akhir (0–100).

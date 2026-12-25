@@ -112,7 +112,7 @@
                         @foreach ($items as $item)
                             @php
                                 $state = $f->itemState($item);
-                                $label = \App\Models\ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                                $label = $f->itemLabel($item);
                                 $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
                                 $isAwaiting = in_array($item, $awaiting, true);
                                 $itemApprovals = $f->approvals->where('item', $item);

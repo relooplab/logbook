@@ -176,7 +176,7 @@ class FinalizationFlowTest extends TestCase
         $url = route('finalization.review').'#finalisasi-'.$f->id;
         foreach ([$p1, $p2] as $pembimbing) {
             Notification::assertSentTo($pembimbing, FinalizationReviewRequested::class, function ($n) use ($ta, $url) {
-                return $n->message === $ta->mahasiswa->name.' mengirim 2 berkas finalisasi untuk disetujui: Abstrak, Cover.'
+                return $n->message === $ta->mahasiswa->name.' mengirim 2 berkas finalisasi untuk disetujui: Abstrak, Cover & lembar pengesahan.'
                     && $n->url === $url
                     && $n->subject === 'Finalisasi menunggu persetujuan';
             });
