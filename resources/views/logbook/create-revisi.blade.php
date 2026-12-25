@@ -719,6 +719,25 @@
         }
         updateUploadGate();
     }
+    function firstMissingRequestItem() {
+        var items = (workspaceState && workspaceState.requiredItems) || [];
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            if (item && !(item.response && item.response.valid)) return item;
+        }
+        return null;
+    }
+    function goToFirstMissingRequest() {
+        var item = firstMissingRequestItem();
+        if (!item) return;
+        var requestId = item.requestId != null ? item.requestId : item.request_id;
+        if (requestId === null || requestId === undefined || requestId === '') return;
+        showStep(3);
+        var detail = { review_request_id: requestId, highlight: true };
+        window.setTimeout(function () {
+            window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
+        }, 0);
+    }
     function firstMissingStatusRow() {
         var rows = (workspaceState && workspaceState.rows) || [];
         var valid = ['Sudah', 'Sebagian', 'Belum'];
@@ -746,7 +765,9 @@
         if (!fileValid()) reasons.push('unggah file jawaban di langkah 2');
         var points = (workspaceState && workspaceState.requiredItems) || [];
         var missing = points.filter(function (i) { return !(i.response && i.response.valid); });
-        if (points.length > 0 && missing.length > 0) reasons.push(missing.length + ' permintaan wajib belum ditanggapi');
+        var requestReason = (points.length > 0 && missing.length > 0)
+            ? missing.length + ' permintaan wajib belum ditanggapi' : '';
+        if (requestReason) reasons.push(requestReason);
         var rows = (workspaceState && workspaceState.rows) || [];
         if (points.length === 0) {
             var hasNote = rows.some(function (r) { return (r.perbaikan || r.anotasi_text || '').trim() !== '' && r.tautan_valid !== false; });
@@ -775,7 +796,19 @@
         reasons.forEach(function (text) {
             if (!first) hint.appendChild(document.createTextNode(' + '));
             first = false;
-            if (statusReason && text === statusReason) {
+            if (requestReason && text === requestReason) {
+                var requestBtn = document.createElement('button');
+                requestBtn.type = 'button';
+                requestBtn.setAttribute('data-goto-missing-request', '');
+                requestBtn.className = 'font-semibold underline';
+                requestBtn.textContent = text;
+                requestBtn.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    goToFirstMissingRequest();
+                });
+                hint.appendChild(requestBtn);
+            } else if (statusReason && text === statusReason) {
                 var statusBtn = document.createElement('button');
                 statusBtn.type = 'button';
                 statusBtn.setAttribute('data-goto-missing-status', '');
@@ -792,8 +825,9 @@
             }
         });
         hint.appendChild(document.createTextNode('.'));
-        hint.setAttribute('data-clickable', statusReason ? '1' : '0');
-        hint.style.cursor = statusReason ? 'pointer' : '';
+        var clickable = !!(requestReason || statusReason);
+        hint.setAttribute('data-clickable', clickable ? '1' : '0');
+        hint.style.cursor = clickable ? 'pointer' : '';
     }
     function renderStepperProgress() {
         // Panel ringkasan "Kemajuan": langkah sebelum langkah aktif dihitung selesai.
@@ -1012,7 +1046,11 @@
         kirimHintEl.addEventListener('click', function (event) {
             var target = event.target;
             if (target && target.closest && target.closest('[data-goto-missing-status]')) return;
-            if (kirimHintEl.getAttribute('data-clickable') === '1') goToFirstMissingStatus();
+            if (target && target.closest && target.closest('[data-goto-missing-request]')) return;
+            if (kirimHintEl.getAttribute('data-clickable') === '1') {
+                if (firstMissingRequestItem()) goToFirstMissingRequest();
+                else goToFirstMissingStatus();
+            }
         });
     }
 

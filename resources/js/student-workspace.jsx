@@ -252,6 +252,27 @@ function CardExtra({
   );
 }
 
+function flashFocusCard(card) {
+  if (!card) return;
+  try {
+    if (typeof card.animate === 'function') {
+      const anim = card.animate([
+        { boxShadow: '0 0 0 5px rgb(var(--brand) / .45)', borderColor: 'rgb(var(--brand))' },
+        { boxShadow: '0 0 0 0 rgb(var(--brand) / 0)', borderColor: 'rgb(var(--brand))' },
+      ], { duration: 1400, easing: 'ease-out' });
+      if (anim && anim.finished && anim.finished.catch) anim.finished.catch(() => {});
+      return;
+    }
+  } catch (e) { /* abaikan */ }
+  try {
+    const previous = card.style.boxShadow;
+    card.style.boxShadow = '0 0 0 5px rgb(var(--brand) / .45)';
+    window.setTimeout(() => {
+      if (card.isConnected) card.style.boxShadow = previous;
+    }, 1400);
+  } catch (e) { /* abaikan */ }
+}
+
 function firstUsableControl(container) {
   if (!container) return null;
   const candidates = container.querySelectorAll(
@@ -594,6 +615,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         if (target === card && !card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
         try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
         if (wantsRequest) setActiveRequestId(requestId);
+        if (focusRowRequest.highlight) flashFocusCard(card);
         target.focus({ preventScroll: true });
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
