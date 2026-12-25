@@ -79,6 +79,7 @@ import {
   formatSummary,
   revisionItems,
   validateResponse,
+  resolveResponseDraft,
   hasUnsavedEdits,
   isSubmitStatus,
   canSetCardStatus,
@@ -250,6 +251,24 @@ function CardExtra({
       </details>
     </div>
   );
+}
+
+function focusRequestStatus(requestId) {
+  if (requestId === null || requestId === undefined || requestId === '') return;
+  const key = String(requestId).replace(/"/g, '\\"');
+  const card = document.querySelector(`[data-workspace-request="${key}"]`);
+  const target = card?.querySelector('select[data-card-status]')
+    || document.getElementById(`status-${requestId}`);
+  if (!target) return;
+  try { card?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
+  const apply = () => {
+    if (target.isConnected) target.focus({ preventScroll: true });
+  };
+  apply();
+  window.requestAnimationFrame(() => {
+    apply();
+    window.requestAnimationFrame(apply);
+  });
 }
 
 function flashFocusCard(card) {
@@ -1138,10 +1157,12 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     const text = String(commentText || '');
     const targetRequest = pendingRequest;
-    const draftResp = targetRequest ? (draftResponses[targetRequest.requestId] || {}) : null;
-    const status = draftResp?.status || 'Sudah';
+    const draftResp = targetRequest
+      ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
+      : null;
+    const status = draftResp?.status || '';
     const reason = String(draftResp?.reason || '').trim() || text.trim();
-    if (targetRequest) {
+    if (targetRequest && status) {
       const check = validateResponse({ status, reason });
       if (!check.ok) {
         setPanelError(check.message);
@@ -1219,7 +1240,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         const linked = {
           ...savedRow,
           perbaikan: reason || text,
-          status,
+          status: status || null,
           point_id: targetRequest.pointId,
           review_request_id: targetRequest.requestId,
         };
@@ -1424,7 +1445,12 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [rows, canEdit, putRowsSafe, clearRetry, rememberRetry]);
 
   const saveResponse = useCallback(async (item) => {
-    const draft = draftResponses[item.requestId] || { status: item.status || 'Sudah', reason: item.reason || '' };
+    const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
+    if (!isSubmitStatus(draft.status)) {
+      setPanelError('Pilih status tanggapan terlebih dahulu.');
+      focusRequestStatus(item.requestId);
+      return false;
+    }
     const check = validateResponse({ status: draft.status, reason: draft.reason });
     if (!check.ok) { setPanelError(check.message); return false; }
     const matchRow = rows.find((r) => String(r.review_request_id || '') === String(item.requestId)
@@ -1727,7 +1753,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             </p>
           )}
           {requiredItems.map((item) => {
-            const draft = draftResponses[item.requestId] || { status: item.status || '', reason: item.reason || '' };
+            const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
             const active = String(activeRequestId) === String(item.requestId);
             const sourceUrl = sourceUrlFor(item);
             return (

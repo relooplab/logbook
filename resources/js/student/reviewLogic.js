@@ -146,6 +146,14 @@ export function validateResponse({ status, reason } = {}) {
   return { ok: true };
 }
 
+/** Draf tanggapan: status/alasan tersimpan dipakai apa adanya, tanpa default Sudah. */
+export function resolveResponseDraft(item, storedDraft = null) {
+  const stored = storedDraft && typeof storedDraft === 'object' ? storedDraft : null;
+  const status = stored ? stored.status : item?.status;
+  const reason = stored ? stored.reason : item?.reason;
+  return { status: status || '', reason: reason || '' };
+}
+
 function validResponses(point) {
   return (point?.responses || []).filter((r) => r && r.valid === true);
 }
