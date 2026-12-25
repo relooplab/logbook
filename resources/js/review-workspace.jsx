@@ -24,6 +24,7 @@ import {
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './components/pdf/LockedAreaHighlight.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import { getFocusableElements, trapTargetIndex } from './components/pdf/annotationFocus.js';
 import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
 import OutlinePane from './components/pdf/OutlinePane.jsx';
 import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
@@ -153,6 +154,10 @@ function readConfig() {
   } catch (e) {
     return null;
   }
+}
+
+function isDecisionDialogOpen(dialog) {
+  return !!(dialog && dialog.type !== 'delete-note');
 }
 
 function space(value) {
@@ -1294,7 +1299,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [unsavedDraftIds]);
 
   const startApprove = useCallback(async () => {
-    if (approvePreparingRef.current || decisionBusyRef.current) return;
+    if (approvePreparingRef.current || decisionBusyRef.current
+      || isDecisionDialogOpen(dialogLatestRef.current)) return;
     const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : document.querySelector('[data-decision="approve"]');
@@ -2354,13 +2360,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
   // --------------------------------------------------------------- penjaga draf Quick / keluar
   useEffect(() => {
     const onClick = (event) => {
-      if (!hasUnsavedChanges || bypassUnloadRef.current) return;
+      if (bypassUnloadRef.current) return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
       const isQueueNav = anchor.classList.contains('quick-review-navigation')
         || /\/quick-review(\?|$|\/)/.test(anchor.pathname || '');
       if (!isQueueNav) return;
+      if (approvePreparingRef.current || decisionBusyRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (!hasUnsavedChanges) return;
       const href = anchor.href;
       if (!shouldGuardNavigation(true, href, window.location.href)) return;
       event.preventDefault();
@@ -2615,11 +2627,29 @@ function ReviewWorkspaceApp({ initialConfig }) {
       focusable?.focus?.({ preventScroll: true });
     }, 0);
     const onKey = (event) => {
-      if (event.key === 'Escape' && !decisionBusy) {
+      if (event.key === 'Escape') {
         event.preventDefault();
+        if (decisionBusyRef.current) return;
         setDialog(null);
         setNavIntent(null);
+        return;
       }
+      if (event.key !== 'Tab' || dialog.type === 'delete-note') return;
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      const scope = dialogRef.current;
+      if (!scope) return;
+      const list = getFocusableElements(scope);
+      if (!list.length) {
+        event.preventDefault();
+        scope.focus?.({ preventScroll: true });
+        return;
+      }
+      const activeEl = document.activeElement;
+      const activeIndex = scope.contains(activeEl) ? list.indexOf(activeEl) : -1;
+      const target = trapTargetIndex(list.length, activeIndex, event.shiftKey);
+      if (target === null) return;
+      event.preventDefault();
+      (list[target] || scope).focus?.({ preventScroll: true });
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -2817,7 +2847,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
           disabled={decisionBusy || approvePreparing}
           aria-label={`Minta Revisi (${revisiModel.count} permintaan)`}
           onClick={(event) => {
-            if (approvePreparingRef.current || decisionBusyRef.current) return;
+            if (approvePreparingRef.current || decisionBusyRef.current
+              || isDecisionDialogOpen(dialogLatestRef.current)) return;
             dialogReturnRef.current = event.currentTarget;
             dialogTriggerExplicitRef.current = true;
             setDecisionError(null);
@@ -2832,7 +2863,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
           data-decision="archive"
           disabled={decisionBusy || approvePreparing}
           onClick={(event) => {
-            if (approvePreparingRef.current || decisionBusyRef.current) return;
+            if (approvePreparingRef.current || decisionBusyRef.current
+              || isDecisionDialogOpen(dialogLatestRef.current)) return;
             dialogReturnRef.current = event.currentTarget;
             dialogTriggerExplicitRef.current = true;
             setDecisionError(null);
@@ -3412,7 +3444,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
               type="button"
               disabled={decisionBusy || approvePreparing}
               onClick={() => {
-                if (approvePreparingRef.current || decisionBusyRef.current) return;
+                if (approvePreparingRef.current || decisionBusyRef.current
+                  || isDecisionDialogOpen(dialogLatestRef.current)) return;
                 setRoomOpen(true);
               }}
               className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
@@ -3467,8 +3500,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 </ul>
                 <p className="text-xs text-text-secondary">Pilih <strong>Batal</strong> untuk kembali mengedit tanpa kehilangan isi, atau <strong>Lanjut tanpa menyimpan</strong> untuk pindah tanpa mengirim/menyimpan apa pun.</p>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" autoFocus data-leave-cancel onClick={() => { setDialog(null); setNavIntent(null); }}
-                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Batal, kembali mengedit</button>
+                  <button type="button" autoFocus data-leave-cancel disabled={decisionBusy}
+                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); setNavIntent(null); }}
+                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Batal, kembali mengedit</button>
                   <button type="button" data-leave-continue onClick={leaveWithoutSaving}
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lanjut tanpa menyimpan</button>
                 </div>
@@ -3489,8 +3523,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   })}
                 </ul>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" data-unsaved-cancel onClick={() => setDialog(null)}
-                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                  <button type="button" data-unsaved-cancel disabled={decisionBusy}
+                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                   <button type="button" data-unsaved-continue onClick={continueWithoutSaving}
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger">Tetap lanjutkan tanpa menyimpan</button>
                 </div>
@@ -3519,8 +3554,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     setDialog({ type: 'revisi' });
                   }}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi ({revisiModel.count})</button>
-                  <button type="button" onClick={() => setDialog(null)}
-                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Tutup</button>
+                  <button type="button" disabled={decisionBusy}
+                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Tutup</button>
                 </div>
               </>
             )}
@@ -3563,8 +3599,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   {confirmDialogNotes.length > 0 ? (
                     <>
-                      <button type="button" data-confirm-back onClick={() => setDialog(null)}
-                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                      <button type="button" data-confirm-back disabled={decisionBusy}
+                        onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
                         Kembali
                       </button>
                       <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
@@ -3578,8 +3615,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                         className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                         Ya, setujui tanpa meninjau {confirmDialogPendingCount} poin
                       </button>
-                      <button type="button" onClick={() => setDialog(null)}
-                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                      <button type="button" disabled={decisionBusy}
+                        onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                        className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                     </>
                   )}
                 </div>
@@ -3709,8 +3747,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                     {decisionBusy ? 'Mengirim…' : 'Kirim Permintaan Revisi'}
                   </button>
-                  <button type="button" onClick={() => setDialog(null)}
-                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                  <button type="button" disabled={decisionBusy}
+                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                 </div>
               </>
             )}
@@ -3728,8 +3767,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger disabled:opacity-50">
                     Arsipkan
                   </button>
-                  <button type="button" onClick={() => setDialog(null)}
-                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Batal</button>
+                  <button type="button" disabled={decisionBusy}
+                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                 </div>
               </>
             )}
