@@ -667,7 +667,7 @@ class FinalizationReminderTest extends TestCase
 
         // Kirim ulang versi baru: submitted_at & auto_reminded_at di-reset, last_reminded_at tidak.
         $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak revisi',
         ])->assertSessionHas('success');
 
@@ -1259,7 +1259,7 @@ class FinalizationReminderTest extends TestCase
 
         $this->actingAs($ta->mahasiswa)
             ->post(route('finalization.store', $ta), [
-                'aksi' => 'kirim',
+                'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
                 'abstrak' => 'Abstrak awal',
             ])
             ->assertRedirect()

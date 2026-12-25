@@ -54,6 +54,9 @@ final class TaCompletion
 
     private readonly array $items;
 
+    /** Finalisasi program, atau instance kosong bila belum dibuat (untuk item & label). */
+    private readonly ThesisFinalization $berkas;
+
     private readonly array $counts;
 
     private readonly string $jenis;
@@ -71,7 +74,8 @@ final class TaCompletion
         $this->finished = $ta->isFinalFase();
         $this->jenis = $ta->jenisLabel();
         $this->finalUrl = route('finalization.index', $ta);
-        $this->items = ThesisFinalization::itemsFor($ta);
+        $this->berkas = $finalization ?? new ThesisFinalization;
+        $this->items = $this->berkas->itemsFor($ta);
         $this->counts = $finalization
             ? $finalization->stateCounts()
             : ['empty' => count($this->items)];
@@ -231,7 +235,7 @@ final class TaCompletion
                 'danger',
                 'Perlu diperbaiki',
                 count($rejectedItems) === 1
-                    ? 'Perbaiki '.mb_strtolower(ThesisFinalization::ITEM_LABELS[$first])
+                    ? 'Perbaiki '.mb_strtolower($this->berkas->itemLabel($first))
                     : 'Perbaiki '.count($rejectedItems).' berkas finalisasi',
                 ($reason ? $reason['by'].($reason['at'] ? ', '.$reason['at'] : '').': '.$reason['alasan'] : 'Dosen meminta perbaikan berkas ini.')
                     .' Berkas lain yang sudah disetujui tidak perlu dikirim ulang.',
@@ -297,7 +301,7 @@ final class TaCompletion
                 'brand',
                 'Langkah yang bisa dikerjakan sekarang',
                 $fresh ? 'Lengkapi '.$n.' berkas finalisasi' : 'Kirim '.count($remaining).' berkas finalisasi yang tersisa',
-                collect($remaining)->map(fn ($i) => ThesisFinalization::ITEM_LABELS[$i])->join(', ', ' dan ').'. Setelah semua disetujui dosen terkait — atau ditetapkan pembimbing/penguji — '.$this->jenis.' Anda otomatis berstatus Selesai.',
+                collect($remaining)->map(fn ($i) => $this->berkas->itemLabel($i))->join(', ', ' dan ').'. Setelah semua disetujui dosen terkait — atau ditetapkan pembimbing/penguji — '.$this->jenis.' Anda otomatis berstatus Selesai.',
                 $waitNote,
                 [$fresh ? 'Mulai finalisasi' : 'Lanjutkan finalisasi', $this->finalUrl],
             );
@@ -367,7 +371,7 @@ final class TaCompletion
         if ($rejected) {
             $reason = $this->rejection($rejected[0]);
             $this->tasks[] = ['tone' => 'danger', 'icon' => 'error', 'kind' => 'finalisasi',
-                'title' => 'Perbaiki '.collect($rejected)->map(fn ($i) => mb_strtolower(ThesisFinalization::ITEM_LABELS[$i]))->join(', ', ' dan '),
+                'title' => 'Perbaiki '.collect($rejected)->map(fn ($i) => mb_strtolower($this->berkas->itemLabel($i)))->join(', ', ' dan '),
                 'desc' => $reason ? 'Diminta '.$reason['by'].($reason['at'] ? ', '.$reason['at'] : '') : 'Berkas finalisasi ditolak dosen.',
                 'cta' => ['Perbaiki', $this->finalUrl]];
         } elseif ($this->sentCount() < $this->itemCount() && ($this->sidangDone || $this->sentCount() + $this->count('draft') > 0)) {

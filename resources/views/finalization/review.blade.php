@@ -106,13 +106,16 @@
                         <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-bg-hover" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $totalItems }}" aria-valuenow="{{ $approvedCount }}" aria-label="Progres persetujuan berkas finalisasi">
                             <div class="h-full rounded-full bg-status-success" style="width: {{ $persen }}%"></div>
                         </div>
+                        @if ($f->siap_jilid_at && ! $isFinal)
+                            <p class="mt-2 text-xs text-text-secondary" data-review-siap-jilid>Mahasiswa menyatakan siap dijilid · {{ $fmtTime($f->siap_jilid_at) }}</p>
+                        @endif
                     </div>
 
                     <div class="space-y-2">
                         @foreach ($items as $item)
                             @php
                                 $state = $f->itemState($item);
-                                $label = \App\Models\ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                                $label = $f->itemLabel($item);
                                 $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
                                 $isAwaiting = in_array($item, $awaiting, true);
                                 $itemApprovals = $f->approvals->where('item', $item);

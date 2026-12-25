@@ -371,7 +371,7 @@ class BackupPlan
         $disk = Storage::disk('local');
         $files = [];
 
-        foreach (ThesisFinalization::itemsFor($program) as $item) {
+        foreach ($finalization->itemsFor($program) as $item) {
             if (! in_array($item, ThesisFinalization::FILE_ITEMS, true)) {
                 continue;
             }
@@ -385,7 +385,7 @@ class BackupPlan
                 continue;
             }
 
-            $label = ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+            $label = $finalization->itemLabel($item);
             $ext = pathinfo((string) ($finalization->{$item.'_original_name'} ?? ''), PATHINFO_EXTENSION)
                 ?: pathinfo($path, PATHINFO_EXTENSION);
 

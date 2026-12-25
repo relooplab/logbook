@@ -169,7 +169,7 @@ class StudentDashboardCompletionTest extends TestCase
         $this->assertStringContainsString('hasil belum dicatat dosen', $html);
         $this->assertStringContainsString('data-completion-step="perbaikan" data-state="wait"', $html);
         $this->assertStringContainsString('data-completion-step="berkas" data-state="now"', $html);
-        $this->assertStringContainsString('Lengkapi 5 berkas finalisasi', $html);
+        $this->assertStringContainsString('Lengkapi 4 berkas finalisasi', $html);
         $this->assertStringContainsString('Mulai finalisasi', $html);
         // Perlu Tindakan menghitung berkas finalisasi; perbaikan yang menunggu dosen tampil terpisah.
         $this->assertMatchesRegularExpression('/Perlu Tindakan <span[^>]*>\(1\)<\/span>/', $html);

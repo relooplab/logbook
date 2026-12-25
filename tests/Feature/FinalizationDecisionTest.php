@@ -86,7 +86,7 @@ class FinalizationDecisionTest extends TestCase
     private function submit(MahasiswaTa $ta, array $payload): void
     {
         $this->actingAs($ta->mahasiswa)
-            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim'], $payload))
+            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN)], $payload))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
     }
@@ -789,7 +789,7 @@ class FinalizationDecisionTest extends TestCase
         $this->actingAs($mhs)->get(route('finalization.index', $ta))->assertOk();
 
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak revisi final',
         ])->assertRedirect()->assertSessionHas('success');
         $fresh = $f->fresh();
@@ -874,7 +874,7 @@ class FinalizationDecisionTest extends TestCase
 
         // KIRIM baru ditolak sebelum write; berkas lama tetap, tidak ada berkas baru.
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'keyword' => 'kata kunci baru',
             'cover' => $this->pdf('cover-baru.pdf'),
         ])->assertSessionHasErrors('aksi');
@@ -937,7 +937,7 @@ class FinalizationDecisionTest extends TestCase
 
         $threw = false;
         try {
-            $this->directStore($staleTa, $mhs, ['aksi' => 'kirim', 'abstrak' => 'Kirim ulang stale']);
+            $this->directStore($staleTa, $mhs, ['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN), 'abstrak' => 'Kirim ulang stale']);
         } catch (ValidationException $e) {
             $threw = true;
             $this->assertArrayHasKey('aksi', $e->errors());

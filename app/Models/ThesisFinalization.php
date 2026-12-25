@@ -10,7 +10,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Berkas akhir program (finalisasi). TA punya 5 item, KP hanya file lengkap.
+ * Berkas akhir program (finalisasi). TA punya 4 item, KP hanya file lengkap.
+ *
+ * Cover dan lembar pengesahan diunggah sebagai SATU PDF pada item `cover`.
+ * Data lama yang sudah punya berkas `pengesahan` terpisah tetap memakai 5 item
+ * (lihat usesSeparatePengesahan) sehingga berkas dan keputusannya tidak berubah.
  *
  * Status per item (`<item>_status`): draft → submitted → approved / rejected.
  * Kontrak baru (keputusan HQ 16 Des 2026):
@@ -22,12 +26,21 @@ use Illuminate\Support\Collection;
  */
 class ThesisFinalization extends Model
 {
-    public const ITEMS_TA = ['abstrak', 'keyword', 'cover', 'pengesahan', 'full_file'];
+    public const ITEMS_TA = ['abstrak', 'keyword', 'cover', 'full_file'];
+
+    /** Data lama: cover dan lembar pengesahan masih dua berkas terpisah. */
+    public const ITEMS_TA_TERPISAH = ['abstrak', 'keyword', 'cover', 'pengesahan', 'full_file'];
 
     public const ITEMS_KP = ['full_file'];
 
     /** Item berupa berkas PDF (sisanya teks). */
     public const FILE_ITEMS = ['cover', 'pengesahan', 'full_file'];
+
+    /**
+     * Batas ukuran PDF per item (MB). Total satu formulir harus di bawah batas
+     * 100 MB per request di Cloudflare: cover 15 + file lengkap 75 = 90 MB.
+     */
+    public const MAX_MB = ['cover' => 15, 'pengesahan' => 15, 'full_file' => 75];
 
     public const ITEM_LABELS = [
         'abstrak' => 'Abstrak',
@@ -35,6 +48,16 @@ class ThesisFinalization extends Model
         'cover' => 'Cover',
         'pengesahan' => 'Lembar pengesahan',
         'full_file' => 'File lengkap',
+    ];
+
+    public const LABEL_COVER_GABUNGAN = 'Cover & lembar pengesahan';
+
+    /** Checklist wajib sebelum berkas dikirim untuk disetujui. */
+    public const PERNYATAAN = [
+        'revisi' => 'Semua revisi dari pembimbing dan penguji sudah selesai',
+        'bersih' => 'Naskah bersih: tidak ada komentar, coretan, atau bagian yang masih kosong',
+        'pengesahan' => 'Lembar pengesahan sudah ditandatangani lengkap',
+        'siap_jilid' => 'Berkas ini siap dijilid apa adanya',
     ];
 
     public const STATUS_DRAFT = 'draft';
@@ -61,7 +84,7 @@ class ThesisFinalization extends Model
         'full_file_path', 'full_file_original_name',
         'abstrak_status', 'keyword_status', 'cover_status',
         'pengesahan_status', 'full_file_status', 'nilai',
-        'last_reminded_at',
+        'last_reminded_at', 'siap_jilid_at',
         'abstrak_submitted_at', 'keyword_submitted_at', 'cover_submitted_at',
         'pengesahan_submitted_at', 'full_file_submitted_at',
         'abstrak_auto_reminded_at', 'keyword_auto_reminded_at', 'cover_auto_reminded_at',
@@ -76,6 +99,7 @@ class ThesisFinalization extends Model
     {
         return [
             'last_reminded_at' => 'datetime',
+            'siap_jilid_at' => 'datetime',
             'abstrak_submitted_at' => 'datetime',
             'keyword_submitted_at' => 'datetime',
             'cover_submitted_at' => 'datetime',
@@ -113,12 +137,56 @@ class ThesisFinalization extends Model
     /** Item yang berlaku untuk program ini. */
     public function items(): array
     {
-        return self::itemsFor($this->mahasiswaTa);
+        return $this->itemsFor($this->mahasiswaTa);
     }
 
-    public static function itemsFor(?MahasiswaTa $ta): array
+    /** Item yang berlaku bila program (mis. baris terkunci) sudah di tangan. */
+    public function itemsFor(?MahasiswaTa $ta): array
     {
-        return $ta?->isKp() ? self::ITEMS_KP : self::ITEMS_TA;
+        if ($ta?->isKp()) {
+            return self::ITEMS_KP;
+        }
+
+        return $this->usesSeparatePengesahan() ? self::ITEMS_TA_TERPISAH : self::ITEMS_TA;
+    }
+
+    /** Data lama yang lembar pengesahannya sudah diunggah/diproses sebagai berkas sendiri. */
+    public function usesSeparatePengesahan(): bool
+    {
+        return filled($this->pengesahan_path)
+            || ($this->pengesahan_status ?: self::STATUS_DRAFT) !== self::STATUS_DRAFT;
+    }
+
+    public function itemLabel(string $item): string
+    {
+        if ($item === 'cover' && ! $this->usesSeparatePengesahan()) {
+            return self::LABEL_COVER_GABUNGAN;
+        }
+
+        return self::ITEM_LABELS[$item] ?? $item;
+    }
+
+    /** Butir checklist kirim; KP tidak punya item lembar pengesahan. */
+    public static function pernyataanFor(?MahasiswaTa $ta): array
+    {
+        return $ta?->isKp() ? array_diff_key(self::PERNYATAAN, ['pengesahan' => true]) : self::PERNYATAAN;
+    }
+
+    /** Penjelasan singkat isi item untuk mahasiswa. */
+    public function itemHelp(string $item): string
+    {
+        return match ($item) {
+            'abstrak' => 'Ringkasan TA: latar belakang, tujuan, metode, hasil, dan kesimpulan. Salin dari naskah final, maks. 5.000 karakter.',
+            'keyword' => 'Istilah utama yang mewakili topik TA, umumnya 3–5 kata kunci, sama dengan yang tercantum di bawah abstrak.',
+            'cover' => $this->usesSeparatePengesahan()
+                ? 'Halaman sampul naskah final.'
+                : 'Satu PDF berisi dua bagian, berurutan: halaman sampul, lalu lembar pengesahan yang sudah ditandatangani.',
+            'pengesahan' => 'Hasil pindai lembar pengesahan yang sudah ditandatangani.',
+            'full_file' => $this->mahasiswaTa?->isKp()
+                ? 'Laporan KP final yang utuh dalam satu PDF, dari sampul sampai lampiran.'
+                : 'Naskah TA final yang utuh dalam satu PDF, dari sampul sampai lampiran.',
+            default => '',
+        };
     }
 
     private function currentMahasiswaTa(): ?MahasiswaTa
@@ -245,7 +313,7 @@ class ThesisFinalization extends Model
     public function submittedAt(string $item): ?CarbonInterface
     {
         $ta = $this->currentMahasiswaTa();
-        if ($ta && ! in_array($item, self::itemsFor($ta), true)) {
+        if ($ta && ! in_array($item, $this->itemsFor($ta), true)) {
             return null;
         }
         $value = $this->{$item.'_submitted_at'} ?? null;
@@ -265,7 +333,7 @@ class ThesisFinalization extends Model
 
     private function reopenUntilFor(?MahasiswaTa $ta, string $item): ?CarbonInterface
     {
-        if ($ta && ! in_array($item, self::itemsFor($ta), true)) {
+        if ($ta && ! in_array($item, $this->itemsFor($ta), true)) {
             return null;
         }
         $first = $this->{$item.'_first_approved_at'} ?? null;
@@ -303,7 +371,7 @@ class ThesisFinalization extends Model
         if (! $ta || $ta->status_ta !== MahasiswaTa::STATUS_AKTIF) {
             return false;
         }
-        if (! in_array($item, self::itemsFor($ta), true)) {
+        if (! in_array($item, $this->itemsFor($ta), true)) {
             return false;
         }
         if ($this->{$item.'_status'} !== self::STATUS_APPROVED) {
@@ -345,7 +413,7 @@ class ThesisFinalization extends Model
             ->all();
 
         return array_values(array_filter(
-            self::itemsFor($ta),
+            $this->itemsFor($ta),
             fn ($item) => $this->{$item.'_status'} === self::STATUS_SUBMITTED && ! in_array($item, $decided, true)
         ));
     }
@@ -356,7 +424,7 @@ class ThesisFinalization extends Model
         $ta = $this->currentMahasiswaTa();
         if (! $ta || $ta->status_ta !== MahasiswaTa::STATUS_AKTIF || $ta->isFinalFase()
             || $this->{$item.'_status'} !== self::STATUS_SUBMITTED
-            || ! in_array($item, self::itemsFor($ta), true)) {
+            || ! in_array($item, $this->itemsFor($ta), true)) {
             return collect();
         }
 
@@ -397,7 +465,7 @@ class ThesisFinalization extends Model
                     });
             })
             ->where(function ($q) {
-                foreach (self::ITEMS_TA as $item) {
+                foreach (self::ITEMS_TA_TERPISAH as $item) {
                     $q->orWhere($item.'_status', self::STATUS_SUBMITTED);
                 }
             })

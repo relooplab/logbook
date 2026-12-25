@@ -143,7 +143,7 @@ class FinalizationReminderService
                     });
             })
             ->where(function ($q) use ($cutoff) {
-                foreach (ThesisFinalization::ITEMS_TA as $item) {
+                foreach (ThesisFinalization::ITEMS_TA_TERPISAH as $item) {
                     $q->orWhere(function ($w) use ($item, $cutoff) {
                         $w->where($item.'_status', ThesisFinalization::STATUS_SUBMITTED)
                             ->whereNotNull($item.'_submitted_at')
@@ -171,7 +171,7 @@ class FinalizationReminderService
                 }
 
                 $dueItems = [];
-                foreach (ThesisFinalization::itemsFor($ta) as $item) {
+                foreach ($locked->itemsFor($ta) as $item) {
                     if (! $this->isDueForAuto($locked, $item, $now)) {
                         continue;
                     }
@@ -234,7 +234,7 @@ class FinalizationReminderService
     private function submittedItems(ThesisFinalization $finalization, MahasiswaTa $ta): array
     {
         return array_values(array_filter(
-            ThesisFinalization::itemsFor($ta),
+            $finalization->itemsFor($ta),
             fn (string $item) => $finalization->{$item.'_status'} === ThesisFinalization::STATUS_SUBMITTED
         ));
     }

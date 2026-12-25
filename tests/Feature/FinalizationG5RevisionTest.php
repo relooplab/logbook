@@ -138,7 +138,7 @@ class FinalizationG5RevisionTest extends TestCase
 
         // aksi=kirim juga ditolak dengan efek yang sama.
         $kirim = $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak kirim baru',
             'keyword' => 'kunci kirim baru',
             'cover' => $this->pdf('cover-kirim-baru.pdf'),
@@ -215,7 +215,7 @@ class FinalizationG5RevisionTest extends TestCase
 
         // Kirim ulang juga berjalan normal.
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak revisi final',
             'keyword' => 'kunci baru',
         ])->assertRedirect()
@@ -305,7 +305,7 @@ class FinalizationG5RevisionTest extends TestCase
 
         // Kirim ulang perbaikan tetap berjalan dan tahap penyelesaian bertahan.
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak revisi final',
         ])->assertRedirect()
             ->assertSessionHasNoErrors()
@@ -350,7 +350,7 @@ class FinalizationG5RevisionTest extends TestCase
         $this->assertTrue($reopened->inCompletionStage());
 
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim',
+            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
             'abstrak' => 'Abstrak revisi siklus kedua',
         ])->assertRedirect()->assertSessionHas('success');
         $this->assertSame('submitted', $f->fresh()->abstrak_status);

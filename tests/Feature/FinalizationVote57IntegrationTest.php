@@ -81,7 +81,7 @@ class FinalizationVote57IntegrationTest extends TestCase
     private function submit(MahasiswaTa $ta, array $payload): void
     {
         $this->actingAs($ta->mahasiswa)
-            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim'], $payload))
+            ->post(route('finalization.store', $ta), array_merge(['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN)], $payload))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
     }
@@ -297,7 +297,7 @@ class FinalizationVote57IntegrationTest extends TestCase
     {
         Carbon::setTestNow('2026-05-07 09:00:00');
 
-        // (a) Selesai otomatis nyata: semua 5 item disetujui lewat halaman review.
+        // (a) Selesai otomatis nyata: semua 4 item disetujui lewat halaman review.
         $p1 = $this->user('dosen', 'Dr. Pembimbing Selesai Otomatis');
         $u1 = $this->user('dosen', 'Dr. Penguji Selesai Otomatis');
         $student = $this->user('mahasiswa', 'Mhs Selesai Otomatis');
@@ -309,14 +309,13 @@ class FinalizationVote57IntegrationTest extends TestCase
             'abstrak' => 'Abstrak siap.',
             'keyword' => 'finalisasi, integrasi',
             'cover' => $this->pdf('cover.pdf'),
-            'pengesahan' => $this->pdf('pengesahan.pdf'),
             'full_file' => $this->pdf('full.pdf'),
         ]);
         $f = $ta->finalization()->firstOrFail();
 
         $p1Html = $this->actingAs($p1)->get(route('finalization.review'))->assertOk()->getContent();
         $approveAllUrl = $this->formActionFor($p1Html, route('finalization.approve-all', $f));
-        $this->assertStringContainsString('Setujui semua yang menunggu (5)', $p1Html);
+        $this->assertStringContainsString('Setujui semua yang menunggu (4)', $p1Html);
         $this->actingAs($p1)
             ->post($approveAllUrl)
             ->assertRedirect()
@@ -490,7 +489,7 @@ class FinalizationVote57IntegrationTest extends TestCase
         // Kirim versi perbaikan abstrak berhasil; riwayat dan jejak approval pertama tetap.
         $this->actingAs($student)
             ->post(route('finalization.store', $ta), [
-                'aksi' => 'kirim',
+                'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN),
                 'abstrak' => 'Abstrak versi perbaikan.',
             ])
             ->assertRedirect()
