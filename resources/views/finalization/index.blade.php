@@ -383,7 +383,7 @@
                         </label>
                     @endforeach
                 </div>
-                <p class="mt-3 text-xs text-text-secondary">Belum final? Pilih Simpan draf, tidak perlu mencentang. Waktu pernyataan ini terlihat oleh dosen.</p>
+                <p class="mt-3 text-xs text-text-secondary">Belum final? Pilih Simpan draf, tidak perlu mencentang.</p>
             </fieldset>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" name="aksi" value="kirim" class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold {{ $focusRing }}">
