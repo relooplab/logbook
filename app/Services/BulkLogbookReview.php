@@ -92,7 +92,7 @@ class BulkLogbookReview
      * dilewati tidak pernah membocorkan token/state). Setiap id selalu
      * memiliki tepat satu baris dan summary = jumlah baris per status.
      * Satu sumber aturan dengan ReviewDecisionService/ReviewRoundService
-     * (matriks putaran aktif).
+     * (matriks putaran aktif + catatan PDF reviewer yang belum dikirim).
      *
      * @param  array<int,int|string>  $ids
      * @return array{ok:bool,summary:array<string,int>,entries:array<int,array<string,mixed>>}
@@ -151,6 +151,7 @@ class BulkLogbookReview
             }
 
             $matrix = $this->rounds->approvalMatrix($entry);
+            $noteCount = $this->rounds->autoRequestComments($entry, $reviewer)->count();
             $base = [
                 'id' => (int) $entry->id,
                 'point_ids' => array_values(array_map('intval', array_unique(array_merge(
@@ -173,11 +174,19 @@ class BulkLogbookReview
                     'blocking_count' => $matrix['blocked'],
                     'pending_count' => $matrix['pending'],
                 ]);
-            } elseif ($matrix['pending'] > 0) {
+            } elseif ($matrix['pending'] > 0 || $noteCount > 0) {
+                if ($matrix['pending'] > 0 && $noteCount > 0) {
+                    $alasan = 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda serta '.$noteCount.' catatan PDF belum dikirim. Konfirmasi eksplisit diperlukan untuk menyetujui.';
+                } elseif ($noteCount > 0) {
+                    $alasan = 'Masih ada '.$noteCount.' catatan PDF belum dikirim. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menjadikannya permintaan revisi.';
+                } else {
+                    $alasan = 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menandai poin tersebut diterima.';
+                }
                 $rows[] = array_merge($base, [
                     'status' => 'perlu_konfirmasi',
-                    'alasan' => 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menandai poin tersebut diterima.',
+                    'alasan' => $alasan,
                     'pending_count' => $matrix['pending'],
+                    'note_count' => $noteCount,
                 ]);
             } else {
                 $rows[] = array_merge($base, [
