@@ -594,7 +594,7 @@ class QuickReviewController extends Controller
             ->where(function ($query) use ($taIds, $user) {
                 $query->whereIn('mahasiswa_ta_id', $taIds)
                     ->orWhere('dosen_id', $user->id)
-                    ->orWhereHas('revisionChildren', fn ($q) => $q->where('dosen_id', $user->id));
+                    ->orWhereHas('revisionChildren', fn ($q) => $q->where('dosen_id', $user->id)->excludeUnsentDrafts());
             })
             ->orderBy('submitted_at')->orderBy('id');
     }

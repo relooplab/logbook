@@ -515,7 +515,12 @@ class LogbookController extends Controller
                     return false; // terkunci: sudah punya revisi anak
                 }
 
-                return $e->isUnsentDraft();
+                // Logika bd00cd2: draf ATAU revisi_in_progress yang belum
+                // terkirim. Entri lama jenis=logbook dengan status itu tetap
+                // bisa dilanjutkan; hanya draf dosen (isUnsentDraft) yang
+                // disembunyikan dari dosen, bukan di sini.
+                return $e->status === LogbookEntry::STATUS_DRAFT
+                    || ($e->status === LogbookEntry::STATUS_REVISION_IN_PROGRESS && $e->submitted_at === null);
             };
 
             $canCreateRevision = function (LogbookEntry $e) use ($childrenMap, $activeChildStatuses): bool {
@@ -3343,7 +3348,7 @@ class LogbookController extends Controller
                     $notifyTargets = array_merge($notifyTargets, array_filter([
                         $entry->mahasiswaTa?->pembimbing_1_id,
                         $entry->mahasiswaTa?->pembimbing_2_id,
-                    ]), $entry->revisionChildren()->pluck('dosen_id')->all(), $entry->parentEntry ? [$entry->parentEntry->dosen_id] : []);
+                    ]), $entry->revisionChildren()->excludeUnsentDrafts()->pluck('dosen_id')->all(), $entry->parentEntry ? [$entry->parentEntry->dosen_id] : []);
                 }
 
                 return [

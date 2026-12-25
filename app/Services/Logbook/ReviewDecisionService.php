@@ -73,8 +73,9 @@ class ReviewDecisionService
                         && $this->rounds->hasStructuredState($entry)
                         && $this->truthy($data['confirm_unreviewed'] ?? null)) {
                         $matrix = $this->rounds->approvalMatrix($entry);
-                        if ($matrix['blocked'] === 0 && $matrix['pending'] > 0) {
-                            return $this->confirmationOutcome($entry, $matrix, 'Konfirmasi memerlukan review_token keadaan review terkini.');
+                        $noteCount = $this->rounds->autoRequestComments($entry, $actor)->count();
+                        if ($matrix['blocked'] === 0 && ($matrix['pending'] > 0 || $noteCount > 0)) {
+                            return $this->confirmationOutcome($entry, $matrix, 'Konfirmasi memerlukan review_token keadaan review terkini.', $noteCount);
                         }
                     }
 
@@ -85,15 +86,16 @@ class ReviewDecisionService
                 if ($matrix['blocked'] > 0) {
                     return $this->blockedOutcome($entry, $matrix);
                 }
-                if ($matrix['pending'] > 0) {
+                $noteCount = $this->rounds->autoRequestComments($entry, $actor)->count();
+                if ($matrix['pending'] > 0 || $noteCount > 0) {
                     $confirm = $this->truthy($data['confirm_unreviewed'] ?? null);
                     $tokenProvided = isset($data['review_token']) && is_string($data['review_token']) && $data['review_token'] !== '';
                     if (! $confirm) {
-                        return $this->confirmationOutcome($entry, $matrix);
+                        return $this->confirmationOutcome($entry, $matrix, null, $noteCount);
                     }
                     // Konfirmasi harus mengikat keadaan review terkini (token).
                     if (! $tokenProvided) {
-                        return $this->confirmationOutcome($entry, $matrix, 'Konfirmasi memerlukan review_token keadaan review terkini.');
+                        return $this->confirmationOutcome($entry, $matrix, 'Konfirmasi memerlukan review_token keadaan review terkini.', $noteCount);
                     }
                 }
 
@@ -376,6 +378,16 @@ class ReviewDecisionService
 
                 $freshRevisi = $entry->fresh();
                 $cycle = $this->rounds->cycle($freshRevisi);
+                // Siklus baru: catatan PDF reviewer yang belum dinilai ikut
+                // menjadi penilaian lalu diterbitkan sebelum pesan umum.
+                $this->rounds->createAutomaticAssessments($freshRevisi, $actor, $cycle);
+                $published = $this->rounds->publishFromAssessments($freshRevisi, $actor, $cycle);
+                $general = $this->rounds->publishGeneralRevisionRequest($freshRevisi, $actor, $feedback, $cycle);
+                if ($general) {
+                    $published[] = $general;
+                }
+                $freshRevisi = $freshRevisi->fresh();
+
                 // Keputusan approved lama tetap immutable; reopenRevisi
                 // mencatat keputusan baru pada siklus baru.
                 LogbookReviewDecision::create([
@@ -385,12 +397,10 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_REVISI,
                     'feedback_snapshot' => $feedback,
                 ]);
-                $freshRevisi = $this->rounds->publishGeneralRevisionRequest($freshRevisi, $actor, $feedback, $cycle) !== null
-                    ? $freshRevisi->fresh()
-                    : $freshRevisi;
 
                 return $this->outcome(self::RESULT_OK, $freshRevisi, 200, 'Entri dibuka kembali dan dikembalikan untuk revisi.', [
                     'entry' => $freshRevisi,
+                    'published_requests' => array_map(fn ($r) => (int) $r->id, $published),
                 ]);
             });
         } catch (LogbookConflictException $e) {
@@ -496,15 +506,26 @@ class ReviewDecisionService
         );
     }
 
-    private function confirmationOutcome(LogbookEntry $entry, array $matrix, ?string $message = null): array
+    private function confirmationOutcome(LogbookEntry $entry, array $matrix, ?string $message = null, int $noteCount = 0): array
     {
+        if ($message === null) {
+            if ($matrix['pending'] > 0 && $noteCount > 0) {
+                $message = 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda serta '.$noteCount.' catatan PDF belum dikirim. Konfirmasi eksplisit diperlukan untuk menyetujui.';
+            } elseif ($noteCount > 0) {
+                $message = 'Masih ada '.$noteCount.' catatan PDF belum dikirim. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menjadikannya permintaan revisi.';
+            } else {
+                $message = 'Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menandai poin tersebut diterima.';
+            }
+        }
+
         return $this->outcome(self::RESULT_CONFIRMATION, $entry, 409,
-            $message ?? ('Masih ada '.$matrix['pending'].' poin belum ditinjau atau ditunda. Konfirmasi eksplisit diperlukan untuk menyetujui tanpa menandai poin tersebut diterima.'),
+            $message,
             [
                 'confirmation_required' => true,
                 'pending_count' => $matrix['pending'],
                 'pending_point_ids' => $matrix['pending_points'],
                 'blocking_count' => $matrix['blocked'],
+                'note_request_count' => $noteCount,
             ]
         );
     }

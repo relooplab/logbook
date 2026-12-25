@@ -34,9 +34,11 @@ class LogbookEntryPolicy
             $ids[] = $entry->parentEntry->dosen_id;
         }
 
-        // Penerima revisi anak (antrean perbaikan yang ditujukan ke dosen ini).
+        // Penerima revisi anak yang sudah dikirim (antrean perbaikan yang
+        // ditujukan ke dosen ini); draf anak belum dikirim belum menjadi
+        // kewenangan reviewer entri induk.
         if ($entry->exists) {
-            foreach ($entry->revisionChildren()->pluck('dosen_id') as $childDosenId) {
+            foreach ($entry->revisionChildren()->excludeUnsentDrafts()->pluck('dosen_id') as $childDosenId) {
                 if ($childDosenId) {
                     $ids[] = $childDosenId;
                 }
@@ -44,6 +46,26 @@ class LogbookEntryPolicy
         }
 
         return array_values(array_unique(array_filter($ids)));
+    }
+
+    /** @return array<int,int> */
+    private function draftChildRecipientIds(LogbookEntry $entry): array
+    {
+        return $entry->revisionChildren()
+            ->whereNull('submitted_at')
+            ->where(function ($q) {
+                $q->where('status', LogbookEntry::STATUS_DRAFT)
+                    ->orWhere(function ($q) {
+                        $q->where('status', LogbookEntry::STATUS_REVISION_IN_PROGRESS)
+                            ->where('jenis', LogbookEntry::JENIS_REVISI);
+                    });
+            })
+            ->pluck('dosen_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -89,6 +111,13 @@ class LogbookEntryPolicy
         // Dosen penguji resmi program (pembimbing_1/2 atau penguji_1/2).
         if ($user->isDosen() && $entry->mahasiswaTa?->isPenguji($user)) {
             return true;
+        }
+
+        // Dosen yang hanya dipilih sebagai penerima draf anak yang belum
+        // dikirim tidak memperoleh akses ke entri induk.
+        if ($user->isDosen() && $entry->exists
+            && in_array((int) $user->id, $this->draftChildRecipientIds($entry), true)) {
+            return false;
         }
 
         // Dosen lain yang punya hubungan langsung dengan pembimbing

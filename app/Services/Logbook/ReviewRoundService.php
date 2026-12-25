@@ -420,7 +420,7 @@ class ReviewRoundService
             if (! $this->isSourceCommentValidForEntry($comment, $entry)) {
                 return false;
             }
-            if (! $comment->isOpen()) {
+            if ($comment->isResolved()) {
                 return false;
             }
 
@@ -1314,7 +1314,8 @@ class ReviewRoundService
                 'pending_point_ids' => $matrix['pending_points'],
                 'accepted_point_ids' => $matrix['accepted_points'],
                 'can_approve' => $matrix['blocked'] === 0 && $matrix['pending'] === 0,
-                'requires_confirmation' => $matrix['blocked'] === 0 && $matrix['pending'] > 0,
+                'requires_confirmation' => $matrix['blocked'] === 0
+                    && ($matrix['pending'] > 0 || count($noteRequests) > 0),
                 'approval_blocked' => $matrix['blocked'] > 0,
                 'note_requests' => $noteRequests,
                 'request_count' => $requestCount,
