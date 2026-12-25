@@ -144,8 +144,8 @@ if (form && config && config.preview) {
     const confirmEntries = entriesForIds(preview, plan.needConfirmation);
     openDialog({
       title: 'Konfirmasi Persetujuan Per Entri',
-      text: `${plan.needConfirmation.length} entri perlu konfirmasi eksplisit karena masih ada poin belum ditinjau. Entri terblokir/dilewati tidak ikut diproses.`,
-      items: confirmEntries.map((e) => `${labelFor(e)} — ${e.alasan || 'poin belum ditinjau'}`),
+      text: `${plan.needConfirmation.length} entri perlu konfirmasi eksplisit. Alasan tiap entri tercantum di bawah. Entri terblokir/dilewati tidak ikut diproses.`,
+      items: confirmEntries.map((e) => `${labelFor(e)} — ${e.alasan || 'perlu konfirmasi'}`),
       confirmLabel: `Ya, setujui ${plan.processNow.length + plan.needConfirmation.length} entri`,
       onConfirm: () => {
         submitPayload(buildApprovePayload({

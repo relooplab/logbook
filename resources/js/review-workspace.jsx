@@ -78,7 +78,9 @@ import {
   unsavedDraftPointIds,
 } from './review/assessment.js';
 import {
+  APPROVAL_CONFIRMATION_FALLBACK,
   approvalState,
+  approveConfirmationReason,
   blockingPoints,
   pendingPoints,
   composeRevisiSummary,
@@ -2807,6 +2809,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   );
 
   // Bilah keputusan (dipakai saat ruang anotasi ditutup = kembali ke review ringkas).
+  const approvalReason = approveConfirmationReason(review);
+  const confirmationBarText = approvalReason === APPROVAL_CONFIRMATION_FALLBACK
+    ? approvalReason
+    : `${approvalReason} Persetujuan memerlukan konfirmasi eksplisit.`;
   const decisionBar = (
     <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan peninjauan" data-decision-bar>
       <div className="flex flex-wrap items-center gap-2">
@@ -2824,7 +2830,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       )}
       {state === 'confirmation' && (
         <p className="text-xs text-text-secondary" role="status">
-          Masih ada {Number(review?.pending || 0)} poin belum ditinjau/ditunda. Persetujuan memerlukan konfirmasi eksplisit.
+          {confirmationBarText}
         </p>
       )}
 

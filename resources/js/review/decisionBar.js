@@ -4,7 +4,10 @@
  * Tidak ada izin umum: konfirmasi selalu menyebut poin/entri yang terdampak.
  */
 
+import { noteRequestsFrom } from './noteRequests.js';
+
 export const REVISI_MIN_LENGTH = 20;
+export const APPROVAL_CONFIRMATION_FALLBACK = 'Persetujuan memerlukan konfirmasi.';
 
 export function approvalState(review) {
   if (!review) return 'unavailable';
@@ -12,6 +15,26 @@ export function approvalState(review) {
   if (review.requires_confirmation) return 'confirmation';
   if (review.can_approve) return 'ready';
   return 'unavailable';
+}
+
+/** Alasan konfirmasi Setujui dari jumlah poin tertunda dan catatan belum dikirim. */
+export function approveConfirmationReason(review) {
+  const pendingRaw = Number(review?.pending);
+  const pendingIds = Array.isArray(review?.pending_point_ids) ? review.pending_point_ids : [];
+  const pendingCount = Number.isFinite(pendingRaw) && pendingRaw > 0
+    ? Math.floor(pendingRaw)
+    : pendingIds.length;
+  const noteCount = noteRequestsFrom(review).length;
+  if (pendingCount > 0 && noteCount > 0) {
+    return `Masih ada ${pendingCount} poin belum ditinjau atau ditunda dan ${noteCount} catatan yang belum dikirim ke mahasiswa.`;
+  }
+  if (pendingCount > 0) {
+    return `Masih ada ${pendingCount} poin belum ditinjau atau ditunda.`;
+  }
+  if (noteCount > 0) {
+    return `Masih ada ${noteCount} catatan yang belum dikirim ke mahasiswa.`;
+  }
+  return APPROVAL_CONFIRMATION_FALLBACK;
 }
 
 export function blockingPoints(points, review) {
@@ -47,7 +70,7 @@ export function approvePayload({ review, token, confirmed = false, feedback = nu
       reason: 'confirmation_required',
       pendingCount: Number(review.pending || (review.pending_point_ids || []).length || 0),
       pendingPointIds: (review.pending_point_ids || []).map(Number),
-      message: 'Ada poin belum ditinjau. Konfirmasi eksplisit diperlukan untuk menyetujui.',
+      message: `${approveConfirmationReason(review)} Konfirmasi eksplisit diperlukan untuk menyetujui.`,
     };
   }
   const payload = { review_token: token };
