@@ -9,8 +9,6 @@
     $approvedCount = collect($items)->filter(fn ($item) => $finalization->{$item.'_status'} === \App\Models\ThesisFinalization::STATUS_APPROVED)->count();
     $totalItems = count($items);
     $persen = $totalItems > 0 ? (int) round($approvedCount / $totalItems * 100) : 0;
-    $reviewerNames = $finalization->reviewers()->pluck('name')->unique()->implode(', ');
-    $reviewerLabel = $reviewerNames !== '' ? $reviewerNames : 'dosen terkait';
     $isFinished = $mahasiswaTa->isFinalFase();
     $canEdit = fn (string $item) => ! $isFinished && in_array($finalization->itemState($item), ['empty', 'draft', 'rejected'], true);
     $editableItems = collect($items)->filter(fn ($item) => $canEdit($item));
@@ -56,11 +54,12 @@
         <div class="min-w-0">
             <p class="text-xs font-semibold uppercase tracking-widest text-brand">Tahap penyelesaian</p>
             <h1 id="finalisasi-heading" class="mt-1 font-heading text-2xl font-bold text-text-primary">Finalisasi {{ $jenisLabel }}</h1>
-            <p class="mt-1 max-w-3xl text-sm text-text-secondary">
-                Berkas berikut diperiksa dan disetujui oleh dosen terkait ({{ $reviewerLabel }}). Cukup satu keputusan dosen terkait untuk tiap berkas.
-                Setelah semua disetujui, status {{ $jenisLabel }} Anda otomatis
-                <strong class="font-semibold text-text-primary">Selesai</strong>. Pembimbing atau penguji juga dapat menetapkan status Selesai.
-            </p>
+            @unless ($isFinished)
+                <p class="mt-1 max-w-3xl text-sm text-text-secondary" data-final-intro>
+                    Unggah versi final yang <strong class="font-semibold text-text-primary">siap dijilid (camera-ready)</strong>: tidak ada lagi revisi, catatan, atau coretan.
+                    Setelah semua berkas disetujui dosen, status {{ $jenisLabel }} Anda otomatis Selesai.
+                </p>
+            @endunless
         </div>
         <a href="{{ route('dashboard') }}" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-medium {{ $focusRing }}">← Dashboard</a>
     </div>
@@ -189,7 +188,7 @@
         @foreach ($items as $item)
             @php
                 $state = $finalization->itemState($item);
-                $label = \App\Models\ThesisFinalization::ITEM_LABELS[$item] ?? $item;
+                $label = $finalization->itemLabel($item);
                 $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
                 $editable = $canEdit($item);
                 $itemApprovals = $finalization->approvals->where('item', $item);
@@ -215,12 +214,15 @@
             @endphp
             <div id="finalisasi-item-{{ $item }}" class="card border p-4 sm:p-5 {{ $state === 'rejected' && ! $archived ? 'border-status-danger/40' : 'border-border' }}" data-final-item="{{ $item }}" data-state="{{ $state }}" @if ($archived) data-archived="1" @endif>
                 <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div class="flex min-w-0 items-start gap-3">
+                    <div class="flex min-w-0 flex-1 items-start gap-3">
                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $archived ? 'bg-bg-hover text-text-secondary' : ($state === 'approved' ? 'bg-status-success/10 text-status-success' : ($state === 'rejected' ? 'bg-status-danger/10 text-status-danger' : ($state === 'submitted' ? 'bg-status-pending/10 text-status-pending' : 'bg-bg-hover text-text-secondary'))) }}" aria-hidden="true">
                             <span class="material-symbols-outlined icon-sm">{{ $isFile ? 'picture_as_pdf' : ($item === 'abstrak' ? 'notes' : 'sell') }}</span>
                         </span>
                         <div class="min-w-0">
                             <h2 class="font-heading text-base font-semibold text-text-primary">{{ $displayLabel }}</h2>
+                            @if ($editable)
+                                <p id="finalisasi-help-{{ $item }}" class="mt-1 text-sm text-text-secondary" data-final-help>{{ $finalization->itemHelp($item) }}</p>
+                            @endif
                             @if (in_array($state, ['approved', 'rejected'], true) && $deciderName)
                                 <p class="mt-1 text-xs text-text-secondary" data-final-decider>
                                     @if ($state === 'approved')
@@ -349,19 +351,19 @@
                     <div class="mt-3">
                         @if ($isFile)
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
-                                {{ $state === 'empty' ? 'Pilih '.$label.' (PDF, maks. 25 MB)' : 'Unggah '.$label.' pengganti (PDF, maks. 25 MB)' }}
+                                {{ $state === 'empty' ? 'Pilih '.$label.' (PDF, maks. '.\App\Models\ThesisFinalization::MAX_MB[$item].' MB)' : 'Unggah '.$label.' pengganti (PDF, maks. '.\App\Models\ThesisFinalization::MAX_MB[$item].' MB)' }}
                             </label>
-                            <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" accept="application/pdf" class="block w-full text-sm text-text-secondary file:mr-3 file:rounded-control file:border-0 file:bg-bg-hover file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text-primary">
+                            <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" aria-describedby="finalisasi-help-{{ $item }}" accept="application/pdf" class="block w-full text-sm text-text-secondary file:mr-3 file:rounded-control file:border-0 file:bg-bg-hover file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text-primary">
                         @elseif ($item === 'abstrak')
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
                                 {{ $state === 'empty' ? 'Tulis abstrak' : 'Perbarui abstrak' }}
                             </label>
-                            <textarea id="finalisasi-input-{{ $item }}" name="abstrak" rows="5" maxlength="5000" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ old('abstrak', $finalization->abstrak) }}</textarea>
+                            <textarea id="finalisasi-input-{{ $item }}" name="abstrak" aria-describedby="finalisasi-help-abstrak" rows="5" maxlength="5000" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ old('abstrak', $finalization->abstrak) }}</textarea>
                         @else
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
                                 {{ $state === 'empty' ? 'Isi '.$label : 'Perbarui '.$label }}
                             </label>
-                            <input type="text" id="finalisasi-input-{{ $item }}" name="{{ $item }}" maxlength="255" value="{{ old($item, $finalization->{$item}) }}" placeholder="Pisahkan dengan koma, mis. TPA, metana, mitigasi" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            <input type="text" id="finalisasi-input-{{ $item }}" name="{{ $item }}" aria-describedby="finalisasi-help-{{ $item }}" maxlength="255" value="{{ old($item, $finalization->{$item}) }}" placeholder="Pisahkan dengan koma, mis. TPA, metana, mitigasi" class="w-full rounded-control border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                         @endif
                     </div>
                 @endif
@@ -370,11 +372,24 @@
     </div>
 
     @if ($editableItems->isNotEmpty())
+            <fieldset class="card border border-border p-4 sm:p-5" data-final-checklist>
+                <legend class="sr-only">Pernyataan siap dijilid</legend>
+                <p class="font-heading text-base font-semibold text-text-primary" aria-hidden="true">Sebelum mengirim, pastikan:</p>
+                <div class="mt-3 space-y-2.5">
+                    @foreach (\App\Models\ThesisFinalization::pernyataanFor($mahasiswaTa) as $key => $teks)
+                        <label class="flex cursor-pointer items-start gap-3 text-sm text-text-primary">
+                            <input type="checkbox" name="pernyataan[]" value="{{ $key }}" required class="mt-0.5 h-4 w-4 shrink-0 accent-brand {{ $focusRing }}">
+                            <span>{{ $teks }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-3 text-xs text-text-secondary">Belum final? Pilih Simpan draf, tidak perlu mencentang. Waktu pernyataan ini terlihat oleh dosen.</p>
+            </fieldset>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" name="aksi" value="kirim" class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold {{ $focusRing }}">
                     Kirim untuk disetujui
                 </button>
-                <button type="submit" name="aksi" value="draft" class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">
+                <button type="submit" name="aksi" value="draft" formnovalidate class="btn-ghost inline-flex items-center px-4 py-2 text-sm font-semibold {{ $focusRing }}">
                     Simpan draf
                 </button>
             </div>

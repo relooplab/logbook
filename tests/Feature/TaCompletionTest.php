@@ -269,8 +269,8 @@ class TaCompletionTest extends TestCase
         $this->assertSame(['abstrak', 'keyword'], $f->itemsAwaiting($p1));
         $this->assertSame(['keyword'], $f->itemsAwaiting($p2));
         $this->assertSame('submitted', $f->itemState('abstrak'));
-        $this->assertSame('empty', $f->itemState('pengesahan'));
-        $this->assertSame(['submitted' => 2, 'rejected' => 1, 'empty' => 2], $f->stateCounts());
+        $this->assertNotContains('pengesahan', $f->items());
+        $this->assertSame(['submitted' => 2, 'rejected' => 1, 'empty' => 1], $f->stateCounts());
 
         $rows = ThesisFinalization::awaitingFor($p1);
         $this->assertCount(1, $rows);

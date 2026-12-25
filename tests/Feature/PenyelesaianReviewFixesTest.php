@@ -189,7 +189,7 @@ class PenyelesaianReviewFixesTest extends TestCase
         FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'abstrak', 'pembimbing_id' => $p1->id, 'status' => 'rejected', 'alasan' => 'Kurang lengkap.']);
 
         // Kirim hanya kata kunci: abstrak yang ditolak dan tidak diubah tetap rejected.
-        $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'keyword' => 'kunci baru'])
+        $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN), 'keyword' => 'kunci baru'])
             ->assertSessionHas('success');
         $f->refresh();
         $this->assertSame('submitted', $f->keyword_status);
@@ -198,7 +198,7 @@ class PenyelesaianReviewFixesTest extends TestCase
         Notification::assertSentTo($p1, FinalizationReviewRequested::class, fn ($n) => str_contains($n->message, 'Kata kunci') && ! str_contains($n->message, 'Abstrak'));
 
         // Setelah abstrak diperbaiki (teks berbeda) dan dikirim, barulah abstrak masuk untuk disetujui ulang.
-        $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'abstrak' => 'Isi baru yang diperbaiki'])
+        $this->actingAs($ta->mahasiswa)->post(route('finalization.store', $ta), ['aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN), 'abstrak' => 'Isi baru yang diperbaiki'])
             ->assertSessionHas('success');
         $f->refresh();
         $this->assertSame('submitted', $f->abstrak_status);

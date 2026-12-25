@@ -216,7 +216,7 @@ class LecturerInboxCompletionTest extends TestCase
         $htmlPembimbing = $this->actingAs($pembimbing)->get(route('mahasiswa-ta.show', $ta))->assertOk()->getContent();
         $this->assertStringContainsString('data-completion-panel', $htmlPembimbing);
         $this->assertStringContainsString('Status penyelesaian', $htmlPembimbing);
-        $this->assertStringContainsString('2 dari 5 berkas disetujui', $htmlPembimbing);
+        $this->assertStringContainsString('2 dari 4 berkas disetujui', $htmlPembimbing);
         $this->assertStringContainsString(route('finalization.review').'#finalisasi-'.$finalization->id, $htmlPembimbing);
         $this->assertStringContainsString(route('mahasiswa-ta.selesai', $ta), $htmlPembimbing);
         $this->assertStringContainsString('Tetapkan selesai', $htmlPembimbing);

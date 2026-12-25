@@ -30,7 +30,7 @@ class FinalizationReviewRequested extends ActivityNotification
         $ta = $finalization->mahasiswaTa;
         $nama = $ta?->mahasiswa?->name ?? 'Mahasiswa';
         $labels = collect($this->items)
-            ->map(fn ($item) => ThesisFinalization::ITEM_LABELS[$item] ?? $item)
+            ->map(fn ($item) => $finalization->itemLabel($item))
             ->implode(', ');
         $jumlah = count($this->items);
         $message = $reminder
@@ -64,7 +64,7 @@ class FinalizationReviewRequested extends ActivityNotification
             ->line('Daftar berkas yang menunggu persetujuan ('.count($this->items).'):');
 
         foreach ($this->items as $item) {
-            $mail->line('- '.(ThesisFinalization::ITEM_LABELS[$item] ?? $item));
+            $mail->line('- '.$this->finalization->itemLabel($item));
         }
 
         return $mail
