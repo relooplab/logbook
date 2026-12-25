@@ -94,7 +94,7 @@ Header dashboard menyapa Anda dengan **Halo,** diikuti nama Anda dan ringkasan s
 4. **Agenda Terdekat** dan **Hasil Sidang** (KP: **Hasil Seminar KP**) bila ada, lalu **Aktivitas Terbaru** dan **Tim Pembimbing**.
 5. **Statistik & Pencapaian** — panel lipat; klik untuk membuka dan status buka diingat per perangkat.
 
-![Dashboard mahasiswa pada tahap penyelesaian dengan penanda 1 Kartu utama menuju Selesai, 2 Perlu Tindakan, 3 Perjalanan TA, 4 Statistik & Pencapaian](../public/images/petunjuk/m00-dashboard-mahasiswa.webp)
+![Dashboard mahasiswa pada tahap penyelesaian dengan penanda 1 Kartu utama menuju Selesai, 2 Perlu Tindakan, 3 Perjalanan TA, 4 Statistik & Pencapaian, 5 Menu Finalisasi TA](../public/images/petunjuk/m00-dashboard-mahasiswa.webp)
 
 > 💡 Mulai dari kartu **Langkah Berikutnya** setiap kali masuk. Rincian kartu **Perjalanan TA/KP** ada di [B9](#b9-memantau-progres); alur penyelesaian dan finalisasi berkas di [B11](#b11-finalisasi-takp).
 <!-- /peran -->
@@ -658,11 +658,11 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
    | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
 
    Bila lembar pengesahan Anda sudah terlanjur dikirim sebagai berkas terpisah, halaman tetap menampilkan lima berkas dan Anda tidak perlu mengunggah ulang.
-4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (Cover & lembar pengesahan maks. 15 MB, File lengkap maks. 75 MB), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang; waktu pernyataannya terlihat oleh dosen. **Simpan draf** tidak memerlukan checklist.
+4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (Cover & lembar pengesahan maks. 15 MB, File lengkap maks. 75 MB), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang. **Simpan draf** tidak memerlukan checklist.
 5. Berkas yang sudah **Menunggu persetujuan** atau **Disetujui** terkunci dan tidak bisa ditimpa; gunakan tautan **Lihat**/**Lihat PDF** untuk membukanya. Setiap keputusan menampilkan **nama dosen pemutus** beserta waktu dan alasannya (bila ada), ditambah **Riwayat keputusan** ringkas yang tetap tersimpan meskipun berkas dikirim ulang. **Satu keputusan** dosen terkait (pembimbing atau penguji) sudah cukup untuk tiap berkas; setelah diputuskan, berkas tidak lagi menunggu dosen lain dan tidak ada chip **Menunggu** yang tersisa. **Nilai akhir hanya dapat diisi oleh pembimbing**.
 6. Berkas yang **Perlu diperbaiki** cukup diunggah ulang lalu klik **Kirim untuk disetujui**; persetujuan berkas lain tidak ikut direset. Berkas versi baru kembali menunggu **satu keputusan** dosen terkait (boleh dosen yang berbeda); riwayat keputusan lama tetap tersimpan.
 
-![Halaman Finalisasi TA: progres persetujuan, nama dosen pemutus, riwayat keputusan, dan isian tiap berkas (1 isi atau unggah, 2 kirim untuk disetujui, 3 simpan draf)](../public/images/petunjuk/m11-finalisasi-form.webp)
+![Halaman Finalisasi TA: progres persetujuan, nama dosen pemutus, riwayat keputusan, dan isian tiap berkas (1 isi atau unggah, 2 centang semua pernyataan, 3 kirim untuk disetujui, 4 simpan draf)](../public/images/petunjuk/m11-finalisasi-form.webp)
 
 ![Status berkas finalisasi: ada yang disetujui, menunggu persetujuan, dan perlu diperbaiki beserta alasannya](../public/images/petunjuk/m11b-finalisasi-status.webp)
 
@@ -980,7 +980,7 @@ Halaman **Review Finalisasi** dapat dibuka oleh semua dosen terkait program — 
 
    Pembimbing maupun penguji (1/2) juga dapat menetapkan atau membatalkan **Selesai** lewat panel **Status penyelesaian** di Detail Mahasiswa ([C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif)).
 
-![Review Finalisasi: nama dosen pemutus dan riwayat keputusan (1), Minta perbaikan dengan tenggat dan dampak (2), Setujui semua yang menunggu (3), serta Status penyelesaian (4)](../public/images/petunjuk/d14-finalisasi-review.webp)
+![Review Finalisasi: pernyataan siap dijilid dari mahasiswa (1), nama dosen pemutus dan riwayat keputusan (2), Minta perbaikan dengan tenggat dan dampak (3), Setujui semua yang menunggu (4), serta Status penyelesaian (5)](../public/images/petunjuk/d14-finalisasi-review.webp)
 
 ![Formulir Minta perbaikan untuk berkas yang disetujui dosen lain: tenggat spesifik, penjelasan dampak, alasan wajib 5–1000 karakter, dan tombol Minta perbaikan](../public/images/petunjuk/d14b-minta-perbaikan.webp)
 

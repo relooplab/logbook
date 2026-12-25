@@ -23,10 +23,13 @@ class MahasiswaDashboardService
             ? (int) round($revisi / $entries->count() * 100)
             : 0;
 
-        // Rata-rata hari menunggu review (submitted_at -> reviewed_at).
-        $reviewed = $entries->whereNotNull('reviewed_at')->whereNotNull('submitted_at');
+        // Rata-rata hari menunggu review (submitted_at -> reviewed_at). Entry yang
+        // dikirim ulang dan belum direview lagi (reviewed_at masih lama) tidak dihitung.
+        // Carbon 3: a->diffInX(b) = b - a, jadi mulai dari waktu yang lebih awal.
+        $reviewed = $entries->whereNotNull('reviewed_at')->whereNotNull('submitted_at')
+            ->filter(fn ($e) => $e->reviewed_at->greaterThanOrEqualTo($e->submitted_at));
         $avgWait = $reviewed->isNotEmpty()
-            ? (int) round($reviewed->avg(fn ($e) => $e->reviewed_at->diffInHours($e->submitted_at) / 24))
+            ? (int) round($reviewed->avg(fn ($e) => $e->submitted_at->diffInHours($e->reviewed_at) / 24))
             : null;
 
         // Kecepatan merespons revisi (reviewed_at revisi -> submitted_at ulang).
@@ -38,7 +41,7 @@ class MahasiswaDashboardService
             ->whereNotNull('reviewed_at')
             ->filter(fn ($e) => $e->submitted_at->greaterThan($e->reviewed_at));
         $avgResponse = $responses->isNotEmpty()
-            ? (int) round(max(0, $responses->avg(fn ($e) => $e->submitted_at->diffInDays($e->reviewed_at))))
+            ? (int) round($responses->avg(fn ($e) => $e->reviewed_at->diffInDays($e->submitted_at)))
             : null;
 
         // Streak konsistensi (minggu beruntun dengan >= 1 bimbingan).
