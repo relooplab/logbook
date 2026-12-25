@@ -214,4 +214,20 @@ class FinalizationCoverPengesahanTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame('submitted', $kp->finalization()->first()->full_file_status);
     }
+
+    public function test_batas_ukuran_cover_15_mb_dan_file_lengkap_75_mb(): void
+    {
+        $ta = $this->program();
+        $html = $this->page($ta);
+        $this->assertStringContainsString('Pilih Cover &amp; lembar pengesahan (PDF, maks. 15 MB)', $html);
+        $this->assertStringContainsString('Pilih File lengkap (PDF, maks. 75 MB)', $html);
+
+        $kirim = fn (string $item, int $kb) => $this->actingAs($this->student)->post(route('finalization.store', $ta), [
+            'aksi' => 'draft', $item => UploadedFile::fake()->create($item.'.pdf', $kb, 'application/pdf'),
+        ]);
+        $kirim('cover', 15 * 1024 + 1)->assertSessionHasErrors('cover');
+        $kirim('full_file', 75 * 1024 + 1)->assertSessionHasErrors('full_file');
+        $kirim('cover', 15 * 1024)->assertSessionHasNoErrors();
+        $kirim('full_file', 75 * 1024)->assertSessionHasNoErrors();
+    }
 }

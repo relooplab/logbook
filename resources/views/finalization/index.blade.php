@@ -351,7 +351,7 @@
                     <div class="mt-3">
                         @if ($isFile)
                             <label for="finalisasi-input-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">
-                                {{ $state === 'empty' ? 'Pilih '.$label.' (PDF, maks. 25 MB)' : 'Unggah '.$label.' pengganti (PDF, maks. 25 MB)' }}
+                                {{ $state === 'empty' ? 'Pilih '.$label.' (PDF, maks. '.\App\Models\ThesisFinalization::MAX_MB[$item].' MB)' : 'Unggah '.$label.' pengganti (PDF, maks. '.\App\Models\ThesisFinalization::MAX_MB[$item].' MB)' }}
                             </label>
                             <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" aria-describedby="finalisasi-help-{{ $item }}" accept="application/pdf" class="block w-full text-sm text-text-secondary file:mr-3 file:rounded-control file:border-0 file:bg-bg-hover file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text-primary">
                         @elseif ($item === 'abstrak')

@@ -36,6 +36,12 @@ class ThesisFinalization extends Model
     /** Item berupa berkas PDF (sisanya teks). */
     public const FILE_ITEMS = ['cover', 'pengesahan', 'full_file'];
 
+    /**
+     * Batas ukuran PDF per item (MB). Total satu formulir harus di bawah batas
+     * 100 MB per request di Cloudflare: cover 15 + file lengkap 75 = 90 MB.
+     */
+    public const MAX_MB = ['cover' => 15, 'pengesahan' => 15, 'full_file' => 75];
+
     public const ITEM_LABELS = [
         'abstrak' => 'Abstrak',
         'keyword' => 'Kata kunci',

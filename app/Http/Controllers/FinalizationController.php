@@ -50,10 +50,10 @@ class FinalizationController extends Controller
         if (! $isKp) {
             $rules['abstrak'] = ['nullable', 'string', 'max:5000'];
             $rules['keyword'] = ['nullable', 'string', 'max:255'];
-            $rules['cover'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
-            $rules['pengesahan'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
         }
-        $rules['full_file'] = ['nullable', 'file', 'mimes:pdf', 'max:25600'];
+        foreach ($isKp ? ['full_file'] : ThesisFinalization::FILE_ITEMS as $item) {
+            $rules[$item] = ['nullable', 'file', 'mimes:pdf', 'max:'.(ThesisFinalization::MAX_MB[$item] * 1024)];
+        }
 
         $validated = $request->validate($rules);
         $aksi = $validated['aksi'] ?? 'draft';
