@@ -2206,6 +2206,7 @@ class LogbookController extends Controller
                             'for_submit' => true, 'old' => $old, 'user_id' => $userId,
                         ]);
                         $service->validateSubmission($draft, $rows, $userId);
+                        $rows = $service->rowsForSubmittedEntry($draft, $rows);
                         $final['status'] = LogbookEntry::STATUS_SUBMITTED;
                         $final['submitted_at'] = now();
                     } else {
@@ -2759,6 +2760,7 @@ class LogbookController extends Controller
                             'for_submit' => true, 'old' => $old, 'user_id' => $userId,
                         ]);
                         $service->validateSubmission($entry, $rows, $userId);
+                        $rows = $service->rowsForSubmittedEntry($entry, $rows);
                         $final['status'] = LogbookEntry::STATUS_SUBMITTED;
                         $final['submitted_at'] = now();
                     } else {
@@ -3147,6 +3149,7 @@ class LogbookController extends Controller
                     'user_id' => $userId,
                 ]);
                 $service->validateSubmission($fresh, $rows, $userId);
+                $rows = $service->rowsForSubmittedEntry($fresh, $rows);
 
                 $update = [
                     'status' => LogbookEntry::STATUS_SUBMITTED,

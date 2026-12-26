@@ -21,20 +21,31 @@ function count(value) {
 
 /**
  * Teks ringkasan yang sama di panel, detail, dan Quick Review.
- * Revisi: "x dari y ditanggapi · a Sudah · b Sebagian · c Belum · d diterima dosen".
+ * Revisi: "x dari y ditanggapi[ · a Sudah · b Sebagian · c Belum][ · d diterima dosen]";
+ * tanpa permintaan wajib: "n tanggapan[ · d diterima dosen]".
  * Logbook baru: jumlah catatan (bukan persentase).
  */
-export function formatReviewSummary(summary, review = null) {
+export function formatReviewSummary(summary, review = null, isReviewer = true) {
   const s = summary || {};
   if ((s.mode || 'logbook') === 'revision') {
     const required = count(s.required);
     const answered = count(s.answered);
-    const claims = s.claims || {};
-    const sudah = count(s.claims_sudah ?? claims.Sudah);
-    const sebagian = count(s.claims_sebagian ?? claims.Sebagian);
-    const belum = count(s.claims_belum ?? claims.Belum);
     const accepted = count(review && review.accepted != null ? review.accepted : s.verified_accepted);
-    return `${answered} dari ${required} ditanggapi · ${sudah} Sudah · ${sebagian} Sebagian · ${belum} Belum · ${accepted} diterima dosen`;
+    let text;
+    if (required <= 0) {
+      text = `${count(s.notes_count)} tanggapan`;
+    } else {
+      const claims = s.claims || {};
+      const sudah = count(s.claims_sudah ?? claims.Sudah);
+      const sebagian = count(s.claims_sebagian ?? claims.Sebagian);
+      const belum = count(s.claims_belum ?? claims.Belum);
+      text = `${answered} dari ${required} ditanggapi`;
+      if (sudah + sebagian + belum > 0) {
+        text += ` · ${sudah} Sudah · ${sebagian} Sebagian · ${belum} Belum`;
+      }
+    }
+    if (isReviewer) text += ` · ${accepted} diterima dosen`;
+    return text;
   }
   return `${count(s.notes_count)} catatan`;
 }

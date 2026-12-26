@@ -84,8 +84,7 @@ class StudentWorkspacePresenter
         $source = $this->rounds->obligationEntry($entry);
         if ($source
             && $user->can('view', $source)
-            && $this->rounds->sourceRequests($entry)->isEmpty()
-            && trim((string) ($source->feedback_dosen ?? '')) !== '') {
+            && $this->rounds->hasLegacyRequest($entry)) {
             $legacyRequest = [
                 'source_entry_id' => (int) $source->id,
                 'text' => (string) $source->feedback_dosen,

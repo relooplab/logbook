@@ -206,7 +206,7 @@ class FeedbackSourceCatalog
                 'perbaikan' => $row['perbaikan'] ?? null,
                 'reply' => $replyText,
             ], JSON_UNESCAPED_UNICODE)), 0, 12);
-            $claim = (string) ($row['status'] ?? '');
+            $claim = (string) (LogbookEntry::perbaikanStatus($row) ?? '');
             $sources[] = [
                 'id' => 'row:'.$entry->id.':'.$hash,
                 'kind' => 'row_reply',

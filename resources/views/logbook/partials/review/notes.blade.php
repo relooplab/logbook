@@ -97,7 +97,7 @@
                 @php
                     $r = is_array($notesRowItem['row']) ? $notesRowItem['row'] : [];
                     $rowIndex = $notesRowItem['index'];
-                    $revisionStatus = $r['status'] ?? '—';
+                    $revisionStatus = \App\Models\LogbookEntry::perbaikanStatus($r);
                     $rowSrc = $notesPresenter->sourceComment($logbook, $r);
                 @endphp
                 <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $rowIndex }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
@@ -106,12 +106,13 @@
                         <span aria-hidden="true">·</span>
                         <span class="font-medium text-text-primary">{{ $r['halaman'] ?? '—' }}</span>
                         <span aria-hidden="true">·</span>
-                        <span class="inline-block px-2.5 py-1 rounded-full text-xs font-medium
-                            {{ $revisionStatus === 'Sudah' ? 'bg-status-success/10 text-status-success' : '' }}
-                            {{ $revisionStatus === 'Sebagian' ? 'bg-status-pending/10 text-status-pending' : '' }}
-                            {{ $revisionStatus === 'Draf' ? 'bg-bg-hover text-text-secondary border border-dashed border-border' : '' }}
-                            {{ $revisionStatus === 'Belum' ? 'bg-status-danger/10 text-status-danger' : '' }}
-                        ">{{ $revisionStatus }}</span>
+                        @if ($revisionStatus !== null)
+                            <span class="inline-block px-2.5 py-1 rounded-full text-xs font-medium
+                                {{ $revisionStatus === 'Sudah' ? 'bg-status-success/10 text-status-success' : '' }}
+                                {{ $revisionStatus === 'Sebagian' ? 'bg-status-pending/10 text-status-pending' : '' }}
+                                {{ $revisionStatus === 'Belum' ? 'bg-status-danger/10 text-status-danger' : '' }}
+                            ">{{ $revisionStatus }}</span>
+                        @endif
                         @if ($rowSrc)
                             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-bg-hover text-text-secondary border border-dashed border-border" data-jawaban-source>Anotasi: {{ $sourceStatusLabels[$rowSrc->resolution_status] ?? $rowSrc->resolution_status }}</span>
                         @endif

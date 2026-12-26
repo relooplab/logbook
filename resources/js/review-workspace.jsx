@@ -355,7 +355,7 @@ function PointCard({
         <ul className="mt-2 space-y-1 text-[11px] text-text-secondary">
           {point.responses.map((resp, idx) => (
             <li key={`resp-${resp.entry_id ?? idx}-${idx}`}>
-              <span className="font-semibold text-text-primary">Tanggapan{resp.status ? ` · ${resp.status}` : ''}</span>
+              <span className="font-semibold text-text-primary">Tanggapan{resp.status && resp.status !== 'Draf' ? ` · ${resp.status}` : ''}</span>
               {resp.is_current_entry ? '' : ' (versi lama)'}
               {' — '}
               {resp.reason || resp.anotasi_text || 'Tanpa teks'}

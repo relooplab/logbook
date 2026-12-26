@@ -175,7 +175,17 @@ class PermintaanRevisiOtomatisTest extends TestCase
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $r1->id), $this->versions($r1->fresh()))
             ->assertOk();
 
-        return $r1->fresh();
+        // Status dikirim kini dibersihkan; tanam sebagai data lama untuk tes klaim.
+        $fresh = $r1->fresh();
+        $legacyRows = $fresh->riwayat_perbaikan;
+        foreach ($legacyRows as $i => $legacyRow) {
+            if ((int) ($legacyRow['review_request_id'] ?? 0) === (int) $request->id) {
+                $legacyRows[$i]['status'] = 'Sudah';
+            }
+        }
+        $fresh->update(['riwayat_perbaikan' => $legacyRows]);
+
+        return $fresh->fresh();
     }
 
     public function test_dua_catatan_pdf_tanpa_penilaian_menjadi_dua_permintaan_aktif(): void

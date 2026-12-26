@@ -18,12 +18,16 @@
         .status-sudah { color: #15803d; font-weight: bold; }
         .status-sebagian { color: #b45309; font-weight: bold; }
         .status-belum { color: #b91c1c; font-weight: bold; }
-        .status-draf { color: #666; font-weight: bold; }
         .footer { margin-top: 20px; text-align: right; font-size: 10px; }
     </style>
 </head>
 <body>
-    @php $inst = \App\Models\Institution::forUser($logbook->mahasiswaTa?->pembimbing1); @endphp
+    @php
+        $inst = \App\Models\Institution::forUser($logbook->mahasiswaTa?->pembimbing1);
+        $hasStatusColumn = collect($riwayat)->contains(
+            fn ($r) => is_array($r) && \App\Models\LogbookEntry::perbaikanStatus($r) !== null
+        );
+    @endphp
     <h1>CATATAN PERBAIKAN</h1>
     <h2>{{ $logbook->mahasiswaTa?->mahasiswa?->name }} · {{ $logbook->mahasiswaTa?->mahasiswa?->nim }}</h2>
 
@@ -45,11 +49,18 @@
         <thead>
             <tr>
                 <th style="width:5%">No</th>
-                <th style="width:12%">Halaman/Bagian</th>
-                <th style="width:22%">Komentar Dosen</th>
-                <th style="width:25%">Perbaikan yang Dilakukan</th>
-                <th style="width:22%">Balasan Dosen</th>
-                <th style="width:14%">Status</th>
+                @if ($hasStatusColumn)
+                    <th style="width:12%">Halaman/Bagian</th>
+                    <th style="width:22%">Komentar Dosen</th>
+                    <th style="width:25%">Perbaikan yang Dilakukan</th>
+                    <th style="width:22%">Balasan Dosen</th>
+                    <th style="width:14%">Status</th>
+                @else
+                    <th style="width:14%">Halaman/Bagian</th>
+                    <th style="width:27%">Komentar Dosen</th>
+                    <th style="width:31%">Perbaikan yang Dilakukan</th>
+                    <th style="width:23%">Balasan Dosen</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -60,18 +71,21 @@
                     <td>{{ $r['komentar_dosen'] ?? '—' }}</td>
                     <td>{{ $r['perbaikan'] ?? '—' }}</td>
                     <td>{{ $r['dosen_reply'] ?? '—' }}</td>
-                    <td>
-                        @php $status = $r['status'] ?? '—'; @endphp
-                        <span class="
-                            {{ $status === 'Sudah' ? 'status-sudah' : '' }}
-                            {{ $status === 'Sebagian' ? 'status-sebagian' : '' }}
-                            {{ $status === 'Belum' ? 'status-belum' : '' }}
-                            {{ $status === 'Draf' ? 'status-draf' : '' }}
-                        ">{{ $status }}</span>
-                    </td>
+                    @if ($hasStatusColumn)
+                        <td>
+                            @php $status = \App\Models\LogbookEntry::perbaikanStatus($r); @endphp
+                            @if ($status !== null)
+                                <span class="
+                                    {{ $status === 'Sudah' ? 'status-sudah' : '' }}
+                                    {{ $status === 'Sebagian' ? 'status-sebagian' : '' }}
+                                    {{ $status === 'Belum' ? 'status-belum' : '' }}
+                                ">{{ $status }}</span>
+                            @endif
+                        </td>
+                    @endif
                 </tr>
             @empty
-                <tr><td colspan="6" style="text-align:center">Tidak ada data perbaikan.</td></tr>
+                <tr><td colspan="{{ $hasStatusColumn ? 6 : 5 }}" style="text-align:center">Tidak ada data perbaikan.</td></tr>
             @endforelse
         </tbody>
     </table>

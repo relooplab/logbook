@@ -260,6 +260,18 @@ class FullReviewG1bTest extends TestCase
         $r1 = $r1->fresh();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $r1->status);
 
+        // Status dikirim kini dibersihkan; tanam sebagai data lama untuk tes klaim.
+        $legacyRows = $r1->riwayat_perbaikan;
+        foreach ($legacyRows as $i => $row) {
+            if ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $a1['id']) {
+                $legacyRows[$i]['status'] = 'Sudah';
+            } elseif ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $a2['id']) {
+                $legacyRows[$i]['status'] = 'Sebagian';
+            }
+        }
+        $r1->update(['riwayat_perbaikan' => $legacyRows]);
+        $r1 = $r1->fresh();
+
         return compact('e0', 'c1', 'c2', 'c3', 'requests', 'r1', 'a1', 'a2');
     }
 

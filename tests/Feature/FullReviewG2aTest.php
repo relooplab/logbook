@@ -493,7 +493,8 @@ class FullReviewG2aTest extends TestCase
 
         $html = $this->actingAs($this->mhs)->get(route('logbook.create-revisi', ['draft_id' => $r->id]))->assertOk()->getContent();
         $config = $this->configFromHtml($html);
-        $this->assertSame(0, $config['summary']['required']);
+        $this->assertSame(1, $config['summary']['required']);
+        $this->assertTrue($config['summary']['legacy_request']);
         $this->assertStringContainsString('pesan revisi umum', $html);
 
         // Satu tanggapan umum beranotasi cukup; status tanpa alasan ditolak server.

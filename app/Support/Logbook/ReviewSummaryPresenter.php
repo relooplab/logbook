@@ -22,12 +22,22 @@ class ReviewSummaryPresenter
 
         $required = (int) ($summary['required'] ?? 0);
         $answered = (int) ($summary['answered'] ?? 0);
-        $claims = is_array($summary['claims'] ?? null) ? $summary['claims'] : [];
-        $sudah = (int) ($summary['claims_sudah'] ?? ($claims['Sudah'] ?? 0));
-        $sebagian = (int) ($summary['claims_sebagian'] ?? ($claims['Sebagian'] ?? 0));
-        $belum = (int) ($summary['claims_belum'] ?? ($claims['Belum'] ?? 0));
+        $notesCount = (int) ($summary['notes_count'] ?? 0);
 
-        $text = "{$answered} dari {$required} ditanggapi · {$sudah} Sudah · {$sebagian} Sebagian · {$belum} Belum";
+        if ($required <= 0) {
+            $text = "{$notesCount} tanggapan";
+        } else {
+            $claims = is_array($summary['claims'] ?? null) ? $summary['claims'] : [];
+            $sudah = (int) ($summary['claims_sudah'] ?? ($claims['Sudah'] ?? 0));
+            $sebagian = (int) ($summary['claims_sebagian'] ?? ($claims['Sebagian'] ?? 0));
+            $belum = (int) ($summary['claims_belum'] ?? ($claims['Belum'] ?? 0));
+
+            $text = "{$answered} dari {$required} ditanggapi";
+            if ($sudah + $sebagian + $belum > 0) {
+                $text .= " · {$sudah} Sudah · {$sebagian} Sebagian · {$belum} Belum";
+            }
+        }
+
         if ($isReviewer) {
             $accepted = (int) ($review['accepted'] ?? ($summary['verified_accepted'] ?? 0));
             $text .= " · {$accepted} diterima dosen";

@@ -4,14 +4,11 @@
         $__proj = $__rw['projection'] ?? [];
         $__summary = $__proj['summary'] ?? [];
         $__review = $__proj['review'] ?? null;
-        $__accepted = (int) ($__review['accepted'] ?? $__summary['verified_accepted'] ?? 0);
-        $__summaryText = ($__summary['mode'] ?? 'logbook') === 'revision'
-            ? (int) ($__summary['answered'] ?? 0).' dari '.(int) ($__summary['required'] ?? 0).' ditanggapi'
-                .' · '.(int) ($__summary['claims_sudah'] ?? 0).' Sudah'
-                .' · '.(int) ($__summary['claims_sebagian'] ?? 0).' Sebagian'
-                .' · '.(int) ($__summary['claims_belum'] ?? 0).' Belum'
-                .' · '.$__accepted.' diterima dosen'
-            : (int) ($__summary['notes_count'] ?? 0).' catatan';
+        $__summaryText = \App\Support\Logbook\ReviewSummaryPresenter::text(
+            $__summary,
+            $__review,
+            (bool) ($__rw['permissions']['isReviewer'] ?? true),
+        );
     }
 @endphp
 @if ($__rw)

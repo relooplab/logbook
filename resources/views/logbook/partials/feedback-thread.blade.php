@@ -118,10 +118,13 @@
                                 @if ($node->riwayat_perbaikan)
                                     <div class="mt-1.5 space-y-1.5">
                                         @foreach (array_slice($node->riwayat_perbaikan, 0, 3) as $row)
+                                            @php $rowStatus = \App\Models\LogbookEntry::perbaikanStatus($row); @endphp
                                             <div class="flex items-start gap-2 text-sm bg-bg-panel rounded-lg px-3 py-2">
                                                 <span class="text-xs text-text-secondary mt-0.5 w-16 shrink-0">{{ $row['halaman'] ?? '—' }}</span>
                                                 <span class="flex-1 text-text-primary">{{ $row['perbaikan'] ?? '' }}</span>
-                                                <span class="text-xs {{ ($row['status'] ?? '') === 'Sudah' ? 'text-status-success' : 'text-status-pending' }} shrink-0">{{ $row['status'] ?? '' }}</span>
+                                                @if ($rowStatus !== null)
+                                                    <span class="text-xs {{ $rowStatus === 'Sudah' ? 'text-status-success' : 'text-status-pending' }} shrink-0">{{ $rowStatus }}</span>
+                                                @endif
                                             </div>
                                         @endforeach
                                     </div>

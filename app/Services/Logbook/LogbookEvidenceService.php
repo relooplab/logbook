@@ -729,8 +729,6 @@ class LogbookEvidenceService
                 unset($row['status']);
             } elseif ($old && array_key_exists('status', $old)) {
                 $row['status'] = $old['status'];
-            } elseif ($entry->jenis === LogbookEntry::JENIS_REVISI) {
-                $row['status'] = LogbookEntry::PERBAIKAN_DRAF;
             } else {
                 unset($row['status']);
             }
@@ -992,12 +990,6 @@ class LogbookEvidenceService
             }
 
             if ($entry->jenis === LogbookEntry::JENIS_REVISI) {
-                $status = $row['status'] ?? null;
-                if (! in_array($status, self::SUBMIT_STATUSES, true)) {
-                    throw ValidationException::withMessages([
-                        'riwayat_perbaikan' => LogbookEntry::REVISI_STATUS_REQUIRED_MESSAGE,
-                    ]);
-                }
                 if (trim((string) ($row['perbaikan'] ?? '')) === '') {
                     throw ValidationException::withMessages([
                         'riwayat_perbaikan' => LogbookEntry::REVISI_REASON_REQUIRED_MESSAGE,
@@ -1024,6 +1016,32 @@ class LogbookEvidenceService
         foreach ($this->requirementHooks as $hook) {
             $hook($entry, $rows, $context);
         }
+    }
+
+    /**
+     * Satu tempat pembersihan status sisa draf saat entri revisi dikirim:
+     * status tiap baris disimpan null. Entri non-revisi/terkirim tidak diubah.
+     *
+     * @param  array<int,mixed>  $rows
+     * @return array<int,mixed>
+     */
+    public function rowsForSubmittedEntry(LogbookEntry $entry, array $rows): array
+    {
+        $rows = array_values($rows);
+        if ($entry->jenis !== LogbookEntry::JENIS_REVISI
+            || $entry->submitted_at !== null
+            || $entry->status === LogbookEntry::STATUS_SUBMITTED) {
+            return $rows;
+        }
+
+        return array_map(function ($row) {
+            if (! is_array($row)) {
+                return $row;
+            }
+            $row['status'] = null;
+
+            return $row;
+        }, $rows);
     }
 
     /**
@@ -1153,7 +1171,7 @@ class LogbookEvidenceService
             'anotasi_text' => $annotationText,
             'komentar_dosen' => (string) ($row['komentar_dosen'] ?? ''),
             'halaman' => $row['halaman'] ?? null,
-            'status' => $row['status'] ?? null,
+            'status' => LogbookEntry::perbaikanStatus($row),
             'kategori' => $row['kategori'] ?? null,
             'perlu_anotasi' => $tautanStatus !== 'sah',
             'tautan_valid' => $tautanStatus === 'sah',
@@ -1275,9 +1293,6 @@ class LogbookEvidenceService
 
         if ($kategori !== null && $kategori !== '' && in_array($kategori, self::KATEGORI, true)) {
             $row['kategori'] = $kategori;
-        }
-        if ($entry->jenis === LogbookEntry::JENIS_REVISI && empty($row['status'])) {
-            $row['status'] = LogbookEntry::PERBAIKAN_DRAF;
         }
 
         if ($targetIndex === null) {

@@ -212,20 +212,15 @@ class FullReviewG1aTest extends TestCase
         $this->assertNotEmpty($rows[0]['row_id']);
     }
 
-    public function test_draf_revisi_umum_status_dan_alasan_divalidasi_saat_kirim(): void
+    public function test_draf_revisi_umum_alasan_divalidasi_dan_status_dibersihkan_saat_kirim(): void
     {
         $parent = $this->makeParentInRevisi();
         $draft = $this->createRevisiDraft($parent);
         $created = $this->annotate($draft, 'Metode sudah diperbaiki.', 2);
         $rowId = $created['row']['row_id'];
-        $this->assertSame('Draf', $created['row']['status']);
+        $this->assertArrayNotHasKey('status', $draft->fresh()->riwayat_perbaikan[0]);
 
-        // Draf masih Draf -> kirim ditolak.
-        $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))
-            ->assertRedirect()->assertSessionHas('error');
-        $this->assertSame(LogbookEntry::STATUS_REVISION_IN_PROGRESS, $draft->fresh()->status);
-
-        // Sebagian tanpa alasan (whitespace) -> ditolak.
+        // Teks kosong (whitespace) tetap ditolak tanpa pesan status.
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
             ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
@@ -242,7 +237,7 @@ class FullReviewG1aTest extends TestCase
             ->assertSessionHas('error', LogbookEntry::REVISI_REASON_REQUIRED_MESSAGE);
         $this->assertSame(LogbookEntry::STATUS_REVISION_IN_PROGRESS, $draft->fresh()->status);
 
-        // Sebagian dengan alasan sah -> bisa dikirim, tanpa mengetik pesan dosen.
+        // Tanggapan sah tanpa status bisa dikirim; status sisa draf dibersihkan.
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $draft), [
             ...$this->versionsFor($draft),
             'tanggal_pengiriman' => now()->toDateString(),
@@ -257,7 +252,8 @@ class FullReviewG1aTest extends TestCase
         $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))->assertRedirect();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
         $row = $draft->fresh()->riwayat_perbaikan[0];
-        $this->assertSame('Sebagian', $row['status']);
+        $this->assertArrayHasKey('status', $row);
+        $this->assertNull($row['status']);
         $this->assertSame('Sebagian sampel belum diperbarui.', $row['perbaikan']);
         $this->assertSame('', $row['komentar_dosen']);
     }

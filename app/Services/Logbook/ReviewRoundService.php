@@ -172,6 +172,23 @@ class ReviewRoundService
             ->get();
     }
 
+    /**
+     * Satu predikat permintaan lama: revisi yang sumbernya punya feedback_dosen
+     * tidak kosong tetapi belum punya permintaan terstruktur (sourceRequests kosong).
+     */
+    public function hasLegacyRequest(LogbookEntry $entry): bool
+    {
+        $source = $this->obligationEntry($entry);
+        if (! $source) {
+            return false;
+        }
+        if (trim((string) ($source->feedback_dosen ?? '')) === '') {
+            return false;
+        }
+
+        return $this->sourceRequests($entry)->isEmpty();
+    }
+
     public function pointInThread(LogbookReviewPoint $point, LogbookEntry $entry): bool
     {
         if ((int) $point->mahasiswa_ta_id !== (int) $entry->mahasiswa_ta_id) {
@@ -1015,8 +1032,7 @@ class ReviewRoundService
                         'x2' => $ann->x2 !== null ? (float) $ann->x2 : null,
                         'y2' => $ann->y2 !== null ? (float) $ann->y2 : null,
                     ] : null;
-                    $valid = $annValid && trim((string) ($row['perbaikan'] ?? '')) !== ''
-                        && in_array($row['status'] ?? null, LogbookEvidenceService::SUBMIT_STATUSES, true);
+                    $valid = $annValid && trim((string) ($row['perbaikan'] ?? '')) !== '';
                     $responsePayloads[] = array_merge($public, [
                         'entry_id' => (int) $e->id,
                         'entry_jenis' => $e->jenis,
@@ -1038,7 +1054,7 @@ class ReviewRoundService
                     ]);
 
                     if ((int) $e->id === (int) $entry->id && in_array($rowRequest, $obligations->pluck('id')->map(fn ($v) => (int) $v)->all(), true)) {
-                        $key = (string) ($row['status'] ?? '');
+                        $key = (string) (LogbookEntry::perbaikanStatus($row) ?? '');
                         if (isset($claimCounts[$key])) {
                             $claimCounts[$key]++;
                         }
@@ -1225,16 +1241,22 @@ class ReviewRoundService
 
         $matrix = $this->approvalMatrix($entry);
         $isRevision = $sourceEntry !== null;
+        $legacyRequest = $isRevision && $this->hasLegacyRequest($entry);
         $required = $isRevision ? $obligations->count() : 0;
         $answered = $isRevision ? count(array_filter(
             $obligations->pluck('id')->map(fn ($v) => (int) $v)->all(),
             fn ($id) => isset($validResponseRequestIds[$id])
         )) : 0;
+        if ($legacyRequest) {
+            $required = 1;
+            $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? []) ? 1 : 0;
+        }
 
         $summary = [
             'mode' => $isRevision ? 'revision' : 'logbook',
             'required' => $required,
             'answered' => $answered,
+            'legacy_request' => $legacyRequest,
             'claims' => $claimCounts,
             'claims_sudah' => $claimCounts['Sudah'],
             'claims_sebagian' => $claimCounts['Sebagian'],
@@ -1323,5 +1345,24 @@ class ReviewRoundService
         }
 
         return $payload;
+    }
+
+    /** Minimal satu baris entri ini punya tautan anotasi sah + teks tidak kosong. */
+    private function entryHasValidResponseRow(LogbookEntry $entry, array $rows): bool
+    {
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if (trim((string) ($row['perbaikan'] ?? '')) === '') {
+                continue;
+            }
+            $public = $this->evidence->publicRow($row, $entry);
+            if ($public['tautan_valid'] ?? false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

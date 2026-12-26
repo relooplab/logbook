@@ -38,10 +38,13 @@ class ReviewNotesPresenter
         if (trim((string) ($row['dosen_reply'] ?? '')) !== '') {
             return false;
         }
-        foreach (['komentar_comment_id', 'review_request_id', 'point_id', 'status'] as $key) {
+        foreach (['komentar_comment_id', 'review_request_id', 'point_id'] as $key) {
             if (! empty($row[$key])) {
                 return false;
             }
+        }
+        if (LogbookEntry::perbaikanStatus($row) !== null) {
+            return false;
         }
 
         return true;

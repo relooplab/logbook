@@ -168,6 +168,18 @@ class FullReviewG3R1Test extends TestCase
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $r1), $this->versions($r1))->assertOk();
         $r1 = $r1->fresh();
 
+        // Status dikirim kini dibersihkan; tanam sebagai data lama untuk tes klaim.
+        $legacyRows = $r1->riwayat_perbaikan;
+        foreach ($legacyRows as $i => $row) {
+            if ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $a1['id']) {
+                $legacyRows[$i]['status'] = 'Sudah';
+            } elseif ((int) ($row['anotasi_comment_id'] ?? 0) === (int) $a2['id']) {
+                $legacyRows[$i]['status'] = 'Sebagian';
+            }
+        }
+        $r1->update(['riwayat_perbaikan' => $legacyRows]);
+        $r1 = $r1->fresh();
+
         return [$e0, $r1, $requests, $a1, $a2, $studentAnn];
     }
 

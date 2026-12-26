@@ -1599,11 +1599,12 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
     public function test_audit_fixes_single_complete_definition_and_honest_wizard(): void
     {
-        // FIX 2: helper tunggal - kartu kosong berstatus Sudah TIDAK lengkap.
+        // FIX 2: helper tunggal - kartu kosong TIDAK lengkap; status tidak
+        // lagi menjadi syarat (Draf pun lengkap bila halaman/komentar/isi ada).
         $this->assertFalse(LogbookEntry::isPerbaikanRowComplete([
             'halaman' => 'Hal. 1', 'komentar_dosen' => 'X', 'perbaikan' => '', 'status' => LogbookEntry::PERBAIKAN_SUDAH,
         ]));
-        $this->assertFalse(LogbookEntry::isPerbaikanRowComplete([
+        $this->assertTrue(LogbookEntry::isPerbaikanRowComplete([
             'halaman' => 'Hal. 1', 'komentar_dosen' => 'X', 'perbaikan' => 'Y', 'status' => LogbookEntry::PERBAIKAN_DRAF,
         ]));
         $this->assertTrue(LogbookEntry::isPerbaikanRowComplete([
@@ -1696,7 +1697,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertTrue((bool) $empty->fresh()->payload['pulled_to_riwayat']);
     }
 
-    public function test_pulled_rows_use_draft_status_and_do_not_count_as_complete(): void
+    public function test_pulled_rows_have_no_draft_status_and_can_submit(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
 
@@ -1720,11 +1721,13 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertOk()->assertJsonPath('pulled', 0);
 
         $rows = $draft->fresh()->riwayat_perbaikan;
-        $this->assertSame(LogbookEntry::PERBAIKAN_DRAF, $rows[0]['status']);
+        $this->assertArrayNotHasKey('status', $rows[0]);
+        $this->assertNull(LogbookEntry::perbaikanStatus($rows[0]));
 
-        // Status Draf belum dihitung lengkap -> submit tetap ditolak.
+        // Tanpa status Draf, baris beranotasi sah cukup untuk dikirim.
         $this->actingAs($this->mhs)->post(route('logbook.submit', $draft), $this->versionsFor($draft))
-            ->assertRedirect()->assertSessionHas('error');
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $draft->fresh()->status);
     }
 
     public function test_double_pull_does_not_duplicate_annotation_row(): void

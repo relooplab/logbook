@@ -48,8 +48,7 @@ class LogbookEntry extends Model
     /** Pesan galat wajib anotasi (ID) saat kirim. */
     public const ANOTASI_REQUIRED_MESSAGE = 'Setiap jawaban harus berasal dari anotasi di PDF. Tandai di PDF lalu klik Salin.';
     public const ANOTASI_MIN_MESSAGE = 'Buat minimal 1 anotasi di PDF lalu klik Salin.';
-    public const REVISI_STATUS_REQUIRED_MESSAGE = 'Pilih status Sudah, Sebagian, atau Belum untuk setiap tanggapan.';
-    public const REVISI_REASON_REQUIRED_MESSAGE = 'Tuliskan tanggapan atau alasan untuk status Sebagian/Belum.';
+    public const REVISI_REASON_REQUIRED_MESSAGE = 'Tuliskan tanggapan perbaikan untuk setiap baris.';
     public const ANOTASI_EMPTY_MESSAGE = 'Catatan anotasi tidak boleh kosong. Tulis catatan pada PDF lalu kirim ulang.';
     public const KATEGORI_INVALID_MESSAGE = 'Kategori hanya boleh Progres, Pertanyaan, atau Kendala.';
     public const STALE_VERSION_MESSAGE = 'Data sudah berubah di tab lain. Muat ulang lalu coba lagi.';
@@ -640,10 +639,23 @@ class LogbookEntry extends Model
     }
 
     /**
+     * Status klaim mahasiswa yang berlaku pada baris; null untuk tanpa status
+     * maupun data lama berstatus Draf.
+     */
+    public static function perbaikanStatus(mixed $row): ?string
+    {
+        $row = is_array($row) ? $row : [];
+        $status = $row['status'] ?? null;
+
+        return in_array($status, [self::PERBAIKAN_SUDAH, self::PERBAIKAN_SEBAGIAN, self::PERBAIKAN_BELUM], true)
+            ? $status
+            : null;
+    }
+
+    /**
      * Satu definisi "baris perbaikan lengkap": halaman + komentar dosen +
-     * perbaikan + status terisi, dan status bukan Draf (hasil isi-otomatis
-     * yang belum dilengkapi). Dipakai submit(), badge progres, dan gate UI
-     * agar tidak ada tiga definisi berbeda.
+     * perbaikan. Status tidak lagi menjadi syarat. Dipakai submit(), badge
+     * progres, dan gate UI agar tidak ada tiga definisi berbeda.
      */
     public static function isPerbaikanRowComplete(mixed $row): bool
     {
@@ -651,9 +663,7 @@ class LogbookEntry extends Model
 
         return filled($row['halaman'] ?? null)
             && filled($row['komentar_dosen'] ?? null)
-            && filled($row['perbaikan'] ?? null)
-            && filled($row['status'] ?? null)
-            && ($row['status'] ?? null) !== self::PERBAIKAN_DRAF;
+            && filled($row['perbaikan'] ?? null);
     }
 
     public function completePerbaikanRows(): \Illuminate\Support\Collection
