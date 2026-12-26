@@ -162,8 +162,42 @@ function firstDataError(data) {
   return data?.errors ? Object.values(data.errors)[0]?.[0] : null;
 }
 
-function threadPanelMounted() {
-  return typeof document !== 'undefined' && !!document.querySelector('[data-utas-panel]');
+function elementVisibleInDom(element) {
+  if (typeof document === 'undefined' || !element || !element.isConnected) return false;
+  for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+    if (node.hasAttribute('hidden')) return false;
+    if (node.getAttribute('aria-hidden') === 'true') return false;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+  }
+  return true;
+}
+
+function threadCardVisible(key) {
+  if (typeof document === 'undefined' || key == null) return false;
+  const cards = document.querySelectorAll('[data-utas]');
+  for (const card of cards) {
+    if (card.getAttribute('data-utas') === String(key)) return elementVisibleInDom(card);
+  }
+  return false;
+}
+
+function failureMessageVisible(failure) {
+  if (!failure || typeof document === 'undefined') return false;
+  const scope = failure.scope;
+  if (scope && scope.type === 'card') return threadCardVisible(scope.key);
+  if (scope && scope.type === 'form') {
+    return elementVisibleInDom(document.querySelector('[data-room-stage]'));
+  }
+  if (scope && scope.type === 'note') {
+    return elementVisibleInDom(document.querySelector('[data-review-notes]'));
+  }
+  if (scope && scope.type === 'blocked') {
+    return elementVisibleInDom(document.querySelector('[role="dialog"][aria-label="Persetujuan diblokir"]'));
+  }
+  return false;
 }
 
 function space(value) {
@@ -439,7 +473,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const selectedThreadAnswerRef = useRef({ key: null, answer: null });
   const assessQueueRef = useRef(Promise.resolve());
   const assessFailureSerialRef = useRef(0);
-  const assessUnresolvedFailureRef = useRef(null);
   const assessLastFailureRef = useRef(null);
   const blockingBusyRef = useRef(false);
   const projectionOrderRef = useRef(null);
@@ -457,6 +490,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   revisiMessageRef.current = revisiMessage;
   const archiveReasonRef = useRef(archiveReason);
   archiveReasonRef.current = archiveReason;
+  const approveFeedbackRef = useRef(approveFeedback);
+  approveFeedbackRef.current = approveFeedback;
   const revisiSavedRef = useRef(revisiSaved);
   revisiSavedRef.current = revisiSaved;
   const archiveSavedRef = useRef(archiveSaved);
@@ -809,25 +844,23 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [refreshProjection, adoptTokenVersion, loadComments]);
 
   // --------------------------------------------------------------- tanggapan
-  const enqueueAssessmentTask = useCallback((task) => {
+  const enqueueAssessmentTask = useCallback((task, failureScope = null) => {
     const run = async () => {
       try {
         const result = await task();
-        if (result && typeof result === 'object' && typeof result.ok === 'boolean') {
-          if (result.ok) {
-            assessUnresolvedFailureRef.current = null;
-          } else {
-            assessFailureSerialRef.current += 1;
-            const failure = { message: result.message || null };
-            assessUnresolvedFailureRef.current = failure;
-            assessLastFailureRef.current = failure;
-          }
+        if (result && typeof result === 'object' && typeof result.ok === 'boolean' && !result.ok) {
+          assessFailureSerialRef.current += 1;
+          const failure = {
+            message: result.message || null,
+            conflict: Boolean(result.conflict),
+            scope: failureScope,
+          };
+          assessLastFailureRef.current = failure;
         }
         return result;
       } catch (e) {
         assessFailureSerialRef.current += 1;
-        const failure = { message: null };
-        assessUnresolvedFailureRef.current = failure;
+        const failure = { message: null, conflict: false, scope: failureScope };
         assessLastFailureRef.current = failure;
         throw e;
       }
@@ -850,10 +883,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
     }
     const fallbackMessage = 'Gagal menyimpan penilaian. Coba lagi.';
     if (assessFailureSerialRef.current > serialBefore) {
-      return { message: assessLastFailureRef.current?.message || fallbackMessage };
+      const failure = assessLastFailureRef.current;
+      return {
+        message: failure?.message || fallbackMessage,
+        conflict: Boolean(failure?.conflict),
+        scope: failure?.scope || null,
+      };
     }
-    const unresolved = assessUnresolvedFailureRef.current;
-    if (unresolved) return { message: unresolved.message || fallbackMessage };
     return null;
   }, []);
 
@@ -935,7 +971,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         if (mapped && typeof mapped === 'object' && typeof mapped.ok === 'boolean') result = mapped;
       }
       return result;
-    });
+    }, options.failureScope || null);
   }, [enqueueAssessmentTask, fetchJson, handleConflict, refreshProjection, adoptTokenVersion, loadComments]);
 
   const handleThreadDraftChange = useCallback((key, next) => {
@@ -994,14 +1030,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
       fallbackError: 'Gagal menyimpan balasan.',
       conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
       networkMessage: 'Koneksi terputus. Coba lagi.',
+      failureScope: { type: 'card', key: thread?.key ?? null },
       onResult: (result) => {
         if (result.ok) {
           if (thread?.key != null && (decision === 'perlu_perbaikan' || decision === 'catatan')) {
             clearThreadDraftAfterSuccess(thread.key, sentNote ?? '');
           }
           if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-        } else if (thread?.key != null && !threadPanelMounted() && result.message) {
-          setDecisionError(result.message);
+        } else if (!result.conflict) {
+          if (threadCardVisible(thread?.key)) {
+            setDecisionError(null);
+          } else if (result.message) {
+            setDecisionError(result.message);
+          }
         }
         return result;
       },
@@ -1031,11 +1072,16 @@ function ReviewWorkspaceApp({ initialConfig }) {
     fallbackError: 'Gagal membatalkan penilaian.',
     conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
     networkMessage: 'Koneksi terputus. Coba lagi.',
+    failureScope: { type: 'card', key: thread?.key ?? null },
     onResult: (result) => {
       if (result.ok) {
         if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-      } else if (thread?.key != null && !threadPanelMounted() && result.message) {
-        setDecisionError(result.message);
+      } else if (!result.conflict) {
+        if (threadCardVisible(thread?.key)) {
+          setDecisionError(null);
+        } else if (result.message) {
+          setDecisionError(result.message);
+        }
       }
       return result;
     },
@@ -1125,6 +1171,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal menyimpan catatan.',
         conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
+        failureScope: { type: 'form' },
         onResult: (outcome) => {
           if (outcome.conflict) {
             setSavedAnnotationError(outcome.message);
@@ -1176,6 +1223,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal mengubah keadaan catatan.',
         conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+        failureScope: { type: 'note' },
         onResult: (outcome) => {
           if (outcome.ok) {
             setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
@@ -1224,6 +1272,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal menyimpan permintaan baru.',
         conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
+        failureScope: { type: 'form' },
         onResult: (outcome) => {
           if (outcome.conflict) {
             setNewPointError(outcome.message);
@@ -1245,17 +1294,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
   // --------------------------------------------------------------- keputusan
   const finishSuccess = useCallback((outcome) => {
     bypassUnloadRef.current = true;
-    const nextUrl = mode === 'quick'
-      ? (outcome?.next?.url || quick?.nextUrl || quick?.finishUrl || urls.quickReview)
-      : null;
-    const navigate = () => {
-      if (mode === 'quick') {
-        if (nextUrl) window.location.href = nextUrl;
-        return;
-      }
-      window.location.reload();
-    };
-    window.setTimeout(navigate, 400);
+    if (mode === 'quick') {
+      const nextUrl = outcome?.next?.url || quick?.nextUrl || quick?.finishUrl || urls.quickReview;
+      if (nextUrl) window.location.href = nextUrl;
+      return;
+    }
+    window.location.reload();
   }, [mode, quick, urls.quickReview]);
 
   const handleDecisionOutcome = useCallback(async (outcome) => {
@@ -1299,22 +1343,27 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setDecisionBusy(true);
     setDecisionError(null);
     let openedDialog = false;
+    let succeeded = false;
     try {
       const { res, data } = await fetchJson(url, { method: 'POST', body: JSON.stringify(payload) });
-      openedDialog = await handleDecisionOutcome(normalizeDecisionOutcome(data, res.status));
+      const outcome = normalizeDecisionOutcome(data, res.status);
+      succeeded = Boolean(outcome.ok);
+      openedDialog = await handleDecisionOutcome(outcome);
     } finally {
-      decisionBusyRef.current = false;
-      setDecisionBusy(false);
-      if (!openedDialog && !dialogLatestRef.current) {
-        dialogReturnRef.current = null;
-        dialogTriggerExplicitRef.current = false;
+      if (!succeeded) {
+        decisionBusyRef.current = false;
+        setDecisionBusy(false);
+        if (!openedDialog && !dialogLatestRef.current) {
+          dialogReturnRef.current = null;
+          dialogTriggerExplicitRef.current = false;
+        }
       }
     }
   }, [fetchJson, handleDecisionOutcome]);
 
   const sendApprove = useCallback(() => {
     const currentReview = reviewRef.current ?? review;
-    const built = approvePayload({ review: currentReview, token: tokenRef.current, feedback: approveFeedback });
+    const built = approvePayload({ review: currentReview, token: tokenRef.current, feedback: approveFeedbackRef.current });
     if (!built.ok) {
       setDecisionError(built.message);
       if (built.reason === 'blocked') {
@@ -1333,11 +1382,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
       return;
     }
     postDecision(urls.approve, built.payload);
-  }, [review, approveFeedback, postDecision, urls.approve]);
+  }, [review, postDecision, urls.approve]);
 
   const sendConfirmApprove = useCallback(() => {
     const currentReview = reviewRef.current ?? review;
-    const built = approvePayload({ review: currentReview, token: tokenRef.current, confirmed: true, feedback: approveFeedback });
+    const built = approvePayload({ review: currentReview, token: tokenRef.current, confirmed: true, feedback: approveFeedbackRef.current });
     if (!built.ok) {
       // Mis. state berubah menjadi blocked: tampilkan pesan dan perbarui/tutup dialog.
       setDecisionError(built.message);
@@ -1356,20 +1405,22 @@ function ReviewWorkspaceApp({ initialConfig }) {
       return;
     }
     postDecision(urls.approve, built.payload);
-  }, [review, approveFeedback, postDecision, urls.approve]);
+  }, [review, postDecision, urls.approve]);
 
   const sendRevisi = useCallback(() => {
-    const check = validateRevisiMessage(revisiMessage);
+    const message = revisiMessageRef.current;
+    const check = validateRevisiMessage(message);
     if (!check.ok) {
       setDecisionError(check.message);
-      return;
+      return false;
     }
-    postDecision(urls.revisi, revisiPayload({ message: revisiMessage, token: tokenRef.current }));
-  }, [revisiMessage, postDecision, urls.revisi]);
+    postDecision(urls.revisi, revisiPayload({ message, token: tokenRef.current }));
+    return true;
+  }, [postDecision, urls.revisi]);
 
   const sendArchive = useCallback(() => {
-    postDecision(urls.archive, archivePayload({ reason: archiveReason, token: tokenRef.current }));
-  }, [archiveReason, postDecision, urls.archive]);
+    postDecision(urls.archive, archivePayload({ reason: archiveReasonRef.current, token: tokenRef.current }));
+  }, [postDecision, urls.archive]);
 
   const guardUnsavedDrafts = useCallback((action, run) => {
     if (unsavedReplies.length > 0) {
@@ -1406,8 +1457,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
       const ready = await prepareDecision();
       if (!ready.ok) {
         if (ready.failure) {
-          if (!threadPanelMounted()) {
-            setDecisionError(ready.failure.message || 'Gagal menyimpan penilaian. Coba lagi.');
+          const message = ready.failure.message || 'Gagal menyimpan penilaian. Coba lagi.';
+          if (ready.failure.conflict) {
+            setDecisionError(message);
+          } else if (failureMessageVisible(ready.failure)) {
+            setDecisionError(null);
+          } else {
+            setDecisionError(message);
           }
         } else {
           setDecisionError(ready.message || 'Gagal memuat data terbaru. Coba lagi.');
@@ -1525,13 +1581,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [runDecisionReady, setDecisionTrigger, clearDecisionTrigger, applyApprovePlan]);
 
   const submitRevisi = useCallback(() => {
-    const check = validateRevisiMessage(revisiMessage);
+    const check = validateRevisiMessage(revisiMessageRef.current);
     if (!check.ok) {
       setDecisionError(check.message);
-      return;
+      return false;
     }
     return runDecisionReady(() => guardUnsavedDrafts('revisi', sendRevisi));
-  }, [revisiMessage, runDecisionReady, guardUnsavedDrafts, sendRevisi]);
+  }, [runDecisionReady, guardUnsavedDrafts, sendRevisi]);
 
   const submitArchive = useCallback(() => {
     return runDecisionReady(() => guardUnsavedDrafts('archive', sendArchive));
@@ -2343,6 +2399,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [annotations, threads, points, openThreadFromPdf, openAnnotationFromPdf, selectPointByKey]);
 
   const viewBlockedTarget = useCallback((target) => {
+    if (decisionBusyRef.current || approvePreparingRef.current) return;
     if (!target) return;
     setDialog(null);
     setRoomOpen(true);
@@ -2365,6 +2422,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [requestPanelTab, selectThreadEnsuringVisible, selectAnnotation]);
 
   const cancelBlocking = useCallback((pointId) => {
+    if (decisionBusyRef.current || approvePreparingRef.current) return Promise.resolve();
     if (pointId == null || blockingBusyRef.current) return Promise.resolve();
     blockingBusyRef.current = true;
     setBlockingCancelBusy(pointId);
@@ -2385,6 +2443,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       fallbackError: 'Gagal membatalkan permintaan.',
       conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
       networkMessage: 'Koneksi terputus. Coba lagi.',
+      failureScope: { type: 'blocked' },
       onResult: (result) => {
         if (!result.ok) {
           setBlockedError(result.message || 'Gagal membatalkan permintaan.');
@@ -2729,6 +2788,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [hasUnsavedChanges]);
 
   const leaveWithoutSaving = useCallback(() => {
+    if (decisionBusyRef.current || approvePreparingRef.current) return;
     const href = navIntent?.href || dialog?.target?.href || null;
     setDialog(null);
     setNavIntent(null);
@@ -2843,6 +2903,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   const openDraftConflictFromRoom = useCallback(() => {
+    if (approvePreparingRef.current || decisionBusyRef.current) return;
     if (annotationDirtyRef.current) return;
     dialogReturnRef.current = null;
     dialogTriggerExplicitRef.current = false;
@@ -3216,7 +3277,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
             </p>
           )}
           <button type="button" data-draft-conflict-open onClick={openDraftConflictFromRoom}
-            className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+            disabled={decisionBusy || approvePreparing}
+            className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
             Lihat draf
           </button>
         </div>
@@ -3626,8 +3688,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   <button type="button" autoFocus data-leave-cancel disabled={decisionBusy || approvePreparing}
                     onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); setNavIntent(null); }}
                     className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Batal, kembali mengedit</button>
-                  <button type="button" data-leave-continue onClick={leaveWithoutSaving}
-                    className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lanjut tanpa menyimpan</button>
+                  <button type="button" data-leave-continue disabled={decisionBusy || approvePreparing} onClick={leaveWithoutSaving}
+                    className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">Lanjut tanpa menyimpan</button>
                 </div>
               </>
             )}
@@ -3674,18 +3736,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
                       )}
                       {target.kind === 'card' && (
                         <button type="button" data-blocked-lihat onClick={() => viewBlockedTarget(target)}
-                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white">
+                          disabled={decisionBusy || approvePreparing}
+                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
                           Lihat di PDF
                         </button>
                       )}
                       {target.kind === 'note' && (
                         <button type="button" data-blocked-lihat onClick={() => viewBlockedTarget(target)}
-                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white">
+                          disabled={decisionBusy || approvePreparing}
+                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
                           Lihat di catatan
                         </button>
                       )}
                       {target.kind === 'own' && target.canCancel && (
-                        <button type="button" data-blocked-batalkan disabled={blockingCancelBusy === target.pointId}
+                        <button type="button" data-blocked-batalkan disabled={blockingCancelBusy === target.pointId || decisionBusy || approvePreparing}
                           onClick={() => cancelBlocking(target.pointId)}
                           className="mt-1 rounded-md bg-status-danger/15 px-2.5 py-1 text-xs font-semibold text-status-danger disabled:opacity-50">
                           Batalkan permintaan ini
@@ -3746,7 +3810,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 )}
                 <label htmlFor="approve-feedback" className="text-xs text-text-secondary">Pesan untuk mahasiswa (opsional)</label>
                 <textarea id="approve-feedback" rows={2} maxLength={5000} value={approveFeedback}
-                  onChange={(e) => setApproveFeedback(e.target.value)}
+                  readOnly={approvePreparing || decisionBusy}
+                  onChange={(e) => { approveFeedbackRef.current = e.target.value; setApproveFeedback(e.target.value); }}
                   className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 <div className="flex flex-wrap gap-2">
                   {confirmDialogNotes.length > 0 ? (
@@ -3805,23 +3870,27 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 </p>
                 <label htmlFor="revisi-message" className="text-xs text-text-secondary">Pesan untuk mahasiswa (wajib, min. 20 huruf)</label>
                 <textarea id="revisi-message" rows={4} maxLength={5000} value={revisiMessage}
+                  readOnly={approvePreparing || decisionBusy}
                   onChange={(e) => { revisiMessageRef.current = e.target.value; setRevisiMessage(e.target.value); }}
                   className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 <div className="flex flex-wrap gap-1.5">
                   <button type="button" data-compose-revisi
+                    disabled={approvePreparing || decisionBusy}
                     onClick={() => {
                       const composed = composeRevisiSummary(points);
                       if (composed) setRevisiMessage(composed);
                     }}
-                    className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold">
+                    className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold disabled:opacity-50">
                     Susun dari balasan
                   </button>
                   <button type="button" onClick={() => saveDraft()} aria-disabled={draftRequestBusy}
-                    className={`flex items-center gap-1 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                    disabled={approvePreparing || decisionBusy}
+                    className={`flex items-center gap-1 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                     <Save className="h-3 w-3" /> Simpan Draf
                   </button>
                   <button type="button" onClick={() => discardDraft()} aria-disabled={draftRequestBusy}
-                    className={`flex items-center gap-1 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                    disabled={approvePreparing || decisionBusy}
+                    className={`flex items-center gap-1 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                     <Trash2 className="h-3 w-3" /> Buang Draf
                   </button>
                   <span className="text-[11px] text-text-secondary" role="status">{draftStatus}</span>
@@ -3853,16 +3922,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     )}
                     <div className="flex flex-wrap gap-1.5">
                       <button type="button" data-draft-use-server aria-disabled={draftRequestBusy} onClick={useServerDraft}
-                        className={`min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                        disabled={approvePreparing || decisionBusy}
+                        className={`min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                         Pakai draf terbaru
                       </button>
                       <button type="button" data-draft-overwrite aria-disabled={draftRequestBusy} onClick={overwriteWithLocalDraft}
-                        className={`min-h-9 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                        disabled={approvePreparing || decisionBusy}
+                        className={`min-h-9 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                         Timpa dengan teks saya
                       </button>
                       {draftConflict.source === 'discard' && draftConflict.exists === true && (
                         <button type="button" data-draft-discard-latest aria-disabled={draftRequestBusy} onClick={discardLatestDraft}
-                          className={`min-h-9 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                          disabled={approvePreparing || decisionBusy}
+                          className={`min-h-9 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                           Buang draf terbaru
                         </button>
                       )}
@@ -3874,26 +3946,28 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <label htmlFor="template-select" className="text-xs text-text-secondary">Template</label>
                     <select id="template-select" value={templateChoice}
+                      disabled={approvePreparing || decisionBusy}
                       onChange={(e) => {
                         const id = e.target.value;
                         setTemplateChoice(id);
                         const tpl = templates.find((t) => String(t.id) === String(id));
                         if (tpl?.body) setRevisiMessage(tpl.body);
                       }}
-                      className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs">
+                      className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs disabled:opacity-50">
                       <option value="">Pilih template…</option>
                       {templates.map((t) => <option key={t.id} value={t.id}>{t.title || t.body.slice(0, 40)}</option>)}
                     </select>
                     {templateChoice && (
-                      <button type="button" onClick={() => deleteTemplate(templateChoice)} className="text-[11px] text-status-danger">Hapus template</button>
+                      <button type="button" disabled={approvePreparing || decisionBusy} onClick={() => deleteTemplate(templateChoice)} className="text-[11px] text-status-danger disabled:opacity-50">Hapus template</button>
                     )}
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <input type="text" value={templateTitle} maxLength={100} onChange={(e) => setTemplateTitle(e.target.value)}
+                    disabled={approvePreparing || decisionBusy}
                     placeholder="Judul template baru (opsional)" aria-label="Judul template"
-                    className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs" />
-                  <button type="button" onClick={() => saveTemplate()} className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold">Simpan sebagai Template</button>
+                    className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs disabled:opacity-50" />
+                  <button type="button" disabled={approvePreparing || decisionBusy} onClick={() => saveTemplate()} className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold disabled:opacity-50">Simpan sebagai Template</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" data-submit-revisi disabled={decisionBusy || approvePreparing} onClick={submitRevisi}
@@ -3913,6 +3987,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <p className="text-xs text-text-secondary">Arsip bukan persetujuan. Entri tidak dihapus dan tidak dinilai.</p>
                 <label htmlFor="archive-reason" className="text-xs text-text-secondary">Alasan arsip (opsional)</label>
                 <textarea id="archive-reason" rows={2} maxLength={5000} value={archiveReason}
+                  readOnly={approvePreparing || decisionBusy}
                   onChange={(e) => { archiveReasonRef.current = e.target.value; setArchiveReason(e.target.value); }}
                   className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 <div className="flex flex-wrap gap-2">
