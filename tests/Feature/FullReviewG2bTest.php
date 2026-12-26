@@ -439,7 +439,8 @@ class FullReviewG2bTest extends TestCase
         $this->assertSame('blocked', $p2['verification']);
         $this->assertSame(1, $proj1['review']['blocked']);
         $this->assertTrue($proj1['review']['approval_blocked']);
-        $perViewerKeys = ['note_requests', 'request_count'];
+        // threads/thread_counts memuat status & penilaian milik reviewer yang melihat.
+        $perViewerKeys = ['note_requests', 'request_count', 'threads', 'thread_counts'];
         $this->assertSame(
             array_diff_key($proj2['review'], array_flip($perViewerKeys)),
             array_diff_key($proj1['review'], array_flip($perViewerKeys))

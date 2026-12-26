@@ -41,6 +41,7 @@ class ReviewWorkspacePresenter
         $urls = [
             'reviewData' => route('logbook.review-data', $entryId),
             'assessments' => route('logbook.review-assessments.store', $entryId),
+            'assessmentsDestroy' => route('logbook.review-assessments.destroy', $entryId),
             'approve' => $isQuick ? route('quick-review.approve-next', $entryId) : route('logbook.approve', $entryId),
             'revisi' => $isQuick ? route('quick-review.revisi-next', $entryId) : route('logbook.request-revisi', $entryId),
             'archive' => $isQuick ? route('quick-review.archive-next', $entryId) : route('logbook.archive', $entryId),

@@ -9,6 +9,7 @@ use App\Models\LogbookReviewPoint;
 use App\Models\LogbookReviewRequest;
 use App\Models\PdfComment;
 use App\Models\User;
+use App\Support\Logbook\ReviewThreadPresenter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -224,6 +225,116 @@ class ReviewRoundService
         }
 
         return (int) $comment->file_version === $current;
+    }
+
+    /**
+     * Anotasi mahasiswa sah untuk entri dan dirujuk baris jawaban/catatan
+     * bebas (teks tidak kosong, tanpa review_request_id/point_id).
+     */
+    public function isStudentSourceCommentValidForEntry(PdfComment $comment, LogbookEntry $entry): bool
+    {
+        $memberIds = $this->evidence->memberIds($entry);
+        if (! $this->evidence->isStudentAnnotationValid($comment, $entry, $memberIds)) {
+            return false;
+        }
+
+        foreach (($entry->riwayat_perbaikan ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if ((int) ($row['anotasi_comment_id'] ?? 0) !== (int) $comment->id) {
+                continue;
+            }
+            if (trim((string) ($row['perbaikan'] ?? '')) === '') {
+                continue;
+            }
+            if (! empty($row['review_request_id']) || ! empty($row['point_id'])) {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Anotasi sah pada baris bebas sesuai urutan riwayat_perbaikan.
+     *
+     * @return array<int,PdfComment>
+     */
+    private function eligibleStudentCommentsInRowOrder(LogbookEntry $entry): array
+    {
+        $memberIds = $this->evidence->memberIds($entry);
+        $comments = [];
+        foreach (($entry->riwayat_perbaikan ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $commentId = (int) ($row['anotasi_comment_id'] ?? 0);
+            if ($commentId <= 0 || isset($comments[$commentId])) {
+                continue;
+            }
+            if (trim((string) ($row['perbaikan'] ?? '')) === '') {
+                continue;
+            }
+            if (! empty($row['review_request_id']) || ! empty($row['point_id'])) {
+                continue;
+            }
+            $comment = PdfComment::with('user')->find($commentId);
+            if (! $comment || ! $this->evidence->isStudentAnnotationValid($comment, $entry, $memberIds)) {
+                continue;
+            }
+            $comments[$commentId] = $comment;
+        }
+
+        return array_values($comments);
+    }
+
+    /**
+     * @return array{comment:PdfComment,point:?LogbookReviewPoint}
+     */
+    private function resolveStudentSourceAnchor(LogbookEntry $entry, PdfComment $sourceComment): array
+    {
+        if ($this->hasLegacyRequest($entry)) {
+            $eligible = $this->eligibleStudentCommentsInRowOrder($entry);
+            $ids = array_map(fn (PdfComment $comment) => (int) $comment->id, $eligible);
+            $existingBySource = $ids === []
+                ? collect()
+                : LogbookReviewPoint::where('mahasiswa_ta_id', $entry->mahasiswa_ta_id)
+                    ->whereIn('source_comment_id', $ids)
+                    ->orderBy('id')
+                    ->get()
+                    ->keyBy(fn (LogbookReviewPoint $point) => (int) $point->source_comment_id);
+            foreach ($eligible as $comment) {
+                $existing = $existingBySource->get((int) $comment->id);
+                if ($existing) {
+                    if (! $this->pointInThread($existing, $entry)) {
+                        throw ValidationException::withMessages(['source_comment_id' => self::POINT_INVALID_MESSAGE]);
+                    }
+
+                    return ['comment' => $comment, 'point' => $existing];
+                }
+            }
+            if ($eligible === []) {
+                throw ValidationException::withMessages(['source_comment_id' => LogbookEntry::INVALID_SOURCE_MESSAGE]);
+            }
+
+            return ['comment' => $eligible[0], 'point' => null];
+        }
+
+        $existing = LogbookReviewPoint::where('mahasiswa_ta_id', $entry->mahasiswa_ta_id)
+            ->where('source_comment_id', $sourceComment->id)
+            ->first();
+        if ($existing) {
+            if (! $this->pointInThread($existing, $entry)) {
+                throw ValidationException::withMessages(['source_comment_id' => self::POINT_INVALID_MESSAGE]);
+            }
+
+            return ['comment' => $sourceComment, 'point' => $existing];
+        }
+
+        return ['comment' => $sourceComment, 'point' => null];
     }
 
     /**
@@ -566,9 +677,17 @@ class ReviewRoundService
         }
 
         $sourceComment = null;
+        $studentSource = false;
         if (! empty($data['source_comment_id'])) {
             $sourceComment = PdfComment::with('user')->find((int) $data['source_comment_id']);
-            if (! $sourceComment || ! $this->isSourceCommentValidForEntry($sourceComment, $entry)) {
+            if (! $sourceComment) {
+                throw ValidationException::withMessages(['source_comment_id' => LogbookEntry::INVALID_SOURCE_MESSAGE]);
+            }
+            if ($this->isSourceCommentValidForEntry($sourceComment, $entry)) {
+                $studentSource = false;
+            } elseif ($this->isStudentSourceCommentValidForEntry($sourceComment, $entry)) {
+                $studentSource = true;
+            } else {
                 throw ValidationException::withMessages(['source_comment_id' => LogbookEntry::INVALID_SOURCE_MESSAGE]);
             }
         }
@@ -589,22 +708,37 @@ class ReviewRoundService
             }
         }
 
-        if ($request) {
-            if ($point && (int) $point->id !== (int) $request->point_id) {
+        if ($studentSource) {
+            $anchor = $this->resolveStudentSourceAnchor($entry, $sourceComment);
+            $anchorPoint = $anchor['point'];
+            if ($point && (! $anchorPoint || (int) $point->id !== (int) $anchorPoint->id)) {
+                throw ValidationException::withMessages(['point_id' => self::POINT_INVALID_MESSAGE]);
+            }
+            if ($request && (! $anchorPoint || (int) $request->point_id !== (int) $anchorPoint->id)) {
                 throw ValidationException::withMessages(['review_request_id' => self::POINT_INVALID_MESSAGE]);
             }
-            $point = $request->point;
-        }
+            if (! $anchorPoint) {
+                $anchorPoint = $this->pointForSourceComment($entry, $anchor['comment'], $reviewer);
+            }
+            $point = $anchorPoint;
+        } else {
+            if ($request) {
+                if ($point && (int) $point->id !== (int) $request->point_id) {
+                    throw ValidationException::withMessages(['review_request_id' => self::POINT_INVALID_MESSAGE]);
+                }
+                $point = $request->point;
+            }
 
-        if (! $point && $sourceComment) {
-            $point = $this->pointForSourceComment($entry, $sourceComment, $reviewer);
+            if (! $point && $sourceComment) {
+                $point = $this->pointForSourceComment($entry, $sourceComment, $reviewer);
+            }
         }
 
         if (! $point) {
             throw ValidationException::withMessages(['point_id' => 'Pilih poin atau anotasi dosen sumber.']);
         }
 
-        if ($sourceComment && (int) $point->mahasiswa_ta_id !== (int) $entry->mahasiswa_ta_id) {
+        if ($sourceComment && ! $studentSource && (int) $point->mahasiswa_ta_id !== (int) $entry->mahasiswa_ta_id) {
             throw ValidationException::withMessages(['source_comment_id' => self::POINT_INVALID_MESSAGE]);
         }
 
@@ -619,7 +753,7 @@ class ReviewRoundService
                 'review_request_id' => $request?->id,
                 'decision' => $decision,
                 'note' => $note,
-                'source_comment_id' => $sourceComment?->id,
+                'source_comment_id' => $studentSource ? null : $sourceComment?->id,
             ]
         );
 
@@ -734,7 +868,7 @@ class ReviewRoundService
      */
     public function publishFromAssessments(LogbookEntry $entry, User $reviewer, int $cycle): array
     {
-        $assessments = LogbookReviewAssessment::with(['point', 'sourceComment.user'])
+        $assessments = LogbookReviewAssessment::with(['point.sourceComment.user', 'sourceComment.user'])
             ->where('logbook_entry_id', $entry->id)
             ->where('cycle', $cycle)
             ->where('reviewer_id', $reviewer->id)
@@ -770,6 +904,10 @@ class ReviewRoundService
                 $sourceValid = false;
             }
 
+            $studentAnchor = $point->source_comment_id ? $point->sourceComment : null;
+            $studentAnchorValid = $studentAnchor
+                && $this->evidence->isStudentAnnotationValid($studentAnchor, $entry, $this->evidence->memberIds($entry));
+
             $previous = LogbookReviewRequest::where('point_id', $point->id)
                 ->whereIn('logbook_entry_id', $this->threadEntryIds($entry))
                 ->orderByDesc('id')
@@ -783,6 +921,7 @@ class ReviewRoundService
             $sourceFilePath = $entry->lampiran_path;
             $sourceAuthorName = null;
             $text = null;
+            $instruction = $assessment->note;
 
             if ($sourceValid) {
                 $sourceDoc = LogbookEntry::find((int) $sourceComment->logbook_entry_id) ?? $entry;
@@ -812,6 +951,31 @@ class ReviewRoundService
                 $sourceFilePath = $previous->source_file_path;
                 $sourceAuthorName = $previous->source_author_name;
                 $text = $previous->text_snapshot;
+            } elseif ($studentAnchorValid) {
+                $isLegacy = $this->hasLegacyRequest($entry);
+                $page = $studentAnchor->page_number !== null ? (int) $studentAnchor->page_number : null;
+                if ($studentAnchor->pos_x !== null && $studentAnchor->pos_y !== null
+                    && $studentAnchor->x2 !== null && $studentAnchor->y2 !== null) {
+                    $location = [
+                        'x1' => (float) $studentAnchor->pos_x,
+                        'y1' => (float) $studentAnchor->pos_y,
+                        'x2' => (float) $studentAnchor->x2,
+                        'y2' => (float) $studentAnchor->y2,
+                    ];
+                }
+                $sourceEntryId = (int) $entry->id;
+                $sourceCommentId = null;
+                $sourceFileVersion = $this->evidence->currentFileVersion($entry);
+                $sourceFilePath = $entry->lampiran_path;
+                $sourceAuthorName = $reviewer->name;
+                if ($isLegacy) {
+                    $source = $this->obligationEntry($entry);
+                    $text = trim((string) ($source?->feedback_dosen ?? ''));
+                    $instruction = $assessment->note;
+                } else {
+                    $text = (string) ($assessment->note ?? '');
+                    $instruction = null;
+                }
             }
 
             if ($text === null || trim($text) === '') {
@@ -840,7 +1004,7 @@ class ReviewRoundService
                 'status' => $kind === LogbookReviewRequest::KIND_PERBAIKAN
                     ? LogbookReviewRequest::STATUS_ACTIVE : LogbookReviewRequest::STATUS_INFORMATIONAL,
                 'text_snapshot' => $text,
-                'instruction' => $assessment->note,
+                'instruction' => $instruction,
                 'page_number' => $page,
                 'location' => $location,
                 'published_at' => now(),
@@ -880,6 +1044,18 @@ class ReviewRoundService
                 && $commentVersion === $sourceVersion
                 && $sourceVersion === $this->evidence->currentFileVersion($sourceEntry);
         }
+        if (! $linkValid && ! $request->source_comment_id && $sourceEntry && $request->point_id) {
+            $anchorId = LogbookReviewPoint::whereKey((int) $request->point_id)->value('source_comment_id');
+            $anchor = $anchorId ? PdfComment::find((int) $anchorId) : null;
+            if ($anchor) {
+                $anchorVersion = $anchor->file_version === null ? 1 : (int) $anchor->file_version;
+                $linkValid = (int) $anchor->logbook_entry_id === $sourceEntryId
+                    && $anchor->file_type === PdfComment::FILE_TYPE_DRAFT
+                    && in_array((int) $anchor->user_id, $this->evidence->memberIds($sourceEntry), true)
+                    && $anchorVersion === $sourceVersion
+                    && $sourceVersion === $this->evidence->currentFileVersion($sourceEntry);
+            }
+        }
 
         return [
             'source_entry_id' => $sourceEntryId,
@@ -900,7 +1076,7 @@ class ReviewRoundService
     {
         $entry = $entry->fresh() ?? $entry;
         $this->evidence->memberIds($entry); // pastikan relasi siap
-        $entry->loadMissing('mahasiswaTa', 'parentEntry');
+        $entry->loadMissing('mahasiswaTa.mahasiswa', 'parentEntry');
 
         $policy = app(\App\Policies\LogbookEntryPolicy::class);
         $isDosen = $viewer->isDosen();
@@ -918,6 +1094,7 @@ class ReviewRoundService
         }
         $cycle = $this->cycle($entry);
         $sourceEntry = $this->obligationEntry($entry);
+        $sourceEntry?->loadMissing('dosen');
         $sourceRequests = $sourceEntry && in_array((int) $sourceEntry->id, $visibleIds, true)
             ? LogbookReviewRequest::where('logbook_entry_id', $sourceEntry->id)
                 ->where('cycle', $this->obligationCycle($entry, $sourceEntry))->orderBy('id')->get()
@@ -938,9 +1115,12 @@ class ReviewRoundService
             ->whereIn('logbook_entry_id', $visibleIds)
             ->orderBy('id')->get()->groupBy('point_id');
 
-        $decisionFeedbacks = LogbookReviewDecision::whereIn('logbook_entry_id', $visibleIds)
+        $revisionDecisions = LogbookReviewDecision::with('reviewer')
+            ->whereIn('logbook_entry_id', $visibleIds)
             ->where('decision', LogbookReviewDecision::DECISION_REVISI)
-            ->get(['logbook_entry_id', 'cycle', 'feedback_snapshot'])
+            ->orderBy('id')
+            ->get(['id', 'logbook_entry_id', 'reviewer_id', 'cycle', 'feedback_snapshot']);
+        $decisionFeedbacks = $revisionDecisions
             ->mapWithKeys(fn ($decision) => [
                 (int) $decision->logbook_entry_id.':'.(int) $decision->cycle => $decision->feedback_snapshot,
             ]);
@@ -962,14 +1142,75 @@ class ReviewRoundService
             $rowsByEntry[$eid] = array_values(array_filter($e->riwayat_perbaikan ?? [], 'is_array'));
         }
 
+        $memberIdsByEntry = [];
+        foreach ($entries as $eid => $e) {
+            $memberIdsByEntry[(int) $eid] = $this->evidence->memberIds($e);
+        }
+        if ($sourceEntry && ! isset($memberIdsByEntry[(int) $sourceEntry->id])) {
+            $memberIdsByEntry[(int) $sourceEntry->id] = $this->evidence->memberIds($sourceEntry);
+        }
+        $commentIds = [];
+        foreach ($points as $point) {
+            if ($point->source_comment_id) {
+                $commentIds[] = (int) $point->source_comment_id;
+            }
+        }
+        foreach ($rowsByEntry as $rows) {
+            foreach ($rows as $row) {
+                if (! empty($row['anotasi_comment_id'])) {
+                    $commentIds[] = (int) $row['anotasi_comment_id'];
+                }
+            }
+        }
+        $comments = $commentIds === []
+            ? collect()
+            : PdfComment::with('user')->whereIn('id', array_values(array_unique($commentIds)))->get()->keyBy('id');
+        $pointAnchors = [];
+        $pointsBySource = [];
+        foreach ($points as $point) {
+            $anchor = $point->source_comment_id ? $comments->get((int) $point->source_comment_id) : null;
+            $isStudentAnchor = false;
+            if ($anchor) {
+                $anchorEntry = $entries->get((int) $anchor->logbook_entry_id)
+                    ?? (($sourceEntry && (int) $sourceEntry->id === (int) $anchor->logbook_entry_id) ? $sourceEntry : null);
+                if ($anchorEntry) {
+                    $isStudentAnchor = $anchor->file_type === PdfComment::FILE_TYPE_DRAFT
+                        && in_array((int) $anchor->user_id, $memberIdsByEntry[(int) $anchorEntry->id] ?? [], true);
+                } else {
+                    $isStudentAnchor = $anchor->file_type === PdfComment::FILE_TYPE_DRAFT
+                        && $anchor->user !== null && ! $anchor->user->isDosen();
+                }
+            }
+            $pointAnchors[(int) $point->id] = ['comment' => $anchor, 'is_student' => $isStudentAnchor];
+            if ($point->source_comment_id) {
+                $pointsBySource[(int) $point->source_comment_id] = $point;
+            }
+        }
+
         $pointPayloads = [];
         $legacyPayloads = [];
         $coveredRequestIds = [];
         $validResponseRequestIds = [];
         $claimCounts = ['Sudah' => 0, 'Sebagian' => 0, 'Belum' => 0];
+        $requestPayloadsById = [];
+        $studentAnchorNoteMeta = [];
 
         foreach ($points as $point) {
             $requests = $requestsByPoint->get($point->id, collect());
+            $anchorInfo = $pointAnchors[(int) $point->id] ?? ['comment' => null, 'is_student' => false];
+            $isStudentAnchor = (bool) $anchorInfo['is_student'];
+            $hasRequests = $requests->isNotEmpty();
+            if ($isStudentAnchor && ! $hasRequests) {
+                $studentAnchorNoteMeta[(int) $point->source_comment_id] = [
+                    'point' => $point,
+                    'current_assessments' => $currentAssessmentsByPoint->get($point->id, collect()),
+                ];
+
+                continue;
+            }
+            if (! $isReviewer && ! $hasRequests) {
+                continue;
+            }
             $requestIds = $requests->pluck('id')->map(fn ($id) => (int) $id)->all();
             $requiredRequests = $obligations->where('point_id', $point->id)->values();
 
@@ -979,9 +1220,10 @@ class ReviewRoundService
                 $sourceInfo = $this->requestSourceInfo($request);
                 $decisionKey = (int) $request->logbook_entry_id.':'.(int) $request->cycle;
                 $isGeneral = empty($request->source_comment_id)
+                    && empty($point->source_comment_id)
                     && $decisionFeedbacks->has($decisionKey)
                     && (string) ($decisionFeedbacks->get($decisionKey) ?? '') === (string) $text;
-                $requestPayloads[] = [
+                $requestPayload = [
                     'id' => (int) $request->id,
                     'point_id' => (int) $request->point_id,
                     'entry_id' => (int) $request->logbook_entry_id,
@@ -1010,6 +1252,8 @@ class ReviewRoundService
                     'is_current_round' => $sourceEntry ? ((int) $request->logbook_entry_id === (int) $sourceEntry->id && (int) $request->cycle === $this->obligationCycle($entry, $sourceEntry)) : false,
                     'is_general' => $isGeneral,
                 ];
+                $requestPayloads[] = $requestPayload;
+                $requestPayloadsById[(int) $request->id] = $requestPayload;
             }
 
             $responsePayloads = [];
@@ -1020,9 +1264,9 @@ class ReviewRoundService
                     if ($rowPoint !== (int) $point->id && ! in_array($rowRequest, $requestIds, true)) {
                         continue;
                     }
-                    $public = $this->evidence->publicRow($row, $e);
                     $ann = ! empty($row['anotasi_comment_id'])
-                        ? PdfComment::with('user')->find((int) $row['anotasi_comment_id']) : null;
+                        ? $comments->get((int) $row['anotasi_comment_id']) : null;
+                    $public = $this->evidence->publicRow($row, $e, $ann);
                     $annValid = $public['tautan_valid'] ?? false;
                     $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                     $location = $locationAvailable ? [
@@ -1088,7 +1332,7 @@ class ReviewRoundService
             }
 
             $latestRequest = $requests->last();
-            $originComment = $point->source_comment_id ? PdfComment::find($point->source_comment_id) : null;
+            $originComment = $point->source_comment_id ? $comments->get((int) $point->source_comment_id) : null;
             $text = $latestRequest?->text_snapshot ?? $originComment?->comment;
             $page = $latestRequest?->page_number ?? $originComment?->page_number;
             $location = $latestRequest?->location;
@@ -1107,7 +1351,9 @@ class ReviewRoundService
                 'legacy' => false,
                 'point_id' => (int) $point->id,
                 'origin_entry_id' => $point->origin_entry_id ? (int) $point->origin_entry_id : null,
-                'source_comment_id' => $point->source_comment_id ? (int) $point->source_comment_id : null,
+                'source_comment_id' => $isStudentAnchor
+                    ? null
+                    : ($point->source_comment_id ? (int) $point->source_comment_id : null),
                 'origin' => 'dosen',
                 'text' => $text,
                 'page_number' => $page,
@@ -1140,9 +1386,9 @@ class ReviewRoundService
                 if (! empty($row['point_id']) || ! empty($row['review_request_id'])) {
                     continue;
                 }
-                $public = $this->evidence->publicRow($row, $e);
                 $ann = ! empty($row['anotasi_comment_id'])
-                    ? PdfComment::with('user')->find((int) $row['anotasi_comment_id']) : null;
+                    ? $comments->get((int) $row['anotasi_comment_id']) : null;
+                $public = $this->evidence->publicRow($row, $e, $ann);
                 $annValid = $public['tautan_valid'] ?? false;
                 $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                 $location = $locationAvailable ? [
@@ -1174,7 +1420,7 @@ class ReviewRoundService
                 ]);
 
                 if ($annValid) {
-                    $notePayloads[] = [
+                    $noteItem = [
                         // Kontrak lama: baris tanpa point_id tetap item legacy,
                         // tetapi catatan modern beranotasi sah punya tautan/lokasi.
                         'legacy' => true,
@@ -1192,6 +1438,27 @@ class ReviewRoundService
                         'required_count' => 0,
                         'answered_count' => 0,
                     ];
+
+                    $anchorMeta = $isReviewer ? ($studentAnchorNoteMeta[(int) $ann->id] ?? null) : null;
+                    if ($anchorMeta !== null && $anchorMeta['current_assessments']->isNotEmpty()) {
+                        $currentForPoint = $anchorMeta['current_assessments'];
+                        $verification = 'pending';
+                        if ($currentForPoint->contains('decision', LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN)) {
+                            $verification = 'blocked';
+                        } elseif ($currentForPoint->contains('decision', LogbookReviewAssessment::DECISION_TERIMA)) {
+                            $verification = 'accepted';
+                        }
+                        $noteItem['legacy'] = false;
+                        $noteItem['point_id'] = (int) $anchorMeta['point']->id;
+                        $noteItem['verification'] = $verification;
+                        $own = $currentForPoint
+                            ->where('reviewer_id', $viewer->id)
+                            ->sortByDesc('id')->first();
+                        if ($own) {
+                            $noteItem['own_assessment'] = $this->assessmentPayload($own, true);
+                        }
+                    }
+                    $notePayloads[] = $noteItem;
 
                     continue;
                 }
@@ -1337,6 +1604,49 @@ class ReviewRoundService
                     ->count() + count($noteRequests);
             }
 
+            $legacyInfo = ['author_id' => null, 'author_name' => null];
+            $legacyThreadVisible = $legacyRequest && $sourceEntry
+                && in_array((int) $sourceEntry->id, $visibleIds, true);
+            if ($legacyThreadVisible && $sourceEntry) {
+                $decision = $revisionDecisions
+                    ->where('logbook_entry_id', $sourceEntry->id)
+                    ->sortByDesc('id')->first();
+                if ($decision && $decision->reviewer_id) {
+                    $legacyInfo['author_id'] = (int) $decision->reviewer_id;
+                    $legacyInfo['author_name'] = $decision->reviewer?->name;
+                }
+                if (! $legacyInfo['author_name']) {
+                    $dosen = $sourceEntry->dosen;
+                    if (! $legacyInfo['author_id']) {
+                        $legacyInfo['author_id'] = $sourceEntry->dosen_id
+                            ? (int) $sourceEntry->dosen_id
+                            : ($dosen?->id ? (int) $dosen->id : null);
+                    }
+                    $legacyInfo['author_name'] = $dosen?->name ?: $sourceEntry->reviewDosen()?->name;
+                }
+            }
+            $threadData = app(ReviewThreadPresenter::class)->build([
+                'entry' => $entry,
+                'viewer_id' => (int) $viewer->id,
+                'cycle' => $cycle,
+                'source_entry' => $sourceEntry,
+                'source_requests' => $sourceRequests,
+                'request_payloads' => $requestPayloadsById,
+                'requests_by_point' => $requestsByPoint,
+                'points_by_id' => $points->keyBy('id'),
+                'points_by_source_comment' => $pointsBySource,
+                'point_anchors' => $pointAnchors,
+                'entries' => $entries,
+                'rows_by_entry' => $rowsByEntry,
+                'comments' => $comments,
+                'member_ids_by_entry' => $memberIdsByEntry,
+                'current_assessments_by_point' => $currentAssessmentsByPoint,
+                'legacy_request' => $legacyThreadVisible,
+                'has_legacy_request' => $legacyRequest,
+                'legacy_info' => $legacyInfo,
+                'owner_name' => $entry->mahasiswaTa?->mahasiswa?->name ?? '',
+            ]);
+
             $payload['review'] = [
                 'points' => $matrix['points'],
                 'accepted' => $matrix['accepted'],
@@ -1351,6 +1661,8 @@ class ReviewRoundService
                 'approval_blocked' => $matrix['blocked'] > 0,
                 'note_requests' => $noteRequests,
                 'request_count' => $requestCount,
+                'threads' => $threadData['threads'],
+                'thread_counts' => $threadData['thread_counts'],
             ];
         }
 

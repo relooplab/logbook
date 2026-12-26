@@ -35,13 +35,69 @@ class LogbookReviewController extends Controller
     /** POST /logbook/{logbook}/review-assessments — simpan penilaian per poin. */
     public function storeAssessment(Request $request, LogbookEntry $logbook): JsonResponse
     {
+        return $this->mutateAssessment($request, $logbook, [
+            'decision' => ['required', 'in:'.implode(',', LogbookReviewAssessment::DECISIONS)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'point_id' => ['nullable', 'integer', 'min:1'],
+            'review_request_id' => ['nullable', 'integer', 'min:1'],
+            'source_comment_id' => ['nullable', 'integer', 'min:1'],
+            'review_token' => ['required', 'string', 'max:100'],
+        ], function (LogbookEntry $entry, $user, array $validated): array {
+            $payload = $this->rounds->saveAssessment($entry, $user, $validated);
+            $fresh = $entry->fresh();
+
+            return [
+                'ok' => true,
+                'entry_id' => $entry->id,
+                'assessment' => $payload,
+                'review_token' => $this->rounds->token($fresh),
+                'review_state_version' => (int) ($fresh->review_state_version ?? 1),
+            ];
+        });
+    }
+
+    /** DELETE /logbook/{logbook}/review-assessments — urungkan penilaian sendiri. */
+    public function destroyAssessment(Request $request, LogbookEntry $logbook): JsonResponse
+    {
+        return $this->mutateAssessment($request, $logbook, [
+            'point_id' => ['required', 'integer', 'min:1'],
+            'review_token' => ['required', 'string', 'max:100'],
+        ], function (LogbookEntry $entry, $user, array $validated): array {
+            $deleted = LogbookReviewAssessment::where('logbook_entry_id', $entry->id)
+                ->where('cycle', $this->rounds->cycle($entry))
+                ->where('point_id', (int) $validated['point_id'])
+                ->where('reviewer_id', $user->id)
+                ->delete();
+            if ($deleted > 0) {
+                $entry->review_state_version = ((int) ($entry->review_state_version ?? 1)) + 1;
+                $entry->save();
+            }
+            $fresh = $entry->fresh();
+
+            return [
+                'ok' => true,
+                'entry_id' => $entry->id,
+                'assessment' => null,
+                'point_id' => (int) $validated['point_id'],
+                'review_token' => $this->rounds->token($fresh),
+                'review_state_version' => (int) ($fresh->review_state_version ?? 1),
+            ];
+        });
+    }
+
+    /**
+     * Bagian bersama store/destroy: izin 403 -> status & token 409 ->
+     * validasi 422, dengan kunci program lalu entri di dalam transaksi.
+     */
+    private function mutateAssessment(Request $request, LogbookEntry $logbook, array $rules, callable $action): JsonResponse
+    {
         $user = $request->user();
         $policy = app(LogbookEntryPolicy::class);
         // Otorisasi lebih dahulu (403), baru versi (409), lalu validasi (422).
         abort_unless($user->isDosen() && $policy->isReviewer($user, $logbook), 403, 'Hanya reviewer entri ini yang dapat menilai poin.');
 
         try {
-            $result = DB::transaction(function () use ($logbook, $user, $request) {
+            $result = DB::transaction(function () use ($logbook, $user, $request, $rules, $action) {
                 $programId = (int) $logbook->mahasiswa_ta_id;
                 $ta = MahasiswaTa::whereKey($programId)->lockForUpdate()->first();
                 $entry = LogbookEntry::whereKey($logbook->id)->lockForUpdate()->firstOrFail();
@@ -58,29 +114,15 @@ class LogbookReviewController extends Controller
                     throw new LogbookConflictException('Entri sudah tidak menunggu review.');
                 }
 
-                // Endpoint penilaian baru selalu wajib versi sah (missing/null/kosong ditolak).
+                // Endpoint penilaian selalu wajib versi sah (missing/null/kosong ditolak).
                 $token = $request->input('review_token');
                 if (! is_string($token) || $token === '' || ! hash_equals($this->rounds->token($entry), $token)) {
                     throw new LogbookConflictException('Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
                 }
 
-                $validated = \Illuminate\Support\Facades\Validator::make($request->all(), [
-                    'decision' => ['required', 'in:'.implode(',', LogbookReviewAssessment::DECISIONS)],
-                    'note' => ['nullable', 'string', 'max:2000'],
-                    'point_id' => ['nullable', 'integer', 'min:1'],
-                    'review_request_id' => ['nullable', 'integer', 'min:1'],
-                    'source_comment_id' => ['nullable', 'integer', 'min:1'],
-                    'review_token' => ['required', 'string', 'max:100'],
-                ])->validate();
+                $validated = \Illuminate\Support\Facades\Validator::make($request->all(), $rules)->validate();
 
-                $payload = $this->rounds->saveAssessment($entry, $user, $validated);
-                $fresh = $entry->fresh();
-
-                return [
-                    'payload' => $payload,
-                    'review_token' => $this->rounds->token($fresh),
-                    'review_state_version' => (int) ($fresh->review_state_version ?? 1),
-                ];
+                return $action($entry, $user, $validated);
             });
         } catch (LogbookConflictException $e) {
             $fresh = $logbook->fresh() ?? $logbook;
@@ -96,12 +138,6 @@ class LogbookReviewController extends Controller
             ], 409);
         }
 
-        return response()->json(array_merge([
-            'ok' => true,
-            'entry_id' => $logbook->id,
-            'assessment' => $result['payload'],
-            'review_token' => $result['review_token'],
-            'review_state_version' => $result['review_state_version'],
-        ]), 200);
+        return response()->json($result, 200);
     }
 }
