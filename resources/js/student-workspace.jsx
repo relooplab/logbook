@@ -107,6 +107,11 @@ import {
   canPullAnnotations,
   pullMessage,
 } from './student/pullState.js';
+import {
+  initialPanelTab,
+  legacyRequestAttribution,
+  requestTabCount,
+} from './student/workspaceTabs.js';
 
 const CATEGORIES = ['Progres', 'Pertanyaan', 'Kendala'];
 
@@ -428,6 +433,12 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTabRequest, setPanelTabRequest] = useState(null);
+  const panelTabRequestSeqRef = useRef(0);
+  const requestPanelTab = useCallback((tab) => {
+    panelTabRequestSeqRef.current += 1;
+    setPanelTabRequest({ tab, nonce: panelTabRequestSeqRef.current });
+  }, []);
   const [roomOpen, setRoomOpen] = useState(true);
   const [wizardStep, setWizardStep] = useState(readWizardStep);
   const [focusRowRequest, setFocusRowRequest] = useState(null);
@@ -559,6 +570,11 @@ function StudentWorkspaceApp({ initialConfig }) {
   const requiredItems = useMemo(() => (mode === 'revision'
     ? revisionItems({ entry, summary, points })
     : []), [mode, entry, summary, points]);
+  const legacyRequest = config?.legacyRequest && typeof config.legacyRequest === 'object'
+    ? config.legacyRequest
+    : null;
+  const requestCount = requestTabCount({ requiredItems, legacyRequest });
+  const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
   const requestCardIds = useMemo(
     () => requiredItems.map((item) => item.requestId),
     [requiredItems],
@@ -1252,6 +1268,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           setPendingRequest(null);
           setActiveRequestId(targetRequest.requestId);
           rememberPoint(targetRequest.requestId);
+          requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
         }
@@ -1263,6 +1280,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             setPendingRequest(null);
             setActiveRequestId(targetRequest.requestId);
             rememberPoint(targetRequest.requestId);
+            requestPanelTab('second');
             dispatch({ type: 'SAVE_OK' });
             return true;
           }
@@ -1277,9 +1295,10 @@ function StudentWorkspaceApp({ initialConfig }) {
     clearRetry();
     setPanelError(null);
     if (pendingRowId) setPendingRowId(null);
+    requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry]);
+  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1747,7 +1766,42 @@ function StudentWorkspaceApp({ initialConfig }) {
     <div className="space-y-3" id="workspace-request-list-panel">
       {mode === 'revision' ? (
         <div id="workspace-request-list">
-          {requiredItems.length === 0 && (
+          {requiredItems.length === 0 && legacyRequest && (
+            <div
+              data-workspace-legacy-request={String(legacyRequest.source_entry_id ?? '')}
+              className="mb-3 rounded-xl border border-border bg-bg-panel p-3"
+            >
+              <p className="whitespace-pre-wrap break-words text-sm font-medium text-text-primary">
+                {legacyRequest.text}
+              </p>
+              <p className="mt-1 text-[11px] text-text-secondary">
+                {legacyRequestAttribution(legacyRequest)}
+              </p>
+              {(legacyRequest.viewer_url || canEdit) && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {legacyRequest.viewer_url && (
+                    <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
+                      className="annotation-text-btn">
+                      Buka PDF sebelumnya ↗
+                    </a>
+                  )}
+                  {canEdit && (
+                    <button type="button"
+                      onClick={() => {
+                        setPendingRequest(null);
+                        setPanelError(null);
+                        setAreaMode(true);
+                        if (isMobile) setPanelOpen(false);
+                      }}
+                      className="annotation-room__btn annotation-room__btn--primary">
+                      Tandai di PDF baru
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {requiredItems.length === 0 && !legacyRequest && (
             <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
               Tidak ada permintaan wajib terstruktur. Bila dosen hanya mengirim pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi.
             </p>
@@ -1926,7 +1980,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       </div>
     </div>
   );
-  const panelTabs = shellTabs('mahasiswa', { catatanCount: flatCards.length, secondCount: requiredItems.length }).map((tab) => ({
+  const panelTabs = shellTabs('mahasiswa', { catatanCount: flatCards.length, secondCount: requestCount }).map((tab) => ({
     ...tab,
     content: tab.id === 'catatan' ? panel : requestPanel,
   }));
@@ -2143,7 +2197,8 @@ function StudentWorkspaceApp({ initialConfig }) {
           panelTitle="Catatan"
           panelCount={flatCards.length}
           panelTabs={panelTabs}
-          defaultPanelTab="catatan"
+          defaultPanelTab={defaultPanelTab}
+          panelTabRequest={panelTabRequest}
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}

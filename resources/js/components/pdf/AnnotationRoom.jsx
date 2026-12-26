@@ -184,6 +184,7 @@ export default function AnnotationRoom({
   panel = null,
   panelTabs = null,
   defaultPanelTab = null,
+  panelTabRequest = null,
   panelFlush = false,
   panelOpen: controlledOpen,
   defaultPanelOpen = false,
@@ -217,6 +218,20 @@ export default function AnnotationRoom({
       setActiveTab(wanted);
     }
   }, [tabs, activeTab, defaultPanelTab]);
+  const requestedTab = panelTabRequest && typeof panelTabRequest === 'object'
+    ? (panelTabRequest.tab ?? panelTabRequest.id ?? null)
+    : (typeof panelTabRequest === 'string' ? panelTabRequest : null);
+  const requestedTabToken = panelTabRequest && typeof panelTabRequest === 'object'
+    ? (panelTabRequest.nonce ?? panelTabRequest.token ?? requestedTab)
+    : requestedTab;
+  const handledTabRequestRef = useRef(null);
+  useEffect(() => {
+    if (!requestedTab) return;
+    if (handledTabRequestRef.current === requestedTabToken) return;
+    if (!tabs.some((t) => t.id === requestedTab)) return;
+    handledTabRequestRef.current = requestedTabToken;
+    setActiveTab(requestedTab);
+  }, [requestedTab, requestedTabToken, tabs]);
   const active = tabs.find((t) => t.id === activeTab) || tabs[0];
 
   const narrow = useIsNarrow(960);
