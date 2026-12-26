@@ -44,6 +44,10 @@ import {
   retryEditDecision,
 } from './student/draftRetry.js';
 import {
+  createAnnotationAttempt,
+  resolveAnnotationAttempt,
+} from './student/annotationRetry.js';
+import {
   annotationGoneAfterReload,
   applySavedCommentLocally,
   deleteCard404Decision,
@@ -75,20 +79,19 @@ import {
   createRetrySlot,
 } from './student/saveState.js';
 import {
-  RESPONSE_STATUSES,
   formatSummary,
   revisionItems,
   validateResponse,
   resolveResponseDraft,
+  cleanupResponseDraft,
+  annotationContentText,
   hasUnsavedEdits,
-  isSubmitStatus,
-  canSetCardStatus,
-  hasRowIdentity,
   rowMatches,
-  updateRowStatus,
   requestContextLabel,
   requiredItemsPayload,
+  submitGate,
 } from './student/reviewLogic.js';
+import { buildResponseList } from './student/responseList.js';
 import {
   isCardComplete,
   rowPayloads,
@@ -176,7 +179,6 @@ function HighlightBody({ annotationsById, onOpen }) {
 
 function CardExtra({
   card, annotation, busy, canEdit, canRelink, editing, onEditStart, onRelink, onResolveConflict,
-  canSetStatus = false, statusValue = '', onStatusChange,
 }) {
   const [copied, setCopied] = useState(false);
   const row = card?.row || null;
@@ -211,49 +213,25 @@ function CardExtra({
           <p>Teks anotasi: {row.anotasi_text}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'card')}
-              className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+              className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'annotation')}
-              className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
+              className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
           </div>
-        </div>
-      )}
-      {canSetStatus && (
-        <div className="space-y-1">
-          <label
-            htmlFor={`card-status-${card?.id ?? 'catatan'}`}
-            className="block text-xs text-text-secondary"
-          >
-            Status tanggapan
-          </label>
-          <select
-            id={`card-status-${card?.id ?? 'catatan'}`}
-            data-card-status
-            aria-label="Status tanggapan"
-            value={statusValue}
-            disabled={busy}
-            onChange={(event) => onStatusChange?.(event.target.value)}
-            className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
-          >
-            <option value="">— Pilih status —</option>
-            {RESPONSE_STATUSES.map((status) => (
-              <option key={status} value={status}>{status}</option>
-            ))}
-          </select>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         {card?.id && (
-          <button type="button" onClick={copyValue} title="Salin komentar" className="annotation-text-btn">
+          <button type="button" onClick={copyValue} title="Salin komentar" className="annotation-text-btn min-h-11">
             <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
         )}
         {canRelink && card?.row?.row_id && (
-          <button type="button" onClick={onRelink} disabled={busy}
-            className="annotation-text-btn disabled:opacity-50">Tandai untuk baris ini</button>
+          <button type="button" onClick={onRelink} disabled={busy} data-card-relink
+            className="annotation-text-btn min-h-11 disabled:opacity-50">Tandai untuk baris ini</button>
         )}
         {canEdit && (
-          <button type="button" onClick={onEditStart} disabled={busy || editing}
-            className="annotation-text-btn disabled:opacity-50">Ubah teks</button>
+          <button type="button" onClick={onEditStart} disabled={busy || editing} data-card-edit
+            className="annotation-text-btn min-h-11 disabled:opacity-50">Ubah teks</button>
         )}
       </div>
       <details className="annotation-card__more" hidden style={{ display: 'none' }}>
@@ -263,22 +241,13 @@ function CardExtra({
   );
 }
 
-function focusRequestStatus(requestId) {
-  if (requestId === null || requestId === undefined || requestId === '') return;
-  const key = String(requestId).replace(/"/g, '\\"');
-  const card = document.querySelector(`[data-workspace-request="${key}"]`);
-  const target = card?.querySelector('select[data-card-status]')
-    || document.getElementById(`status-${requestId}`);
-  if (!target) return;
-  try { card?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* abaikan */ }
-  const apply = () => {
-    if (target.isConnected) target.focus({ preventScroll: true });
-  };
-  apply();
-  window.requestAnimationFrame(() => {
-    apply();
-    window.requestAnimationFrame(apply);
-  });
+function rowFocusTarget(card) {
+  if (!card) return null;
+  return card.querySelector('textarea')
+    || card.querySelector('input:not([type="hidden"])')
+    || card.querySelector('[data-card-edit]')
+    || card.querySelector('[data-card-relink]')
+    || firstUsableControl(card);
 }
 
 function flashFocusCard(card) {
@@ -433,6 +402,14 @@ function StudentWorkspaceApp({ initialConfig }) {
     ? config.legacyRequest
     : null;
   const requestCount = requestTabCount({ requiredItems, legacyRequest });
+  const listView = useMemo(() => buildResponseList({
+    mode,
+    summary,
+    points,
+    rows,
+    annotations,
+    legacyRequest,
+  }), [mode, summary, points, rows, annotations, legacyRequest]);
   const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
   const [roomWide, setRoomWide] = useState(readWideRoom);
   const [save, dispatch] = useReducer(saveReducer, undefined, createSaveState);
@@ -445,6 +422,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [pendingRequest, setPendingRequest] = useState(null);
   const [pendingRowId, setPendingRowId] = useState(null);
   const [draftResponses, setDraftResponses] = useState({});
+  const clearResponseDraftIfUnchanged = useCallback((requestId, sentText) => {
+    setDraftResponses((prev) => cleanupResponseDraft(prev, requestId, sentText));
+  }, []);
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => initialPanelOpen({
@@ -589,6 +569,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       const next = Number(event?.detail?.step);
       if (Number.isFinite(next) && next >= 1 && next <= 4) {
         setWizardStep(next);
+        if (next === 3) setRoomOpen(true);
         return;
       }
       setWizardStep(readWizardStep());
@@ -612,10 +593,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     prevWizardStepRef.current = wizardStep;
   }, [wizardStep]);
 
-  const requestCardIds = useMemo(
-    () => requiredItems.map((item) => item.requestId),
-    [requiredItems],
-  );
   const requiredItemsRef = useRef(requiredItems);
   requiredItemsRef.current = requiredItems;
 
@@ -624,7 +601,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const onFocusRow = (event) => {
       const detail = event?.detail || {};
       const requestId = detail.review_request_id ?? detail.reviewRequestId;
-      if (!detail.rowId && detail.annotationId == null
+      if (!detail.requestPanel && !detail.rowId && detail.annotationId == null
         && (requestId === null || requestId === undefined || requestId === '')) return;
       setFocusRowRequest({ ...detail, nonce: Date.now() });
     };
@@ -643,13 +620,14 @@ function StudentWorkspaceApp({ initialConfig }) {
     const hasRequestId = requestId !== null && requestId !== undefined && String(requestId).trim() !== '';
     const wantsRequest = hasRequestId
       && requiredItemsRef.current.some((item) => String(item.requestId) === String(requestId));
+    const wantsRequestPanel = focusRowRequest.requestPanel === true;
     let cancelled = false;
     let tries = 0;
     let timer = null;
     let tabClicked = false;
     const attempt = () => {
       if (cancelled) return;
-      const tabSel = wantsRequest ? '[data-panel-tab="second"]' : '[data-panel-tab="catatan"]';
+      const tabSel = (wantsRequest || wantsRequestPanel) ? '[data-panel-tab="second"]' : '[data-panel-tab="catatan"]';
       const tab = document.querySelector(tabSel);
       if (tab && tab.getAttribute('aria-selected') !== 'true' && !tabClicked) {
         tabClicked = true;
@@ -668,8 +646,19 @@ function StudentWorkspaceApp({ initialConfig }) {
         const reqKey = String(requestId).replace(/"/g, '\\"');
         card = document.querySelector(`[data-workspace-request="${reqKey}"]`);
         if (card) {
-          target = card.querySelector('select[data-card-status]') || card.querySelector('select')
+          target = card.querySelector('textarea')
+            || card.querySelector('input:not([type="hidden"])')
             || firstUsableControl(card);
+        }
+      } else if (wantsRequestPanel) {
+        const requestPanelRoot = document.querySelector('[data-workspace-request-panel]');
+        if (requestPanelRoot) {
+          const legacyCard = requestPanelRoot.querySelector('[data-workspace-legacy-request]');
+          card = legacyCard || requestPanelRoot;
+          target = firstUsableControl(card)
+            || firstUsableControl(requestPanelRoot)
+            || tab
+            || card;
         }
       } else {
         if (annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
@@ -677,10 +666,9 @@ function StudentWorkspaceApp({ initialConfig }) {
           const rowCards = Array.from(document.querySelectorAll(`[data-row-id="${rowId}"]`));
           const workspaceCards = rowCards.filter((el) => el.hasAttribute('data-workspace-card'));
           const pool = workspaceCards.length ? workspaceCards : rowCards;
-          card = pool.find((el) => el.querySelector('select[data-card-status]'))
-            || pool[0] || null;
+          card = pool.find((el) => rowFocusTarget(el)) || pool[0] || null;
         }
-        if (card) target = card.querySelector('select[data-card-status]') || firstUsableControl(card);
+        if (card) target = rowFocusTarget(card);
       }
       if (card && !target && tries >= 10) target = card;
       if (card && target) {
@@ -734,7 +722,9 @@ function StudentWorkspaceApp({ initialConfig }) {
         needsAnnotation: !row.tautan_valid || !row.anotasi_comment_id || !ann,
       };
     };
-    const cards = fromRows.filter((row) => row.anotasi_comment_id || String(row.perbaikan || '').trim() !== '').map(cardFromRow);
+    const cards = fromRows
+      .filter((row) => row.anotasi_comment_id || String(row.perbaikan || '').trim() !== '' || row.row_id)
+      .map(cardFromRow);
     const orphans = annotations.filter((a) => !linkedIds.has(String(a.id))).map((a) => ({
       id: Number(a.id),
       row: { anotasi_comment_id: a.id, tautan_valid: true, perbaikan: a.comment, halaman: a.page ? `Hal. ${a.page}` : null },
@@ -748,6 +738,14 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [rows, annotations, annotationsById]);
 
   const { validCards, relinkCards } = useMemo(() => partitionCards(flatCards), [flatCards]);
+  const contentGate = useMemo(() => submitGate({
+    mode,
+    projection: { entry, summary, points, rows, legacyRequest },
+    cards: flatCards,
+    rows,
+    hasFile: true,
+    saveStatus: 'saved',
+  }), [mode, entry, summary, points, rows, legacyRequest, flatCards]);
   const cardsById = useMemo(() => {
     const map = {};
     flatCards.forEach((card) => {
@@ -1081,7 +1079,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
   }, [urls.pull, canEdit, pullState.busy, csrf, mode, versionPayload, rows, entry, adoptVersions]);
 
-  // Sinkronkan status ke Blade (gerbang kirim + ringkasan).
+  // Sinkronkan data daftar & gerbang ke Blade (langkah 4 + ringkasan).
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('lb-workspace-state', {
       detail: {
@@ -1090,10 +1088,14 @@ function StudentWorkspaceApp({ initialConfig }) {
         entry,
         saveStatus: save.status,
         localDirty,
+        legacyRequest,
         requiredItems: requiredItemsPayload(requiredItems),
+        list: listView,
+        summaryText: formatSummary(summary),
+        contentGate,
       },
     }));
-  }, [rows, summary, entry, save.status, localDirty, requiredItems]);
+  }, [rows, summary, entry, save.status, localDirty, legacyRequest, requiredItems, listView, contentGate]);
 
   // Reload dipicu dari luar (mis. 409 pada submit Blade).
   useEffect(() => {
@@ -1208,32 +1210,57 @@ function StudentWorkspaceApp({ initialConfig }) {
       setPanelError('Entri sudah terkirim — anotasi tidak dapat ditambah.');
       return false;
     }
-    const text = String(commentText || '');
-    const targetRequest = pendingRequest;
-    const draftResp = targetRequest
-      ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
-      : null;
-    const status = draftResp?.status || '';
-    const reason = String(draftResp?.reason || '').trim() || text.trim();
-    if (targetRequest && status) {
-      const check = validateResponse({ status, reason });
-      if (!check.ok) {
-        setPanelError(check.message);
+    const retry = resolveAnnotationAttempt(selection);
+    let text;
+    let targetRequest;
+    let reason;
+    let categoryValue;
+    let rowId;
+    let corrected;
+    let payload;
+    let opId;
+    let versions;
+    if (retry) {
+      text = retry.commentText;
+      targetRequest = retry.targetRequest;
+      reason = retry.reason;
+      categoryValue = retry.category;
+      rowId = retry.rowId;
+      corrected = retry.selection;
+      payload = retry.payload;
+      opId = retry.opId;
+      versions = retry.versions || versionPayload();
+    } else {
+      text = String(commentText || '');
+      targetRequest = pendingRequest;
+      const draftResp = targetRequest
+        ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
+        : null;
+      const resolved = annotationContentText({
+        targetRequest,
+        draft: draftResp,
+        commentText: text,
+      });
+      if (targetRequest && !resolved.ok) {
+        setPanelError(resolved.message);
         return false;
       }
+      reason = resolved.reason ?? resolved.text;
+      categoryValue = category || null;
+      rowId = pendingRowId || null;
     }
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
     let workingRows = rowsRef.current;
-    if (pendingRowId) {
-      const detach = detachRowAnnotationLink(workingRows, pendingRowId);
+    if (!retry && rowId) {
+      const detach = detachRowAnnotationLink(workingRows, rowId);
       if (detach.changed) {
         const detachOutcome = await putRowsSafeResult(detach.rows);
         let detached = detachOutcome.ok;
         if (!detached && detachOutcome.uncertain) {
           const latest = await refresh();
-          const expected = detach.rows.find((r) => String(r.row_id || '') === String(pendingRowId));
+          const expected = detach.rows.find((r) => String(r.row_id || '') === String(rowId));
           if (latest && expected && reconcileRowSaveOutcome(latest.rows, expected) === 'saved') {
             detached = true;
             setPanelError(null);
@@ -1249,27 +1276,41 @@ function StudentWorkspaceApp({ initialConfig }) {
         setRows(workingRows);
       }
     }
-    const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
-    const payload = buildPayloadFromSelection(entryId, 'draft', corrected, text);
-    const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
-    const opId = presetOpId || makeOperationId('annotation-create', {
-      entryId,
-      page,
-      text,
-      kategori: category || null,
-      requestId: targetRequest?.requestId ?? null,
-      contentVersion: versionPayload().content_version,
+    if (!retry) {
+      corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
+      payload = buildPayloadFromSelection(entryId, 'draft', corrected, reason);
+      const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
+      opId = presetOpId || makeOperationId('annotation-create', {
+        entryId,
+        page,
+        text: reason,
+        kategori: categoryValue,
+        requestId: targetRequest?.requestId ?? null,
+        contentVersion: versionPayload().content_version,
+      });
+      versions = versionPayload();
+    }
+    const attempt = retry ? selection : createAnnotationAttempt({
+      selection: corrected,
+      commentText: text,
+      reason,
+      targetRequest,
+      category: categoryValue,
+      rowId,
+      opId,
+      payload,
+      versions,
     });
     const { res, data } = await requestJson(urls.storeComment, {
       method: 'POST',
       body: JSON.stringify({
         file_type: 'draft',
         payload,
-        comment: text,
-        kategori: category || undefined,
-        ...(pendingRowId ? { row_id: pendingRowId } : {}),
+        comment: reason,
+        kategori: categoryValue || undefined,
+        ...(rowId ? { row_id: rowId } : {}),
         operation_id: opId,
-        ...versionPayload(),
+        ...versions,
       }),
     });
     if (res.status === 409) {
@@ -1280,20 +1321,19 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('createAnnotation', [selection, commentText], opId);
+      rememberRetry('createAnnotation', [attempt]);
       return false;
     }
     // Wajib sinkron sebelum request berantai (PUT) agar tidak memakai versi basi.
     adoptVersions(data);
     if (targetRequest) {
-      // Ikat baris otomatis ke point/request dan simpan status + tanggapan.
-      const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: text } : null);
+      // Ikat baris otomatis ke point/request dan simpan tanggapan.
+      const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: reason } : null);
       if (savedRow) {
         const baseRows = workingRows.filter((r) => String(r.row_id || '') !== String(savedRow.row_id || '__none__'));
         const linked = {
           ...savedRow,
-          perbaikan: reason || text,
-          status: status || null,
+          perbaikan: reason,
           point_id: targetRequest.pointId,
           review_request_id: targetRequest.requestId,
         };
@@ -1305,6 +1345,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           setPendingRequest(null);
           setActiveRequestId(targetRequest.requestId);
           rememberPoint(targetRequest.requestId);
+          clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
@@ -1317,6 +1358,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             setPendingRequest(null);
             setActiveRequestId(targetRequest.requestId);
             rememberPoint(targetRequest.requestId);
+            clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
             requestPanelTab('second');
             dispatch({ type: 'SAVE_OK' });
             return true;
@@ -1331,11 +1373,11 @@ function StudentWorkspaceApp({ initialConfig }) {
     await refresh();
     clearRetry();
     setPanelError(null);
-    if (pendingRowId) setPendingRowId(null);
+    if (rowId && String(pendingRowId || '') === String(rowId)) setPendingRowId(null);
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab]);
+  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearResponseDraftIfUnchanged]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1502,22 +1544,26 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   const saveResponse = useCallback(async (item) => {
     const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
-    if (!isSubmitStatus(draft.status)) {
-      setPanelError('Pilih status tanggapan terlebih dahulu.');
-      focusRequestStatus(item.requestId);
-      return false;
-    }
-    const check = validateResponse({ status: draft.status, reason: draft.reason });
+    const check = validateResponse({ reason: draft.reason });
     if (!check.ok) { setPanelError(check.message); return false; }
+    const text = String(draft.reason || '').trim();
     const matchRow = rows.find((r) => String(r.review_request_id || '') === String(item.requestId)
       || (item.annotationId && String(r.anotasi_comment_id || '') === String(item.annotationId)));
     if (!matchRow || !matchRow.anotasi_comment_id) {
       setPanelError('Tandai bagian terkait di PDF baru terlebih dahulu (satu anotasi untuk tanggapan ini).');
       return false;
     }
+    const finishSaved = () => {
+      clearRetry();
+      setPanelError(null);
+      setActiveRequestId(item.requestId);
+      rememberPoint(item.requestId);
+      clearResponseDraftIfUnchanged(item.requestId, text);
+      dispatch({ type: 'SAVE_OK' });
+      return true;
+    };
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const text = String(draft.reason || '').trim();
     const commentId = matchRow.anotasi_comment_id;
     let baseRows = rows;
     if (text && text !== String(matchRow.perbaikan || '')) {
@@ -1562,70 +1608,20 @@ function StudentWorkspaceApp({ initialConfig }) {
       }
     }
     const nextRows = baseRows.map((r) => (rowMatches(r, matchRow)
-      ? { ...r, perbaikan: text, status: draft.status, point_id: item.pointId, review_request_id: item.requestId }
+      ? { ...r, perbaikan: text, point_id: item.pointId, review_request_id: item.requestId }
       : r));
     const expectedRow = nextRows.find((r) => rowMatches(r, matchRow)) || null;
     const putOutcome = await putRowsSafeResult(nextRows);
-    if (putOutcome.ok) {
-      clearRetry();
-      setPanelError(null);
-      setActiveRequestId(item.requestId);
-      rememberPoint(item.requestId);
-      dispatch({ type: 'SAVE_OK' });
-      return true;
-    }
+    if (putOutcome.ok) return finishSaved();
     if (putOutcome.uncertain) {
       const latest = await refresh();
       if (latest && expectedRow && reconcileRowSaveOutcome(latest.rows, expectedRow) === 'saved') {
-        clearRetry();
-        setPanelError(null);
-        setActiveRequestId(item.requestId);
-        rememberPoint(item.requestId);
-        dispatch({ type: 'SAVE_OK' });
-        return true;
+        return finishSaved();
       }
     }
     rememberRetry('saveResponse', [item]);
     return false;
-  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId]);
-
-  const saveRowStatus = useCallback(async (card, status) => {
-    const row = card?.row;
-    if (!hasRowIdentity(row) || !canEdit || mode !== 'revision') return false;
-    if (!isSubmitStatus(status)) {
-      setPanelError('Pilih status Sudah, Sebagian, atau Belum.');
-      return false;
-    }
-    const baseRows = rowsRef.current;
-    const nextRows = updateRowStatus(baseRows, row, status);
-    const expectedRow = nextRows.find((candidate) => rowMatches(candidate, row)) || null;
-    if (!expectedRow) {
-      setPanelError('Baris tanggapan tidak ditemukan.');
-      return false;
-    }
-    clearRetry();
-    dispatch({ type: 'EDIT' });
-    dispatch({ type: 'SAVE_START' });
-    const outcome = await putRowsSafeResult(nextRows);
-    if (outcome.ok) {
-      clearRetry();
-      setPanelError(null);
-      dispatch({ type: 'SAVE_OK' });
-      return true;
-    }
-    if (outcome.conflict) return false;
-    if (outcome.uncertain) {
-      const latest = await refresh();
-      if (latest && reconcileRowSaveOutcome(latest.rows, expectedRow) === 'saved') {
-        clearRetry();
-        setPanelError(null);
-        dispatch({ type: 'SAVE_OK' });
-        return true;
-      }
-    }
-    rememberRetry('saveRowStatus', [card, status]);
-    return false;
-  }, [canEdit, mode, putRowsSafeResult, clearRetry, rememberRetry, refresh]);
+  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId, clearResponseDraftIfUnchanged]);
 
   actionRefs.current = {
     createAnnotation,
@@ -1633,7 +1629,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     deleteCard,
     resolveTextConflict,
     saveResponse,
-    saveRowStatus,
     saveReply,
     toggleResolveAnnotation,
     putRowsSafe,
@@ -1691,26 +1686,16 @@ function StudentWorkspaceApp({ initialConfig }) {
   if (!config) return null;
 
   const summaryText = formatSummary(summary);
-  const saveText = saveLabel(save);
+  const saveText = saveLabel(save, localDirty);
   const saveTone = save.status === 'error' || save.status === 'conflict'
     ? 'text-status-danger'
-    : save.status === 'saved' ? 'text-status-success' : 'text-text-secondary';
+    : (save.status === 'saved' && !localDirty) ? 'text-status-success' : 'text-text-secondary';
   const anyBusy = busy || save.status === 'saving';
 
   const renderCardExtra = (a) => {
     const card = cardsById[String(a.id)];
     if (!card) return null;
     const draft = noteDrafts.get(a.id);
-    const row = card.row || null;
-    const canSetStatus = canSetCardStatus({
-      mode,
-      canEdit,
-      annotation: a,
-      row,
-      rows,
-      requestCardIds,
-    });
-    const statusValue = isSubmitStatus(row?.status) ? row.status : '';
     return (
       <CardExtra
         card={card}
@@ -1722,9 +1707,6 @@ function StudentWorkspaceApp({ initialConfig }) {
         onEditStart={() => noteDrafts.startEdit(a.id, card.text || a.comment || '')}
         onRelink={() => relinkRow(card.row?.row_id)}
         onResolveConflict={resolveTextConflict}
-        canSetStatus={canSetStatus}
-        statusValue={statusValue}
-        onStatusChange={(value) => { if (value) saveRowStatus(card, value); }}
       />
     );
   };
@@ -1772,17 +1754,17 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <p>Teks anotasi: {row.anotasi_text}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'card')}
-                    className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+                    className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'annotation')}
-                    className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
+                    className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
                 </div>
               </div>
             )}
             <div className="annotation-card__acts">
               {!card.id && row?.row_id && canEdit && (
-                <button type="button" disabled={anyBusy}
+                <button type="button" disabled={anyBusy} data-card-relink
                   onClick={() => relinkRow(row.row_id)}
-                  className="annotation-room__btn annotation-room__btn--primary disabled:opacity-50">
+                  className="annotation-room__btn annotation-room__btn--primary min-h-11 disabled:opacity-50">
                   Tandai untuk baris ini
                 </button>
               )}
@@ -1800,7 +1782,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   };
 
   const requestPanel = (
-    <div className="space-y-3" id="workspace-request-list-panel">
+    <div className="space-y-3" id="workspace-request-list-panel" data-workspace-request-panel>
       {mode === 'revision' ? (
         <div id="workspace-request-list">
           {requiredItems.length === 0 && legacyRequest && (
@@ -1818,7 +1800,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {legacyRequest.viewer_url && (
                     <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
-                      className="annotation-text-btn">
+                      className="annotation-text-btn min-h-11">
                       Buka PDF sebelumnya ↗
                     </a>
                   )}
@@ -1830,7 +1812,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                         setAreaMode(true);
                         if (isMobile) setPanelOpen(false);
                       }}
-                      className="annotation-room__btn annotation-room__btn--primary">
+                      className="annotation-room__btn annotation-room__btn--primary min-h-11">
                       Tandai di PDF baru
                     </button>
                   )}
@@ -1861,8 +1843,8 @@ function StudentWorkspaceApp({ initialConfig }) {
                     if (!item.isGeneral) openContext(item, event.currentTarget);
                     if (isMobile) setPanelOpen(false);
                   }}
-                  className="block w-full text-left">
-                  <p className="text-sm font-medium text-text-primary">{item.text}</p>
+                  className="block min-h-11 w-full text-left">
+                  <p className="min-w-0 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{item.text}</p>
                 </button>
                 <p className="mt-1 text-[11px] text-text-secondary">
                   {requestContextLabel(item)}
@@ -1876,12 +1858,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                         openContext(item, event.currentTarget);
                         if (isMobile) setPanelOpen(false);
                       }}
-                      className="annotation-text-btn annotation-text-btn--pos">
+                      className="annotation-text-btn annotation-text-btn--pos min-h-11">
                       Lihat konteks lama (hanya baca)
                     </button>
                     {item.source.source_link_valid && sourceUrl && (
                       <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                        className="annotation-text-btn">
+                        className="annotation-text-btn min-h-11">
                         Buka di tab baru ↗
                       </a>
                     )}
@@ -1889,31 +1871,15 @@ function StudentWorkspaceApp({ initialConfig }) {
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {item.done ? (
-                    <span className="badge badge-success">{item.status}</span>
+                    <span className="badge badge-success">Ditanggapi</span>
                   ) : (
                     <span className="badge badge-pending">Belum lengkap</span>
                   )}
                   {item.needsAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
                 </div>
                 <div className="mt-2 space-y-1.5">
-                  <label className="block text-xs text-text-secondary" htmlFor={`status-${item.requestId}`}>Status tanggapan</label>
-                  <select
-                    id={`status-${item.requestId}`}
-                    data-card-status
-                    aria-label="Status tanggapan"
-                    value={draft.status}
-                    onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, status: e.target.value } }))}
-                    className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                  >
-                    <option value="">— Pilih status —</option>
-                    <option value="Sudah">Sudah</option>
-                    <option value="Sebagian">Sebagian</option>
-                    <option value="Belum">Belum</option>
-                  </select>
                   <label className="block text-xs text-text-secondary" htmlFor={`reason-${item.requestId}`}>
-                    {draft.status === 'Sebagian' || draft.status === 'Belum'
-                      ? 'Alasan (wajib untuk Sebagian/Belum)'
-                      : 'Tanggapan'}
+                    Tanggapan
                   </label>
                   <textarea
                     id={`reason-${item.requestId}`}
@@ -1921,8 +1887,8 @@ function StudentWorkspaceApp({ initialConfig }) {
                     value={draft.reason}
                     maxLength={2000}
                     onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
-                    className="w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                    placeholder={draft.status === 'Sebagian' || draft.status === 'Belum' ? 'Jelaskan alasan…' : 'Tulis tanggapan…'}
+                    className="min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                    placeholder="Tulis tanggapan…"
                   />
                   <div className="flex flex-wrap gap-1.5">
                     <button type="button"
@@ -1932,18 +1898,18 @@ function StudentWorkspaceApp({ initialConfig }) {
                         setAreaMode(true);
                         if (isMobile) setPanelOpen(false);
                       }}
-                      className="annotation-room__btn annotation-room__btn--primary">
+                      className="annotation-room__btn annotation-room__btn--primary min-h-11">
                       Tandai di PDF baru
                     </button>
                     {item.annotationId && (
                       <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
-                        className="annotation-text-btn disabled:opacity-50">
+                        className="annotation-text-btn min-h-11 disabled:opacity-50">
                         <Save className="h-3.5 w-3.5" /> Simpan tanggapan
                       </button>
                     )}
                     {item.annotationId && (
                       <button type="button" onClick={() => goToAnnotation(item.annotationId)}
-                        className="annotation-text-btn">Lihat di PDF</button>
+                        className="annotation-text-btn min-h-11">Lihat di PDF</button>
                     )}
                   </div>
                 </div>
@@ -2091,24 +2057,33 @@ function StudentWorkspaceApp({ initialConfig }) {
     <SourceContextDialog config={config} contextItem={contextItem} onClose={closeContext} />
   ) : null;
 
-  // Saat ruang ditutup, formulir asal tetap utuh — tidak ada kirim/keputusan otomatis.
+  // Saat ruang ditutup, daftar tanggapan tetap tampil dan formulir asal utuh.
   const closedCard = (
-    <div className="rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-text-primary">Ruang anotasi PDF ditutup</h3>
-          <p className="mt-1 text-xs text-text-secondary">{summaryText} · {saveText}</p>
+    <div className="min-w-0 rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          {listView.isEmpty ? (
+            <>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <h3 className="min-w-0 break-words text-sm font-semibold text-text-primary">{listView.heading}</h3>
+                <span className="text-xs text-text-secondary">{listView.countText}</span>
+              </div>
+              <p className="min-w-0 break-words text-sm text-text-secondary">{listView.emptyMessage}</p>
+            </>
+          ) : (
+            <div className="min-w-0 break-words" dangerouslySetInnerHTML={{ __html: listView.html }} />
+          )}
+          <p className={`text-xs ${saveTone}`} data-save-status={save.status}>{saveText}</p>
         </div>
         <button
           ref={reopenRef}
           type="button"
           onClick={openRoom}
-          className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+          className="inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
           Buka Ruang Anotasi
         </button>
       </div>
-      <p className="mt-2 text-xs text-text-secondary">Tidak ada yang dikirim atau diputuskan. Isian formulir dan draf tersimpan tetap utuh.</p>
     </div>
   );
 
@@ -2256,13 +2231,13 @@ function StudentWorkspaceApp({ initialConfig }) {
 }
 
 const rootEl = document.getElementById('student-workspace-root');
-const host = rootEl;
-if (host) {
+if (rootEl) {
   const config = readConfig();
-  const mount = document.createElement('div');
-  mount.className = 'student-workspace-mount';
-  host.appendChild(mount);
   if (config) {
+    rootEl.querySelectorAll('[data-server-fallback]').forEach((el) => el.remove());
+    const mount = document.createElement('div');
+    mount.className = 'student-workspace-mount';
+    rootEl.appendChild(mount);
     createRoot(mount).render(<StudentWorkspaceApp initialConfig={config} />);
   }
 }

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   formatSummary,
-  statusNeedsReason,
   validateResponse,
   revisionItems,
   revisionCompletion,
@@ -56,12 +55,12 @@ function revisionProjection(overrides = {}) {
   };
 }
 
-test('ringkasan revisi memakai angka server x dari y ditanggapi dan klaim terpisah', () => {
+test('ringkasan revisi memakai angka server x dari y ditanggapi tanpa klaim status', () => {
   const p = revisionProjection();
-  assert.equal(formatSummary(p.summary), '1 dari 2 ditanggapi · 1 Sudah · 0 Sebagian · 0 Belum');
+  assert.equal(formatSummary(p.summary), '1 dari 2 ditanggapi');
   assert.equal(
     formatSummary({ ...p.summary, claims: { Sudah: 1, Sebagian: 1, Belum: 0 }, claims_sudah: 1, claims_sebagian: 1, claims_belum: 0, answered: 2 }),
-    '2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum',
+    '2 dari 2 ditanggapi',
   );
 });
 
@@ -72,17 +71,14 @@ test('ringkasan logbook baru memakai jumlah catatan, bukan persentase perbaikan'
   assert.ok(!text.toLowerCase().includes('perbaikan'));
 });
 
-test('status Sebagian dan Belum wajib alasan, Sudah tidak', () => {
-  assert.equal(statusNeedsReason('Sebagian'), true);
-  assert.equal(statusNeedsReason('Belum'), true);
-  assert.equal(statusNeedsReason('Sudah'), false);
-  assert.equal(validateResponse({ status: 'Sudah', reason: '' }).ok, true);
-  const noReason = validateResponse({ status: 'Sebagian', reason: '  ' });
-  assert.equal(noReason.ok, false);
-  assert.match(noReason.message, /alasan/i);
-  assert.equal(validateResponse({ status: 'Belum', reason: 'Bukti belum ada' }).ok, true);
-  assert.equal(validateResponse({ status: '', reason: 'x' }).ok, false);
-  assert.equal(validateResponse({ status: 'Draf', reason: 'x' }).ok, false);
+test('tanggapan wajib berisi teks tidak kosong tanpa pilihan status', () => {
+  assert.equal(validateResponse({ reason: '  ' }).ok, false);
+  assert.match(validateResponse({ reason: '  ' }).message, /tangga/i);
+  assert.equal(validateResponse({ reason: 'Bukti sudah diperbaiki' }).ok, true);
+  // Sisa status di payload lama tidak lagi menentukan validitas.
+  assert.equal(validateResponse({ status: '', reason: 'x' }).ok, true);
+  assert.equal(validateResponse({ status: 'Draf', reason: 'x' }).ok, true);
+  assert.equal(validateResponse({ status: 'Sudah', reason: '' }).ok, false);
 });
 
 test('daftar permintaan wajib memuat yang belum dijawab dan sumber lama yang tidak valid', () => {
@@ -92,7 +88,9 @@ test('daftar permintaan wajib memuat yang belum dijawab dan sumber lama yang tid
   assert.equal(first.requestId, 100);
   assert.equal(first.answered, true);
   assert.equal(first.done, true);
-  assert.equal(first.status, 'Sudah');
+  assert.equal(first.reason, 'Satuan sudah diganti');
+  assert.equal(first.page, 16);
+  assert.equal('status' in first, false);
   assert.equal(second.requestId, 101);
   assert.equal(second.answered, false);
   assert.equal(second.done, false);
@@ -105,7 +103,7 @@ test('daftar permintaan wajib memuat yang belum dijawab dan sumber lama yang tid
   assert.equal(revisionItems(p).length, 2);
 });
 
-test('respons dengan alasan kosong atau anotasi tidak sah belum dianggap selesai', () => {
+test('tanggapan tanpa teks atau tanpa anotasi sah belum dianggap selesai', () => {
   const p = revisionProjection();
   p.points[0].responses[0].status = 'Sebagian';
   p.points[0].responses[0].reason = '';
@@ -113,7 +111,7 @@ test('respons dengan alasan kosong atau anotasi tidak sah belum dianggap selesai
   const item = revisionItems(p)[0];
   assert.equal(item.done, false);
   assert.equal(item.needsAnnotation, false);
-  assert.equal(item.reasonMissing, true);
+  assert.equal(item.answered, true);
   const noAnn = revisionProjection();
   noAnn.points[0].responses[0].annotation_id = null;
   noAnn.points[0].responses[0].valid = false;

@@ -16,7 +16,8 @@
     $ws = $workspace ?? null;
     $annotationById = collect($ws['annotations'] ?? [])->keyBy('id');
     $fallbackRows = $ws['rows'] ?? [];
-    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile'], 'localDirty' => false] : null;
+    $legacyRequest = $ws['legacyRequest'] ?? null;
+    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile'], 'localDirty' => false, 'legacyRequest' => $legacyRequest] : null;
 
     $errorStep = 1;
     if ($errors->has('lampiran')) {
@@ -253,24 +254,26 @@
                 </div>
 
                 @if ($ws)
-                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}">
-                        <div id="kartu-perbaikan" data-server-fallback>
+                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}" data-wizard-step="{{ $initialStep ?? 1 }}">
+                        <div id="kartu-perbaikan" class="space-y-2" data-server-fallback>
                             @forelse ($fallbackRows as $row)
                                 @php
                                     $candId = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
-                                    $linked = $candId && isset($annotationById[(int) $candId]) && empty($annotationById[(int) $candId]['is_dosen']) ? $annotationById[(int) $candId] : null;
+                                    $linked = $candId && !empty($row['tautan_valid']) && isset($annotationById[(int) $candId]) && empty($annotationById[(int) $candId]['is_dosen']) ? $annotationById[(int) $candId] : null;
                                     $pageNum = 0;
                                     if ($linked) {
                                         $selector = $linked['payload']['target']['selector']['value'] ?? '';
                                         if (preg_match('/page=(\d+)/', (string) $selector, $m)) { $pageNum = (int) $m[1]; }
                                         elseif (preg_match('/(\d+)/', (string) ($row['halaman'] ?? ''), $m)) { $pageNum = (int) $m[1]; }
                                     }
+                                    $rowText = trim((string) ($row['perbaikan'] ?? ''));
+                                    $rowBadge = !$linked ? 'Perlu anotasi' : ($rowText === '' ? 'Belum lengkap' : 'Anotasi hal. ' . ($pageNum ?: '—'));
                                 @endphp
-                                <div class="perbaikan-card" data-row-id="{{ $row['row_id'] ?? '' }}">
-                                    <span class="badge {{ $linked ? 'badge-success' : 'badge-pending' }}">
-                                        {{ $linked ? 'Anotasi hal. ' . ($pageNum ?: '—') : 'Perlu anotasi' }}
-                                    </span>
-                                    <span class="text-sm text-text-primary">{{ $row['perbaikan'] ?? '' }}</span>
+                                <div class="perbaikan-card rounded-lg border border-border bg-bg-panel p-3" data-row-id="{{ $row['row_id'] ?? '' }}">
+                                    <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                                        <span class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm text-text-primary">{{ $row['perbaikan'] ?? '' }}</span>
+                                        <span class="badge {{ $linked && $rowText !== '' ? 'badge-success' : 'badge-pending' }}">{{ $rowBadge }}</span>
+                                    </div>
                                     @if (!empty($row['konflik_teks']) && isset($row['anotasi_text']))
                                         <div class="mt-1 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" data-text-conflict>
                                             <p>Teks kartu: {{ $row['perbaikan'] }}</p>
@@ -376,8 +379,8 @@
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
                         <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Catatan</p>
                         <p class="mt-2 text-sm text-text-primary" id="review-jumlah">{{ count($fallbackRows) }} catatan</p>
-                        <ul class="mt-2 space-y-2" id="review-kartu-list" data-review-list></ul>
-                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada catatan — tandai PDF untuk menambahkan.</p>
+                        <div class="mt-2 space-y-2" id="review-kartu-list" data-review-list></div>
+                        <p class="mt-2 hidden text-sm text-text-secondary" id="review-kartu-empty"></p>
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
@@ -457,6 +460,7 @@
     var totalSteps = 4;
     var stepButtons = document.querySelectorAll('.wizard-step');
     var panels = document.querySelectorAll('.wizard-panel');
+    var workspaceRootEl = document.getElementById('student-workspace-root');
     var fileInputEl = document.getElementById('lampiran');
     var uploadHintEl = document.getElementById('upload-hint');
     var tanggalEl = document.getElementById('tanggal_bimbingan');
@@ -474,9 +478,6 @@
     var workspaceState = @json($workspaceStateJs);
     var savingDraft = false;
 
-    function escapeHtml(value) {
-        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
     function hasFile() {
         return !!(fileInputEl && fileInputEl.files && fileInputEl.files.length > 0);
     }
@@ -525,6 +526,17 @@
         if (n === 3) return !!draftEntryId && fileValid();
         return false;
     }
+    function summaryLine(summary) {
+        return ((summary && summary.notes_count) || 0) + ' catatan';
+    }
+    function rowComplete(row) {
+        if (!row || typeof row !== 'object') return false;
+        var annotationId = row.anotasi_comment_id || row.komentar_comment_id;
+        if (annotationId === null || annotationId === undefined || String(annotationId).trim() === '') return false;
+        if (row.tautan_valid !== true) return false;
+        if (['basi', 'tidak_sah', 'hilang'].indexOf(row.tautan_status) !== -1) return false;
+        return String(row.perbaikan == null ? '' : row.perbaikan).trim() !== '';
+    }
     function syncSummaryPanel() {
         var setText = function (sel, val) { var el = document.querySelector(sel); if (el) el.textContent = val; };
         var recipientLabel = recipientSelect && recipientSelect.value && recipientSelect.selectedOptions[0]
@@ -534,57 +546,145 @@
         setText('[data-summary-penerima]', recipientLabel);
         var fileName = hasFile() ? fileInputEl.files[0].name : (hasExistingFile ? @json($draftLampiran['name'] ?? 'File draf') + ' (sudah diunggah)' : 'Belum diunggah');
         setText('[data-summary-file]', fileName);
-        var count = workspaceState && workspaceState.rows ? workspaceState.rows.length : 0;
-        setText('[data-summary-kartu]', count + ' catatan');
+        var view = workspaceState && workspaceState.list;
+        var line = (view && view.countText) || summaryLine(workspaceState && workspaceState.summary);
+        setText('[data-summary-kartu]', line);
         setText('#review-penerima', recipientLabel);
         setText('#review-tanggal', formatDate(tanggalEl ? tanggalEl.value : ''));
         setText('#review-topik', topikEl && topikEl.value.trim() ? topikEl.value.trim() : '—');
         setText('#review-file', fileName);
         var pesan = pesanInput ? pesanInput.value.trim() : '';
         setText('#review-pesan', pesan || 'Tidak ada pesan tambahan');
+        setText('#review-jumlah', line);
         renderReviewList();
     }
     function renderReviewList() {
-        var rows = (workspaceState && workspaceState.rows) || [];
+        var view = workspaceState && workspaceState.list;
         var list = document.getElementById('review-kartu-list');
-        if (list) {
-            list.innerHTML = rows.map(function (row, i) {
-                var linked = row.tautan_valid && row.anotasi_comment_id;
-                var label = linked ? 'Anotasi hal. ' + ((row.halaman || '').replace(/[^0-9]/g, '') || '—') : 'Perlu anotasi';
-                var text = row.perbaikan || row.anotasi_text || '';
-                return '<li class="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
-                    '<span class="min-w-0 text-sm"><span class="font-medium">Catatan #' + (i + 1) + '</span> · ' + escapeHtml(text) + '</span>' +
-                    '<span class="badge ' + (linked ? 'badge-success' : 'badge-pending') + '">' + escapeHtml(label) + '</span></li>';
-            }).join('');
-        }
+        if (list && view) list.innerHTML = view.html || '';
         var emptyEl = document.getElementById('review-kartu-empty');
-        if (emptyEl) emptyEl.classList.toggle('hidden', rows.length > 0);
+        if (emptyEl && view) {
+            emptyEl.textContent = view.isEmpty ? (view.emptyMessage || '') : '';
+            emptyEl.classList.toggle('hidden', !view.isEmpty);
+        }
         var jumlah = document.getElementById('review-jumlah');
-        if (jumlah) jumlah.textContent = rows.length + ' catatan';
+        if (jumlah) jumlah.textContent = (view && view.countText) || summaryLine(workspaceState && workspaceState.summary);
         var hint = document.getElementById('kartu-hint');
         if (hint) {
             if (!draftEntryId) hint.textContent = 'Unggah file di langkah 2 untuk membuka ruang kerja anotasi.';
-            else if (rows.length === 0) hint.textContent = 'Belum ada catatan — tandai PDF untuk membuat kartu beranotasi.';
-            else hint.textContent = rows.length + ' catatan siap diperiksa.';
+            else if (view && view.isEmpty) hint.textContent = view.emptyMessage || 'Belum ada catatan — tandai PDF untuk membuat kartu beranotasi.';
+            else hint.textContent = ((view && view.countText) || summaryLine(workspaceState && workspaceState.summary)) + ' siap diperiksa.';
         }
         updateUploadGate();
     }
+    function incompleteRowReason() {
+        var gate = workspaceState && workspaceState.contentGate;
+        if (gate && Array.isArray(gate.reasons)) {
+            for (var i = gate.reasons.length - 1; i >= 0; i--) {
+                if (gate.reasons[i] && gate.reasons[i].section === 'rows') return gate.reasons[i];
+            }
+        }
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var missing = rows.filter(function (r) { return r && !rowComplete(r); });
+        if (!missing.length) return null;
+        return {
+            section: 'rows',
+            message: missing.length + ' tanggapan belum lengkap',
+            rowIds: missing.map(function (r) { return r.row_id; }).filter(function (id) { return id !== null && id !== undefined && id !== ''; }),
+            firstRowId: missing[0].row_id || null,
+            firstAnnotationId: missing[0].anotasi_comment_id || null,
+            firstRequestId: missing[0].review_request_id || null
+        };
+    }
+    function goToIncompleteRow() {
+        var reason = incompleteRowReason();
+        if (!reason) return;
+        showStep(3);
+        var detail = {
+            rowId: reason.firstRowId || null,
+            annotationId: reason.firstAnnotationId || null,
+            review_request_id: reason.firstRequestId || null,
+            highlight: true
+        };
+        window.setTimeout(function () {
+            window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
+        }, 0);
+    }
+    function workspaceContentReasons() {
+        var gate = workspaceState && workspaceState.contentGate;
+        if (gate && Array.isArray(gate.reasons)) {
+            return gate.reasons.filter(function (reason) {
+                return reason && reason.section !== 'draft' && reason.section !== 'file';
+            });
+        }
+        var reasons = [];
+        var rows = (workspaceState && workspaceState.rows) || [];
+        if (!rows.some(function (r) { return rowComplete(r); })) {
+            reasons.push({ section: 'catatan', message: 'Tandai PDF dan tulis sedikitnya satu catatan beranotasi.' });
+        }
+        var missing = rows.filter(function (r) { return r && !rowComplete(r); });
+        if (missing.length) {
+            reasons.push({
+                section: 'rows',
+                message: missing.length + ' tanggapan belum lengkap',
+                rowIds: missing.map(function (r) { return r.row_id; }).filter(function (id) { return id !== null && id !== undefined && id !== ''; }),
+                firstRowId: missing[0].row_id || null,
+                firstAnnotationId: missing[0].anotasi_comment_id || null,
+                firstRequestId: missing[0].review_request_id || null
+            });
+        }
+        return reasons;
+    }
     function updateUploadGate() {
         var reasons = [];
-        if (hasPendingRevision && !(confirmBox && confirmBox.checked)) reasons.push('centang "Ini topik baru" di langkah 1');
-        if (!fileValid()) reasons.push('unggah file bimbingan di langkah 2');
-        var rows = (workspaceState && workspaceState.rows) || [];
-        var hasNote = rows.some(function (r) { return (r.perbaikan || r.anotasi_text || '').trim() !== '' && r.tautan_valid !== false; });
-        if (!hasNote) reasons.push('tandai PDF dan tulis sedikitnya satu catatan');
-        if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) reasons.push('tunggu perubahan terakhir tersimpan');
-        if (workspaceState && workspaceState.localDirty) reasons.push('simpan atau batalkan perubahan yang belum tersimpan');
+        if (hasPendingRevision && !(confirmBox && confirmBox.checked)) {
+            reasons.push({ section: 'confirm', message: 'centang "Ini topik baru" di langkah 1' });
+        }
+        if (!fileValid()) reasons.push({ section: 'file', message: 'unggah file bimbingan di langkah 2' });
+        if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) {
+            reasons.push({ section: 'draft', message: 'tunggu perubahan terakhir tersimpan' });
+        }
+        if (workspaceState && workspaceState.localDirty) {
+            reasons.push({ section: 'draft', message: 'simpan atau batalkan perubahan yang belum tersimpan' });
+        }
+        reasons = reasons.concat(workspaceContentReasons());
         var kirim = document.getElementById('btn-kirim');
         if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
         var hint = document.getElementById('kirim-hint');
-        if (hint) {
-            if (reasons.length) { hint.textContent = 'Belum bisa dikirim — ' + reasons.join(' + ') + '.'; hint.classList.remove('hidden'); }
-            else { hint.textContent = ''; hint.classList.add('hidden'); }
+        if (!hint) return;
+        hint.textContent = '';
+        if (!reasons.length) {
+            hint.classList.add('hidden');
+            hint.setAttribute('data-clickable', '0');
+            hint.style.cursor = '';
+            return;
         }
+        hint.classList.remove('hidden');
+        hint.appendChild(document.createTextNode('Belum bisa dikirim — '));
+        var first = true;
+        reasons.forEach(function (reason) {
+            if (!first) hint.appendChild(document.createTextNode(' + '));
+            first = false;
+            if (reason.section === 'rows') {
+                var rowBtn = document.createElement('button');
+                rowBtn.type = 'button';
+                rowBtn.setAttribute('data-goto-missing-row', '');
+                rowBtn.className = 'font-semibold underline';
+                rowBtn.textContent = reason.message;
+                rowBtn.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    goToIncompleteRow();
+                });
+                hint.appendChild(rowBtn);
+            } else {
+                hint.appendChild(document.createTextNode(reason.message));
+            }
+        });
+        hint.appendChild(document.createTextNode('.'));
+        var clickable = reasons.some(function (reason) { return reason.section === 'rows'; });
+        hint.setAttribute('data-clickable', clickable ? '1' : '0');
+        hint.style.cursor = clickable ? 'pointer' : '';
     }
     function renderStepperProgress() {
         // Panel ringkasan "Kemajuan": langkah sebelum langkah aktif dihitung selesai.
@@ -609,7 +709,9 @@
             el.textContent = (n === currentStep) ? '(sedang dibuka)' : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
         });
         renderStepperProgress();
+        if (workspaceRootEl) workspaceRootEl.setAttribute('data-wizard-step', String(currentStep));
         syncSummaryPanel();
+        try { window.dispatchEvent(new CustomEvent('lb-wizard-step', { detail: { step: currentStep } })); } catch (e) { /* abaikan */ }
     }
     function showStep(n, options) {
         if (typeof n !== 'number' || n < 1 || n > totalSteps) n = 1;

@@ -26,13 +26,13 @@ test('edit teks kartu yang belum disimpan terdeteksi', () => {
   }), false);
 });
 
-test('status/alasan permintaan revisi yang belum disimpan terdeteksi', () => {
+test('teks tanggapan revisi yang belum disimpan terdeteksi tanpa membandingkan status', () => {
   const items = [{ requestId: 5, status: 'Sudah', reason: 'Selesai.' }];
   assert.equal(hasUnsavedEdits({
     cards: [],
     items,
     draftResponses: { 5: { status: 'Sebagian', reason: 'Selesai.' } },
-  }), true);
+  }), false);
   assert.equal(hasUnsavedEdits({
     cards: [],
     items,
@@ -41,7 +41,7 @@ test('status/alasan permintaan revisi yang belum disimpan terdeteksi', () => {
   assert.equal(hasUnsavedEdits({
     cards: [],
     items,
-    draftResponses: { 5: { status: 'Sudah', reason: 'Selesai.' } },
+    draftResponses: { 5: { reason: 'Selesai.' } },
   }), false);
   assert.equal(hasUnsavedEdits({ cards: [], items, draftResponses: {} }), false);
 });

@@ -136,7 +136,8 @@ test('PUT baris dianggap tersimpan bila data server memuat nilai yang dikirim', 
   }];
   assert.equal(reconcileRowSaveOutcome(saved, expected), 'saved');
   assert.equal(reconcileRowSaveOutcome([{ ...saved[0], perbaikan: 'Lama' }], expected), 'failed');
-  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], status: 'Sudah' }], expected), 'failed');
+  // Sisa status di baris diabaikan; kelengkapan hanya dari teks/tautan.
+  assert.equal(reconcileRowSaveOutcome([{ ...saved[0], status: 'Sudah' }], expected), 'saved');
   assert.equal(reconcileRowSaveOutcome([{ ...saved[0], point_id: 4 }], expected), 'failed');
   assert.equal(reconcileRowSaveOutcome([], expected), 'failed');
   assert.equal(reconcileRowSaveOutcome(saved, null), 'failed');

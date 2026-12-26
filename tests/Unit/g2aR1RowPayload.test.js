@@ -27,7 +27,7 @@ test('rowPayload mempertahankan resolve_conflict card/annotation dan field lain'
   assert.equal(card.halaman, 'Hal. 4');
   assert.equal(card.komentar_dosen, 'Perbaiki.');
   assert.equal(card.perbaikan, 'Teks kartu.');
-  assert.equal(card.status, 'Sudah');
+  assert.equal('status' in card, false);
   assert.equal(card.kategori, 'Progres');
   assert.equal(card.point_id, 7);
   assert.equal(card.review_request_id, 9);

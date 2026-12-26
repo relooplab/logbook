@@ -48,7 +48,7 @@ class PetunjukFullReviewGuideTest extends TestCase
             ->assertSee(asset('images/petunjuk/m03b-peringatan-revisi.webp'), false);
 
         $b5 = $this->actingAs($m)->get('/petunjuk/b5')->assertOk();
-        foreach (['Pilih Sesi yang Dijawab', 'Tandai di PDF baru', 'Lihat konteks lama', 'Alasan (wajib untuk Sebagian/Belum)', 'Belum bisa dikirim'] as $label) {
+        foreach (['Pilih Sesi yang Dijawab', 'Tandai di PDF baru', 'Lihat konteks lama', 'n tanggapan belum lengkap', 'Belum bisa dikirim'] as $label) {
             $b5->assertSee($label);
         }
         $b5->assertSee(asset('images/petunjuk/m05-perbaikan-langkah3.webp'), false)

@@ -13,7 +13,8 @@
     $ws = $workspace ?? null;
     $annotationById = collect($ws['annotations'] ?? [])->keyBy('id');
     $fallbackRows = $ws['rows'] ?? [];
-    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile'], 'localDirty' => false] : null;
+    $legacyRequest = $ws['legacyRequest'] ?? null;
+    $workspaceStateJs = $ws ? ['ok' => true, 'rows' => $fallbackRows, 'summary' => $ws['summary'], 'entry' => $ws['entry'], 'hasFile' => $ws['hasFile'], 'localDirty' => false, 'legacyRequest' => $legacyRequest] : null;
     $parentCommentPayload = $parentComments->map(fn ($c) => [
         'id' => $c->id, 'page_number' => $c->page_number, 'comment' => $c->comment, 'reply' => $c->reply,
     ])->values()->all();
@@ -30,13 +31,28 @@
     $summaryLine = '';
     if ($summary) {
         if (($summary['mode'] ?? '') === 'revision') {
-            $summaryLine = (int) ($summary['answered'] ?? 0) . ' dari ' . (int) ($summary['required'] ?? 0) . ' ditanggapi · '
-                . (int) ($summary['claims_sudah'] ?? 0) . ' Sudah · '
-                . (int) ($summary['claims_sebagian'] ?? 0) . ' Sebagian · '
-                . (int) ($summary['claims_belum'] ?? 0) . ' Belum';
+            if ((int) ($summary['required'] ?? 0) > 0) {
+                $summaryLine = (int) ($summary['answered'] ?? 0) . ' dari ' . (int) ($summary['required'] ?? 0) . ' ditanggapi';
+            } else {
+                $summaryLine = (int) ($summary['notes_count'] ?? 0) . ' tanggapan';
+            }
         } else {
             $summaryLine = (int) ($summary['notes_count'] ?? 0) . ' catatan';
         }
+    }
+
+    $legacyAttribution = '';
+    if (is_array($legacyRequest)) {
+        $legacyAuthor = trim((string) ($legacyRequest['author_name'] ?? '')) ?: 'Dosen';
+        $legacyDate = '';
+        if (!empty($legacyRequest['reviewed_at'])) {
+            try {
+                $legacyDate = \Illuminate\Support\Carbon::parse($legacyRequest['reviewed_at'])->locale('id')->translatedFormat('j M Y');
+            } catch (\Throwable $e) {
+                $legacyDate = '';
+            }
+        }
+        $legacyAttribution = $legacyDate ? "Dari {$legacyAuthor}, {$legacyDate}" : "Dari {$legacyAuthor}";
     }
 
     $riwayatErrors = collect($errors->getMessages())
@@ -53,7 +69,7 @@
     $steps = [
         1 => ['Pilih Sesi', 'forum', 'Pilih sesi yang dijawab'],
         2 => ['Upload File', 'upload_file', 'Unggah file revisi'],
-        3 => ['Salin', 'build', 'Tanggapi permintaan di PDF'],
+        3 => ['Tanggapi Permintaan', 'build', 'Tanggapi permintaan di PDF'],
         4 => ['Kirim', 'send', 'Cek lalu kirim'],
     ];
     $initialStep = $errorStep;
@@ -295,8 +311,8 @@
                         <span class="material-symbols-outlined icon-md text-brand">build</span>
                     </span>
                     <div class="min-w-0">
-                        <h2 class="font-heading font-semibold text-text-primary">3. Salin</h2>
-                        <p class="text-caption text-text-secondary">Tanggapi semua permintaan wajib putaran aktif: pilih permintaan, lihat konteks lama, tandai bagian terkait di PDF baru, tulis tanggapan, lalu pilih Sudah, Sebagian, atau Belum.</p>
+                        <h2 class="font-heading font-semibold text-text-primary">3. Tanggapi Permintaan</h2>
+                        <p class="text-caption text-text-secondary">Tanggapi semua permintaan wajib putaran aktif: pilih permintaan, lihat konteks lama, tandai bagian terkait di PDF baru, lalu tulis tanggapan.</p>
                     </div>
                 </div>
 
@@ -313,76 +329,93 @@
 
                 @if ($ws)
                     <div id="student-workspace-root" class="mt-4" data-mode="revision" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}" data-wizard-step="{{ $initialStep ?? 1 }}">
-                        <p class="mb-2 text-xs font-semibold uppercase tracking-widest text-text-secondary">Permintaan Wajib</p>
-                        <div id="workspace-request-list" class="space-y-2" data-request-fallback>
-                            @forelse ($requiredRequests as $item)
-                                @php
-                                    $req = $item['request'];
-                                    $resp = $item['response'];
-                                    $done = $resp && !empty($resp['valid']);
-                                    $isGeneral = !empty($req['is_general']);
-                                    $sourceOk = !empty($req['source_link_valid']);
-                                @endphp
-                                <div class="rounded-lg border border-border bg-bg-panel p-3" data-request-id="{{ $req['id'] }}" data-point-id="{{ $point['point_id'] ?? '' }}">
-                                    <p class="text-sm font-medium text-text-primary">{{ $req['text'] ?? '' }}</p>
-                                    <p class="mt-1 text-xs text-text-secondary">
-                                        @if ($isGeneral)
-                                            Pesan umum dosen
-                                        @elseif ($sourceOk)
-                                            Konteks lama: Hal. {{ $req['page_number'] ?? '—' }} · versi berkas {{ $req['source_file_version'] ?? '—' }}
-                                        @else
-                                            Bukti lama tidak tersedia — teks tersimpan: {{ $req['text'] ?? '' }}
-                                        @endif
-                                    </p>
-                                    <div class="mt-1.5 flex flex-wrap items-center gap-2">
-                                        @if ($done)
-                                            <span class="badge badge-success">{{ $resp['status'] ?? 'Sudah' }}</span>
-                                        @else
-                                            <span class="badge badge-pending">Belum lengkap</span>
-                                        @endif
-                                        @if ($resp && !empty($resp['reason']))
-                                            <span class="text-xs text-text-secondary">Alasan: {{ $resp['reason'] }}</span>
+                        <div id="kartu-perbaikan" class="space-y-3" data-server-fallback>
+                            <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Permintaan Wajib</p>
+                            <div id="workspace-request-list" class="space-y-2" data-request-fallback>
+                                @if (is_array($legacyRequest))
+                                    @php
+                                        $legacyDone = false;
+                                        foreach ($fallbackRows as $fr) {
+                                            if (!empty($fr['tautan_valid']) && !empty($fr['anotasi_comment_id']) && trim((string) ($fr['perbaikan'] ?? '')) !== '') {
+                                                $legacyDone = true;
+                                                break;
+                                            }
+                                        }
+                                    @endphp
+                                    <div class="rounded-lg border border-border bg-bg-panel p-3" data-workspace-legacy-request="{{ $legacyRequest['source_entry_id'] ?? '' }}">
+                                        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                                            <p class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{{ $legacyRequest['text'] ?? '' }}</p>
+                                            <span class="badge {{ $legacyDone ? 'badge-success' : 'badge-pending' }}">{{ $legacyDone ? 'Ditanggapi' : 'Belum lengkap' }}</span>
+                                        </div>
+                                        <p class="mt-1 min-w-0 break-words text-[11px] text-text-secondary">{{ $legacyAttribution }}</p>
+                                    </div>
+                                @elseif (count($requiredRequests) > 0)
+                                    @foreach ($requiredRequests as $item)
+                                        @php
+                                            $req = $item['request'];
+                                            $resp = $item['response'];
+                                            $done = $resp && !empty($resp['valid']);
+                                            $isGeneral = !empty($req['is_general']);
+                                            $sourceOk = !empty($req['source_link_valid']);
+                                            $respPage = $resp['location']['page'] ?? null;
+                                        @endphp
+                                        <div class="rounded-lg border border-border bg-bg-panel p-3" data-request-id="{{ $req['id'] }}" data-point-id="{{ $item['point']['point_id'] ?? '' }}">
+                                            <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                                                <p class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{{ $req['text'] ?? '' }}</p>
+                                                <span class="badge {{ $done ? 'badge-success' : 'badge-pending' }}">{{ $done ? 'Ditanggapi' : 'Belum lengkap' }}</span>
+                                            </div>
+                                            <p class="mt-1 break-words text-xs text-text-secondary">
+                                                @if ($isGeneral)
+                                                    Pesan umum dosen
+                                                @elseif ($sourceOk)
+                                                    Konteks lama: Hal. {{ $req['page_number'] ?? '—' }} · versi berkas {{ $req['source_file_version'] ?? '—' }}
+                                                @else
+                                                    Bukti lama tidak tersedia — teks tersimpan: {{ $req['text'] ?? '' }}
+                                                @endif
+                                            </p>
+                                            @if ($resp && trim((string) ($resp['reason'] ?? '')) !== '')
+                                                <p class="mt-2 min-w-0 whitespace-pre-wrap break-words text-sm text-text-primary">Tanggapan Anda: {{ $resp['reason'] }}@if ($respPage) · Hal. {{ $respPage }}@endif</p>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                @else
+                                    <p class="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-sm text-text-secondary">Belum ada permintaan terstruktur. Bila hanya ada pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi. Baris tanpa tautan sah ditandai Perlu anotasi; teks kosong ditandai Belum lengkap.</p>
+                                @endif
+                            </div>
+
+                            <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Catatan</p>
+                            <div class="space-y-2">
+                                @forelse ($fallbackRows as $row)
+                                    @php
+                                        $candId = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
+                                        $linked = $candId && !empty($row['tautan_valid']) && isset($annotationById[(int) $candId]) && empty($annotationById[(int) $candId]['is_dosen']) ? $annotationById[(int) $candId] : null;
+                                        $pageNum = 0;
+                                        if ($linked) {
+                                            $selector = $linked['payload']['target']['selector']['value'] ?? '';
+                                            if (preg_match('/page=(\d+)/', (string) $selector, $m)) { $pageNum = (int) $m[1]; }
+                                            elseif (preg_match('/(\d+)/', (string) ($row['halaman'] ?? ''), $m)) { $pageNum = (int) $m[1]; }
+                                        }
+                                        $rowText = trim((string) ($row['perbaikan'] ?? ''));
+                                        $rowBadge = !$linked ? 'Perlu anotasi' : ($rowText === '' ? 'Belum lengkap' : 'Anotasi hal. ' . ($pageNum ?: '—'));
+                                    @endphp
+                                    <div class="perbaikan-card rounded-lg border border-border bg-bg-panel p-3" data-row-id="{{ $row['row_id'] ?? '' }}">
+                                        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                                            <span class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm text-text-primary">@if (is_array($legacyRequest) && count($requiredRequests) === 0)Tanggapan Anda: @endif{{ $row['perbaikan'] ?? '' }}</span>
+                                            <span class="badge {{ $linked && $rowText !== '' ? 'badge-success' : 'badge-pending' }}">{{ $rowBadge }}</span>
+                                        </div>
+                                        @if (!empty($row['konflik_teks']) && isset($row['anotasi_text']))
+                                            <div class="mt-1 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" data-text-conflict>
+                                                <p>Teks kartu: {{ $row['perbaikan'] }}</p>
+                                                <p>Teks anotasi: {{ $row['anotasi_text'] }}</p>
+                                                <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="card">Pakai teks kartu</button>
+                                                <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="annotation">Pakai teks anotasi</button>
+                                            </div>
                                         @endif
                                     </div>
-                                </div>
-                            @empty
-                                <p class="text-sm text-text-secondary">Belum ada permintaan wajib terstruktur. Bila hanya ada pesan revisi umum, satu tanggapan beranotasi pada PDF baru sudah cukup.</p>
-                            @endforelse
-                        </div>
-
-                        <p class="mb-2 mt-4 text-xs font-semibold uppercase tracking-widest text-text-secondary">Catatan</p>
-                        <div id="kartu-perbaikan" class="space-y-2" data-server-fallback>
-                            @forelse ($fallbackRows as $row)
-                                @php
-                                    $candId = $row['anotasi_comment_id'] ?? $row['komentar_comment_id'] ?? null;
-                                    $linked = $candId && isset($annotationById[(int) $candId]) && empty($annotationById[(int) $candId]['is_dosen']) ? $annotationById[(int) $candId] : null;
-                                    $pageNum = 0;
-                                    if ($linked) {
-                                        $selector = $linked['payload']['target']['selector']['value'] ?? '';
-                                        if (preg_match('/page=(\d+)/', (string) $selector, $m)) { $pageNum = (int) $m[1]; }
-                                        elseif (preg_match('/(\d+)/', (string) ($row['halaman'] ?? ''), $m)) { $pageNum = (int) $m[1]; }
-                                    }
-                                @endphp
-                                <div class="perbaikan-card" data-row-id="{{ $row['row_id'] ?? '' }}">
-                                    <span class="badge {{ $linked ? 'badge-success' : 'badge-pending' }}">
-                                        {{ $linked ? 'Anotasi hal. ' . ($pageNum ?: '—') : 'Perlu anotasi' }}
-                                    </span>
-                                    <span class="text-sm text-text-primary">{{ $row['perbaikan'] ?? '' }}</span>
-                                    @if (!empty($row['konflik_teks']) && isset($row['anotasi_text']))
-                                        <div class="mt-1 rounded-md border border-status-pending/40 bg-status-pending/10 p-2 text-xs" data-text-conflict>
-                                            <p>Teks kartu: {{ $row['perbaikan'] }}</p>
-                                            <p>Teks anotasi: {{ $row['anotasi_text'] }}</p>
-                                            <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="card">Pakai teks kartu</button>
-                                            <button type="button" class="font-semibold text-brand hover:underline" data-resolve-conflict="annotation">Pakai teks anotasi</button>
-                                        </div>
-                                    @endif
-                                    @if (!empty($row['status']))
-                                        <span class="badge badge-neutral">{{ $row['status'] }}</span>
-                                    @endif
-                                </div>
-                            @empty
-                                <p class="text-sm text-text-secondary">Belum ada catatan — tandai PDF untuk membuat kartu beranotasi pada permintaan.</p>
-                            @endforelse
+                                @empty
+                                    <p class="text-sm text-text-secondary">Belum ada catatan — tandai PDF untuk membuat kartu beranotasi pada permintaan.</p>
+                                @endforelse
+                            </div>
                         </div>
                     </div>
                     <script type="application/json" id="student-workspace-config">{!! json_encode($ws, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
@@ -469,31 +502,10 @@
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Ringkasan Perbaikan</p>
-                            <span class="text-xs text-text-secondary" id="review-jumlah" role="status" aria-live="polite">{{ $summaryLine ?: '0 jawaban' }}</span>
+                            <span class="text-xs text-text-secondary" id="review-jumlah" role="status" aria-live="polite">{{ $summaryLine ?: '0 tanggapan' }}</span>
                         </div>
-                        <ul class="mt-2 space-y-2" id="review-kartu-list" data-review-list>
-                            @foreach ($requiredRequests as $item)
-                                @php
-                                    $req = $item['request'];
-                                    $resp = $item['response'];
-                                    $done = $resp && !empty($resp['valid']);
-                                    $isGeneral = !empty($req['is_general']);
-                                @endphp
-                                <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">
-                                    <span class="min-w-0 text-sm">
-                                        @if ($isGeneral)
-                                            <span class="block text-xs text-text-secondary">Pesan umum dosen</span>
-                                        @endif
-                                        <span class="font-medium">{{ $req['text'] ?? '' }}</span>
-                                        @if ($resp && !empty($resp['reason']))
-                                            <span class="block text-xs text-text-secondary">Tanggapan: {{ $resp['reason'] }}</span>
-                                        @endif
-                                    </span>
-                                    <span class="badge {{ $done ? 'badge-success' : 'badge-pending' }}">{{ $done ? ($resp['status'] ?? 'Sudah') : 'Belum lengkap' }}</span>
-                                </li>
-                            @endforeach
-                        </ul>
-                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty">Belum ada tanggapan — pilih permintaan lalu tandai di PDF.</p>
+                        <div class="mt-2 space-y-2" id="review-kartu-list" data-review-list></div>
+                        <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty"></p>
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
@@ -545,7 +557,7 @@
             </div>
             <div class="summary-row">
                 <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">build</span> Jawaban</span>
-                <span class="summary-value" data-revisi-kartu>{{ $summaryLine ?: '0 jawaban' }}</span>
+                <span class="summary-value" data-revisi-kartu>{{ $summaryLine ?: '0 tanggapan' }}</span>
             </div>
             <div class="summary-row">
                 <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> File Revisi</span>
@@ -601,9 +613,6 @@
     var autoPullOnLoad = @json(!empty($autoPullOnLoad));
     var workspaceState = @json($workspaceStateJs);
 
-    function escapeHtml(value) {
-        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
     function hasFile() {
         return !!(fileInputEl && fileInputEl.files && fileInputEl.files.length > 0);
     }
@@ -650,13 +659,22 @@
         return false;
     }
     function summaryLine(summary) {
-        if (!summary) return '0 jawaban';
+        if (!summary) return '0 tanggapan';
         if (summary.mode === 'revision') {
-            return (summary.answered || 0) + ' dari ' + (summary.required || 0) + ' ditanggapi · '
-                + (summary.claims_sudah || 0) + ' Sudah · ' + (summary.claims_sebagian || 0) + ' Sebagian · '
-                + (summary.claims_belum || 0) + ' Belum';
+            if ((summary.required || 0) > 0) {
+                return (summary.answered || 0) + ' dari ' + (summary.required || 0) + ' ditanggapi';
+            }
+            return (summary.notes_count || 0) + ' tanggapan';
         }
         return (summary.notes_count || 0) + ' catatan';
+    }
+    function rowComplete(row) {
+        if (!row || typeof row !== 'object') return false;
+        var annotationId = row.anotasi_comment_id || row.komentar_comment_id;
+        if (annotationId === null || annotationId === undefined || String(annotationId).trim() === '') return false;
+        if (row.tautan_valid !== true) return false;
+        if (['basi', 'tidak_sah', 'hilang'].indexOf(row.tautan_status) !== -1) return false;
+        return String(row.perbaikan == null ? '' : row.perbaikan).trim() !== '';
     }
     function syncSummaryPanel() {
         var setText = function (sel, val) { var el = document.querySelector(sel); if (el) el.textContent = val; };
@@ -675,47 +693,25 @@
         setText('#review-file', fileName);
         var pesan = pesanInput ? pesanInput.value.trim() : '';
         setText('#review-pesan', pesan || 'Tidak ada pesan tambahan');
-        var summary = workspaceState && workspaceState.summary;
-        var line = summaryLine(summary);
+        var view = workspaceState && workspaceState.list;
+        var line = (view && view.countText) || summaryLine(workspaceState && workspaceState.summary);
         setText('#review-jumlah', line);
         setText('[data-revisi-kartu]', line);
         renderReviewList();
     }
     function renderReviewList() {
         var list = document.getElementById('review-kartu-list');
-        var rows = (workspaceState && workspaceState.rows) || [];
-        var points = (workspaceState && workspaceState.requiredItems) || [];
-        if (list && points.length) {
-            list.innerHTML = points.map(function (item) {
-                var done = !!(item.response && item.response.valid);
-                var label = done ? (item.response.status || 'Sudah') : 'Belum lengkap';
-                var general = item.isGeneral ? '<span class="block text-xs text-text-secondary">Pesan umum dosen</span>' : '';
-                var reason = item.response && item.response.reason ? '<span class="block text-xs text-text-secondary">Tanggapan: ' + escapeHtml(item.response.reason) + '</span>' : '';
-                return '<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
-                    '<span class="min-w-0 text-sm">' + general + '<span class="font-medium">' + escapeHtml(item.text) + '</span>' + reason + '</span>' +
-                    '<span class="badge ' + (done ? 'badge-success' : 'badge-pending') + '">' + escapeHtml(label) + '</span></li>';
-            }).join('');
-        } else if (list && rows.length) {
-            list.innerHTML = rows.map(function (row, i) {
-                var linked = row.tautan_valid && row.anotasi_comment_id;
-                var label = linked ? 'Anotasi hal. ' + ((row.halaman || '').replace(/[^0-9]/g, '') || '—') : 'Perlu anotasi';
-                return '<li class="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2">' +
-                    '<span class="min-w-0 text-sm"><span class="font-medium">Catatan #' + (i + 1) + '</span> · ' + escapeHtml(row.perbaikan || row.anotasi_text || '') + '</span>' +
-                    '<span class="badge ' + (linked ? 'badge-success' : 'badge-pending') + '">' + escapeHtml(label) + '</span></li>';
-            }).join('');
-        }
         var emptyEl = document.getElementById('review-kartu-empty');
-        if (emptyEl) {
-            var hasAny = points.length > 0 || rows.length > 0;
-            emptyEl.classList.toggle('hidden', hasAny);
+        var view = workspaceState && workspaceState.list;
+        if (list && view) list.innerHTML = view.html || '';
+        if (emptyEl && view) {
+            emptyEl.textContent = view.isEmpty ? (view.emptyMessage || '') : '';
+            emptyEl.classList.toggle('hidden', !view.isEmpty);
         }
         var hint = document.getElementById('kartu-hint');
         if (hint) {
             if (!draftEntryId) hint.textContent = 'Unggah file di langkah 2 untuk membuka ruang kerja tanggapan.';
-            else if (points.length) {
-                var missing = points.filter(function (i) { return !(i.response && i.response.valid); }).length;
-                hint.textContent = missing > 0 ? missing + ' dari ' + points.length + ' permintaan wajib belum ditanggapi lengkap.' : points.length + ' permintaan wajib selesai ditanggapi.';
-            } else hint.textContent = 'Tandai PDF dan tulis tanggapan; pesan umum cukup satu tanggapan beranotasi.';
+            else hint.textContent = (view && view.countText) || summaryLine(workspaceState && workspaceState.summary);
         }
         updateUploadGate();
     }
@@ -738,47 +734,106 @@
             window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
         }, 0);
     }
-    function firstMissingStatusRow() {
-        var rows = (workspaceState && workspaceState.rows) || [];
-        var valid = ['Sudah', 'Sebagian', 'Belum'];
-        for (var i = 0; i < rows.length; i++) {
-            var row = rows[i];
-            if (row && valid.indexOf(row.status) === -1) return row;
-        }
-        return null;
+    function goToRequestPanel() {
+        showStep(3);
+        var detail = { requestPanel: true, highlight: true };
+        window.setTimeout(function () {
+            window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
+        }, 0);
     }
-    function goToFirstMissingStatus() {
-        var row = firstMissingStatusRow();
-        if (!row) return;
+    function incompleteRowReason() {
+        var gate = workspaceState && workspaceState.contentGate;
+        if (gate && Array.isArray(gate.reasons)) {
+            for (var i = gate.reasons.length - 1; i >= 0; i--) {
+                if (gate.reasons[i] && gate.reasons[i].section === 'rows') return gate.reasons[i];
+            }
+        }
+        var rows = (workspaceState && workspaceState.rows) || [];
+        var missing = rows.filter(function (r) { return r && !rowComplete(r); });
+        if (!missing.length) return null;
+        return {
+            section: 'rows',
+            message: missing.length + ' tanggapan belum lengkap',
+            rowIds: missing.map(function (r) { return r.row_id; }).filter(function (id) { return id !== null && id !== undefined && id !== ''; }),
+            firstRowId: missing[0].row_id || null,
+            firstAnnotationId: missing[0].anotasi_comment_id || null,
+            firstRequestId: missing[0].review_request_id || null
+        };
+    }
+    function goToIncompleteRow() {
+        var reason = incompleteRowReason();
+        if (!reason) return;
         showStep(3);
         var detail = {
-            rowId: row.row_id || null,
-            annotationId: row.anotasi_comment_id || null,
-            review_request_id: row.review_request_id ?? null
+            rowId: reason.firstRowId || null,
+            annotationId: reason.firstAnnotationId || null,
+            review_request_id: reason.firstRequestId || null,
+            highlight: true
         };
         window.setTimeout(function () {
             window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
         }, 0);
     }
+    function workspaceContentReasons() {
+        var gate = workspaceState && workspaceState.contentGate;
+        if (gate && Array.isArray(gate.reasons)) {
+            return gate.reasons.filter(function (reason) {
+                return reason && reason.section !== 'draft' && reason.section !== 'file';
+            });
+        }
+        var reasons = [];
+        var summary = (workspaceState && workspaceState.summary) || {};
+        var rows = (workspaceState && workspaceState.rows) || [];
+        if (summary.mode === 'revision') {
+            var required = Number(summary.required || 0);
+            if (required > 0 && summary.legacy_request) {
+                if (!rows.some(function (r) { return rowComplete(r); })) {
+                    reasons.push({ section: 'requests', message: 'Tandai dan tanggapi permintaan dosen untuk melengkapi kiriman.' });
+                }
+            } else if (required > 0) {
+                var answered = Number(summary.answered || 0);
+                if (answered < required) {
+                    reasons.push({ section: 'requests', message: (required - answered) + ' permintaan wajib belum ditanggapi lengkap.', requestIds: [] });
+                }
+            } else if (!rows.some(function (r) { return rowComplete(r); })) {
+                reasons.push({ section: 'requests', message: 'Tandai dan tanggapi pesan revisi umum untuk melengkapi kiriman.' });
+            }
+        } else if (!rows.some(function (r) { return rowComplete(r); })) {
+            reasons.push({ section: 'catatan', message: 'Tandai PDF dan tulis sedikitnya satu catatan beranotasi.' });
+        }
+        var missing = rows.filter(function (r) { return r && !rowComplete(r); });
+        if (missing.length) {
+            reasons.push({
+                section: 'rows',
+                message: missing.length + ' tanggapan belum lengkap',
+                rowIds: missing.map(function (r) { return r.row_id; }).filter(function (id) { return id !== null && id !== undefined && id !== ''; }),
+                firstRowId: missing[0].row_id || null,
+                firstAnnotationId: missing[0].anotasi_comment_id || null,
+                firstRequestId: missing[0].review_request_id || null
+            });
+        }
+        return reasons;
+    }
+    function hasOpenRequestReason() {
+        var gate = workspaceState && workspaceState.contentGate;
+        var reasons = gate && Array.isArray(gate.reasons)
+            ? gate.reasons
+            : workspaceContentReasons();
+        return reasons.some(function (reason) {
+            return reason && reason.section === 'requests'
+                && !(Array.isArray(reason.requestIds) && reason.requestIds.length > 0);
+        });
+    }
     function updateUploadGate() {
         var reasons = [];
-        if (!fileValid()) reasons.push('unggah file jawaban di langkah 2');
-        var points = (workspaceState && workspaceState.requiredItems) || [];
-        var missing = points.filter(function (i) { return !(i.response && i.response.valid); });
-        var requestReason = (points.length > 0 && missing.length > 0)
-            ? missing.length + ' permintaan wajib belum ditanggapi' : '';
-        if (requestReason) reasons.push(requestReason);
-        var rows = (workspaceState && workspaceState.rows) || [];
-        if (points.length === 0) {
-            var hasNote = rows.some(function (r) { return (r.perbaikan || r.anotasi_text || '').trim() !== '' && r.tautan_valid !== false; });
-            if (!hasNote) reasons.push('tandai PDF dan tulis tanggapan beranotasi');
+        if (!fileValid()) reasons.push({ section: 'file', message: 'unggah file jawaban di langkah 2' });
+        if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) {
+            reasons.push({ section: 'draft', message: 'tunggu perubahan terakhir tersimpan' });
         }
-        var validStatuses = ['Sudah', 'Sebagian', 'Belum'];
-        var missingStatusRows = rows.filter(function (r) { return r && validStatuses.indexOf(r.status) === -1; });
-        var statusReason = missingStatusRows.length > 0 ? missingStatusRows.length + ' tanggapan belum diberi status' : '';
-        if (statusReason) reasons.push(statusReason);
-        if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) reasons.push('tunggu perubahan terakhir tersimpan');
-        if (workspaceState && workspaceState.localDirty) reasons.push('simpan atau batalkan perubahan yang belum tersimpan');
+        if (workspaceState && workspaceState.localDirty) {
+            reasons.push({ section: 'draft', message: 'simpan atau batalkan perubahan yang belum tersimpan' });
+        }
+        reasons = reasons.concat(workspaceContentReasons());
         var kirim = document.getElementById('btn-kirim');
         if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
         var hint = document.getElementById('kirim-hint');
@@ -793,39 +848,49 @@
         hint.classList.remove('hidden');
         hint.appendChild(document.createTextNode('Belum bisa dikirim — '));
         var first = true;
-        reasons.forEach(function (text) {
+        reasons.forEach(function (reason) {
             if (!first) hint.appendChild(document.createTextNode(' + '));
             first = false;
-            if (requestReason && text === requestReason) {
+            var requestIds = Array.isArray(reason.requestIds) ? reason.requestIds : [];
+            var openRequestPanel = reason.section === 'requests' && requestIds.length === 0;
+            var gotoMissingRequest = reason.section === 'requests'
+                && requestIds.length > 0 && !!firstMissingRequestItem();
+            if (openRequestPanel || gotoMissingRequest) {
                 var requestBtn = document.createElement('button');
                 requestBtn.type = 'button';
                 requestBtn.setAttribute('data-goto-missing-request', '');
                 requestBtn.className = 'font-semibold underline';
-                requestBtn.textContent = text;
+                requestBtn.textContent = reason.message;
                 requestBtn.addEventListener('click', function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    goToFirstMissingRequest();
+                    if (openRequestPanel) goToRequestPanel();
+                    else goToFirstMissingRequest();
                 });
                 hint.appendChild(requestBtn);
-            } else if (statusReason && text === statusReason) {
-                var statusBtn = document.createElement('button');
-                statusBtn.type = 'button';
-                statusBtn.setAttribute('data-goto-missing-status', '');
-                statusBtn.className = 'font-semibold underline';
-                statusBtn.textContent = text;
-                statusBtn.addEventListener('click', function (event) {
+            } else if (reason.section === 'rows') {
+                var rowBtn = document.createElement('button');
+                rowBtn.type = 'button';
+                rowBtn.setAttribute('data-goto-missing-row', '');
+                rowBtn.className = 'font-semibold underline';
+                rowBtn.textContent = reason.message;
+                rowBtn.addEventListener('click', function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    goToFirstMissingStatus();
+                    goToIncompleteRow();
                 });
-                hint.appendChild(statusBtn);
+                hint.appendChild(rowBtn);
             } else {
-                hint.appendChild(document.createTextNode(text));
+                hint.appendChild(document.createTextNode(reason.message));
             }
         });
         hint.appendChild(document.createTextNode('.'));
-        var clickable = !!(requestReason || statusReason);
+        var clickable = reasons.some(function (reason) {
+            if (reason.section === 'rows') return true;
+            if (reason.section !== 'requests') return false;
+            var ids = Array.isArray(reason.requestIds) ? reason.requestIds : [];
+            return ids.length === 0 || !!firstMissingRequestItem();
+        });
         hint.setAttribute('data-clickable', clickable ? '1' : '0');
         hint.style.cursor = clickable ? 'pointer' : '';
     }
@@ -1045,11 +1110,12 @@
     if (kirimHintEl) {
         kirimHintEl.addEventListener('click', function (event) {
             var target = event.target;
-            if (target && target.closest && target.closest('[data-goto-missing-status]')) return;
+            if (target && target.closest && target.closest('[data-goto-missing-row]')) return;
             if (target && target.closest && target.closest('[data-goto-missing-request]')) return;
             if (kirimHintEl.getAttribute('data-clickable') === '1') {
                 if (firstMissingRequestItem()) goToFirstMissingRequest();
-                else goToFirstMissingStatus();
+                else if (hasOpenRequestReason()) goToRequestPanel();
+                else goToIncompleteRow();
             }
         });
     }

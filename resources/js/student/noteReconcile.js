@@ -43,7 +43,7 @@ export function rowSavedAfterReload(rows, expectedRow) {
   const list = Array.isArray(rows) ? rows : [];
   const found = list.find((row) => row && rowMatches(row, expectedRow));
   if (!found) return false;
-  const fields = ['perbaikan', 'status', 'point_id', 'review_request_id', 'anotasi_comment_id'];
+  const fields = ['perbaikan', 'point_id', 'review_request_id', 'anotasi_comment_id'];
   for (const field of fields) {
     if (!Object.prototype.hasOwnProperty.call(expectedRow, field)) continue;
     const left = found[field] == null ? null : String(found[field]);
