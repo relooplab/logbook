@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -216,4 +217,22 @@ test('computeRenderSize: devicePixelRatio pecahan diikuti dan masukan tidak waja
   assert.ok(tanpaLebar.pixelWidth >= 1);
   assert.ok(tanpaLebar.pixelHeight >= 1);
   assert.ok(tanpaLebar.scale > 0);
+});
+
+test('pdfPreview tidak menebak halaman dari byte mentah PDF', () => {
+  const source = readFileSync(
+    new URL('../../resources/js/finalization/pdfPreview.js', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(source, /\bisObjectPage\b/);
+  assert.doesNotMatch(source, /bytes\.indexOf/);
+  assert.doesNotMatch(source, /TextDecoder\(['"]latin1['"]\)/);
+});
+
+test('pdfPreview mengambil halaman 1 sekali saja saat memuat dokumen', () => {
+  const source = readFileSync(
+    new URL('../../resources/js/finalization/pdfPreview.js', import.meta.url),
+    'utf8',
+  );
+  assert.equal((source.match(/\.getPage\(1\)/g) || []).length, 1);
 });

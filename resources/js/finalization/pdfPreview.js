@@ -50,40 +50,6 @@ function isRenderingCancelled(error) {
   );
 }
 
-// pdf.js menganggap objek apa pun tanpa /Kids sebagai halaman. Pastikan objek
-// halaman pertama memang halaman, bukan objek lain pada PDF yang rusak.
-function isObjectPage(bytes, page) {
-  const ref = page && page.ref;
-  if (!ref || !bytes || !bytes.length) return true;
-
-  const header = new TextEncoder().encode(`${ref.num} ${ref.gen ?? 0} obj`);
-  let found = -1;
-  let from = 0;
-  while (from <= bytes.length - header.length) {
-    const index = bytes.indexOf(header[0], from);
-    if (index < 0 || index > bytes.length - header.length) break;
-    let match = true;
-    for (let offset = 1; offset < header.length; offset += 1) {
-      if (bytes[index + offset] !== header[offset]) {
-        match = false;
-        break;
-      }
-    }
-    if (match) {
-      found = index;
-      break;
-    }
-    from = index + 1;
-  }
-  if (found < 0) return true;
-
-  const snippet = bytes.subarray(found, Math.min(bytes.length, found + 4096));
-  const text = new TextDecoder('latin1').decode(snippet);
-  const typeMatch = text.match(/\/Type\s*\/([A-Za-z0-9]+)/);
-  if (!typeMatch) return true;
-  return typeMatch[1] === 'Page';
-}
-
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -699,16 +665,6 @@ export function initPdfPreviews(root) {
         return;
       }
       if (state.pendingTask === loadingTask) state.pendingTask = null;
-
-      try {
-        const firstPage = await documentProxy.getPage(1);
-        if (!isObjectPage(fetched.bytes, firstPage)) {
-          throw makePdfError('corrupt');
-        }
-      } catch (error) {
-        destroyTask(loadingTask);
-        throw error;
-      }
       if (!isCurrent(state) || state.run !== run) {
         destroyTask(loadingTask);
         return;
