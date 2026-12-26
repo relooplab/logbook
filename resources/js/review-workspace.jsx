@@ -175,26 +175,68 @@ function elementVisibleInDom(element) {
   return true;
 }
 
-function threadCardVisible(key) {
+function threadCardVisible(key, root = null) {
   if (typeof document === 'undefined' || key == null) return false;
-  const cards = document.querySelectorAll('[data-utas]');
+  const scope = root || document;
+  if (root && !elementVisibleInDom(root)) return false;
+  const cards = scope.querySelectorAll('[data-utas]');
   for (const card of cards) {
     if (card.getAttribute('data-utas') === String(key)) return elementVisibleInDom(card);
   }
   return false;
 }
 
-function failureMessageVisible(failure) {
-  if (!failure || typeof document === 'undefined') return false;
-  const scope = failure.scope;
-  if (scope && scope.type === 'card') return threadCardVisible(scope.key);
-  if (scope && scope.type === 'form') {
-    return elementVisibleInDom(document.querySelector('[data-room-stage]'));
+function currentThreadPanel() {
+  return typeof document === 'undefined' ? null : document.querySelector('[data-utas-panel]');
+}
+
+function cardFailureScope(key) {
+  return { type: 'card', key: key ?? null, panel: currentThreadPanel() };
+}
+
+function undoFailureScope(key) {
+  const active = typeof document !== 'undefined' && document.activeElement
+    && document.activeElement.nodeType === 1
+    ? document.activeElement
+    : null;
+  const noticeButton = active && typeof active.closest === 'function'
+    ? active.closest('[data-utas-urung]')
+    : null;
+  if (noticeButton) {
+    return {
+      type: 'notice',
+      key: key ?? null,
+      panel: noticeButton.closest('[data-utas-panel]'),
+      notice: noticeButton.closest('.review-threads__notice') || noticeButton.parentElement,
+    };
   }
-  if (scope && scope.type === 'note') {
+  return cardFailureScope(key);
+}
+
+function formFailureScope(kind) {
+  return { type: 'form', kind };
+}
+
+function failureMessageVisible(failureOrScope) {
+  const scope = failureOrScope && failureOrScope.scope ? failureOrScope.scope : failureOrScope;
+  if (!scope || typeof document === 'undefined') return false;
+  if (scope.type === 'card') {
+    if (!elementVisibleInDom(scope.panel)) return false;
+    return threadCardVisible(scope.key, scope.panel);
+  }
+  if (scope.type === 'notice') {
+    return elementVisibleInDom(scope.panel) && elementVisibleInDom(scope.notice);
+  }
+  if (scope.type === 'note') {
     return elementVisibleInDom(document.querySelector('[data-review-notes]'));
   }
-  if (scope && scope.type === 'blocked') {
+  if (scope.type === 'form') {
+    const selector = scope.kind === 'newPoint'
+      ? '[data-new-point-panel]'
+      : '[data-saved-annotation-notice]';
+    return elementVisibleInDom(document.querySelector(selector));
+  }
+  if (scope.type === 'blocked') {
     return elementVisibleInDom(document.querySelector('[role="dialog"][aria-label="Persetujuan diblokir"]'));
   }
   return false;
@@ -511,6 +553,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const decisionBusyRef = useRef(false);
   const newPointBusyRef = useRef(false);
   const savedAnnotationBusyRef = useRef(false);
+
+  // Satu cara menentukan tujuan galat simpan: wadah asal bila masih tampil,
+  // selain itu decisionError.
+  const reportSaveFailure = useCallback((scope, message, setLocal = null) => {
+    if (failureMessageVisible(scope)) {
+      setDecisionError(null);
+      if (setLocal) setLocal(message);
+      return true;
+    }
+    if (setLocal) setLocal(null);
+    if (message) setDecisionError(message);
+    return false;
+  }, []);
 
   const onAnnotationDirtyChange = useCallback((dirty) => {
     const next = dirty === true;
@@ -870,8 +925,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return next;
   }, []);
 
-  const waitForAssessmentQueue = useCallback(async () => {
-    const serialBefore = assessFailureSerialRef.current;
+  const waitForAssessmentQueue = useCallback(async (serialBefore = assessFailureSerialRef.current) => {
     for (;;) {
       const pending = assessQueueRef.current;
       try {
@@ -906,8 +960,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   const prepareDecision = useCallback(async () => {
+    const serialBefore = assessFailureSerialRef.current;
     await waitForAnnotationSave();
-    const failure = await waitForAssessmentQueue();
+    const failure = await waitForAssessmentQueue(serialBefore);
     if (failure) return { ok: false, failure };
     const projection = await refreshProjection();
     if (!projection) return { ok: false, message: 'Gagal memuat data terbaru. Coba lagi.' };
@@ -1005,6 +1060,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const assessThread = useCallback((thread, decision, note) => {
     const target = thread && typeof thread.target === 'object' && thread.target ? thread.target : null;
     const sentNote = note == null ? null : String(note).trim();
+    const failureScope = cardFailureScope(thread?.key);
     return runAssessmentMutation({
       request: (token) => {
         if (!target) return { skipResult: { ok: false, message: 'Tanggapan ini tidak dapat dinilai.' } };
@@ -1030,7 +1086,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       fallbackError: 'Gagal menyimpan balasan.',
       conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
       networkMessage: 'Koneksi terputus. Coba lagi.',
-      failureScope: { type: 'card', key: thread?.key ?? null },
+      failureScope,
       onResult: (result) => {
         if (result.ok) {
           if (thread?.key != null && (decision === 'perlu_perbaikan' || decision === 'catatan')) {
@@ -1038,54 +1094,49 @@ function ReviewWorkspaceApp({ initialConfig }) {
           }
           if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
         } else if (!result.conflict) {
-          if (threadCardVisible(thread?.key)) {
-            setDecisionError(null);
-          } else if (result.message) {
-            setDecisionError(result.message);
-          }
+          reportSaveFailure(failureScope, result.message);
         }
         return result;
       },
     });
-  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess]);
+  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess, reportSaveFailure]);
 
-  const undoThread = useCallback((thread) => runAssessmentMutation({
-    request: (token) => {
-      const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
-      const pointId = latest ? latest.point_id : thread?.point_id;
-      if (pointId == null) return { skipResult: { ok: false, message: 'Penilaian belum tersimpan.' } };
-      return {
-        url: urls.assessmentsDestroy,
-        method: 'DELETE',
-        body: {
-          point_id: Number(pointId),
-          review_token: token,
-        },
-        intent: {
-          kind: 'undo',
-          key: thread?.key ?? latest?.key ?? null,
-          target: latest?.target ?? thread?.target ?? null,
-          pointId: Number(pointId),
-        },
-      };
-    },
-    fallbackError: 'Gagal membatalkan penilaian.',
-    conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
-    networkMessage: 'Koneksi terputus. Coba lagi.',
-    failureScope: { type: 'card', key: thread?.key ?? null },
-    onResult: (result) => {
-      if (result.ok) {
-        if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-      } else if (!result.conflict) {
-        if (threadCardVisible(thread?.key)) {
-          setDecisionError(null);
-        } else if (result.message) {
-          setDecisionError(result.message);
+  const undoThread = useCallback((thread) => {
+    const failureScope = undoFailureScope(thread?.key);
+    return runAssessmentMutation({
+      request: (token) => {
+        const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
+        const pointId = latest ? latest.point_id : thread?.point_id;
+        if (pointId == null) return { skipResult: { ok: false, message: 'Penilaian belum tersimpan.' } };
+        return {
+          url: urls.assessmentsDestroy,
+          method: 'DELETE',
+          body: {
+            point_id: Number(pointId),
+            review_token: token,
+          },
+          intent: {
+            kind: 'undo',
+            key: thread?.key ?? latest?.key ?? null,
+            target: latest?.target ?? thread?.target ?? null,
+            pointId: Number(pointId),
+          },
+        };
+      },
+      fallbackError: 'Gagal membatalkan penilaian.',
+      conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+      networkMessage: 'Koneksi terputus. Coba lagi.',
+      failureScope,
+      onResult: (result) => {
+        if (result.ok) {
+          if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+        } else if (!result.conflict) {
+          reportSaveFailure(failureScope, result.message);
         }
-      }
-      return result;
-    },
-  }), [runAssessmentMutation, urls.assessmentsDestroy]);
+        return result;
+      },
+    });
+  }, [runAssessmentMutation, urls.assessmentsDestroy, reportSaveFailure]);
 
   // --------------------------------------------------------------- anotasi -> poin baru
   const createReviewAnnotation = useCallback((selection, commentText) => {
@@ -1155,6 +1206,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setSavedAnnotationBusy(true);
     setSavedAnnotationError(null);
     setProjectionNotice(null);
+    const failureScope = formFailureScope('savedAnnotation');
     let ok = false;
     try {
       const result = await runAssessmentMutation({
@@ -1171,12 +1223,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal menyimpan catatan.',
         conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
-        failureScope: { type: 'form' },
+        failureScope,
         onResult: (outcome) => {
           if (outcome.conflict) {
             setSavedAnnotationError(outcome.message);
           } else if (!outcome.ok) {
-            setSavedAnnotationError(outcome.message || 'Gagal menyimpan catatan.');
+            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan catatan.', setSavedAnnotationError);
           } else {
             setNewPoint({ decision: 'perlu_perbaikan', note: '' });
             if (!outcome.projection) {
@@ -1195,7 +1247,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setSavedAnnotationBusy(false);
     }
     return ok;
-  }, [urls.assessments, runAssessmentMutation]);
+  }, [urls.assessments, runAssessmentMutation, reportSaveFailure]);
 
   const toggleAnnotationNoteState = useCallback(async (annotation, targetState) => {
     if (!annotation?.id || !urls.assessments) return false;
@@ -1207,6 +1259,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setNoteStateBusyId(annotation.id);
     setCommentActionError(null);
     setProjectionNotice(null);
+    const failureScope = { type: 'note' };
     let ok = false;
     try {
       const result = await runAssessmentMutation({
@@ -1223,13 +1276,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal mengubah keadaan catatan.',
         conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
-        failureScope: { type: 'note' },
+        failureScope,
         onResult: (outcome) => {
           if (outcome.ok) {
             setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
             if (!outcome.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
           } else if (!outcome.conflict) {
-            setCommentActionError(outcome.message || 'Gagal mengubah keadaan catatan.');
+            reportSaveFailure(failureScope, outcome.message || 'Gagal mengubah keadaan catatan.', setCommentActionError);
           }
           return outcome;
         },
@@ -1239,7 +1292,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setNoteStateBusyId(null);
     }
     return ok;
-  }, [urls.assessments, runAssessmentMutation]);
+  }, [urls.assessments, runAssessmentMutation, reportSaveFailure]);
 
   const saveNewPoint = useCallback(async () => {
     if (!pendingAnnotation || newPointBusyRef.current) return;
@@ -1253,6 +1306,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     newPointBusyRef.current = true;
     setNewPointBusy(true);
     setNewPointError(null);
+    const failureScope = formFailureScope('newPoint');
     try {
       await runAssessmentMutation({
         request: (token) => ({
@@ -1272,12 +1326,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
         }),
         fallbackError: 'Gagal menyimpan permintaan baru.',
         conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
-        failureScope: { type: 'form' },
+        failureScope,
         onResult: (outcome) => {
           if (outcome.conflict) {
             setNewPointError(outcome.message);
           } else if (!outcome.ok) {
-            setNewPointError(outcome.message || 'Gagal menyimpan permintaan baru.');
+            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan permintaan baru.', setNewPointError);
           } else if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
             setPendingAnnotation(null);
             setNewPoint({ decision: 'perlu_perbaikan', note: '' });
@@ -1289,7 +1343,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       newPointBusyRef.current = false;
       setNewPointBusy(false);
     }
-  }, [pendingAnnotation, newPoint, urls.assessments, runAssessmentMutation]);
+  }, [pendingAnnotation, newPoint, urls.assessments, runAssessmentMutation, reportSaveFailure]);
 
   // --------------------------------------------------------------- keputusan
   const finishSuccess = useCallback((outcome) => {
@@ -1460,10 +1514,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
           const message = ready.failure.message || 'Gagal menyimpan penilaian. Coba lagi.';
           if (ready.failure.conflict) {
             setDecisionError(message);
-          } else if (failureMessageVisible(ready.failure)) {
-            setDecisionError(null);
           } else {
-            setDecisionError(message);
+            reportSaveFailure(ready.failure.scope, message);
           }
         } else {
           setDecisionError(ready.message || 'Gagal memuat data terbaru. Coba lagi.');
@@ -1476,7 +1528,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       approvePreparingRef.current = false;
       setApprovePreparing(false);
     }
-  }, [prepareDecision, clearDecisionTrigger]);
+  }, [prepareDecision, clearDecisionTrigger, reportSaveFailure]);
 
   const applyApprovePlan = useCallback((fresh) => {
     const plan = approveStartPlan(fresh);
@@ -2430,6 +2482,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       prev && prev.type === 'blocked' ? { ...prev, error: message } : prev
     ));
     setDialog((prev) => (prev && prev.type === 'blocked' ? { ...prev, error: null } : prev));
+    const failureScope = { type: 'blocked' };
     return runAssessmentMutation({
       request: (token) => ({
         url: urls.assessmentsDestroy,
@@ -2443,15 +2496,21 @@ function ReviewWorkspaceApp({ initialConfig }) {
       fallbackError: 'Gagal membatalkan permintaan.',
       conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
       networkMessage: 'Koneksi terputus. Coba lagi.',
-      failureScope: { type: 'blocked' },
+      failureScope,
       onResult: (result) => {
         if (!result.ok) {
-          setBlockedError(result.message || 'Gagal membatalkan permintaan.');
+          if (result.conflict) {
+            setBlockedError(result.message || 'Gagal membatalkan permintaan.');
+          } else {
+            reportSaveFailure(failureScope, result.message || 'Gagal membatalkan permintaan.', setBlockedError);
+          }
           return result;
         }
         const projection = result.projection;
         if (!projection) {
-          if (!result.reconciled) setBlockedError(PROJECTION_RELOAD_MESSAGE);
+          if (!result.reconciled) {
+            reportSaveFailure(failureScope, PROJECTION_RELOAD_MESSAGE, setBlockedError);
+          }
           return result;
         }
         const remaining = Array.isArray(projection.review?.blocking_point_ids)
@@ -2470,7 +2529,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       blockingBusyRef.current = false;
       setBlockingCancelBusy(null);
     });
-  }, [runAssessmentMutation, urls.assessmentsDestroy]);
+  }, [runAssessmentMutation, urls.assessmentsDestroy, reportSaveFailure]);
 
   // Sorot versi mana pun yang terlihat ke lokasi bukti miliknya sendiri.
   // Menunggu viewer + halaman + layout siap; intent usang dibatalkan.
