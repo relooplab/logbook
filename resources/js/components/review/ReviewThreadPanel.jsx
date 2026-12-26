@@ -68,9 +68,23 @@ export default function ReviewThreadPanel({
   const timersRef = useRef([]);
   const activeCleanupsRef = useRef(new Set());
   const typingAtRef = useRef({});
+  const noticeRef = useRef(null);
+  const noticeSeqRef = useRef(0);
+  const noticeUndoRef = useRef(null);
+  const menuInitialFocusRef = useRef(0);
 
   threadsRef.current = list;
   draftsRef.current = drafts || {};
+
+  const applyNotice = (updater) => {
+    const prev = noticeRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    if (next === prev) return prev;
+    noticeRef.current = next;
+    noticeSeqRef.current += 1;
+    if (mountedRef.current) setNotice(next);
+    return next;
+  };
 
   const scheduleCheck = (fn, attempts = 20) => {
     const run = (left) => {
@@ -247,28 +261,36 @@ export default function ReviewThreadPanel({
         delete next[key];
         return next;
       });
-      if (!options.keepNotice) setNotice(null);
+    }
+    if (!options.keepNotice && !noticeUndoRef.current) {
+      applyNotice(null);
     }
     return true;
   };
 
   const runSave = async (key, actionFn, options = {}) => {
-    if (!beginSave(key, { keepNotice: Boolean(options.fromNotice) })) return;
+    if (!beginSave(key, { keepNotice: Boolean(options.fromNotice), fromNotice: Boolean(options.fromNotice) })) return;
+    const undoToken = options.fromNotice ? {} : null;
+    if (undoToken) noticeUndoRef.current = undoToken;
+    const startNoticeSeq = noticeSeqRef.current;
     const startTime = Date.now();
     const nextCandidate = options.focus === 'next'
       ? nextAssessableKey(threadsRef.current, key)
       : null;
 
     let moved = false;
+    let movedAny = false;
     const onFocusIn = (event) => {
       const target = isElement(event.target) ? event.target : null;
       if (!target || target === document.body || target === document.documentElement) return;
+      movedAny = true;
       const card = target.closest('[data-utas]');
       const cardKey = card ? card.getAttribute('data-utas') : null;
       if (cardKey !== String(key)) moved = true;
     };
     const onPointerDown = (event) => {
       const target = isElement(event.target) ? event.target : null;
+      movedAny = true;
       const card = target ? target.closest('[data-utas]') : null;
       const cardKey = card ? card.getAttribute('data-utas') : null;
       if (cardKey !== String(key)) moved = true;
@@ -285,11 +307,13 @@ export default function ReviewThreadPanel({
     const failSave = (message) => {
       revertOptimistic(key);
       if (options.fromNotice) {
-        setNotice((prev) => (prev ? { ...prev, error: message } : prev));
-        focusNoticeUndo();
+        applyNotice((prev) => (prev
+          ? { ...prev, error: message, errorSeq: noticeSeqRef.current + 1 }
+          : prev));
+        if (!movedAny) focusNoticeUndo();
       } else {
         setErrors((prev) => ({ ...prev, [key]: message }));
-        if (options.focus === 'menu' && !moved) focusMenuTrigger(key);
+        if (options.focus === 'menu' && !movedAny) focusMenuTrigger(key);
       }
     };
 
@@ -321,25 +345,39 @@ export default function ReviewThreadPanel({
 
       revertOptimistic(key);
       clearError(key);
-      if (options.notice) {
-        const nextNotice = { message: options.notice };
-        if (options.undo) nextNotice.undoKey = key;
-        setNotice(nextNotice);
+      if (options.fromNotice) {
+        applyNotice({ message: options.notice });
+      } else if (options.notice) {
+        const currentNotice = noticeRef.current;
+        const errorAfterStart = Boolean(
+          currentNotice
+          && currentNotice.error
+          && typeof currentNotice.errorSeq === 'number'
+          && currentNotice.errorSeq > startNoticeSeq,
+        );
+        if (!noticeUndoRef.current && !errorAfterStart) {
+          const nextNotice = { message: options.notice };
+          if (options.undo) nextNotice.undoKey = key;
+          applyNotice(nextNotice);
+        }
       }
 
       const typedDuringWait = (typingAtRef.current[key] || 0) > startTime;
       const stillOnCard = !moved && !typedDuringWait;
-      if (stillOnCard) {
+      if (options.focus === 'menu') {
+        if (!movedAny && !typedDuringWait) focusMenuTrigger(key);
+      } else if (stillOnCard) {
         if (options.focus === 'next') {
           scheduleCheck(() => focusNextOrButton(nextCandidate));
         } else if (options.focus === 'card') {
           scheduleCheck(() => focusCardControl(key));
-        } else if (options.focus === 'menu') {
-          focusMenuTrigger(key);
         }
       }
     } finally {
       cleanupListeners();
+      if (undoToken && noticeUndoRef.current === undoToken) {
+        noticeUndoRef.current = null;
+      }
       setBusyState(key, false);
     }
   };
@@ -442,8 +480,9 @@ export default function ReviewThreadPanel({
   };
 
   const handleUndoFromNotice = () => {
-    if (!notice?.undoKey || locked) return;
-    const key = notice.undoKey;
+    const currentNotice = noticeRef.current;
+    if (!currentNotice?.undoKey || locked) return;
+    const key = currentNotice.undoKey;
     if (busyRef.current.has(key)) return;
     const thread = (threadsRef.current || []).find((t) => t && t.key === key);
     if (!thread) return;
@@ -455,8 +494,9 @@ export default function ReviewThreadPanel({
     });
   };
 
-  const openMenu = (key) => {
+  const openMenu = (key, initialIndex = 0) => {
     if (locked || busyRef.current.has(key)) return;
+    menuInitialFocusRef.current = initialIndex;
     setMenuOpenKey(key);
   };
 
@@ -478,7 +518,7 @@ export default function ReviewThreadPanel({
     if (menuOpenKey === key) {
       setMenuOpenKey(null);
     } else {
-      setMenuOpenKey(key);
+      openMenu(key, 0);
     }
   };
 
@@ -508,16 +548,18 @@ export default function ReviewThreadPanel({
       event.preventDefault();
       event.stopPropagation();
       if (menuOpenKey !== key) {
-        openMenu(key);
+        openMenu(key, 0);
+      } else {
+        focusMenuItem(0);
       }
-      focusMenuItem(0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       event.stopPropagation();
       if (menuOpenKey !== key) {
-        openMenu(key);
+        openMenu(key, -1);
+      } else {
+        focusMenuItem(-1);
       }
-      focusMenuItem(-1);
     }
   };
 
@@ -568,11 +610,14 @@ export default function ReviewThreadPanel({
 
   useEffect(() => {
     if (!menuOpenKey) return;
+    const initialIndex = menuInitialFocusRef.current;
+    menuInitialFocusRef.current = 0;
     scheduleCheck(() => {
       const items = menuItems();
       if (items.length === 0) return false;
-      items[0].focus();
-      return document.activeElement === items[0];
+      const item = items[(initialIndex + items.length) % items.length];
+      item.focus();
+      return document.activeElement === item;
     });
     const onDocPointerDown = (event) => {
       const target = isElement(event.target) ? event.target : null;
