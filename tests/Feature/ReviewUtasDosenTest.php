@@ -1487,4 +1487,195 @@ class ReviewUtasDosenTest extends TestCase
         $this->assertNull($item['responses'][0]['annotation_id']);
         $this->assertSame($storedBefore, $entry->fresh()->riwayat_perbaikan);
     }
+
+    // ------------------------------------------------------------ Revisi 2: F1/F2 identitas riwayat
+
+    public function test_riwayat_dua_jawaban_berteks_sama_halaman_berbeda_dan_putaran_ketiga(): void
+    {
+        $parent = $this->makeLegacyParent('  Perbaiki pembahasan hasil pengujian.  ');
+        [$r1, $anns] = $this->makeRevision($parent, [
+            ['text' => 'Sudah diperbaiki.', 'page' => 2],
+            ['text' => 'Sudah diperbaiki.', 'page' => 5],
+        ]);
+
+        $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Lengkapi pembahasan.',
+            'source_comment_id' => $anns[0]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
+        $this->requestRevisi($r1, $this->dosen, 'Silakan lengkapi pembahasan.')->assertOk();
+        $request1 = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->firstOrFail();
+
+        [$r2] = $this->makeRevision($r1, [
+            ['text' => 'Jawaban putaran kedua.', 'page' => 4],
+        ], function (array $row) use ($request1) {
+            $row['point_id'] = (int) $request1->point_id;
+            $row['review_request_id'] = (int) $request1->id;
+
+            return $row;
+        });
+
+        $cardR2 = $this->cardByKind($this->project($r2, $this->dosen), 'permintaan');
+        $historyR2 = $cardR2['history'];
+        $textsR2 = array_column($historyR2, 'text');
+        $this->assertSame(['Sudah diperbaiki.', 'Sudah diperbaiki.'], $textsR2);
+        $this->assertSame(['role', 'text', 'at', 'entry_id'], array_keys($historyR2[0]));
+        $this->assertSame(['role', 'text', 'at', 'entry_id'], array_keys($historyR2[1]));
+        $this->assertSame((int) $r1->id, (int) $historyR2[0]['entry_id']);
+        $this->assertSame((int) $r1->id, (int) $historyR2[1]['entry_id']);
+
+        $this->assess($r2, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Tambahkan detail pembahasan.',
+            'review_request_id' => $request1->id,
+        ], $this->freshToken($r2, $this->dosen))->assertOk();
+        $this->requestRevisi($r2, $this->dosen, 'Silakan lengkapi pembahasan putaran kedua.')->assertOk();
+        $request2 = LogbookReviewRequest::where('logbook_entry_id', $r2->id)->firstOrFail();
+
+        [$r3] = $this->makeRevision($r2, [
+            ['text' => 'Jawaban putaran ketiga.', 'page' => 6],
+        ], function (array $row) use ($request2) {
+            $row['point_id'] = (int) $request2->point_id;
+            $row['review_request_id'] = (int) $request2->id;
+
+            return $row;
+        });
+
+        $cardR3 = $this->cardByKind($this->project($r3, $this->dosen), 'permintaan');
+        $this->assertSame([
+            'Sudah diperbaiki.',
+            'Sudah diperbaiki.',
+            'Perbaiki pembahasan hasil pengujian.',
+            'Jawaban putaran kedua.',
+        ], array_column($cardR3['history'], 'text'));
+        foreach ($cardR3['history'] as $item) {
+            $this->assertSame(['role', 'text', 'at', 'entry_id'], array_keys($item));
+        }
+    }
+
+    public function test_riwayat_dua_permintaan_berteks_sama_pada_satu_poin_tetap_dua(): void
+    {
+        $parent = $this->makeLegacyParent('Perbaiki pembahasan hasil pengujian.');
+        [$r1, $anns] = $this->makeRevision($parent, [
+            ['text' => 'Jawaban pertama.', 'page' => 2],
+        ]);
+
+        $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Lengkapi pembahasan.',
+            'source_comment_id' => $anns[0]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
+        $this->requestRevisi($r1, $this->dosen, 'Silakan lengkapi pembahasan.')->assertOk();
+        $request1 = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->firstOrFail();
+
+        $attrs = $request1->getAttributes();
+        unset($attrs['id'], $attrs['created_at'], $attrs['updated_at']);
+        $attrs['status'] = LogbookReviewRequest::STATUS_ACCEPTED;
+        $attrs['cycle'] = (int) $request1->cycle + 1;
+        $request1b = LogbookReviewRequest::create($attrs);
+        $this->assertNotSame((int) $request1->id, (int) $request1b->id);
+        $this->assertSame((int) $request1->point_id, (int) $request1b->point_id);
+        $this->assertSame((int) $request1->logbook_entry_id, (int) $request1b->logbook_entry_id);
+        $this->assertSame((string) $request1->text_snapshot, (string) $request1b->text_snapshot);
+        $this->assertEquals($request1->published_at, $request1b->published_at);
+
+        [$r2] = $this->makeRevision($r1, [
+            ['text' => 'Jawaban putaran kedua.', 'page' => 4],
+        ], function (array $row) use ($request1) {
+            $row['point_id'] = (int) $request1->point_id;
+            $row['review_request_id'] = (int) $request1->id;
+
+            return $row;
+        });
+
+        $this->assess($r2, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Tambahkan detail pembahasan.',
+            'review_request_id' => $request1->id,
+        ], $this->freshToken($r2, $this->dosen))->assertOk();
+        $this->requestRevisi($r2, $this->dosen, 'Silakan lengkapi pembahasan putaran kedua.')->assertOk();
+        $request2 = LogbookReviewRequest::where('logbook_entry_id', $r2->id)->firstOrFail();
+
+        [$r3] = $this->makeRevision($r2, [
+            ['text' => 'Jawaban putaran ketiga.', 'page' => 6],
+        ], function (array $row) use ($request2) {
+            $row['point_id'] = (int) $request2->point_id;
+            $row['review_request_id'] = (int) $request2->id;
+
+            return $row;
+        });
+
+        $card = $this->cardByKind($this->project($r3, $this->dosen), 'permintaan');
+        $this->assertSame([
+            'Jawaban pertama.',
+            'Perbaiki pembahasan hasil pengujian.',
+            'Perbaiki pembahasan hasil pengujian.',
+            'Jawaban putaran kedua.',
+        ], array_column($card['history'], 'text'));
+    }
+
+    public function test_riwayat_menolak_baris_bertentangan_point_dan_permintaan(): void
+    {
+        $parent = $this->makeLegacyParent('Perbaiki pembahasan hasil pengujian.');
+        [$r1, $anns] = $this->makeRevision($parent, [
+            ['text' => 'Jawaban sah pertama.', 'page' => 2],
+        ]);
+
+        $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Lengkapi pembahasan.',
+            'source_comment_id' => $anns[0]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
+        $point = LogbookReviewPoint::where('source_comment_id', $anns[0]['id'])->firstOrFail();
+        $this->requestRevisi($r1, $this->dosen, 'Silakan lengkapi pembahasan.')->assertOk();
+        $request = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->firstOrFail();
+
+        $rows = $r1->fresh()->riwayat_perbaikan;
+        $rows[] = [
+            'row_id' => 'konflik-poin-cocok',
+            'perbaikan' => 'Konflik poin cocok permintaan lain.',
+            'point_id' => (int) $point->id,
+            'review_request_id' => 888888,
+        ];
+        $rows[] = [
+            'row_id' => 'konflik-permintaan-cocok',
+            'perbaikan' => 'Konflik permintaan cocok poin lain.',
+            'point_id' => 999999,
+            'review_request_id' => (int) $request->id,
+        ];
+        $rows[] = [
+            'row_id' => 'hanya-poin-cocok',
+            'perbaikan' => 'Hanya poin yang cocok.',
+            'point_id' => (int) $point->id,
+        ];
+        $rows[] = [
+            'row_id' => 'hanya-permintaan-cocok',
+            'perbaikan' => 'Hanya permintaan yang cocok.',
+            'review_request_id' => (int) $request->id,
+        ];
+        $r1->fresh()->update(['riwayat_perbaikan' => $rows]);
+        $r1 = $r1->fresh();
+
+        [$r2] = $this->makeRevision($r1, [
+            ['text' => 'Jawaban putaran kedua.', 'page' => 4],
+        ], function (array $row) use ($request) {
+            $row['point_id'] = (int) $request->point_id;
+            $row['review_request_id'] = (int) $request->id;
+
+            return $row;
+        });
+
+        $card = $this->cardByKind($this->project($r2, $this->dosen), 'permintaan');
+        $texts = array_column($card['history'], 'text');
+        $this->assertContains('Jawaban sah pertama.', $texts);
+        $this->assertContains('Hanya poin yang cocok.', $texts);
+        $this->assertContains('Hanya permintaan yang cocok.', $texts);
+        $this->assertSame(1, count(array_keys($texts, 'Hanya poin yang cocok.')));
+        $this->assertSame(1, count(array_keys($texts, 'Hanya permintaan yang cocok.')));
+        $this->assertNotContains('Konflik poin cocok permintaan lain.', $texts);
+        $this->assertNotContains('Konflik permintaan cocok poin lain.', $texts);
+        foreach ($card['history'] as $item) {
+            $this->assertSame(['role', 'text', 'at', 'entry_id'], array_keys($item));
+        }
+    }
 }

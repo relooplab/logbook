@@ -521,6 +521,7 @@ class ReviewThreadPresenter
                 'text' => (string) $request->text_snapshot,
                 'at' => $request->published_at?->toIso8601String(),
                 'entry_id' => (int) $request->logbook_entry_id,
+                '_request_id' => (int) $request->id,
             ];
         }
 
@@ -535,6 +536,12 @@ class ReviewThreadPresenter
                 }
                 $rowPoint = (int) ($row['point_id'] ?? 0);
                 $rowRequest = (int) ($row['review_request_id'] ?? 0);
+                if ($rowPoint > 0 && $rowPoint !== $pointId) {
+                    continue;
+                }
+                if ($rowRequest > 0 && ! in_array($rowRequest, $requestIds, true)) {
+                    continue;
+                }
                 $belongs = $rowPoint === $pointId
                     || ($rowRequest > 0 && in_array($rowRequest, $requestIds, true));
                 if (! $belongs) {
@@ -564,7 +571,9 @@ class ReviewThreadPresenter
         $deduped = [];
         $seen = [];
         foreach ($history as $event) {
-            $key = $event['role'].'|'.$event['text'].'|'.($event['at'] ?? '').'|'.$event['entry_id'];
+            $key = isset($event['_row_key'])
+                ? 'row|'.$event['_row_key']
+                : 'request|'.(int) ($event['_request_id'] ?? 0);
             if (isset($seen[$key])) {
                 continue;
             }
