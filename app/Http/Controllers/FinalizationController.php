@@ -300,12 +300,15 @@ class FinalizationController extends Controller
 
         $user = $request->user();
         $ta = $finalization->mahasiswaTa;
-        $allowed = $ta && (
-            $ta->isMember($user)
-            || ($user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user)))
-            || ($user->isAdmin() && ($user->isSystemAdmin() || $user->institution_id === null || $ta->institution_id === $user->institution_id))
-        );
-        abort_unless($allowed, 403);
+        $isMember = $ta && $ta->isMember($user);
+        $isAdmin = $ta && $user->isAdmin()
+            && ($user->isSystemAdmin() || $user->institution_id === null || $ta->institution_id === $user->institution_id);
+        $isReviewer = $ta && $user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user));
+        abort_unless($isMember || $isReviewer || $isAdmin, 403);
+
+        if ($finalization->isDraftHiddenFor($user, $item)) {
+            abort(403, 'Berkas ini belum dikirim mahasiswa.');
+        }
 
         $path = $finalization->{$item.'_path'};
         abort_unless(filled($path) && Storage::disk('local')->exists($path), 404, 'Berkas tidak ditemukan.');
@@ -557,7 +560,7 @@ class FinalizationController extends Controller
             );
         }
 
-        return back()->with('success', $finalization->itemLabel($item).' ditolak dengan alasan.');
+        return back()->with('success', 'Permintaan perbaikan '.$finalization->itemLabel($item).' dikirim.');
     }
 
     public function unlockItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
@@ -763,9 +766,9 @@ class FinalizationController extends Controller
             $ta = $finalization->mahasiswaTa;
             // Fase akhir terbuka otomatis dari fase sebelum akhir (TA: sidang, KP: seminar_kp),
             // atau dari tahap penyelesaian mana pun (bahan sidang dikirim lebih awal).
-            if ($ta && ! $ta->isFinalFase() && ! $ta->sidangTerakhirMengulang() && ($ta->fase === $ta->preFinalFaseKey() || $ta->inCompletionStage())) {
-                app(TaCompletionService::class)
-                    ->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
+            $completion = app(TaCompletionService::class);
+            if ($ta && $completion->canAutoComplete($ta)) {
+                $completion->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
             }
         }
     }
