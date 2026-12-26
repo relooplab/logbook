@@ -4,6 +4,7 @@
  * dialog dan navigasi.
  */
 import { unsavedDraftPointIds } from './assessment.js';
+import { unsavedReplyDrafts } from './threadDrafts.js';
 
 function normalizeText(value) {
   return String(value ?? '').trim();
@@ -21,12 +22,19 @@ export function draftMatchesSent(currentDraft, sentSnapshot) {
  * Quick Review / keluar halaman.
  */
 export function unsavedWorkReasons({
-  points, drafts, pendingAnnotation, newPoint, revisiMessage, revisiBaseline, archiveReason, archiveBaseline,
+  threads, points, drafts, pendingAnnotation, newPoint, revisiMessage, revisiBaseline, archiveReason, archiveBaseline,
 } = {}) {
   const reasons = [];
-  const pointIds = unsavedDraftPointIds(points, drafts);
-  if (pointIds.length > 0) {
-    reasons.push({ type: 'assessment', pointIds, count: pointIds.length });
+  if (Array.isArray(threads)) {
+    const replies = unsavedReplyDrafts(threads, drafts);
+    if (replies.length > 0) {
+      reasons.push({ type: 'reply', items: replies, keys: replies.map((r) => r.key), count: replies.length });
+    }
+  } else {
+    const pointIds = unsavedDraftPointIds(points, drafts);
+    if (pointIds.length > 0) {
+      reasons.push({ type: 'assessment', pointIds, count: pointIds.length });
+    }
   }
   if (pendingAnnotation && (normalizeText(newPoint?.note) !== '' || (newPoint?.decision && newPoint.decision !== 'perlu_perbaikan'))) {
     reasons.push({ type: 'new_point', count: 1 });

@@ -129,6 +129,7 @@ export function revisionRequestItems(review, points = [], annotations = []) {
       comment_id: item.comment_id,
       page_number: item.page_number,
       text: item.text,
+      note: '',
       source: 'note_request',
     });
   });
@@ -150,11 +151,13 @@ export function revisionRequestItems(review, points = [], annotations = []) {
     const text = String(
       annotation?.comment ?? point.text ?? point.own_assessment?.note ?? '',
     ).trim();
+    const note = String(point.own_assessment?.note ?? '').trim();
     out.push({
       key,
       comment_id: commentId,
       page_number: pageNumber,
       text,
+      note,
       source: 'assessment',
     });
   }

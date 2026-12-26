@@ -90,18 +90,29 @@ test('savingLabel memiliki label dirty "Belum disimpan" tanpa mengubah state lai
   assert.equal(savingLabel('idle'), '');
 });
 
-test('wiring JSX H2: onDraftChange dirty + guard draf + dialog + confirmApprove pesan', () => {
-  assert.match(jsx, /setSaveStates\(\(prev\) => \(\{ \.\.\.prev, \[pointId\]: 'dirty' \}\)\)/);
-  assert.match(jsx, /delete retryRef\.current\[pointId\]/);
-  assert.match(jsx, /setPointErrors\(\(prev\) => \(\{ \.\.\.prev, \[pointId\]: null \}\)\)/);
-  assert.match(jsx, /unsavedDraftPointIds\(points, drafts\)/);
+test('wiring JSX H2: panel tanggapan memakai antrean, draf balasan, dan guard dialog', () => {
+  assert.match(jsx, /import ReviewThreadPanel from '\.\/components\/review\/ReviewThreadPanel\.jsx'/);
+  assert.match(jsx, /<ReviewThreadPanel/);
+  assert.match(jsx, /threads=\{threads\}/);
+  assert.match(jsx, /requestCount=\{requestCountFrom\(review\)\}/);
+  assert.match(jsx, /drafts=\{drafts\}/);
+  assert.match(jsx, /onDraftChange=\{handleThreadDraftChange\}/);
+  assert.match(jsx, /onAssess=\{assessThread\}/);
+  assert.match(jsx, /onUndo=\{undoThread\}/);
+  assert.match(jsx, /onNext=\{handleNext\}/);
+  assert.match(jsx, /unsavedReplyDrafts\(threads, drafts\)/);
   assert.match(jsx, /type: 'unsaved'/);
   assert.match(jsx, /Tetap lanjutkan tanpa menyimpan/);
   assert.match(jsx, /data-unsaved-cancel/);
+  assert.match(jsx, /aria-label=\{dialog\.type === 'blocked' \? 'Persetujuan diblokir' : dialog\.type === 'confirm' \? 'Konfirmasi persetujuan' : dialog\.type === 'revisi' \? 'Minta revisi' : dialog\.type === 'unsaved' \? 'Balasan belum dikirim'/);
   assert.match(jsx, /guardUnsavedDrafts\('approve'/);
   assert.match(jsx, /guardUnsavedDrafts\('confirm'/);
   assert.match(jsx, /guardUnsavedDrafts\('revisi'/);
   assert.match(jsx, /guardUnsavedDrafts\('archive'/);
+  assert.doesNotMatch(jsx, /function PointCard/);
+  assert.doesNotMatch(jsx, /data-filter=/);
+  assert.doesNotMatch(jsx, /savePointAssessment/);
+  assert.doesNotMatch(jsx, /unsavedDraftPointIds\(points, drafts\)/);
   // confirmApprove (sendConfirmApprove) menampilkan built.message saat ok:false.
   const sendConfirm = jsx.slice(jsx.indexOf('const sendConfirmApprove'), jsx.indexOf('const sendRevisi'));
   assert.match(sendConfirm, /setDecisionError\(built\.message\)/);

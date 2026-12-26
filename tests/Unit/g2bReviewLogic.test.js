@@ -114,9 +114,9 @@ test('formatReviewSummary memakai angka server untuk revisi dan logbook', () => 
   assert.equal(formatReviewSummary(null, null), '0 catatan');
 });
 
-test('reviewProgressText menyebut poin diterima/pending/blokir dari matriks server', () => {
-  assert.equal(reviewProgressText(review), '1 dari 4 poin diterima · 1 perlu ditinjau · 1 terblokir');
-  assert.equal(reviewProgressText({ points: 0, accepted: 0, pending: 0, blocked: 0 }), '0 dari 0 poin diterima');
+test('reviewProgressText menyebut diterima/pending/blokir dari matriks server', () => {
+  assert.equal(reviewProgressText(review), '1 dari 4 diterima · 1 perlu ditinjau · 1 terblokir');
+  assert.equal(reviewProgressText({ points: 0, accepted: 0, pending: 0, blocked: 0 }), '0 dari 0 diterima');
 });
 
 test('filter hanya menyaring tampilan dan mempertahankan total ringkasan', () => {

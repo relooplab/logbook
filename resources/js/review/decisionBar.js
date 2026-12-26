@@ -26,10 +26,10 @@ export function approveConfirmationReason(review) {
     : pendingIds.length;
   const noteCount = noteRequestsFrom(review).length;
   if (pendingCount > 0 && noteCount > 0) {
-    return `Masih ada ${pendingCount} poin belum ditinjau atau ditunda dan ${noteCount} catatan yang belum dikirim ke mahasiswa.`;
+    return `Masih ada ${pendingCount} permintaan belum ditinjau atau ditunda dan ${noteCount} catatan yang belum dikirim ke mahasiswa.`;
   }
   if (pendingCount > 0) {
-    return `Masih ada ${pendingCount} poin belum ditinjau atau ditunda.`;
+    return `Masih ada ${pendingCount} permintaan belum ditinjau atau ditunda.`;
   }
   if (noteCount > 0) {
     return `Masih ada ${noteCount} catatan yang belum dikirim ke mahasiswa.`;
@@ -61,7 +61,7 @@ export function approvePayload({ review, token, confirmed = false, feedback = nu
       ok: false,
       reason: 'blocked',
       blockingPointIds: (review.blocking_point_ids || []).map(Number),
-      message: 'Masih ada poin berstatus Perlu perbaikan. Tinjau ulang poin atau minta revisi.',
+      message: 'Masih ada permintaan berstatus Perlu perbaikan. Tinjau ulang permintaan atau minta revisi.',
     };
   }
   if (state === 'confirmation' && !confirmed) {

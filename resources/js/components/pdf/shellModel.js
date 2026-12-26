@@ -6,7 +6,7 @@
  */
 
 export const SHELL_TAB_LABELS = {
-  dosen: { first: 'Catatan', second: 'Poin peninjauan' },
+  dosen: { first: 'Catatan', second: 'Tanggapan' },
   mahasiswa: { first: 'Catatan', second: 'Permintaan perbaikan' },
 };
 
@@ -47,7 +47,7 @@ export const SHORTCUT_ITEMS = [
   { key: 'save-enter', keys: 'Enter', label: 'Simpan komentar / hasil berikutnya', contexts: ['viewer', 'mahasiswa', 'dosen'] },
   { key: 'newline', keys: 'Shift+Enter', label: 'Baris baru pada komentar', contexts: ['viewer', 'mahasiswa', 'dosen'] },
   { key: 'next-prev-note', keys: 'J / K', label: 'Pindah ke catatan berikutnya / sebelumnya', contexts: ['mahasiswa'] },
-  { key: 'next-prev-point', keys: 'Alt+← / Alt+→', label: 'Pindah poin peninjauan', contexts: ['dosen'] },
+  { key: 'next-prev-point', keys: 'Alt+← / Alt+→', label: 'Pindah tanggapan', contexts: ['dosen'] },
   { key: 'close', keys: 'Esc', label: 'Tutup panel, dialog, atau pencarian', contexts: ['viewer', 'mahasiswa', 'dosen'] },
   { key: 'shortcuts', keys: '?', label: 'Buka pintasan papan ketik', contexts: ['viewer', 'mahasiswa', 'dosen'] },
 ];

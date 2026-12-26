@@ -17,13 +17,13 @@ const student = readFileSync(new URL('../../resources/js/student-workspace.jsx',
 const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
 const pins = readFileSync(new URL('../../resources/js/components/pdf/useMarkerPins.js', import.meta.url), 'utf8');
 
-test('tab panel per peran: Catatan + Poin peninjauan (dosen) / Permintaan perbaikan (mahasiswa)', () => {
-  assert.deepEqual(shellTabs('dosen', { catatanCount: 3, secondCount: 2 }).map((t) => t.label), ['Catatan', 'Poin peninjauan']);
+test('tab panel per peran: Catatan + Tanggapan (dosen) / Permintaan perbaikan (mahasiswa)', () => {
+  assert.deepEqual(shellTabs('dosen', { catatanCount: 3, secondCount: 2 }).map((t) => t.label), ['Catatan', 'Tanggapan']);
   assert.deepEqual(shellTabs('mahasiswa', { catatanCount: 2, secondCount: 1 }).map((t) => t.label), ['Catatan', 'Permintaan perbaikan']);
   const tabs = shellTabs('dosen', { catatanCount: 3, secondCount: 2 });
   assert.equal(tabs[0].count, 3);
   assert.equal(tabs[1].count, 2);
-  assert.equal(SHELL_TAB_LABELS.dosen.second, 'Poin peninjauan');
+  assert.equal(SHELL_TAB_LABELS.dosen.second, 'Tanggapan');
   assert.equal(SHELL_TAB_LABELS.mahasiswa.second, 'Permintaan perbaikan');
 });
 

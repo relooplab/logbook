@@ -6,10 +6,10 @@ import {
   approvePayload,
 } from '../../resources/js/review/decisionBar.js';
 
-test('kalimat alasan konfirmasi menyebut poin dan/atau catatan tanpa angka 0', () => {
+test('kalimat alasan konfirmasi menyebut permintaan dan/atau catatan tanpa angka 0', () => {
   assert.equal(
     approveConfirmationReason({ pending: 2, pending_point_ids: [3, 4], note_requests: [] }),
-    'Masih ada 2 poin belum ditinjau atau ditunda.',
+    'Masih ada 2 permintaan belum ditinjau atau ditunda.',
   );
   assert.equal(
     approveConfirmationReason({
@@ -28,7 +28,7 @@ test('kalimat alasan konfirmasi menyebut poin dan/atau catatan tanpa angka 0', (
         { comment_id: 72, page_number: 9, text: 'Juga belum.' },
       ],
     }),
-    'Masih ada 3 poin belum ditinjau atau ditunda dan 2 catatan yang belum dikirim ke mahasiswa.',
+    'Masih ada 3 permintaan belum ditinjau atau ditunda dan 2 catatan yang belum dikirim ke mahasiswa.',
   );
   assert.equal(
     approveConfirmationReason({ pending: 0, pending_point_ids: [], note_requests: [] }),

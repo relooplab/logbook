@@ -53,7 +53,7 @@ export function formatReviewSummary(summary, review = null, isReviewer = true) {
 /** Ringkasan matriks persetujuan (sumber: `review` server). */
 export function reviewProgressText(review) {
   if (!review) return '';
-  const parts = [`${count(review.accepted)} dari ${count(review.points)} poin diterima`];
+  const parts = [`${count(review.accepted)} dari ${count(review.points)} diterima`];
   if (count(review.pending) > 0) parts.push(`${count(review.pending)} perlu ditinjau`);
   if (count(review.blocked) > 0) parts.push(`${count(review.blocked)} terblokir`);
   return parts.join(' · ');

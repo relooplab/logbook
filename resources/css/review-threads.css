@@ -8,6 +8,22 @@
     box-sizing: border-box;
 }
 
+/* Panel tanggapan mengisi penuh tinggi panel ruang; kaki (tombol lanjut) selalu terlihat. */
+.annotation-room__panel-body:has(> .review-threads) {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+@media (max-width: 960px) {
+    .annotation-room__panel-body:has(> .review-threads) {
+        max-height: none;
+        height: 60vh;
+    }
+}
+
 .review-threads {
     --rt-bg-surface: var(--bg-surface, 255 255 255);
     --rt-bg-panel: var(--bg-panel, 248 248 247);
