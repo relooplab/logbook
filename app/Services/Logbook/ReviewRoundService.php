@@ -1250,6 +1250,16 @@ class ReviewRoundService
         if ($legacyRequest) {
             $required = 1;
             $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? []) ? 1 : 0;
+            $claimCounts = ['Sudah' => 0, 'Sebagian' => 0, 'Belum' => 0];
+            foreach ($rowsByEntry[(int) $entry->id] ?? [] as $row) {
+                if (! LogbookEntry::isPerbaikanRowComplete($row)) {
+                    continue;
+                }
+                $key = (string) (LogbookEntry::perbaikanStatus($row) ?? '');
+                if (isset($claimCounts[$key])) {
+                    $claimCounts[$key]++;
+                }
+            }
         }
 
         $summary = [

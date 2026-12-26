@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -339,6 +340,143 @@ class TanggapanTanpaStatusTest extends TestCase
         $this->assertSame($submittedAt, $second->submitted_at?->toDateTimeString());
         $this->assertSame($notifCount, count(Notification::sentNotifications()));
         $this->assertNull($second->riwayat_perbaikan[0]['status']);
+    }
+
+    public function test_submit_membuat_ulang_pdf_catatan_tanpa_status_dan_replay_tidak_mengulang(): void
+    {
+        $parent = $this->makeParent();
+        $draft = $this->makeRevisionDraft($parent);
+        $ann = $this->annotate($draft, $this->mhs, 'Metode sudah diperbaiki.');
+
+        $this->saveRow($draft, [
+            'anotasi_comment_id' => $ann['id'],
+            'perbaikan' => 'Metode sudah diperbaiki.',
+            'halaman' => 'Hal. 2',
+            'status' => 'Sudah',
+        ]);
+        $draft = $draft->fresh();
+        $oldPath = $draft->catatan_perbaikan_path;
+        $this->assertNotNull($oldPath);
+        $this->assertSame('Sudah', $draft->riwayat_perbaikan[0]['status']);
+
+        $captured = [];
+        View::composer('exports.catatan-perbaikan', function ($view) use (&$captured) {
+            $captured[] = $view->getData();
+        });
+
+        $payload = array_merge([
+            'operation_id' => 'op-pdf-submit-'.uniqid(),
+        ], $this->versions($draft));
+
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft), $payload)->assertOk();
+        $fresh = $draft->fresh();
+        $newPath = $fresh->catatan_perbaikan_path;
+        $this->assertNotSame($oldPath, $newPath);
+        $this->assertTrue(Storage::disk('local')->exists($newPath));
+        $this->assertCount(1, $captured);
+        $viewData = $captured[0];
+        $this->assertNull($viewData['riwayat'][0]['status']);
+        $rendered = view('exports.catatan-perbaikan', $viewData)->render();
+        $this->assertStringNotContainsString('Status</th>', $rendered);
+        $this->assertStringNotContainsString('>Sudah<', $rendered);
+
+        $captureCount = count($captured);
+        $version = (int) $fresh->content_version;
+        $notifCount = count(Notification::sentNotifications());
+
+        $replay = $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft), $payload);
+        $replay->assertOk()->assertJsonPath('reused', true);
+
+        $second = $draft->fresh();
+        $this->assertSame($newPath, $second->catatan_perbaikan_path);
+        $this->assertSame($captureCount, count($captured));
+        $this->assertSame($version, (int) $second->content_version);
+        $this->assertSame($notifCount, count(Notification::sentNotifications()));
+    }
+
+    public function test_kiriman_lama_berstatus_pada_permintaan_lama_menghitung_klaim_dan_kiriman_baru_tidak(): void
+    {
+        $parent = $this->makeParent('Perbaiki seluruh pembahasan hasil pengujian.');
+        $draft = $this->makeRevisionDraft($parent);
+        $ann = $this->annotate($draft, $this->mhs, 'Pembahasan sudah diperbaiki seluruhnya.');
+        $this->saveRow($draft, [
+            'anotasi_comment_id' => $ann['id'],
+            'perbaikan' => 'Pembahasan sudah diperbaiki seluruhnya.',
+            'halaman' => 'Hal. 2',
+            'status' => 'Sudah',
+        ]);
+        $draft = $draft->fresh();
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft), $this->versions($draft))->assertOk();
+
+        // Kiriman baru: status draf dibersihkan sehingga belum ada klaim.
+        $fresh = $draft->fresh();
+        $baru = $this->actingAs($this->mhs)->getJson(route('logbook.workspace-data', $fresh))->assertOk()->json();
+        $this->assertTrue($baru['summary']['legacy_request']);
+        $this->assertSame(0, $baru['summary']['claims_sudah']);
+        $this->assertSame('1 dari 1 ditanggapi', ReviewSummaryPresenter::text($baru['summary'], null, false));
+
+        // Simulasikan kiriman lama berstatus pada permintaan lama.
+        $rows = $fresh->riwayat_perbaikan;
+        $rows[0]['komentar_dosen'] = 'Perbaiki seluruh pembahasan.';
+        $rows[0]['halaman'] = 'Hal. 2';
+        $rows[0]['status'] = 'Sudah';
+        $rows[] = [
+            'row_id' => 'legacy-draf-'.uniqid(),
+            'halaman' => 'Hal. 3',
+            'komentar_dosen' => 'Catatan lama.',
+            'perbaikan' => 'Status draf tidak dihitung.',
+            'status' => 'Draf',
+        ];
+        $rows[] = [
+            'row_id' => 'legacy-kosong-'.uniqid(),
+            'halaman' => 'Hal. 4',
+            'komentar_dosen' => 'Catatan lama 2.',
+            'perbaikan' => 'Status kosong tidak dihitung.',
+        ];
+        $rows[] = [
+            'row_id' => 'legacy-belum-'.uniqid(),
+            'halaman' => 'Hal. 5',
+            'komentar_dosen' => '',
+            'perbaikan' => 'Baris belum lengkap tidak dihitung.',
+            'status' => 'Belum',
+        ];
+        $fresh->update(['riwayat_perbaikan' => $rows]);
+
+        $lama = $this->actingAs($this->dosen)->getJson(route('logbook.review-data', $fresh))->assertOk()->json();
+        $this->assertTrue($lama['summary']['legacy_request']);
+        $this->assertSame(1, $lama['summary']['required']);
+        $this->assertSame(1, $lama['summary']['answered']);
+        $this->assertSame(1, $lama['summary']['claims_sudah']);
+        $this->assertSame(0, $lama['summary']['claims_sebagian']);
+        $this->assertSame(0, $lama['summary']['claims_belum']);
+        $this->assertSame(
+            '1 dari 1 ditanggapi · 1 Sudah · 0 Sebagian · 0 Belum',
+            ReviewSummaryPresenter::text($lama['summary'], null, false)
+        );
+
+        // Kiriman baru logbook: status tidak dihitung sebagai klaim.
+        $res = $this->actingAs($this->mhs)->postJson(route('logbook.store-draft'), [
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Logbook baru klaim',
+            'progres_kendala' => 'Ringkasan awal.',
+            'confirm_new_despite_revision' => 1,
+            'lampiran' => $this->pdf('baru.pdf'),
+        ])->assertCreated();
+        $logbookBaru = LogbookEntry::findOrFail($res->json('entry_id'));
+        $annBaru = $this->annotate($logbookBaru, $this->mhs, 'Catatan progres baru.');
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $logbookBaru), $this->versions($logbookBaru))->assertOk();
+        $logbookBaru = $logbookBaru->fresh();
+        $baruRows = $logbookBaru->riwayat_perbaikan;
+        $baruRows[0]['halaman'] = 'Hal. 2';
+        $baruRows[0]['komentar_dosen'] = 'Catatan baru.';
+        $baruRows[0]['perbaikan'] = 'Catatan progres baru.';
+        $baruRows[0]['status'] = 'Sudah';
+        $logbookBaru->update(['riwayat_perbaikan' => $baruRows]);
+        $logbookJson = $this->actingAs($this->dosen)->getJson(route('logbook.review-data', $logbookBaru))->assertOk()->json();
+        $this->assertNotNull($annBaru);
+        $this->assertFalse($logbookJson['summary']['legacy_request']);
+        $this->assertSame(0, $logbookJson['summary']['claims_sudah']);
+        $this->assertSame('1 catatan', ReviewSummaryPresenter::text($logbookJson['summary'], null, false));
     }
 
     public function test_kiriman_lama_berstatus_tetap_tampil_di_detail_dosen_dan_ekspor(): void

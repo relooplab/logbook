@@ -3185,6 +3185,9 @@ class LogbookController extends Controller
         }
 
         if (! $reused) {
+            if ($entry->jenis === LogbookEntry::JENIS_REVISI && ! empty($entry->riwayat_perbaikan)) {
+                $this->bestEffort(fn () => $this->generateCatatanPerbaikanPdf($entry));
+            }
             $this->lbNotifySubmitted($entry);
         }
 
