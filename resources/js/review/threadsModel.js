@@ -103,34 +103,33 @@ export function footerStatusText(threads) {
   if (counts.perlu > 0) {
     return `${counts.perlu} tanggapan belum ditinjau.`;
   }
+  if (groups.perlu.length > 0) {
+    return 'Tanggapan yang tidak tertaut dinilai lewat Setujui atau Minta Revisi.';
+  }
   if (counts.revisi > 0) {
     return 'Semua sudah ditinjau. Balasan dikirim bersama permintaan revisi.';
   }
-  if (groups.perlu.length === 0 && counts.catatan === 0 && groups.selesai.length === list.length) {
-    return 'Semua tanggapan sudah selesai.';
+  if (counts.catatan > 0) {
+    return 'Semua sudah ditinjau.';
   }
-  if (groups.perlu.length === 0 && counts.selesai > 0 && counts.catatan === 0) {
-    return 'Semua tanggapan sudah selesai.';
-  }
-  return 'Semua sudah ditinjau.';
+  return 'Semua tanggapan sudah selesai.';
 }
 
 /**
  * Kunci kartu grup perlu berikutnya yang assessable sesudah `currentKey`.
+ * Bila sampai akhir daftar, lanjut ke kartu assessable pertama yang tersisa.
  * Bila `currentKey` tidak ditemukan lagi di grup perlu (mis. sudah pindah
  * setelah respons server), pakai kartu assessable pertama yang tersisa.
  */
 export function nextAssessableKey(threads, currentKey) {
   const perlu = groupThreads(threads).perlu;
   const index = perlu.findIndex((t) => t.key === currentKey);
-  if (index >= 0) {
-    for (let i = index + 1; i < perlu.length; i += 1) {
-      if (perlu[i].assessable === true) return perlu[i].key;
-    }
-    return null;
+  const start = index >= 0 ? index + 1 : 0;
+  for (let step = 0; step < perlu.length; step += 1) {
+    const item = perlu[(start + step) % perlu.length];
+    if (item.key !== currentKey && item.assessable === true) return item.key;
   }
-  const first = perlu.find((t) => t.key !== currentKey && t.assessable === true);
-  return first ? first.key : null;
+  return null;
 }
 
 export function formatDateShort(value, now = new Date()) {

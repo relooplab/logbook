@@ -48,8 +48,8 @@
     --rt-status-pending: var(--status-pending, 217 179 95);
 }
 
-.review-threads button,
-.review-threads textarea {
+:where(.review-threads button),
+:where(.review-threads textarea) {
     font: inherit;
     color: inherit;
 }
@@ -176,7 +176,7 @@
 .review-threads__card {
     position: relative;
     min-width: 0;
-    padding: 12px 0 14px;
+    padding: 12px 8px 14px;
     border-bottom: 1px solid rgb(var(--rt-border));
     scroll-margin: 8px;
     outline: none;
@@ -294,7 +294,8 @@
     padding: 2px 2px 0;
 }
 
-.review-threads__answer-head {
+.review-threads__answer-head,
+.review-threads__comment-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -555,9 +556,20 @@
     font-weight: 600;
 }
 
+.review-threads__notice-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
 .review-threads__notice-text {
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+.review-threads__notice-error {
+    margin: 0;
 }
 
 .review-threads__undo {

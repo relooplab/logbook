@@ -217,7 +217,26 @@ export default function ReviewThreadPanel({
     });
   };
 
-  const beginSave = (key) => {
+  const focusNoticeUndo = () => {
+    scheduleCheck(() => {
+      const button = panelRef.current?.querySelector('[data-utas-urung]');
+      if (!button || button.disabled || button.getClientRects().length === 0) return false;
+      button.focus();
+      return document.activeElement === button;
+    });
+  };
+
+  const focusMenuTrigger = (key) => {
+    scheduleCheck(() => {
+      const trigger = menuTriggerRefs.current.get(key)
+        || findCard(key)?.querySelector('[data-utas-menu]');
+      if (!trigger || trigger.disabled || trigger.getClientRects().length === 0) return false;
+      trigger.focus();
+      return document.activeElement === trigger;
+    });
+  };
+
+  const beginSave = (key, options = {}) => {
     if (locked || busyRef.current.has(key)) return false;
     busyRef.current.add(key);
     if (mountedRef.current) {
@@ -228,13 +247,13 @@ export default function ReviewThreadPanel({
         delete next[key];
         return next;
       });
-      setNotice(null);
+      if (!options.keepNotice) setNotice(null);
     }
     return true;
   };
 
   const runSave = async (key, actionFn, options = {}) => {
-    if (!beginSave(key)) return;
+    if (!beginSave(key, { keepNotice: Boolean(options.fromNotice) })) return;
     const startTime = Date.now();
     const nextCandidate = options.focus === 'next'
       ? nextAssessableKey(threadsRef.current, key)
@@ -243,7 +262,8 @@ export default function ReviewThreadPanel({
     let moved = false;
     const onFocusIn = (event) => {
       const target = isElement(event.target) ? event.target : null;
-      const card = target ? target.closest('[data-utas]') : null;
+      if (!target || target === document.body || target === document.documentElement) return;
+      const card = target.closest('[data-utas]');
       const cardKey = card ? card.getAttribute('data-utas') : null;
       if (cardKey !== String(key)) moved = true;
     };
@@ -262,14 +282,24 @@ export default function ReviewThreadPanel({
     };
     activeCleanupsRef.current.add(cleanupListeners);
 
+    const failSave = (message) => {
+      revertOptimistic(key);
+      if (options.fromNotice) {
+        setNotice((prev) => (prev ? { ...prev, error: message } : prev));
+        focusNoticeUndo();
+      } else {
+        setErrors((prev) => ({ ...prev, [key]: message }));
+        if (options.focus === 'menu' && !moved) focusMenuTrigger(key);
+      }
+    };
+
     try {
       let result;
       try {
         result = await actionFn();
       } catch {
         if (!mountedRef.current) return;
-        revertOptimistic(key);
-        setErrors((prev) => ({ ...prev, [key]: 'Gagal menyimpan. Coba lagi.' }));
+        failSave('Gagal menyimpan. Coba lagi.');
         return;
       }
       if (!mountedRef.current) return;
@@ -277,8 +307,7 @@ export default function ReviewThreadPanel({
         const message = result && typeof result.message === 'string' && result.message.trim() !== ''
           ? result.message
           : 'Gagal menyimpan. Coba lagi.';
-        revertOptimistic(key);
-        setErrors((prev) => ({ ...prev, [key]: message }));
+        failSave(message);
         return;
       }
 
@@ -305,6 +334,8 @@ export default function ReviewThreadPanel({
           scheduleCheck(() => focusNextOrButton(nextCandidate));
         } else if (options.focus === 'card') {
           scheduleCheck(() => focusCardControl(key));
+        } else if (options.focus === 'menu') {
+          focusMenuTrigger(key);
         }
       }
     } finally {
@@ -420,6 +451,7 @@ export default function ReviewThreadPanel({
       kind: 'undo',
       notice: 'Penilaian diurungkan.',
       focus: 'card',
+      fromNotice: true,
     });
   };
 
@@ -522,7 +554,7 @@ export default function ReviewThreadPanel({
     runSave(thread.key, () => onAssess?.(thread, 'tinjau_nanti', null), {
       kind: 'later',
       notice: 'Ditandai tinjau nanti.',
-      focus: null,
+      focus: 'menu',
     });
   };
 
@@ -591,21 +623,12 @@ export default function ReviewThreadPanel({
         aria-current={isActive ? 'true' : undefined}
         tabIndex={-1}
       >
-        <div className="review-threads__meta">
-          {requestPage && (
-            <button
-              type="button"
-              className="review-threads__link"
-              data-utas-lihat
-              disabled={Boolean(locked)}
-              onClick={() => onSelect?.(thread)}
-            >
-              Lihat di PDF
-            </button>
-          )}
-          {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
-          {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
-        </div>
+        {(otherLabel || tinjauNanti) && (
+          <div className="review-threads__meta">
+            {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
+            {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
+          </div>
+        )}
 
         {history.length > 0 && (
           <div className="review-threads__history">
@@ -632,21 +655,27 @@ export default function ReviewThreadPanel({
           </div>
         )}
 
-        {isStudentNote ? (
+        {!isStudentNote && request ? (
           <div className="review-threads__comment">
-            <p className="review-threads__who">
-              <b>Catatan mahasiswa</b>
-              {request?.at ? ` · ${formatDateShort(request.at)}` : ''}
-            </p>
-            {request?.text ? <p className="review-threads__text">{request.text}</p> : null}
-          </div>
-        ) : request ? (
-          <div className="review-threads__comment">
-            <p className="review-threads__who">
-              <b>{requestAuthor(thread)}</b>
-              {request.at ? ` · ${formatDateShort(request.at)}` : ''}
-              {requestPage ? ` · Hal. ${request.page_number}` : ''}
-            </p>
+            <div className="review-threads__comment-head">
+              <p className="review-threads__who">
+                <b>{requestAuthor(thread)}</b>
+                {request.at ? ` · ${formatDateShort(request.at)}` : ''}
+                {requestPage ? ` · Hal. ${request.page_number}` : ''}
+              </p>
+              {requestPage && (
+                <button
+                  type="button"
+                  className="review-threads__link"
+                  data-utas-lihat
+                  aria-label="Lihat di PDF: komentar dosen"
+                  disabled={Boolean(locked)}
+                  onClick={() => onSelect?.(thread)}
+                >
+                  Lihat di PDF
+                </button>
+              )}
+            </div>
             <p className="review-threads__text">{request.text}</p>
             {request.instruction ? (
               <p className="review-threads__instruction">Instruksi: {request.instruction}</p>
@@ -660,11 +689,14 @@ export default function ReviewThreadPanel({
           answers.map((answer, index) => {
             const answerKey = `${key}-a-${index}-${answer.row_id ?? 'baris'}`;
             const hasAnswerPage = answer.page_number != null;
+            const answerPdfLabel = answers.length > 1
+              ? `Lihat di PDF: jawaban mahasiswa ${index + 1}`
+              : 'Lihat di PDF: jawaban mahasiswa';
             return (
               <div className="review-threads__answer" key={answerKey}>
                 <div className="review-threads__answer-head">
                   <p className="review-threads__who review-threads__who--student">
-                    <b>Mahasiswa</b>
+                    <b>{isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa'}</b>
                     {answer.at ? ` · ${formatDateShort(answer.at)}` : ''}
                     {hasAnswerPage ? ` · Hal. ${answer.page_number}` : ''}
                   </p>
@@ -673,6 +705,7 @@ export default function ReviewThreadPanel({
                       type="button"
                       className="review-threads__link"
                       data-utas-lihat
+                      aria-label={answerPdfLabel}
                       disabled={Boolean(locked)}
                       onClick={() => onSelect?.(thread, answer)}
                     >
@@ -891,7 +924,12 @@ export default function ReviewThreadPanel({
 
       {notice && (
         <div className="review-threads__notice" role="status">
-          <span className="review-threads__notice-text">{notice.message}</span>
+          <div className="review-threads__notice-body">
+            <span className="review-threads__notice-text">{notice.message}</span>
+            {notice.error && (
+              <p className="review-threads__error review-threads__notice-error" role="alert">{notice.error}</p>
+            )}
+          </div>
           {notice.undoKey && (
             <button
               type="button"

@@ -106,14 +106,26 @@ test('tujuan lanjut dan label tombol memakai requestCount dari induk', () => {
   assert.equal(nextButtonLabel(4), 'Lanjut ke Minta Revisi (4)');
 });
 
-test('kalimat keadaan kaki untuk kosong, belum ditinjau, revisi, dan selesai', () => {
-  assert.match(footerStatusText([]), /belum ada/i);
+test('kalimat keadaan kaki untuk kosong, belum ditinjau, revisi, catatan, dan selesai', () => {
+  assert.equal(footerStatusText([]), 'Belum ada tanggapan untuk ditinjau.');
   assert.equal(footerStatusText([
     thread('a', 'perlu_ditinjau'),
     thread('b', 'perlu_ditinjau', { assessable: false }),
   ]), '1 tanggapan belum ditinjau.');
-  assert.match(footerStatusText([thread('a', 'masuk_revisi')]), /semua sudah ditinjau/i);
-  assert.match(footerStatusText([thread('a', 'selesai')]), /sudah selesai/i);
+  assert.equal(
+    footerStatusText([thread('a', 'perlu_ditinjau', { assessable: false })]),
+    'Tanggapan yang tidak tertaut dinilai lewat Setujui atau Minta Revisi.',
+  );
+  assert.equal(
+    footerStatusText([thread('a', 'masuk_revisi')]),
+    'Semua sudah ditinjau. Balasan dikirim bersama permintaan revisi.',
+  );
+  assert.equal(footerStatusText([thread('a', 'catatan')]), 'Semua sudah ditinjau.');
+  assert.equal(footerStatusText([
+    thread('a', 'catatan'),
+    thread('b', 'selesai'),
+  ]), 'Semua sudah ditinjau.');
+  assert.equal(footerStatusText([thread('a', 'selesai')]), 'Semua tanggapan sudah selesai.');
 });
 
 test('kartu perlu berikutnya yang bisa dinilai melewati kartu tidak assessable', () => {
@@ -125,7 +137,7 @@ test('kartu perlu berikutnya yang bisa dinilai melewati kartu tidak assessable',
     thread('e', 'selesai'),
   ];
   assert.equal(nextAssessableKey(list, 'a'), 'c');
-  assert.equal(nextAssessableKey(list, 'c'), null);
+  assert.equal(nextAssessableKey(list, 'c'), 'a');
   assert.equal(nextAssessableKey(list, 'tidak-ada'), 'a');
   assert.equal(nextAssessableKey([
     thread('a', 'perlu_ditinjau'),
