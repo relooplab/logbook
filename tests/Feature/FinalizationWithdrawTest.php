@@ -57,7 +57,7 @@ class FinalizationWithdrawTest extends TestCase
         return $this->actingAs($this->student)->from(route('finalization.index', $this->ta))
             ->post(route('finalization.store', $this->ta), [
                 'aksi' => 'kirim',
-                'pernyataan' => array_keys(ThesisFinalization::pernyataanFor($this->ta)),
+                'pernyataan' => array_keys(ThesisFinalization::PERNYATAAN),
                 'full_file' => UploadedFile::fake()->createWithContent($nama, "%PDF-1.4\n".$isi),
             ]);
     }

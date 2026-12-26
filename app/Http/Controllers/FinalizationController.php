@@ -76,7 +76,7 @@ class FinalizationController extends Controller
 
         // Checklist siap dijilid wajib lengkap setiap kali mengirim (draf bebas).
         if ($aksi === 'kirim' && array_diff(
-            array_keys(ThesisFinalization::pernyataanFor($mahasiswaTa)),
+            array_keys(ThesisFinalization::PERNYATAAN),
             array_filter((array) ($validated['pernyataan'] ?? []), 'is_string')
         ) !== []) {
             throw ValidationException::withMessages([

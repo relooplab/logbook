@@ -389,7 +389,7 @@
                 <legend class="sr-only">Pernyataan siap dijilid</legend>
                 <p class="font-heading text-base font-semibold text-text-primary" aria-hidden="true">Sebelum mengirim, pastikan:</p>
                 <div class="mt-3 space-y-2.5">
-                    @foreach (\App\Models\ThesisFinalization::pernyataanFor($mahasiswaTa) as $key => $teks)
+                    @foreach (\App\Models\ThesisFinalization::PERNYATAAN as $key => $teks)
                         <label class="flex cursor-pointer items-start gap-3 text-sm text-text-primary">
                             <input type="checkbox" name="pernyataan[]" value="{{ $key }}" required class="mt-0.5 h-4 w-4 shrink-0 accent-brand {{ $focusRing }}">
                             <span>{{ $teks }}</span>

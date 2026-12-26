@@ -53,7 +53,7 @@ class ThesisFinalization extends Model
 
     public const LABEL_COVER_GABUNGAN = 'Cover & lembar pengesahan';
 
-    /** Checklist wajib sebelum berkas dikirim untuk disetujui. */
+    /** Checklist wajib sebelum berkas dikirim (TA dan KP; pada KP lembar pengesahan ada di dalam laporan). */
     public const PERNYATAAN = [
         'revisi' => 'Semua revisi dari pembimbing dan penguji sudah selesai',
         'bersih' => 'Naskah bersih: tidak ada komentar, coretan, atau bagian yang masih kosong',
@@ -165,12 +165,6 @@ class ThesisFinalization extends Model
         }
 
         return self::ITEM_LABELS[$item] ?? $item;
-    }
-
-    /** Butir checklist kirim; KP tidak punya item lembar pengesahan. */
-    public static function pernyataanFor(?MahasiswaTa $ta): array
-    {
-        return $ta?->isKp() ? array_diff_key(self::PERNYATAAN, ['pengesahan' => true]) : self::PERNYATAAN;
     }
 
     /** Penjelasan singkat isi item untuk mahasiswa. */
