@@ -927,6 +927,7 @@ details:not([open]) > .annotation-card__menu { display: none; }
     .pdf-tools__num, .pdf-tools__zoom, .pdf-tools__search-input { min-height: 44px; }
     .annotation-room__tab { min-height: 44px; }
     .annotation-room__panel-btn-label { display: none; }
+    .annotation-room__panel-btn-label--mobile { display: inline; }
     .annotation-room__title-text strong { font-size: 13px; }
     .annotation-room__title-text small { font-size: 11px; }
     .annotation-room__stage { padding: 14px 10px 0; }

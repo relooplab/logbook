@@ -60,11 +60,15 @@ test('satu shell dan kontrol PDF dipakai ruang mahasiswa, ruang dosen, dan viewe
     assert.match(src, /import PdfTools from '\.\/components\/pdf\/PdfTools\.jsx'/);
     assert.match(src, /<AnnotationRoom/);
     assert.match(src, /<PdfTools/);
-    // Panel default tertutup agar PDF memakai lebar penuh.
-    assert.match(src, /const \[panelOpen, setPanelOpen\] = useState\(false\)/);
+    if (src === review) {
+      // Panel default tertutup agar PDF memakai lebar penuh.
+      assert.match(src, /const \[panelOpen, setPanelOpen\] = useState\(false\)/);
+    }
     // Ruang penuh, bukan kotak editor kecil di dalam halaman.
     assert.doesNotMatch(src, /min-h-\[55vh\]|max-h-\[75vh\]|min-h-\[60vh\]/);
   }
+  // Panel mahasiswa terbuka otomatis hanya lewat helper saat revisi berpermintaan di layar lebar.
+  assert.match(student, /const \[panelOpen, setPanelOpen\] = useState\(\(\) => initialPanelOpen\(/);
   // Viewer mandiri memakai kontrol PDF bersama yang sama.
   assert.match(viewer, /import PdfTools from '\.\/pdf\/PdfTools\.jsx'/);
   assert.match(viewer, /<PdfTools/);

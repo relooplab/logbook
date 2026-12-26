@@ -2,6 +2,7 @@
  * Logika murni tab panel ruang anotasi mahasiswa (tanpa React/DOM):
  * - angka tab "Permintaan perbaikan" termasuk permintaan lama (legacyRequest);
  * - tab awal revisi mengikuti ada/tidaknya permintaan dosen;
+ * - panel terbuka saat ruang dibuka hanya di layar lebar, mode revisi, dan ada permintaan;
  * - atribusi tanggal permintaan lama berformat Indonesia.
  */
 
@@ -20,6 +21,16 @@ export function requestTabCount({ requiredItems = [], legacyRequest = null } = {
 export function initialPanelTab({ mode = 'logbook', requiredItems = [], legacyRequest = null } = {}) {
   if (mode === 'revision' && (itemCount(requiredItems) > 0 || !!legacyRequest)) return 'second';
   return 'catatan';
+}
+
+export function initialPanelOpen({
+  mode = 'logbook',
+  requiredItems = [],
+  legacyRequest = null,
+  wide = false,
+} = {}) {
+  if (mode !== 'revision' || !wide) return false;
+  return requestTabCount({ requiredItems, legacyRequest }) > 0;
 }
 
 export function formatLegacyRequestDate(value) {

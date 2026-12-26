@@ -108,6 +108,7 @@ import {
   pullMessage,
 } from './student/pullState.js';
 import {
+  initialPanelOpen,
   initialPanelTab,
   legacyRequestAttribution,
   requestTabCount,
@@ -131,6 +132,10 @@ function readWizardStep() {
   if (raw === null || raw === undefined || raw === '') return null;
   const step = Number(raw);
   return Number.isFinite(step) && step >= 1 && step <= 4 ? step : null;
+}
+
+function readWideRoom() {
+  try { return !window.matchMedia('(max-width: 960px)').matches; } catch (e) { return true; }
 }
 
 function csrfFrom(config) {
@@ -420,6 +425,16 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [summary, setSummary] = useState(initialConfig?.summary || {});
   const [entry, setEntry] = useState(initialConfig?.entry || {});
   const [formData, setFormData] = useState(initialConfig?.form || {});
+  const mode = config?.mode === 'revision' ? 'revision' : 'logbook';
+  const requiredItems = useMemo(() => (mode === 'revision'
+    ? revisionItems({ entry, summary, points })
+    : []), [mode, entry, summary, points]);
+  const legacyRequest = config?.legacyRequest && typeof config.legacyRequest === 'object'
+    ? config.legacyRequest
+    : null;
+  const requestCount = requestTabCount({ requiredItems, legacyRequest });
+  const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
+  const [roomWide, setRoomWide] = useState(readWideRoom);
   const [save, dispatch] = useReducer(saveReducer, undefined, createSaveState);
   const [error, setError] = useState(null);
   const [panelError, setPanelError] = useState(null);
@@ -432,7 +447,12 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [draftResponses, setDraftResponses] = useState({});
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => initialPanelOpen({
+    mode,
+    requiredItems,
+    legacyRequest,
+    wide: roomWide,
+  }));
   const [panelTabRequest, setPanelTabRequest] = useState(null);
   const panelTabRequestSeqRef = useRef(0);
   const requestPanelTab = useCallback((tab) => {
@@ -483,7 +503,6 @@ function StudentWorkspaceApp({ initialConfig }) {
   if (!retrySlotRef.current) retrySlotRef.current = createRetrySlot();
   const actionRefs = useRef({});
 
-  const mode = config?.mode === 'revision' ? 'revision' : 'logbook';
   const canEdit = !!config?.canEdit;
   const urls = config?.viewer?.urls || {};
   const csrf = csrfFrom(config);
@@ -493,6 +512,19 @@ function StudentWorkspaceApp({ initialConfig }) {
   const stepGated = wizardStep !== null;
   const roomStepActive = !stepGated || wizardStep === 3;
   const roomVisible = roomOpen && roomStepActive;
+  const prevRoomVisibleRef = useRef(roomVisible);
+  if (prevRoomVisibleRef.current !== roomVisible) {
+    prevRoomVisibleRef.current = roomVisible;
+    setPanelTabRequest(null);
+    if (roomVisible) {
+      setPanelOpen(initialPanelOpen({ mode, requiredItems, legacyRequest, wide: roomWide }));
+    }
+  }
+  const openRoom = useCallback(() => {
+    setPanelTabRequest(null);
+    setPanelOpen(initialPanelOpen({ mode, requiredItems, legacyRequest, wide: roomWide }));
+    setRoomOpen(true);
+  }, [mode, requiredItems, legacyRequest, roomWide]);
   const versionPayload = useCallback(() => entryVersions.versions(), [entryVersions]);
   const adoptVersions = useCallback((payload) => {
     const next = entryVersions.adopt(payload);
@@ -538,6 +570,19 @@ function StudentWorkspaceApp({ initialConfig }) {
     };
   }, []);
 
+  useEffect(() => {
+    let mq;
+    try { mq = window.matchMedia('(max-width: 960px)'); } catch (e) { return undefined; }
+    const update = () => setRoomWide(!mq.matches);
+    update();
+    if (mq.addEventListener) mq.addEventListener('change', update);
+    else if (mq.addListener) mq.addListener(update);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', update);
+      else if (mq.removeListener) mq.removeListener(update);
+    };
+  }, []);
+
   // Sintesis langkah wizard dari Blade: ruang PDF hanya hidup di langkah 3.
   useEffect(() => {
     const onStep = (event) => {
@@ -567,14 +612,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     prevWizardStepRef.current = wizardStep;
   }, [wizardStep]);
 
-  const requiredItems = useMemo(() => (mode === 'revision'
-    ? revisionItems({ entry, summary, points })
-    : []), [mode, entry, summary, points]);
-  const legacyRequest = config?.legacyRequest && typeof config.legacyRequest === 'object'
-    ? config.legacyRequest
-    : null;
-  const requestCount = requestTabCount({ requiredItems, legacyRequest });
-  const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
   const requestCardIds = useMemo(
     () => requiredItems.map((item) => item.requestId),
     [requiredItems],
@@ -1982,6 +2019,8 @@ function StudentWorkspaceApp({ initialConfig }) {
   );
   const panelTabs = shellTabs('mahasiswa', { catatanCount: flatCards.length, secondCount: requestCount }).map((tab) => ({
     ...tab,
+    buttonLabel: tab.id === 'second' ? 'Permintaan' : 'Catatan',
+    buttonLabelOnMobile: tab.id === 'second',
     content: tab.id === 'catatan' ? panel : requestPanel,
   }));
 
@@ -2063,7 +2102,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         <button
           ref={reopenRef}
           type="button"
-          onClick={() => setRoomOpen(true)}
+          onClick={openRoom}
           className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
           Buka Ruang Anotasi
@@ -2075,6 +2114,7 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   const closeRoom = () => {
     setRoomOpen(false);
+    setPanelTabRequest(null);
     window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
   };
 

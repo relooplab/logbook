@@ -236,6 +236,16 @@ export default function AnnotationRoom({
 
   const narrow = useIsNarrow(960);
   const isMobile = useIsNarrow(767);
+  const tabButtonLabel = narrow && typeof active?.buttonLabel === 'string' && active.buttonLabel.trim()
+    ? active.buttonLabel.trim()
+    : null;
+  const toggleLabel = tabButtonLabel || 'Catatan';
+  const toggleCount = tabButtonLabel ? (active?.count ?? null) : panelCount;
+  const toggleAriaLabel = tabButtonLabel
+    ? `Panel ${toggleLabel}${toggleCount != null ? ` ${toggleCount}` : ''}`
+    : 'Panel catatan';
+  const toggleTitle = tabButtonLabel ? toggleLabel : panelTitle;
+  const toggleLabelMobile = !!tabButtonLabel && !!active?.buttonLabelOnMobile;
   const shellRef = useRef(null);
   const toggleRef = useRef(null);
   const closeRef = useRef(null);
@@ -483,12 +493,12 @@ export default function AnnotationRoom({
               aria-controls="annotation-room-panel"
               data-tool="toggle-panel"
               className={`annotation-room__btn annotation-room__btn--outline ${panelOpen ? 'annotation-room__btn--on' : ''}`}
-              title={panelTitle}
-              aria-label="Panel catatan"
+              title={toggleTitle}
+              aria-label={toggleAriaLabel}
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
-              <span className="annotation-room__panel-btn-label">Catatan</span>
-              {panelCount != null && <span className="annotation-room__badge">{panelCount}</span>}
+              <span className={`annotation-room__panel-btn-label${toggleLabelMobile ? ' annotation-room__panel-btn-label--mobile' : ''}`}>{toggleLabel}</span>
+              {toggleCount != null && <span className="annotation-room__badge">{toggleCount}</span>}
             </button>
             {primaryAction ? (
               <button
