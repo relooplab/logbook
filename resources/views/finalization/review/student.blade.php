@@ -121,7 +121,7 @@
                  aria-labelledby="fr-tab-{{ $row['id'] }}-{{ $item }}"
                  data-review-panel="{{ $item }}"
                  class="fr-panel flex min-h-0 flex-1 flex-col">
-                <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel px-5 py-4">
+                <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel px-5 py-4" tabindex="0">
                     <div data-review-item="{{ $item }}"
                          data-state="{{ $state }}"
                          data-item-label="{{ $label }}"
@@ -161,13 +161,21 @@
                             <div class="mt-3">
                                 @if ($iv['is_file'])
                                     @if ($f->itemFilled($item))
-                                        <div class="flex flex-wrap items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-sm">
-                                            <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">description</span>
-                                            <span class="min-w-0 flex-1 fr-wrap text-text-primary">{{ $f->{$item.'_original_name'} ?: basename($f->{$item.'_path'}) }}</span>
-                                            <a href="{{ route('finalization.file', [$f, $item]) }}"
-                                               target="_blank"
-                                               rel="noopener noreferrer"
-                                               class="inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline {{ $focusRing }}">Buka PDF</a>
+                                        <div data-review-pdf-block class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-sm">
+                                                <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">description</span>
+                                                <span class="min-w-0 flex-1 fr-wrap text-text-primary">{{ $f->{$item.'_original_name'} ?: basename($f->{$item.'_path'}) }}</span>
+                                                <span class="text-xs text-text-secondary" data-review-pdf-count></span>
+                                                <a href="{{ route('finalization.file', [$f, $item]) }}"
+                                                   target="_blank"
+                                                   rel="noopener noreferrer"
+                                                   class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-brand hover:underline {{ $focusRing }}">Buka PDF di tab baru</a>
+                                            </div>
+                                            <div data-review-pdf
+                                                 data-pdf-url="{{ route('finalization.file', [$f, $item]) }}"
+                                                 role="region"
+                                                 aria-label="Isi PDF {{ $label }}"
+                                                 class="fr-pdf-preview"></div>
                                         </div>
                                     @else
                                         <p class="text-sm text-text-secondary">Belum ada berkas.</p>
@@ -422,7 +430,7 @@
              aria-labelledby="fr-tab-{{ $row['id'] }}-nilai"
              data-review-panel="nilai"
              class="fr-panel flex min-h-0 flex-1 flex-col">
-            <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel px-5 py-4">
+            <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel px-5 py-4" tabindex="0">
                 <div class="mx-auto max-w-2xl space-y-6">
                     <section>
                         <h3 class="font-heading text-sm font-semibold text-text-primary">Nilai akhir</h3>

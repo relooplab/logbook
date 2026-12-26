@@ -4,6 +4,7 @@ import {
   firstAwaitingItem,
   resolveReviewSelection,
 } from './finalization/selection.js';
+import { initPdfPreviews } from './finalization/pdfPreview.js';
 
 const MOBILE_MEDIA = '(max-width: 1023px)';
 const INTENT_KEY = 'finalization-review-intent';
@@ -56,6 +57,7 @@ function boot() {
   let selectedPanel = null;
   let mobileListMode = false;
   const dialogState = new Map();
+  let pdfPreviews = null;
 
   const isDesktop = () => !window.matchMedia(MOBILE_MEDIA).matches;
 
@@ -201,6 +203,7 @@ function boot() {
     });
 
     syncDesktopHeight();
+    if (pdfPreviews) pdfPreviews.sync();
   };
 
   const selectStudentById = (id, { pushHistory = true } = {}) => {
@@ -287,6 +290,7 @@ function boot() {
       }
       selectedPanel = tab.dataset.reviewTab;
       applyPanelSelection(section, selectedPanel);
+      if (pdfPreviews) pdfPreviews.sync();
       if (viaKeyboard) tab.focus();
     });
   });
@@ -491,6 +495,7 @@ function boot() {
       delete form.dataset.frConfirmed;
     });
     root.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close('cancel'));
+    if (pdfPreviews) pdfPreviews.handlePageShow();
   });
 
   const oldForm = root.dataset.reviewOldForm || '';
@@ -516,6 +521,7 @@ function boot() {
     }
   }
 
+  pdfPreviews = initPdfPreviews(root);
   applyCurrent();
 
   if (isDesktop()) {

@@ -960,4 +960,131 @@ class FinalizationMejaPeriksaTest extends TestCase
         $rowDraf = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($semuaDraf->name).'"]')->item(0);
         $this->assertStringContainsString('Belum ada berkas dikirim', $rowDraf->textContent);
     }
+
+    // ---------------------------------------------------------------- PDF di halaman (K1)
+
+    public function test_pdf_berkas_tampil_punya_baris_atas_wadah_dan_tautan_tab_baru(): void
+    {
+        $p1 = $this->user('dosen', 'Dr. Pembimbing PDF');
+        $student = $this->user('mahasiswa', 'Mhs PDF Tampil');
+        $ta = $this->program($student, ['pembimbing_1_id' => $p1->id]);
+        $f = $ta->finalization()->create($this->attrs([
+            'abstrak' => 'approved',
+            'keyword' => 'approved',
+            'cover' => 'submitted',
+            'full_file' => 'submitted',
+        ], [
+            'cover' => 'Cover_Tampil.pdf',
+            'full_file' => 'Full_Tampil.pdf',
+        ]));
+        $this->pendingApprovals($f, ['cover', 'full_file'], $p1);
+
+        $html = $this->reviewHtml($p1);
+        $xp = $this->xpath($html);
+        $sec = $xp->query('//*[@data-finalization-id="'.$f->id.'" and self::section]')->item(0);
+        $this->assertNotNull($sec);
+
+        foreach ([
+            ['cover', 'Cover_Tampil.pdf', 'Isi PDF Cover & lembar pengesahan'],
+            ['full_file', 'Full_Tampil.pdf', 'Isi PDF File lengkap'],
+        ] as [$item, $fileName, $regionLabel]) {
+            $panel = $xp->query('.//*[@role="tabpanel" and @data-review-panel="'.$item.'"]', $sec)->item(0);
+            $this->assertNotNull($panel, 'Panel '.$item.' harus ada.');
+            $this->assertStringContainsString($fileName, $panel->textContent);
+
+            $link = $xp->query('.//a[@target="_blank" and normalize-space(.)="Buka PDF di tab baru"]', $panel);
+            $this->assertSame(1, $link->length, 'Tautan tab baru untuk '.$item.' harus berlabel lengkap.');
+            $this->assertSame(route('finalization.file', [$f, $item]), $link->item(0)->getAttribute('href'));
+            $this->assertStringContainsString('noopener', (string) $link->item(0)->getAttribute('rel'));
+            $this->assertStringContainsString('noreferrer', (string) $link->item(0)->getAttribute('rel'));
+
+            $count = $xp->query('.//*[@data-review-pdf-count]', $panel);
+            $this->assertSame(1, $count->length, 'Tempat jumlah halaman harus ada di baris atas.');
+            $this->assertSame('', trim($count->item(0)->textContent), 'Jumlah halaman kosong dari server.');
+
+            $wadah = $xp->query('.//*[@data-review-pdf]', $panel);
+            $this->assertSame(1, $wadah->length, 'Wadah PDF untuk '.$item.' harus ada.');
+            $this->assertSame(route('finalization.file', [$f, $item]), $wadah->item(0)->getAttribute('data-pdf-url'));
+            $this->assertSame('region', $wadah->item(0)->getAttribute('role'));
+            $this->assertSame($regionLabel, $wadah->item(0)->getAttribute('aria-label'));
+            $this->assertSame('', trim($wadah->item(0)->textContent), 'Wadah kosong dari server tanpa tulisan Memuat.');
+        }
+
+        $this->assertStringNotContainsString('Memuat PDF', $html);
+        $this->assertStringNotContainsString('Coba lagi', $html);
+    }
+
+    public function test_draf_dan_item_tanpa_berkas_tidak_punya_wadah_atau_url_pdf(): void
+    {
+        $p1 = $this->user('dosen', 'Dr. Pembimbing PDF Kosong');
+
+        // Semua draf: nama berkas, URL, dan wadah tidak boleh muncul.
+        $draf = $this->user('mahasiswa', 'Mhs Serba Draf');
+        $taDraf = $this->program($draf, ['pembimbing_1_id' => $p1->id]);
+        $fDraf = $taDraf->finalization()->create([
+            'abstrak' => 'RAHASIA-ABSTRAK-PDF',
+            'abstrak_status' => 'draft',
+            'keyword' => 'RAHASIA-KUNCI-PDF',
+            'keyword_status' => 'draft',
+            'cover_path' => 'finalization/uji/draf-cover.pdf',
+            'cover_original_name' => 'RAHASIA-COVER-PDF.pdf',
+            'cover_status' => 'draft',
+            'full_file_path' => 'finalization/uji/draf-full.pdf',
+            'full_file_original_name' => 'RAHASIA-FULL-PDF.pdf',
+            'full_file_status' => 'draft',
+        ]);
+
+        // Berkas belum terisi (status dikirim tetapi path kosong).
+        $kosong = $this->user('mahasiswa', 'Mhs Berkas Kosong');
+        $taKosong = $this->program($kosong, ['pembimbing_1_id' => $p1->id]);
+        $fKosong = $taKosong->finalization()->create([
+            'abstrak' => 'Isi abstrak',
+            'abstrak_status' => 'approved',
+            'keyword' => 'kata kunci',
+            'keyword_status' => 'approved',
+            'cover_status' => 'submitted',
+            'full_file_status' => 'submitted',
+        ]);
+
+        $html = $this->reviewHtml($p1);
+        $xp = $this->xpath($html);
+
+        $secDraf = $xp->query('//*[@data-finalization-id="'.$fDraf->id.'" and self::section]')->item(0);
+        $this->assertNotNull($secDraf);
+        $this->assertSame(0, $xp->query('.//*[@data-review-pdf or @data-pdf-url or @data-review-pdf-count]', $secDraf)->length);
+        foreach (['RAHASIA-ABSTRAK-PDF', 'RAHASIA-KUNCI-PDF', 'RAHASIA-COVER-PDF.pdf', 'RAHASIA-FULL-PDF.pdf'] as $secret) {
+            $this->assertStringNotContainsString($secret, $secDraf->textContent);
+        }
+        foreach (['cover', 'full_file'] as $item) {
+            $this->assertStringNotContainsString(route('finalization.file', [$fDraf, $item]), $html);
+        }
+
+        $secKosong = $xp->query('//*[@data-finalization-id="'.$fKosong->id.'" and self::section]')->item(0);
+        $this->assertNotNull($secKosong);
+        $this->assertSame(0, $xp->query('.//*[@data-review-pdf or @data-pdf-url or @data-review-pdf-count]', $secKosong)->length);
+        foreach (['cover', 'full_file'] as $item) {
+            $panel = $xp->query('.//*[@role="tabpanel" and @data-review-panel="'.$item.'"]', $secKosong)->item(0);
+            $this->assertNotNull($panel);
+            $this->assertStringContainsString('Belum ada berkas.', $panel->textContent);
+            $this->assertSame(0, $xp->query('.//a[@target="_blank"]', $panel)->length);
+            $this->assertStringNotContainsString(route('finalization.file', [$fKosong, $item]), $html);
+        }
+    }
+
+    public function test_panel_konten_memiliki_tabindex_untuk_gulir_keyboard_di_desktop(): void
+    {
+        $p1 = $this->user('dosen', 'Dr. Pembimbing PDF Fokus');
+        $student = $this->user('mahasiswa', 'Mhs PDF Fokus');
+        $ta = $this->program($student, ['pembimbing_1_id' => $p1->id]);
+        $f = $ta->finalization()->create($this->attrs([
+            'abstrak' => 'submitted', 'keyword' => 'draft', 'cover' => 'submitted', 'full_file' => 'draft',
+        ], ['cover' => 'Cover_Fokus.pdf']));
+        $this->pendingApprovals($f, ['abstrak', 'cover'], $p1);
+
+        $html = $this->reviewHtml($p1);
+        $xp = $this->xpath($html);
+        $sec = $xp->query('//*[@data-finalization-id="'.$f->id.'" and self::section]')->item(0);
+        $this->assertNotNull($sec);
+        $this->assertGreaterThanOrEqual(1, $xp->query('.//*[contains(@class, "fr-panel-body") and @tabindex="0"]', $sec)->length);
+    }
 }
