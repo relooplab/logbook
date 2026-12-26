@@ -472,13 +472,21 @@ class ChatController extends Controller
                     'student' => $s->mahasiswaTa?->mahasiswa?->name,
                     'url' => route('seminar-submission.show', $s),
                 ])),
-                $this->attachCategory('finalization', 'Finalisasi', 'task_alt', $finals->map(fn ($fz) => [
-                    'type' => 'finalization',
-                    'id' => $fz->id,
-                    'label' => 'Finalisasi'.($fz->full_file_original_name ? ' — '.$fz->full_file_original_name : ''),
-                    'student' => $fz->mahasiswaTa?->mahasiswa?->name,
-                    'url' => $fz->mahasiswaTa ? route('finalization.index', $fz->mahasiswaTa) : '#',
-                ])),
+                $this->attachCategory('finalization', 'Finalisasi', 'task_alt', $finals->map(function ($fz) use ($user) {
+                    $ta = $fz->mahasiswaTa;
+                    $draftHidden = $fz->isDraftHiddenFor($user, 'full_file');
+                    $reviewLink = $ta && $fz->isReviewer($user) && ! $ta->isMember($user);
+
+                    return [
+                        'type' => 'finalization',
+                        'id' => $fz->id,
+                        'label' => 'Finalisasi'.(! $draftHidden && $fz->full_file_original_name ? ' — '.$fz->full_file_original_name : ''),
+                        'student' => $ta?->mahasiswa?->name,
+                        'url' => $reviewLink
+                            ? route('finalization.review').'#finalisasi-'.$fz->id
+                            : ($ta ? route('finalization.index', $ta) : '#'),
+                    ];
+                })),
             ],
         ]);
     }

@@ -870,4 +870,94 @@ class FinalizationMejaPeriksaTest extends TestCase
         $empty = $this->reviewHtml($tanpa);
         $this->assertStringContainsString('Belum ada finalisasi untuk direview', $empty);
     }
+
+    public function test_label_waktu_tunggu_hari_ini_satu_sepuluh_hari_dan_tanpa_tanggal(): void
+    {
+        Carbon::setTestNow('2026-12-26 12:00:00');
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Waktu');
+
+        $cases = [
+            ['Mhs Dua Jam', now()->subHours(2), 'hari ini'],
+            ['Mhs Satu Hari', now()->subDay(), '1 hari'],
+            ['Mhs Sepuluh Hari', now()->subDays(10), '10 hari'],
+            ['Mhs Tanpa Tanggal', null, null],
+        ];
+
+        $rows = [];
+        foreach ($cases as [$name, $submittedAt, $expectedLabel]) {
+            $student = $this->user('mahasiswa', $name);
+            $ta = $this->program($student, ['pembimbing_1_id' => $p1->id]);
+            $f = $ta->finalization()->create($this->attrs([
+                'abstrak' => 'draft',
+                'keyword' => 'draft',
+                'cover' => 'draft',
+                'full_file' => 'submitted',
+            ]));
+            $f->update(['full_file_submitted_at' => $submittedAt]);
+            $this->pendingApprovals($f, ['full_file'], $p1);
+            $rows[] = [$student->name, $name, $expectedLabel];
+        }
+
+        $html = $this->reviewHtml($p1);
+        $xp = $this->xpath($html);
+
+        foreach ($rows as [$studentName, $name, $expectedLabel]) {
+            $row = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($studentName).'"]');
+            $this->assertSame(1, $row->length, 'Baris '.$name.' harus ada.');
+            $labels = $xp->query('.//span[contains(@class,"shrink-0") and contains(@class,"text-text-secondary")]', $row->item(0));
+
+            if ($expectedLabel === null) {
+                $this->assertSame(0, $labels->length, $name.' tanpa tanggal tidak boleh punya label waktu.');
+                $this->assertStringNotContainsString('0 hari', $row->item(0)->textContent);
+            } else {
+                $this->assertSame(1, $labels->length, $name.' harus punya satu label waktu.');
+                $this->assertSame($expectedLabel, trim($labels->item(0)->textContent));
+            }
+        }
+    }
+
+    public function test_ringkasan_berkas_sebagian_disetujui_dan_semua_draf(): void
+    {
+        $p1 = $this->user('dosen', 'Dr. Pembimbing Ringkasan');
+
+        $sebagian = $this->user('mahasiswa', 'Mhs Sebagian Disetujui');
+        $taSebagian = $this->program($sebagian, ['pembimbing_1_id' => $p1->id]);
+        $taSebagian->finalization()->create($this->attrs([
+            'abstrak' => 'approved',
+            'keyword' => 'draft',
+            'cover' => 'draft',
+            'full_file' => 'draft',
+        ]));
+
+        $dua = $this->user('mahasiswa', 'Mhs Dua Disetujui');
+        $taDua = $this->program($dua, ['pembimbing_1_id' => $p1->id]);
+        $taDua->finalization()->create($this->attrs([
+            'abstrak' => 'approved',
+            'keyword' => 'approved',
+            'cover' => 'draft',
+            'full_file' => 'draft',
+        ]));
+
+        $semuaDraf = $this->user('mahasiswa', 'Mhs Semua Draf');
+        $taDraf = $this->program($semuaDraf, ['pembimbing_1_id' => $p1->id]);
+        $taDraf->finalization()->create($this->attrs([
+            'abstrak' => 'draft',
+            'keyword' => 'draft',
+            'cover' => 'draft',
+            'full_file' => 'draft',
+        ]));
+
+        $html = $this->reviewHtml($p1);
+        $xp = $this->xpath($html);
+
+        $rowSebagian = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($sebagian->name).'"]')->item(0);
+        $this->assertStringContainsString('1 berkas disetujui', $rowSebagian->textContent);
+        $this->assertStringNotContainsString('Belum ada berkas dikirim', $rowSebagian->textContent);
+
+        $rowDua = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($dua->name).'"]')->item(0);
+        $this->assertStringContainsString('2 berkas disetujui', $rowDua->textContent);
+
+        $rowDraf = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($semuaDraf->name).'"]')->item(0);
+        $this->assertStringContainsString('Belum ada berkas dikirim', $rowDraf->textContent);
+    }
 }

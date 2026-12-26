@@ -219,6 +219,25 @@ class ThesisFinalization extends Model
         return $status === null || $status === '' || $status === self::STATUS_DRAFT;
     }
 
+    /**
+     * Berkas draf tertutup bagi dosen reviewer yang bukan anggota program dan
+     * bukan admin berwenang. Dipakai halaman/file dan lampiran chat.
+     */
+    public function isDraftHiddenFor(User $user, string $item = 'full_file'): bool
+    {
+        $ta = $this->currentMahasiswaTa();
+        if (! $ta) {
+            return false;
+        }
+
+        $isMember = $ta->isMember($user);
+        $isAdmin = $user->isAdmin()
+            && ($user->isSystemAdmin() || $user->institution_id === null || $ta->institution_id === $user->institution_id);
+        $isReviewer = $user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user));
+
+        return $isReviewer && ! $isMember && ! $isAdmin && $this->isDraft($item);
+    }
+
     /** empty | draft | submitted | approved | rejected */
     public function itemState(string $item): string
     {

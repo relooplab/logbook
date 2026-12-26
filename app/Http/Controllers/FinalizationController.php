@@ -306,7 +306,7 @@ class FinalizationController extends Controller
         $isReviewer = $ta && $user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user));
         abort_unless($isMember || $isReviewer || $isAdmin, 403);
 
-        if ($isReviewer && ! $isMember && ! $isAdmin && $finalization->isDraft($item)) {
+        if ($finalization->isDraftHiddenFor($user, $item)) {
             abort(403, 'Berkas ini belum dikirim mahasiswa.');
         }
 

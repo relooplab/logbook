@@ -172,6 +172,8 @@
             $summary = 'Belum ada berkas dikirim';
         } elseif ($submittedCount > 0) {
             $summary = $submittedCount.' berkas menunggu';
+        } elseif ($approvedCount > 0) {
+            $summary = $approvedCount.' berkas disetujui';
         } else {
             $summary = 'Belum ada berkas dikirim';
         }
@@ -429,7 +431,9 @@
                                 @php
                                     $timeLabel = $row['group'] === 'selesai'
                                         ? ($row['ta']->selesai_at ? 'Selesai '.$fmtDate($row['ta']->selesai_at) : null)
-                                        : ($row['waiting_days'] !== null ? $row['waiting_days'].' hari' : null);
+                                        : ($row['waiting_days'] !== null
+                                            ? ($row['waiting_days'] === 0 ? 'hari ini' : $row['waiting_days'].' hari')
+                                            : null);
                                 @endphp
                                 <a href="#finalisasi-{{ $row['id'] }}"
                                    data-review-student-link="{{ $row['id'] }}"
