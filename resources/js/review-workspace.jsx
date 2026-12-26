@@ -14,7 +14,6 @@ import {
   Archive,
   Check,
   Download,
-  FileText,
   RefreshCw,
   Save,
   Send,
@@ -27,7 +26,6 @@ import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import { getFocusableElements, trapTargetIndex } from './components/pdf/annotationFocus.js';
 import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
 import OutlinePane from './components/pdf/OutlinePane.jsx';
-import FeedbackPicker from './components/pdf/FeedbackPicker.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
 import useNoteDrafts from './components/pdf/useNoteDrafts.js';
 import useSpreadMode from './components/pdf/useSpreadMode.js';
@@ -36,9 +34,6 @@ import {
   STALE_DRAFT_MESSAGE,
   DRAFT_REQUEST_TIMEOUT_MS,
   DRAFT_TIMEOUT_MESSAGE,
-  acceptMissingDraftVersion,
-  appendBlockIfMissing,
-  classifyAppendedResponse,
   classifySaveConflict,
   classifyTimedOutDraftRetry,
   conflictFromResponse,
@@ -50,7 +45,7 @@ import {
   shouldShowConflictArchive,
   useServerResult,
 } from './components/pdf/draftConflict.js';
-import { primaryAction as resolvePrimaryAction, markerNumbers, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
+import { markerNumbers, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
@@ -513,8 +508,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [navSyncPaused, setNavSyncPaused] = useState(false);
   const [lockInputA, setLockInputA] = useState('');
   const [lockInputB, setLockInputB] = useState('');
-  const [flowBusy] = useState(false);
-  const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
   const reopenRef = useRef(null);
   const dialogReturnRef = useRef(null);
   const dialogTriggerExplicitRef = useRef(false);
@@ -2519,103 +2512,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setDialog({ type: 'revisi' });
   }, [closeRoom]);
 
-  const buildFeedbackFlow = useCallback(() => {
-    if (!urls.feedbackSources || !urls.feedbackDraft) return;
-    setDecisionError(null);
-    setFeedbackPickerOpen(true);
-  }, [urls.feedbackSources, urls.feedbackDraft]);
-
-  const onFeedbackAppended = useCallback((data) => {
-    if (!data) return;
-    clearTimedOutDraft();
-    loadComments();
-    const incomingVersion = data.draft_version != null && Number.isFinite(Number(data.draft_version))
-      ? Number(data.draft_version)
-      : null;
-    const latestKnown = latestKnownDraftVersion(
-      draftVersionRef.current,
-      draftConflictRef.current?.version ?? 0,
-    );
-    const stale = incomingVersion != null && isStaleDraftVersion(latestKnown, incomingVersion);
-    const currentLocal = revisiMessageRef.current ?? '';
-
-    if (stale) {
-      // Respons basi: jangan ubah baseline/versi/panel; blok baru tetap diselamatkan ke teks lokal.
-      const addition = typeof data.appended === 'string' ? data.appended : '';
-      const nextLocal = appendBlockIfMissing(currentLocal, addition);
-      if (nextLocal !== currentLocal) {
-        revisiMessageRef.current = nextLocal;
-        setRevisiMessage(nextLocal);
-      }
-      setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
-      setDecisionError(null);
-      return;
-    }
-
-    const result = classifyAppendedResponse({
-      data,
-      localText: currentLocal,
-      baselineText: revisiSavedRef.current ?? '',
-      localArchive: archiveReasonRef.current ?? '',
-      baselineArchive: archiveSavedRef.current ?? '',
-    });
-
-    if (result.nextLocal !== currentLocal) {
-      revisiMessageRef.current = result.nextLocal;
-      setRevisiMessage(result.nextLocal);
-    }
-    if (result.adoptVersion) {
-      if (result.nextBaseline !== null) {
-        revisiSavedRef.current = result.nextBaseline;
-        setRevisiSaved(result.nextBaseline);
-      }
-      if (result.adoptArchive) {
-        archiveReasonRef.current = result.nextArchive;
-        setArchiveReason(result.nextArchive);
-        archiveSavedRef.current = result.nextArchive;
-        setArchiveSaved(result.nextArchive);
-      }
-      setDraftStatus(result.localDirty
-        ? 'Draf belum tersimpan (teks lokal dipertahankan)'
-        : 'Draf tersimpan');
-      updateDraftConflict(null);
-      if (incomingVersion != null) acceptDraftVersion(incomingVersion);
-      setDecisionError(null);
-      return;
-    }
-    if (result.conflict) {
-      const conflict = { ...result.conflict, source: 'append' };
-      if (incomingVersion != null) conflict.version = incomingVersion;
-      updateDraftConflict(conflict);
-      setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
-      setDecisionError(null);
-      return;
-    }
-    // Alasan arsip tidak diketahui: teks boleh diperbarui, tetapi versi/baseline tidak diambil.
-    setDraftStatus('Draf belum tersimpan (teks lokal dipertahankan)');
-    setDecisionError(null);
-  }, [acceptDraftVersion, clearTimedOutDraft, updateDraftConflict, loadComments]);
-
-  const onDraftVersion = useCallback((data) => {
-    if (!data) return;
-    clearTimedOutDraft();
-    const incomingVersion = data?.draft_version != null && Number.isFinite(Number(data.draft_version))
-      ? Number(data.draft_version)
-      : null;
-    const latestKnown = latestKnownDraftVersion(
-      draftVersionRef.current,
-      draftConflictRef.current?.version ?? 0,
-    );
-    if (incomingVersion != null && isStaleDraftVersion(latestKnown, incomingVersion)) return;
-    const nextVersion = acceptMissingDraftVersion(
-      data,
-      revisiSavedRef.current ?? '',
-      draftVersionRef.current,
-      archiveSavedRef.current ?? '',
-    );
-    if (nextVersion !== draftVersionRef.current) acceptDraftVersion(nextVersion);
-  }, [acceptDraftVersion, clearTimedOutDraft]);
-
   // Dialog: simpan fokus asal, fokuskan kontrol pertama, Esc menutup (kecuali dialog
   // yang butuh pilihan eksplisit — Esc sama dengan Batal/Tutup), lalu kembalikan fokus.
   useEffect(() => {
@@ -2905,7 +2801,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
     <>
       <span className="annotation-room__header-status text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
       <span className="hidden text-xs text-text-secondary xl:inline">{progressText}</span>
-      {flowBusy && <span className="text-xs text-text-secondary" role="status">Menyiapkan umpan balik…</span>}
     </>
   );
 
@@ -3185,8 +3080,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
           onToggleResolve={toggleResolveAnnotation}
           onDelete={requestDeleteAnnotation}
           onEdit={() => false}
-          onBuildFeedback={buildFeedbackFlow}
-          buildFeedbackUrl={null}
           permissions={notePermissions}
           cardProps={(a) => (isNoteLocked(lockedNotes, a?.id) ? { 'data-note-locked': '1' } : {})}
           renderCardExtra={(a) => {
@@ -3247,14 +3140,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
     ...tab,
     content: tab.id === 'catatan' ? notesPanel : pointPanel,
   }));
-  const primarySpec = resolvePrimaryAction({ role: 'dosen', hasFeedback: !!(urls.feedbackSources && urls.feedbackDraft) });
-  const primaryAction = primarySpec ? {
-    ...primarySpec,
-    label: flowBusy ? 'Menyiapkan…' : 'Susun umpan balik',
-    icon: <FileText className="h-4 w-4" aria-hidden="true" />,
-    disabled: flowBusy,
-    onClick: buildFeedbackFlow,
-  } : null;
   const backLabel = 'Kembali ke peninjauan';
 
   const roomContent = (
@@ -3349,25 +3234,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
     </>
   );
 
-  const feedbackPicker = (
-    <FeedbackPicker
-      open={feedbackPickerOpen}
-      onClose={() => setFeedbackPickerOpen(false)}
-      optionsUrl={urls.feedbackSources}
-      draftUrl={urls.feedbackDraft}
-      resolveUrl={urls.commentResolve}
-      replyUrl={urls.commentReply}
-      csrf={csrf}
-      currentDraft={revisiMessage}
-      onAppended={onFeedbackAppended}
-      onNotesChanged={loadComments}
-      viewerId={config.viewerId}
-      onDraftVersion={onDraftVersion}
-      onBeginRequest={beginDraftRequest}
-      onEndRequest={endDraftRequest}
-    />
-  );
-
   const deleteNoteDialog = dialog?.type === 'delete-note' ? (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true" aria-label="Hapus catatan" data-room-overlay>
       <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
@@ -3423,7 +3289,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
           fileName={activeDocLabel}
           onBack={closeRoom}
           backLabel={backLabel}
-          primaryAction={primaryAction}
           headerActions={headerActions}
           banners={banners}
           panelTitle="Catatan"
@@ -3447,7 +3312,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
           menuItems={menuItems}
           toolbar={toolbar}
-          overlay={<>{feedbackPicker}{deleteNoteDialog}</>}
+          overlay={deleteNoteDialog}
         >
           {roomContent}
         </AnnotationRoom>

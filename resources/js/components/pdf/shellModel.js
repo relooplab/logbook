@@ -19,19 +19,11 @@ export function shellTabs(role, { catatanCount = 0, secondCount = 0 } = {}) {
 }
 
 /**
- * Satu aksi utama per peran/konteks. Dosen: Susun umpan balik bila tersedia.
+ * Satu aksi utama per peran/konteks. Dosen tidak memiliki aksi utama.
  * Mahasiswa: aksi selesai/kembali (tidak mengubah data). Selain itu null.
  */
-export function primaryAction({ role = 'mahasiswa', hasFeedback = false, finishLabel = null } = {}) {
-  if (role === 'dosen') {
-    if (!hasFeedback) return null;
-    return {
-      label: 'Susun umpan balik',
-      tool: 'build-feedback',
-      title: 'Pilih catatan atau tanggapan untuk ditambahkan ke draf',
-      kind: 'feedback',
-    };
-  }
+export function primaryAction({ role = 'mahasiswa', finishLabel = null } = {}) {
+  if (role === 'dosen') return null;
   if (!finishLabel) return null;
   return { label: finishLabel, tool: 'return-form', title: finishLabel, kind: 'finish' };
 }

@@ -407,8 +407,6 @@ export default function AnnotationSidebar({
   onToggleResolve,
   onDelete,
   onEdit,
-  onBuildFeedback,
-  buildFeedbackUrl,
   permissions,
   renderCardExtra,
   cardProps,
@@ -576,19 +574,6 @@ export default function AnnotationSidebar({
           <div className="annotation-sidebar__cards">{filtered.map(renderCard)}</div>
         )}
       </div>
-
-      {buildFeedbackUrl && (
-        <div className="annotation-sidebar__footer">
-          <button
-            type="button"
-            onClick={onBuildFeedback}
-            data-tool="open-feedback-picker"
-            className="annotation-room__btn annotation-room__btn--primary annotation-sidebar__footer-btn"
-          >
-            Susun umpan balik
-          </button>
-        </div>
-      )}
     </div>
   );
 }

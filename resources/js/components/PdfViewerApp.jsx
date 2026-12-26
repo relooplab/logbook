@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Check, FileText, ListTree, Zap } from 'lucide-react';
+import { Check, FileText, ListTree } from 'lucide-react';
 
 import {
   PdfHighlighter,
@@ -12,7 +12,6 @@ import SelectionTip from './pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './pdf/LockedAreaHighlight.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
-import FeedbackPicker from './pdf/FeedbackPicker.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
@@ -55,7 +54,7 @@ import {
  */
 
 const DATA = window.PDF_VIEWER_DATA || {};
-const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, buildFeedbackUrl, feedbackSourcesUrl, feedbackDraftUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
+const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
 const canCompare = !!parentPdfUrl;
 
 const parseIdFromHash = () => {
@@ -295,8 +294,6 @@ function PdfViewerApp() {
   const [pulling, setPulling] = useState(false);
   const [pullMessage, setPullMessage] = useState(null);
   const [pullCount, setPullCount] = useState(0);
-  const [feedbackPickerOpen, setFeedbackPickerOpen] = useState(false);
-  const [feedbackNotice, setFeedbackNotice] = useState(null);
   const noteDrafts = useNoteDrafts();
   const [versions, setVersions] = useState(() => versionsFromConfig(DATA));
   const versionsRef = useRef(versions);
@@ -1057,18 +1054,6 @@ function PdfViewerApp() {
     if (returnUrl) window.location.href = returnUrl;
   }
 
-  // ---------------------------------------------------------------- susun umpan balik
-  function openFeedbackPicker() {
-    if (!feedbackSourcesUrl || !feedbackDraftUrl) return;
-    setFeedbackNotice(null);
-    setFeedbackPickerOpen(true);
-  }
-
-  function onFeedbackAppended(data) {
-    if (!data) return;
-    setFeedbackNotice('Umpan balik ditambahkan ke draf.');
-  }
-
   const markers = useMemo(() => markerNumbers(annotations), [annotations]);
   const parentMarkerNumbers = useMemo(() => markerNumbers(parentAnnotations), [parentAnnotations]);
   const mainPinItems = useMemo(() => annotations.map(({ id, page, x1, y1, x2, y2 }) => ({ id, page, x1, y1, x2, y2 })), [annotations]);
@@ -1196,9 +1181,8 @@ function PdfViewerApp() {
   ) : null;
 
   const role = canReview ? 'dosen' : 'mahasiswa';
-  const hasFeedback = !!(feedbackSourcesUrl && feedbackDraftUrl);
   const finishLabel = fromCreateRevisi ? (returnLabel || 'Kembali') : (role === 'dosen' ? null : 'Selesai menandai');
-  const primarySpec = resolvePrimaryAction({ role, hasFeedback, finishLabel });
+  const primarySpec = resolvePrimaryAction({ role, finishLabel });
   const backLabel = role === 'dosen' ? 'Kembali ke peninjauan' : (fromCreateRevisi ? 'Kembali' : 'Kembali ke logbook');
   const goBack = () => {
     if (fromCreateRevisi) goBackFromWizard();
@@ -1206,9 +1190,8 @@ function PdfViewerApp() {
   };
   const primary = primarySpec ? {
     ...primarySpec,
-    label: primarySpec.kind === 'feedback' ? 'Susun umpan balik' : primarySpec.label,
-    icon: primarySpec.kind === 'feedback' ? <Zap className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />,
-    onClick: primarySpec.kind === 'feedback' ? openFeedbackPicker : goBack,
+    icon: <Check className="h-4 w-4" aria-hidden="true" />,
+    onClick: goBack,
   } : null;
 
   const tabs = shellTabs(role, { catatanCount: annotations.length, secondCount: 0 }).map((tab) => ({
@@ -1227,8 +1210,6 @@ function PdfViewerApp() {
         onToggleResolve={toggleResolve}
         onDelete={removeAnnotation}
         onEdit={saveEdit}
-        onBuildFeedback={openFeedbackPicker}
-        buildFeedbackUrl={null}
         noteDrafts={noteDrafts}
       />
     ) : (
@@ -1309,14 +1290,6 @@ function PdfViewerApp() {
 
   const banners = (
     <>
-      {feedbackNotice && (
-        <div className="annotation-banner annotation-banner--success" role="status">
-          <span>{feedbackNotice}</span>
-          {returnUrl && (
-            <a href={returnUrl} className="annotation-room__btn annotation-room__btn--outline">Kembali ke peninjauan</a>
-          )}
-        </div>
-      )}
       {canReply && allResponded && (
         <div className="annotation-banner annotation-banner--success">
           <p className="text-sm">
@@ -1392,18 +1365,6 @@ function PdfViewerApp() {
         />
       )}
       capsuleExtra={capsuleExtra}
-      overlay={(
-        <FeedbackPicker
-          open={feedbackPickerOpen}
-          onClose={() => setFeedbackPickerOpen(false)}
-          optionsUrl={feedbackSourcesUrl}
-          draftUrl={feedbackDraftUrl}
-          resolveUrl={resolveUrl}
-          replyUrl={replyUrl}
-          csrf={csrf}
-          onAppended={onFeedbackAppended}
-        />
-      )}
     >
       {showCompare ? (
         <div className="viewer-compare-grid">

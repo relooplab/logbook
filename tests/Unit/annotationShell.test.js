@@ -27,11 +27,10 @@ test('tab panel per peran: Catatan + Poin peninjauan (dosen) / Permintaan perbai
   assert.equal(SHELL_TAB_LABELS.mahasiswa.second, 'Permintaan perbaikan');
 });
 
-test('aksi utama per peran: dosen Susun umpan balik, mahasiswa selesai/kembali, tanpa aksi baru ubah data', () => {
-  const d = primaryAction({ role: 'dosen', hasFeedback: true });
-  assert.equal(d.label, 'Susun umpan balik');
-  assert.equal(d.tool, 'build-feedback');
-  assert.equal(primaryAction({ role: 'dosen', hasFeedback: false }), null);
+test('aksi utama per peran: dosen tidak punya aksi utama, mahasiswa selesai/kembali, tanpa aksi baru ubah data', () => {
+  assert.equal(primaryAction({ role: 'dosen' }), null);
+  assert.equal(primaryAction({ role: 'dosen', finishLabel: 'Selesai menandai' }), null);
+  assert.equal(primaryAction({ role: 'dosen', hasFeedback: true }), null);
   const m = primaryAction({ role: 'mahasiswa', finishLabel: 'Selesai menandai' });
   assert.equal(m.label, 'Selesai menandai');
   assert.equal(m.tool, 'return-form');
