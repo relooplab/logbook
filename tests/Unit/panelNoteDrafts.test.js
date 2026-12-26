@@ -132,3 +132,32 @@ test('P2: startEdit saat ubahan berjalan mempertahankan ketikan yang belum disim
   state = draftReducer(state, { type: 'startEdit', id: 1, original: 'Teks awal' });
   assert.equal(draftEntry(state, 1).editText, 'Teks awal');
 });
+
+test('R2 spasi awal/akhir saat menyunting kartu bukan perubahan dan teks ketikan tidak diubah', () => {
+  for (const raw of ['  Teks awal  ', '\nTeks awal\n', '\t Teks awal \t']) {
+    let state = draftReducer({}, { type: 'startEdit', id: 3, original: 'Teks awal' });
+    state = draftReducer(state, { type: 'setEdit', id: 3, text: raw });
+    const entry = draftEntry(state, 3);
+    assert.equal(entry.editText, raw, 'teks yang sedang diketik tidak boleh diubah');
+    assert.equal(draftIsUnsaved(entry), false);
+    assert.equal(hasUnsavedDrafts(state), false);
+  }
+});
+
+test('R2 beda isi termasuk spasi atau baris baru di tengah kartu tetap perubahan', () => {
+  let state = draftReducer({}, { type: 'startEdit', id: 4, original: 'Teks  awal' });
+  state = draftReducer(state, { type: 'setEdit', id: 4, text: 'Teks  awal' });
+  assert.equal(draftIsUnsaved(draftEntry(state, 4)), false);
+
+  state = draftReducer(state, { type: 'setEdit', id: 4, text: 'Teks awal' });
+  assert.equal(draftIsUnsaved(draftEntry(state, 4)), true);
+
+  state = draftReducer(state, { type: 'setEdit', id: 4, text: '  Teks awal  ' });
+  assert.equal(draftIsUnsaved(draftEntry(state, 4)), true);
+
+  let multiline = draftReducer({}, { type: 'startEdit', id: 5, original: 'baris satu baris dua' });
+  multiline = draftReducer(multiline, { type: 'setEdit', id: 5, text: 'baris satu\nbaris dua' });
+  assert.equal(multiline[5].editText, 'baris satu\nbaris dua');
+  assert.equal(draftIsUnsaved(draftEntry(multiline, 5)), true);
+  assert.equal(hasUnsavedDrafts(multiline), true);
+});

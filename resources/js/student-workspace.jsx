@@ -44,6 +44,10 @@ import {
   retryEditDecision,
 } from './student/draftRetry.js';
 import {
+  createAnnotationAttempt,
+  resolveAnnotationAttempt,
+} from './student/annotationRetry.js';
+import {
   annotationGoneAfterReload,
   applySavedCommentLocally,
   deleteCard404Decision,
@@ -1206,33 +1210,57 @@ function StudentWorkspaceApp({ initialConfig }) {
       setPanelError('Entri sudah terkirim — anotasi tidak dapat ditambah.');
       return false;
     }
-    const text = String(commentText || '');
-    const targetRequest = pendingRequest;
-    const draftResp = targetRequest
-      ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
-      : null;
-    const resolved = annotationContentText({
-      targetRequest,
-      draft: draftResp,
-      commentText: text,
-    });
-    if (targetRequest && !resolved.ok) {
-      setPanelError(resolved.message);
-      return false;
+    const retry = resolveAnnotationAttempt(selection);
+    let text;
+    let targetRequest;
+    let reason;
+    let categoryValue;
+    let rowId;
+    let corrected;
+    let payload;
+    let opId;
+    let versions;
+    if (retry) {
+      text = retry.commentText;
+      targetRequest = retry.targetRequest;
+      reason = retry.reason;
+      categoryValue = retry.category;
+      rowId = retry.rowId;
+      corrected = retry.selection;
+      payload = retry.payload;
+      opId = retry.opId;
+      versions = retry.versions || versionPayload();
+    } else {
+      text = String(commentText || '');
+      targetRequest = pendingRequest;
+      const draftResp = targetRequest
+        ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
+        : null;
+      const resolved = annotationContentText({
+        targetRequest,
+        draft: draftResp,
+        commentText: text,
+      });
+      if (targetRequest && !resolved.ok) {
+        setPanelError(resolved.message);
+        return false;
+      }
+      reason = resolved.reason ?? resolved.text;
+      categoryValue = category || null;
+      rowId = pendingRowId || null;
     }
-    const reason = resolved.reason ?? resolved.text;
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
     let workingRows = rowsRef.current;
-    if (pendingRowId) {
-      const detach = detachRowAnnotationLink(workingRows, pendingRowId);
+    if (!retry && rowId) {
+      const detach = detachRowAnnotationLink(workingRows, rowId);
       if (detach.changed) {
         const detachOutcome = await putRowsSafeResult(detach.rows);
         let detached = detachOutcome.ok;
         if (!detached && detachOutcome.uncertain) {
           const latest = await refresh();
-          const expected = detach.rows.find((r) => String(r.row_id || '') === String(pendingRowId));
+          const expected = detach.rows.find((r) => String(r.row_id || '') === String(rowId));
           if (latest && expected && reconcileRowSaveOutcome(latest.rows, expected) === 'saved') {
             detached = true;
             setPanelError(null);
@@ -1248,16 +1276,30 @@ function StudentWorkspaceApp({ initialConfig }) {
         setRows(workingRows);
       }
     }
-    const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
-    const payload = buildPayloadFromSelection(entryId, 'draft', corrected, reason);
-    const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
-    const opId = presetOpId || makeOperationId('annotation-create', {
-      entryId,
-      page,
-      text: reason,
-      kategori: category || null,
-      requestId: targetRequest?.requestId ?? null,
-      contentVersion: versionPayload().content_version,
+    if (!retry) {
+      corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
+      payload = buildPayloadFromSelection(entryId, 'draft', corrected, reason);
+      const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
+      opId = presetOpId || makeOperationId('annotation-create', {
+        entryId,
+        page,
+        text: reason,
+        kategori: categoryValue,
+        requestId: targetRequest?.requestId ?? null,
+        contentVersion: versionPayload().content_version,
+      });
+      versions = versionPayload();
+    }
+    const attempt = retry ? selection : createAnnotationAttempt({
+      selection: corrected,
+      commentText: text,
+      reason,
+      targetRequest,
+      category: categoryValue,
+      rowId,
+      opId,
+      payload,
+      versions,
     });
     const { res, data } = await requestJson(urls.storeComment, {
       method: 'POST',
@@ -1265,10 +1307,10 @@ function StudentWorkspaceApp({ initialConfig }) {
         file_type: 'draft',
         payload,
         comment: reason,
-        kategori: category || undefined,
-        ...(pendingRowId ? { row_id: pendingRowId } : {}),
+        kategori: categoryValue || undefined,
+        ...(rowId ? { row_id: rowId } : {}),
         operation_id: opId,
-        ...versionPayload(),
+        ...versions,
       }),
     });
     if (res.status === 409) {
@@ -1279,7 +1321,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan anotasi.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
-      rememberRetry('createAnnotation', [selection, commentText], opId);
+      rememberRetry('createAnnotation', [attempt]);
       return false;
     }
     // Wajib sinkron sebelum request berantai (PUT) agar tidak memakai versi basi.
@@ -1331,7 +1373,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     await refresh();
     clearRetry();
     setPanelError(null);
-    if (pendingRowId) setPendingRowId(null);
+    if (rowId && String(pendingRowId || '') === String(rowId)) setPendingRowId(null);
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;

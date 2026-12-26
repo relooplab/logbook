@@ -100,7 +100,7 @@ export function draftReducer(state, action) {
 export function draftIsUnsaved(entry = EMPTY_DRAFT) {
   if (!entry) return false;
   const replyHasText = String(entry.replyText || '').trim().length > 0;
-  const editChanged = String(entry.editText || '') !== String(entry.editOriginal || '');
+  const editChanged = String(entry.editText || '').trim() !== String(entry.editOriginal || '').trim();
   return replyHasText || editChanged;
 }
 

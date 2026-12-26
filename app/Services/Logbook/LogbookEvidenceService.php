@@ -1129,18 +1129,44 @@ class LogbookEvidenceService
 
     // ------------------------------------------------------------ public projection
 
-    public function publicRow(array $row, ?LogbookEntry $entry = null, ?PdfComment $annotation = null): array
+    public function publicRow(array &$row, ?LogbookEntry $entry = null, ?PdfComment $annotation = null, bool $preloaded = false): array
     {
         $annotationId = isset($row['anotasi_comment_id']) && (int) $row['anotasi_comment_id'] > 0
             ? (int) $row['anotasi_comment_id'] : null;
+        $sourceId = isset($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] > 0
+            ? (int) $row['komentar_comment_id'] : null;
+        $legacyFallback = false;
+
+        if ($annotationId === null && $sourceId !== null && $entry !== null) {
+            $candidate = $annotation && (int) $annotation->id === $sourceId ? $annotation : null;
+            if ($candidate === null && ! $preloaded) {
+                $candidate = PdfComment::with('user')->find($sourceId);
+            }
+            if ($candidate
+                && ! ($candidate->user?->isDosen() ?? false)
+                && $this->isStudentAnnotationValid($candidate, $entry, $this->memberIds($entry))) {
+                // Kartu format lama: komentar_comment_id yang menunjuk anotasi
+                // mahasiswa sah dinormalisasi seperti saat simpan.
+                $legacyFallback = true;
+                $annotationId = $sourceId;
+                $annotation = $candidate;
+                $row['anotasi_comment_id'] = $annotationId;
+                unset($row['komentar_comment_id']);
+            }
+        }
 
         $annotationText = null;
         $tautanStatus = 'none';
         if ($annotationId !== null) {
-            if ($annotation === null && $entry !== null) {
-                $annotation = PdfComment::with('user')->find($annotationId);
-            } elseif ($annotation === null && $entry === null) {
-                $annotation = PdfComment::with('user')->find($annotationId);
+            if ($annotation === null) {
+                if (! $preloaded) {
+                    $annotation = PdfComment::with('user')->find($annotationId);
+                }
+            } elseif ((int) $annotation->id !== $annotationId) {
+                $annotation = null;
+                if (! $preloaded) {
+                    $annotation = PdfComment::with('user')->find($annotationId);
+                }
             }
             if (! $annotation) {
                 $tautanStatus = 'hilang';
@@ -1166,7 +1192,9 @@ class LogbookEvidenceService
             'point_id' => isset($row['point_id']) && (int) $row['point_id'] > 0 ? (int) $row['point_id'] : null,
             'review_request_id' => isset($row['review_request_id']) && (int) $row['review_request_id'] > 0 ? (int) $row['review_request_id'] : null,
             'anotasi_comment_id' => $annotationId,
-            'komentar_comment_id' => isset($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : null,
+            'komentar_comment_id' => $legacyFallback
+                ? null
+                : (isset($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : null),
             'perbaikan' => $rowText,
             'anotasi_text' => $annotationText,
             'komentar_dosen' => (string) ($row['komentar_dosen'] ?? ''),
@@ -1190,8 +1218,10 @@ class LogbookEvidenceService
         $rows = array_values(array_filter($rows, 'is_array'));
         $ids = [];
         foreach ($rows as $row) {
-            if (! empty($row['anotasi_comment_id'])) {
-                $ids[] = (int) $row['anotasi_comment_id'];
+            foreach (['anotasi_comment_id', 'komentar_comment_id'] as $key) {
+                if (isset($row[$key]) && (int) $row[$key] > 0) {
+                    $ids[] = (int) $row[$key];
+                }
             }
         }
         $comments = $ids
@@ -1199,9 +1229,15 @@ class LogbookEvidenceService
             : collect();
 
         return array_values(array_map(function ($row) use ($entry, $comments) {
-            $ann = isset($row['anotasi_comment_id']) ? $comments->get((int) $row['anotasi_comment_id']) : null;
+            $annotationId = isset($row['anotasi_comment_id']) && (int) $row['anotasi_comment_id'] > 0
+                ? (int) $row['anotasi_comment_id'] : null;
+            $sourceId = isset($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] > 0
+                ? (int) $row['komentar_comment_id'] : null;
+            $ann = $annotationId !== null
+                ? $comments->get($annotationId)
+                : ($sourceId !== null ? $comments->get($sourceId) : null);
 
-            return $this->publicRow($row, $entry, $ann);
+            return $this->publicRow($row, $entry, $ann, true);
         }, $rows));
     }
 
