@@ -734,6 +734,13 @@
             window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
         }, 0);
     }
+    function goToRequestPanel() {
+        showStep(3);
+        var detail = { requestPanel: true, highlight: true };
+        window.setTimeout(function () {
+            window.dispatchEvent(new CustomEvent('lb-workspace-focus-row', { detail: detail }));
+        }, 0);
+    }
     function incompleteRowReason() {
         var gate = workspaceState && workspaceState.contentGate;
         if (gate && Array.isArray(gate.reasons)) {
@@ -807,6 +814,16 @@
         }
         return reasons;
     }
+    function hasOpenRequestReason() {
+        var gate = workspaceState && workspaceState.contentGate;
+        var reasons = gate && Array.isArray(gate.reasons)
+            ? gate.reasons
+            : workspaceContentReasons();
+        return reasons.some(function (reason) {
+            return reason && reason.section === 'requests'
+                && !(Array.isArray(reason.requestIds) && reason.requestIds.length > 0);
+        });
+    }
     function updateUploadGate() {
         var reasons = [];
         if (!fileValid()) reasons.push({ section: 'file', message: 'unggah file jawaban di langkah 2' });
@@ -834,10 +851,11 @@
         reasons.forEach(function (reason) {
             if (!first) hint.appendChild(document.createTextNode(' + '));
             first = false;
-            var clickableRequests = reason.section === 'requests'
-                && Array.isArray(reason.requestIds) && reason.requestIds.length > 0
-                && !!firstMissingRequestItem();
-            if (clickableRequests) {
+            var requestIds = Array.isArray(reason.requestIds) ? reason.requestIds : [];
+            var openRequestPanel = reason.section === 'requests' && requestIds.length === 0;
+            var gotoMissingRequest = reason.section === 'requests'
+                && requestIds.length > 0 && !!firstMissingRequestItem();
+            if (openRequestPanel || gotoMissingRequest) {
                 var requestBtn = document.createElement('button');
                 requestBtn.type = 'button';
                 requestBtn.setAttribute('data-goto-missing-request', '');
@@ -846,7 +864,8 @@
                 requestBtn.addEventListener('click', function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    goToFirstMissingRequest();
+                    if (openRequestPanel) goToRequestPanel();
+                    else goToFirstMissingRequest();
                 });
                 hint.appendChild(requestBtn);
             } else if (reason.section === 'rows') {
@@ -867,8 +886,10 @@
         });
         hint.appendChild(document.createTextNode('.'));
         var clickable = reasons.some(function (reason) {
-            return reason.section === 'rows'
-                || (reason.section === 'requests' && Array.isArray(reason.requestIds) && reason.requestIds.length > 0 && !!firstMissingRequestItem());
+            if (reason.section === 'rows') return true;
+            if (reason.section !== 'requests') return false;
+            var ids = Array.isArray(reason.requestIds) ? reason.requestIds : [];
+            return ids.length === 0 || !!firstMissingRequestItem();
         });
         hint.setAttribute('data-clickable', clickable ? '1' : '0');
         hint.style.cursor = clickable ? 'pointer' : '';
@@ -1093,6 +1114,7 @@
             if (target && target.closest && target.closest('[data-goto-missing-request]')) return;
             if (kirimHintEl.getAttribute('data-clickable') === '1') {
                 if (firstMissingRequestItem()) goToFirstMissingRequest();
+                else if (hasOpenRequestReason()) goToRequestPanel();
                 else goToIncompleteRow();
             }
         });

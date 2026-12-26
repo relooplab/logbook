@@ -106,8 +106,38 @@ export function resolveResponseDraft(item, storedDraft = null) {
   return { reason };
 }
 
+/** Hapus draf lokal hanya bila isinya masih sama (setelah trim) dengan yang dikirim. */
+export function cleanupResponseDraft(draftResponses, requestId, sentText) {
+  if (!draftResponses || typeof draftResponses !== 'object') return draftResponses;
+  if (!Object.prototype.hasOwnProperty.call(draftResponses, requestId)) return draftResponses;
+  const draft = draftResponses[requestId];
+  const currentText = String(draft?.reason ?? '').trim();
+  if (currentText !== String(sentText ?? '').trim()) return draftResponses;
+  const next = { ...draftResponses };
+  delete next[requestId];
+  return next;
+}
+
+/**
+ * Teks untuk menandai PDF. Bila menandai untuk suatu permintaan, teks kartu
+ * tanggapan (`reason`) yang sama dipakai untuk comment, payload, dan operation_id.
+ * Tanpa permintaan yang dituju, teks kotak PDF dipertahankan apa adanya.
+ */
+export function annotationContentText({ targetRequest = null, draft = null, commentText = '' } = {}) {
+  const raw = String(commentText || '');
+  if (!targetRequest) return { ok: true, reason: null, text: raw };
+  const reason = String(draft?.reason ?? '').trim() || raw.trim();
+  const check = validateResponse({ reason });
+  if (!check.ok) return { ok: false, message: check.message };
+  return { ok: true, reason, text: reason };
+}
+
+function isCurrentEntryResponse(response) {
+  return !!response && response.is_current_entry !== false;
+}
+
 function validResponses(point) {
-  return (point?.responses || []).filter((r) => r && r.valid === true);
+  return (point?.responses || []).filter((r) => isCurrentEntryResponse(r) && r.valid === true);
 }
 
 function responsePage(response) {
@@ -130,7 +160,8 @@ export function revisionItems(projection) {
     for (const req of point.requests || []) {
       if (!req || req.required !== true) continue;
       const matching = (point.responses || []).filter(
-        (r) => r && r.review_request_id != null && Number(r.review_request_id) === Number(req.id)
+        (r) => isCurrentEntryResponse(r)
+          && r.review_request_id != null && Number(r.review_request_id) === Number(req.id)
           && (r.point_id == null || pointId == null || Number(r.point_id) === Number(pointId)),
       );
       const validMatch = matching.find((r) => r.valid === true);
@@ -201,8 +232,11 @@ export function revisionCompletion(projection, { hasFile = true } = {}) {
   const legacy = items.length === 0 && required > 0
     && (summary.legacy_request === true || !!projection?.legacyRequest || required === 1);
   const generic = items.length === 0 && !legacy && required === 0;
-  const rows = Array.isArray(projection?.rows) ? projection.rows : [];
-  const hasCompleteResponse = rows.some(isRowComplete) || pointHasCompleteResponse(projection);
+  const rowsProvided = Array.isArray(projection?.rows);
+  const rows = rowsProvided ? projection.rows : [];
+  const hasCompleteResponse = rowsProvided
+    ? rows.some(isRowComplete)
+    : pointHasCompleteResponse(projection);
   const genericSatisfied = generic ? hasCompleteResponse : false;
   const legacySatisfied = legacy ? hasCompleteResponse : false;
   const pending = items.filter((item) => !item.done);
@@ -257,7 +291,7 @@ export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } 
     if (card.editing === false) return false;
     const text = String(card.text ?? '');
     const original = String(card.original ?? card.savedText ?? card.cardText ?? '');
-    return text !== original;
+    return text.trim() !== original.trim();
   });
   if (cardDirty) return true;
   return (Array.isArray(items) ? items : []).some((item) => {
@@ -265,7 +299,7 @@ export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } 
     const key = item.requestId ?? item.id;
     const draft = draftResponses?.[key] ?? draftResponses?.[String(key)];
     if (!draft) return false;
-    return String(draft.reason ?? '') !== String(item.reason ?? '');
+    return String(draft.reason ?? '').trim() !== String(item.reason ?? '').trim();
   });
 }
 
@@ -297,10 +331,21 @@ export function submitGate({ mode = 'logbook', projection = null, cards = [], ro
   if (!hasFile) {
     reasons.push({ section: 'file', message: 'Unggah PDF terlebih dahulu.' });
   }
-  const rowList = Array.isArray(rows) ? rows : (Array.isArray(projection?.rows) ? projection.rows : []);
+  const rowsArgProvided = Array.isArray(rows);
+  const projectionRowsProvided = Array.isArray(projection?.rows);
+  const rowList = rowsArgProvided
+    ? rows
+    : (projectionRowsProvided ? projection.rows : []);
   if (mode === 'revision') {
-    const projectionWithRows = projection ? { ...projection, rows: rowList } : { summary: { mode: 'revision' }, rows: rowList };
-    const completion = revisionCompletion(projectionWithRows, { hasFile });
+    const completionProjection = projection ? { ...projection } : { summary: { mode: 'revision' } };
+    if (rowsArgProvided) {
+      completionProjection.rows = rows;
+    } else if (projectionRowsProvided) {
+      completionProjection.rows = projection.rows;
+    } else if ('rows' in completionProjection) {
+      delete completionProjection.rows;
+    }
+    const completion = revisionCompletion(completionProjection, { hasFile });
     if (completion.legacy) {
       if (!completion.legacySatisfied) {
         reasons.push({

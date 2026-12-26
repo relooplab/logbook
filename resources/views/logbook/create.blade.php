@@ -254,7 +254,7 @@
                 </div>
 
                 @if ($ws)
-                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}">
+                    <div id="student-workspace-root" class="mt-4" data-mode="logbook" data-can-edit="1" data-entry-id="{{ $ws['entryId'] }}" data-wizard-step="{{ $initialStep ?? 1 }}">
                         <div id="kartu-perbaikan" class="space-y-2" data-server-fallback>
                             @forelse ($fallbackRows as $row)
                                 @php
@@ -460,6 +460,7 @@
     var totalSteps = 4;
     var stepButtons = document.querySelectorAll('.wizard-step');
     var panels = document.querySelectorAll('.wizard-panel');
+    var workspaceRootEl = document.getElementById('student-workspace-root');
     var fileInputEl = document.getElementById('lampiran');
     var uploadHintEl = document.getElementById('upload-hint');
     var tanggalEl = document.getElementById('tanggal_bimbingan');
@@ -708,7 +709,9 @@
             el.textContent = (n === currentStep) ? '(sedang dibuka)' : (stepComplete(n) ? '(selesai)' : '(belum dikerjakan)');
         });
         renderStepperProgress();
+        if (workspaceRootEl) workspaceRootEl.setAttribute('data-wizard-step', String(currentStep));
         syncSummaryPanel();
+        try { window.dispatchEvent(new CustomEvent('lb-wizard-step', { detail: { step: currentStep } })); } catch (e) { /* abaikan */ }
     }
     function showStep(n, options) {
         if (typeof n !== 'number' || n < 1 || n > totalSteps) n = 1;

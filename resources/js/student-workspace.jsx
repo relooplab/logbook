@@ -79,6 +79,8 @@ import {
   revisionItems,
   validateResponse,
   resolveResponseDraft,
+  cleanupResponseDraft,
+  annotationContentText,
   hasUnsavedEdits,
   rowMatches,
   requestContextLabel,
@@ -207,9 +209,9 @@ function CardExtra({
           <p>Teks anotasi: {row.anotasi_text}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'card')}
-              className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+              className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'annotation')}
-              className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
+              className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
           </div>
         </div>
       )}
@@ -416,6 +418,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [pendingRequest, setPendingRequest] = useState(null);
   const [pendingRowId, setPendingRowId] = useState(null);
   const [draftResponses, setDraftResponses] = useState({});
+  const clearResponseDraftIfUnchanged = useCallback((requestId, sentText) => {
+    setDraftResponses((prev) => cleanupResponseDraft(prev, requestId, sentText));
+  }, []);
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => initialPanelOpen({
@@ -560,6 +565,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       const next = Number(event?.detail?.step);
       if (Number.isFinite(next) && next >= 1 && next <= 4) {
         setWizardStep(next);
+        if (next === 3) setRoomOpen(true);
         return;
       }
       setWizardStep(readWizardStep());
@@ -591,7 +597,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     const onFocusRow = (event) => {
       const detail = event?.detail || {};
       const requestId = detail.review_request_id ?? detail.reviewRequestId;
-      if (!detail.rowId && detail.annotationId == null
+      if (!detail.requestPanel && !detail.rowId && detail.annotationId == null
         && (requestId === null || requestId === undefined || requestId === '')) return;
       setFocusRowRequest({ ...detail, nonce: Date.now() });
     };
@@ -610,13 +616,14 @@ function StudentWorkspaceApp({ initialConfig }) {
     const hasRequestId = requestId !== null && requestId !== undefined && String(requestId).trim() !== '';
     const wantsRequest = hasRequestId
       && requiredItemsRef.current.some((item) => String(item.requestId) === String(requestId));
+    const wantsRequestPanel = focusRowRequest.requestPanel === true;
     let cancelled = false;
     let tries = 0;
     let timer = null;
     let tabClicked = false;
     const attempt = () => {
       if (cancelled) return;
-      const tabSel = wantsRequest ? '[data-panel-tab="second"]' : '[data-panel-tab="catatan"]';
+      const tabSel = (wantsRequest || wantsRequestPanel) ? '[data-panel-tab="second"]' : '[data-panel-tab="catatan"]';
       const tab = document.querySelector(tabSel);
       if (tab && tab.getAttribute('aria-selected') !== 'true' && !tabClicked) {
         tabClicked = true;
@@ -638,6 +645,16 @@ function StudentWorkspaceApp({ initialConfig }) {
           target = card.querySelector('textarea')
             || card.querySelector('input:not([type="hidden"])')
             || firstUsableControl(card);
+        }
+      } else if (wantsRequestPanel) {
+        const requestPanelRoot = document.querySelector('[data-workspace-request-panel]');
+        if (requestPanelRoot) {
+          const legacyCard = requestPanelRoot.querySelector('[data-workspace-legacy-request]');
+          card = legacyCard || requestPanelRoot;
+          target = firstUsableControl(card)
+            || firstUsableControl(requestPanelRoot)
+            || tab
+            || card;
         }
       } else {
         if (annId) card = document.querySelector(`[data-workspace-card="${annId}"]`);
@@ -1194,14 +1211,16 @@ function StudentWorkspaceApp({ initialConfig }) {
     const draftResp = targetRequest
       ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
       : null;
-    const reason = String(draftResp?.reason || '').trim() || text.trim();
-    if (targetRequest) {
-      const check = validateResponse({ reason });
-      if (!check.ok) {
-        setPanelError(check.message);
-        return false;
-      }
+    const resolved = annotationContentText({
+      targetRequest,
+      draft: draftResp,
+      commentText: text,
+    });
+    if (targetRequest && !resolved.ok) {
+      setPanelError(resolved.message);
+      return false;
     }
+    const reason = resolved.reason ?? resolved.text;
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
@@ -1230,12 +1249,12 @@ function StudentWorkspaceApp({ initialConfig }) {
       }
     }
     const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
-    const payload = buildPayloadFromSelection(entryId, 'draft', corrected, text);
+    const payload = buildPayloadFromSelection(entryId, 'draft', corrected, reason);
     const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
     const opId = presetOpId || makeOperationId('annotation-create', {
       entryId,
       page,
-      text,
+      text: reason,
       kategori: category || null,
       requestId: targetRequest?.requestId ?? null,
       contentVersion: versionPayload().content_version,
@@ -1245,7 +1264,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       body: JSON.stringify({
         file_type: 'draft',
         payload,
-        comment: text,
+        comment: reason,
         kategori: category || undefined,
         ...(pendingRowId ? { row_id: pendingRowId } : {}),
         operation_id: opId,
@@ -1267,12 +1286,12 @@ function StudentWorkspaceApp({ initialConfig }) {
     adoptVersions(data);
     if (targetRequest) {
       // Ikat baris otomatis ke point/request dan simpan tanggapan.
-      const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: text } : null);
+      const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: reason } : null);
       if (savedRow) {
         const baseRows = workingRows.filter((r) => String(r.row_id || '') !== String(savedRow.row_id || '__none__'));
         const linked = {
           ...savedRow,
-          perbaikan: reason || text,
+          perbaikan: reason,
           point_id: targetRequest.pointId,
           review_request_id: targetRequest.requestId,
         };
@@ -1284,6 +1303,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           setPendingRequest(null);
           setActiveRequestId(targetRequest.requestId);
           rememberPoint(targetRequest.requestId);
+          clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
@@ -1296,6 +1316,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             setPendingRequest(null);
             setActiveRequestId(targetRequest.requestId);
             rememberPoint(targetRequest.requestId);
+            clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
             requestPanelTab('second');
             dispatch({ type: 'SAVE_OK' });
             return true;
@@ -1314,7 +1335,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab]);
+  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearResponseDraftIfUnchanged]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1483,15 +1504,24 @@ function StudentWorkspaceApp({ initialConfig }) {
     const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
     const check = validateResponse({ reason: draft.reason });
     if (!check.ok) { setPanelError(check.message); return false; }
+    const text = String(draft.reason || '').trim();
     const matchRow = rows.find((r) => String(r.review_request_id || '') === String(item.requestId)
       || (item.annotationId && String(r.anotasi_comment_id || '') === String(item.annotationId)));
     if (!matchRow || !matchRow.anotasi_comment_id) {
       setPanelError('Tandai bagian terkait di PDF baru terlebih dahulu (satu anotasi untuk tanggapan ini).');
       return false;
     }
+    const finishSaved = () => {
+      clearRetry();
+      setPanelError(null);
+      setActiveRequestId(item.requestId);
+      rememberPoint(item.requestId);
+      clearResponseDraftIfUnchanged(item.requestId, text);
+      dispatch({ type: 'SAVE_OK' });
+      return true;
+    };
     clearRetry();
     dispatch({ type: 'SAVE_START' });
-    const text = String(draft.reason || '').trim();
     const commentId = matchRow.anotasi_comment_id;
     let baseRows = rows;
     if (text && text !== String(matchRow.perbaikan || '')) {
@@ -1540,28 +1570,16 @@ function StudentWorkspaceApp({ initialConfig }) {
       : r));
     const expectedRow = nextRows.find((r) => rowMatches(r, matchRow)) || null;
     const putOutcome = await putRowsSafeResult(nextRows);
-    if (putOutcome.ok) {
-      clearRetry();
-      setPanelError(null);
-      setActiveRequestId(item.requestId);
-      rememberPoint(item.requestId);
-      dispatch({ type: 'SAVE_OK' });
-      return true;
-    }
+    if (putOutcome.ok) return finishSaved();
     if (putOutcome.uncertain) {
       const latest = await refresh();
       if (latest && expectedRow && reconcileRowSaveOutcome(latest.rows, expectedRow) === 'saved') {
-        clearRetry();
-        setPanelError(null);
-        setActiveRequestId(item.requestId);
-        rememberPoint(item.requestId);
-        dispatch({ type: 'SAVE_OK' });
-        return true;
+        return finishSaved();
       }
     }
     rememberRetry('saveResponse', [item]);
     return false;
-  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId]);
+  }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId, clearResponseDraftIfUnchanged]);
 
   actionRefs.current = {
     createAnnotation,
@@ -1626,10 +1644,10 @@ function StudentWorkspaceApp({ initialConfig }) {
   if (!config) return null;
 
   const summaryText = formatSummary(summary);
-  const saveText = saveLabel(save);
+  const saveText = saveLabel(save, localDirty);
   const saveTone = save.status === 'error' || save.status === 'conflict'
     ? 'text-status-danger'
-    : save.status === 'saved' ? 'text-status-success' : 'text-text-secondary';
+    : (save.status === 'saved' && !localDirty) ? 'text-status-success' : 'text-text-secondary';
   const anyBusy = busy || save.status === 'saving';
 
   const renderCardExtra = (a) => {
@@ -1694,9 +1712,9 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <p>Teks anotasi: {row.anotasi_text}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'card')}
-                    className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+                    className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'annotation')}
-                    className="rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
+                    className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
                 </div>
               </div>
             )}
@@ -1722,7 +1740,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   };
 
   const requestPanel = (
-    <div className="space-y-3" id="workspace-request-list-panel">
+    <div className="space-y-3" id="workspace-request-list-panel" data-workspace-request-panel>
       {mode === 'revision' ? (
         <div id="workspace-request-list">
           {requiredItems.length === 0 && legacyRequest && (
@@ -1740,7 +1758,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {legacyRequest.viewer_url && (
                     <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
-                      className="annotation-text-btn">
+                      className="annotation-text-btn min-h-11">
                       Buka PDF sebelumnya ↗
                     </a>
                   )}
@@ -1752,7 +1770,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                         setAreaMode(true);
                         if (isMobile) setPanelOpen(false);
                       }}
-                      className="annotation-room__btn annotation-room__btn--primary">
+                      className="annotation-room__btn annotation-room__btn--primary min-h-11">
                       Tandai di PDF baru
                     </button>
                   )}
@@ -1783,7 +1801,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                     if (!item.isGeneral) openContext(item, event.currentTarget);
                     if (isMobile) setPanelOpen(false);
                   }}
-                  className="block w-full text-left">
+                  className="block min-h-11 w-full text-left">
                   <p className="min-w-0 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{item.text}</p>
                 </button>
                 <p className="mt-1 text-[11px] text-text-secondary">
@@ -1798,12 +1816,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                         openContext(item, event.currentTarget);
                         if (isMobile) setPanelOpen(false);
                       }}
-                      className="annotation-text-btn annotation-text-btn--pos">
+                      className="annotation-text-btn annotation-text-btn--pos min-h-11">
                       Lihat konteks lama (hanya baca)
                     </button>
                     {item.source.source_link_valid && sourceUrl && (
                       <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                        className="annotation-text-btn">
+                        className="annotation-text-btn min-h-11">
                         Buka di tab baru ↗
                       </a>
                     )}

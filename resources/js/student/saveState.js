@@ -65,8 +65,10 @@ export function canSubmitSave(state) {
   return status === 'saved' || status === 'idle';
 }
 
-export function saveLabel(state) {
-  switch (state?.status) {
+export function saveLabel(state, localDirty = false) {
+  const status = state?.status || 'idle';
+  if (localDirty && (status === 'saved' || status === 'idle')) return 'Belum disimpan';
+  switch (status) {
     case 'saving': return 'Menyimpan…';
     case 'saved': return 'Tersimpan';
     case 'error': return 'Gagal menyimpan — Coba lagi';
