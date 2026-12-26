@@ -122,6 +122,17 @@ export function archivePayload({ reason, token } = {}) {
   return payload;
 }
 
+/** Ambil token & versi dari outcome (camelCase) dalam bentuk hasil penilaian. */
+export function decisionTokenVersion(outcome) {
+  const value = outcome && typeof outcome === 'object' ? outcome : {};
+  const token = value.reviewToken ?? value.review_token;
+  const version = value.reviewStateVersion ?? value.review_state_version;
+  const result = {};
+  if (token != null) result.review_token = token;
+  if (version != null) result.review_state_version = version;
+  return result;
+}
+
 /**
  * Normalisasi respons keputusan JSON (detail & Quick). 409 tidak pernah
  * memindahkan item: blocked/confirmation/stale semuanya `keepItem: true`.

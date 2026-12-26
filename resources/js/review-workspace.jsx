@@ -74,7 +74,10 @@ import {
   archivePayload,
   approvePayload,
   normalizeDecisionOutcome,
+  decisionTokenVersion,
 } from './review/decisionBar.js';
+import { reconcileAssessmentIntent } from './review/assessmentReconcile.js';
+import { createProjectionOrder } from './review/projectionOrder.js';
 import { compareAvailable, compareDocForSelectedPoint, compareTargets } from './review/compare.js';
 import {
   NAV_SYNC_PAUSE_MAX_MS,
@@ -135,6 +138,7 @@ import {
   decodeStoredThreadKey,
 } from './review/threadMap.js';
 import { unsavedReplyDrafts } from './review/threadDrafts.js';
+import { draftAfterSuccess, nextTarget } from './review/threadsModel.js';
 import { resolveBlockedTargets, resolvePendingTargets } from './review/blockedTargets.js';
 import { lastPointKey } from './student/shortcuts.js';
 
@@ -152,6 +156,14 @@ function readConfig() {
 
 function isDecisionDialogOpen(dialog) {
   return !!(dialog && dialog.type !== 'delete-note');
+}
+
+function firstDataError(data) {
+  return data?.errors ? Object.values(data.errors)[0]?.[0] : null;
+}
+
+function threadPanelMounted() {
+  return typeof document !== 'undefined' && !!document.querySelector('[data-utas-panel]');
 }
 
 function space(value) {
@@ -426,9 +438,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
   threadsRef.current = threads;
   const selectedThreadAnswerRef = useRef({ key: null, answer: null });
   const assessQueueRef = useRef(Promise.resolve());
+  const assessFailureSerialRef = useRef(0);
+  const assessUnresolvedFailureRef = useRef(null);
+  const assessLastFailureRef = useRef(null);
   const blockingBusyRef = useRef(false);
-  const projectionSeqRef = useRef(0);
-  const projectionAppliedSeqRef = useRef(0);
+  const projectionOrderRef = useRef(null);
+  if (projectionOrderRef.current === null) projectionOrderRef.current = createProjectionOrder();
   const navSyncPausedRef = useRef(false);
   const navPauseCancelRef = useRef(null);
   const navIntentRef = useRef({ activeKey: null, navTick: 0 });
@@ -636,7 +651,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
 
   const applyProjection = useCallback((next) => {
-    if (!next || typeof next !== 'object') return;
+    if (!next || typeof next !== 'object') return null;
+    const order = projectionOrderRef.current;
+    const seq = order.seqOf(next);
+    if (seq != null) {
+      const committed = order.commit(seq, next);
+      if (!committed.applied) return committed.data;
+    }
     if (Array.isArray(next.points)) {
       pointsRef.current = next.points;
       setPoints(next.points);
@@ -656,19 +677,23 @@ function ReviewWorkspaceApp({ initialConfig }) {
     }
     if (Array.isArray(next.documents)) setDocuments(next.documents);
     setProjectionNotice(null);
+    setReloadNote(null);
+    return next;
   }, [adoptTokenVersion]);
 
   const refreshProjection = useCallback(async (options = {}) => {
     const apply = options.apply !== false;
     if (!urls.reviewData) return null;
-    const seq = ++projectionSeqRef.current;
+    const order = projectionOrderRef.current;
+    const seq = order.begin();
     const { res, data } = await fetchJson(urls.reviewData, { method: 'GET' });
     if (!res.ok || !data) return null;
-    if (apply && seq >= projectionAppliedSeqRef.current) {
-      projectionAppliedSeqRef.current = seq;
-      applyProjection(data);
+    order.remember(seq, data);
+    if (!apply) {
+      if (seq < order.appliedSeq()) return order.latest();
+      return data;
     }
-    return data;
+    return applyProjection(data);
   }, [urls.reviewData, fetchJson, applyProjection]);
 
   const resolvePendingReplyChecks = useCallback((nextAnnotations) => {
@@ -785,10 +810,133 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   // --------------------------------------------------------------- tanggapan
   const enqueueAssessmentTask = useCallback((task) => {
-    const next = assessQueueRef.current.then(task, task);
+    const run = async () => {
+      try {
+        const result = await task();
+        if (result && typeof result === 'object' && typeof result.ok === 'boolean') {
+          if (result.ok) {
+            assessUnresolvedFailureRef.current = null;
+          } else {
+            assessFailureSerialRef.current += 1;
+            const failure = { message: result.message || null };
+            assessUnresolvedFailureRef.current = failure;
+            assessLastFailureRef.current = failure;
+          }
+        }
+        return result;
+      } catch (e) {
+        assessFailureSerialRef.current += 1;
+        const failure = { message: null };
+        assessUnresolvedFailureRef.current = failure;
+        assessLastFailureRef.current = failure;
+        throw e;
+      }
+    };
+    const next = assessQueueRef.current.then(run, run);
     assessQueueRef.current = next.catch(() => {});
     return next;
   }, []);
+
+  const waitForAssessmentQueue = useCallback(async () => {
+    const serialBefore = assessFailureSerialRef.current;
+    for (;;) {
+      const pending = assessQueueRef.current;
+      try {
+        await pending;
+      } catch (e) {
+        // Kegagalan tugas sudah dicatat di pembungkus antrean.
+      }
+      if (assessQueueRef.current === pending) break;
+    }
+    const fallbackMessage = 'Gagal menyimpan penilaian. Coba lagi.';
+    if (assessFailureSerialRef.current > serialBefore) {
+      return { message: assessLastFailureRef.current?.message || fallbackMessage };
+    }
+    const unresolved = assessUnresolvedFailureRef.current;
+    if (unresolved) return { message: unresolved.message || fallbackMessage };
+    return null;
+  }, []);
+
+  const waitForAnnotationSave = useCallback(async () => {
+    while (annotationSavePromiseRef.current) {
+      const pending = annotationSavePromiseRef.current;
+      try {
+        await pending;
+      } catch (e) {
+        // Hasil muat ulang proyeksi di bawah tetap menentukan keputusan.
+      }
+      if (annotationSavePromiseRef.current === pending) annotationSavePromiseRef.current = null;
+    }
+  }, []);
+
+  const prepareDecision = useCallback(async () => {
+    await waitForAnnotationSave();
+    const failure = await waitForAssessmentQueue();
+    if (failure) return { ok: false, failure };
+    const projection = await refreshProjection();
+    if (!projection) return { ok: false, message: 'Gagal memuat data terbaru. Coba lagi.' };
+    return { ok: true, projection };
+  }, [waitForAnnotationSave, waitForAssessmentQueue, refreshProjection]);
+
+  const runAssessmentMutation = useCallback((options) => {
+    return enqueueAssessmentTask(async () => {
+      let result;
+      try {
+        const token = tokenRef.current;
+        const request = typeof options.request === 'function' ? options.request(token) : null;
+        if (!request) {
+          result = { ok: false, message: options.fallbackError || 'Gagal menyimpan.' };
+        } else if (Object.prototype.hasOwnProperty.call(request, 'skipResult')) {
+          result = request.skipResult || { ok: false, message: options.fallbackError || 'Gagal menyimpan.' };
+        } else {
+          const { url, method, body, intent } = request;
+          const { res, data, networkError } = await fetchJson(url, {
+            method,
+            body: JSON.stringify(body),
+          });
+          if (res.status === 409) {
+            await handleConflict(data, data?.message);
+            result = {
+              ok: false,
+              conflict: true,
+              status: 409,
+              message: data?.message
+                || options.conflictFallback
+                || 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+            };
+          } else if (networkError || res.status >= 500) {
+            const projection = await refreshProjection();
+            if (projection && intent && reconcileAssessmentIntent(projection, intent)) {
+              setDecisionError(null);
+              loadComments();
+              result = { ok: true, reconciled: true, status: res.status, message: null, projection };
+            } else {
+              const message = networkError
+                ? (options.networkMessage || data?.message || options.fallbackError || 'Koneksi terputus. Coba lagi.')
+                : (data?.message || firstDataError(data) || options.fallbackError || 'Gagal menyimpan.');
+              result = { ok: false, status: res.status, message, projection, data };
+            }
+          } else if (!res.ok || !data?.ok) {
+            const message = data?.message || firstDataError(data) || options.fallbackError || 'Gagal menyimpan.';
+            result = { ok: false, status: res.status, message, data };
+          } else {
+            adoptTokenVersion(data);
+            setDecisionError(null);
+            const projection = await refreshProjection();
+            loadComments();
+            result = { ok: true, status: res.status, message: data?.message || null, projection, data };
+          }
+        }
+      } catch (e) {
+        result = { ok: false, status: 0, message: options.networkMessage || 'Koneksi terputus. Coba lagi.' };
+      }
+      if (typeof options.onResult === 'function') {
+        const mapped = options.onResult(result);
+        if (mapped && typeof mapped === 'object' && typeof mapped.ok === 'boolean') result = mapped;
+      }
+      return result;
+    });
+  }, [enqueueAssessmentTask, fetchJson, handleConflict, refreshProjection, adoptTokenVersion, loadComments]);
 
   const handleThreadDraftChange = useCallback((key, next) => {
     if (key == null) return;
@@ -803,79 +951,95 @@ function ReviewWorkspaceApp({ initialConfig }) {
     });
   }, []);
 
-  const assessThread = useCallback((thread, decision, note) => enqueueAssessmentTask(async () => {
-    const target = thread && typeof thread.target === 'object' && thread.target ? thread.target : null;
-    if (!target) return { ok: false, message: 'Tanggapan ini tidak dapat dinilai.' };
-    const payload = {
-      ...target,
-      decision,
-      note: note == null ? null : String(note).trim(),
-      review_token: tokenRef.current,
-    };
-    try {
-      const { res, data, networkError } = await fetchJson(urls.assessments, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      if (networkError) return { ok: false, message: 'Koneksi terputus. Coba lagi.' };
-      if (res.status === 409) {
-        await handleConflict(data, data?.message);
-        return {
-          ok: false,
-          message: data?.message || 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
-        };
+  const clearThreadDraftAfterSuccess = useCallback((key, sentText) => {
+    if (key == null) return;
+    setDrafts((prev) => {
+      const next = draftAfterSuccess(prev, key, sentText);
+      if (next === null) {
+        if (!(key in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
       }
-      if (!res.ok || !data?.ok) {
-        const message = data?.message
-          || (data?.errors ? Object.values(data.errors)[0]?.[0] : null)
-          || 'Gagal menyimpan balasan.';
-        return { ok: false, message };
-      }
-      adoptTokenVersion(data);
-      const projection = await refreshProjection();
-      if (!projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-      loadComments();
-      return { ok: true, message: data?.message || null };
-    } catch (e) {
-      return { ok: false, message: 'Koneksi terputus. Coba lagi.' };
-    }
-  }), [enqueueAssessmentTask, fetchJson, urls.assessments, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+      if (next === prev[key]) return prev;
+      return { ...prev, [key]: next };
+    });
+  }, []);
 
-  const undoThread = useCallback((thread) => enqueueAssessmentTask(async () => {
-    const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
-    const pointId = latest ? latest.point_id : thread?.point_id;
-    if (pointId == null) return { ok: false, message: 'Penilaian belum tersimpan.' };
-    try {
-      const { res, data, networkError } = await fetchJson(urls.assessmentsDestroy, {
-        method: 'DELETE',
-        body: JSON.stringify({
-          point_id: Number(pointId),
-          review_token: tokenRef.current,
-        }),
-      });
-      if (networkError) return { ok: false, message: 'Koneksi terputus. Coba lagi.' };
-      if (res.status === 409) {
-        await handleConflict(data, data?.message);
+  const assessThread = useCallback((thread, decision, note) => {
+    const target = thread && typeof thread.target === 'object' && thread.target ? thread.target : null;
+    const sentNote = note == null ? null : String(note).trim();
+    return runAssessmentMutation({
+      request: (token) => {
+        if (!target) return { skipResult: { ok: false, message: 'Tanggapan ini tidak dapat dinilai.' } };
         return {
-          ok: false,
-          message: data?.message || 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+          url: urls.assessments,
+          method: 'POST',
+          body: {
+            ...target,
+            decision,
+            note: note == null ? null : String(note).trim(),
+            review_token: token,
+          },
+          intent: {
+            kind: 'assess',
+            decision,
+            note: sentNote,
+            key: thread?.key ?? null,
+            target,
+            pointId: thread?.point_id ?? null,
+          },
         };
+      },
+      fallbackError: 'Gagal menyimpan balasan.',
+      conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+      networkMessage: 'Koneksi terputus. Coba lagi.',
+      onResult: (result) => {
+        if (result.ok) {
+          if (thread?.key != null && (decision === 'perlu_perbaikan' || decision === 'catatan')) {
+            clearThreadDraftAfterSuccess(thread.key, sentNote ?? '');
+          }
+          if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+        } else if (thread?.key != null && !threadPanelMounted() && result.message) {
+          setDecisionError(result.message);
+        }
+        return result;
+      },
+    });
+  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess]);
+
+  const undoThread = useCallback((thread) => runAssessmentMutation({
+    request: (token) => {
+      const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
+      const pointId = latest ? latest.point_id : thread?.point_id;
+      if (pointId == null) return { skipResult: { ok: false, message: 'Penilaian belum tersimpan.' } };
+      return {
+        url: urls.assessmentsDestroy,
+        method: 'DELETE',
+        body: {
+          point_id: Number(pointId),
+          review_token: token,
+        },
+        intent: {
+          kind: 'undo',
+          key: thread?.key ?? latest?.key ?? null,
+          target: latest?.target ?? thread?.target ?? null,
+          pointId: Number(pointId),
+        },
+      };
+    },
+    fallbackError: 'Gagal membatalkan penilaian.',
+    conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+    networkMessage: 'Koneksi terputus. Coba lagi.',
+    onResult: (result) => {
+      if (result.ok) {
+        if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+      } else if (thread?.key != null && !threadPanelMounted() && result.message) {
+        setDecisionError(result.message);
       }
-      if (!res.ok || !data?.ok) {
-        const message = data?.message
-          || (data?.errors ? Object.values(data.errors)[0]?.[0] : null)
-          || 'Gagal membatalkan penilaian.';
-        return { ok: false, message };
-      }
-      adoptTokenVersion(data);
-      const projection = await refreshProjection();
-      if (!projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-      loadComments();
-      return { ok: true, message: data?.message || null };
-    } catch (e) {
-      return { ok: false, message: 'Koneksi terputus. Coba lagi.' };
-    }
-  }), [enqueueAssessmentTask, fetchJson, urls.assessmentsDestroy, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+      return result;
+    },
+  }), [runAssessmentMutation, urls.assessmentsDestroy]);
 
   // --------------------------------------------------------------- anotasi -> poin baru
   const createReviewAnnotation = useCallback((selection, commentText) => {
@@ -945,41 +1109,46 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setSavedAnnotationBusy(true);
     setSavedAnnotationError(null);
     setProjectionNotice(null);
-    const payload = noteStatePayload(
-      { id: notice.id, comment: notice.text },
-      'note',
-      tokenRef.current,
-    );
+    let ok = false;
     try {
-      const { res, data } = await fetchJson(urls.assessments, {
-        method: 'POST',
-        body: JSON.stringify(payload),
+      const result = await runAssessmentMutation({
+        request: (token) => ({
+          url: urls.assessments,
+          method: 'POST',
+          body: noteStatePayload({ id: notice.id, comment: notice.text }, 'note', token),
+          intent: {
+            kind: 'assess',
+            decision: 'catatan',
+            note: String(notice.text ?? '').trim(),
+            sourceCommentId: notice.id,
+          },
+        }),
+        fallbackError: 'Gagal menyimpan catatan.',
+        conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
+        onResult: (outcome) => {
+          if (outcome.conflict) {
+            setSavedAnnotationError(outcome.message);
+          } else if (!outcome.ok) {
+            setSavedAnnotationError(outcome.message || 'Gagal menyimpan catatan.');
+          } else {
+            setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+            if (!outcome.projection) {
+              setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+              setSavedAnnotationNotice((prev) => markSavedAnnotationNotice(prev, notice.id));
+            } else {
+              setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, notice.id));
+            }
+          }
+          return outcome;
+        },
       });
-      if (res.status === 409) {
-        await handleConflict(data);
-        setSavedAnnotationError(data?.message || 'Keadaan review berubah — data server dimuat ulang.');
-        return false;
-      }
-      if (!res.ok || !data?.ok) {
-        setSavedAnnotationError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan catatan.');
-        return false;
-      }
-      adoptTokenVersion(data);
-      setNewPoint({ decision: 'perlu_perbaikan', note: '' });
-      const projection = await refreshProjection();
-      loadComments();
-      if (!projection) {
-        setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-        setSavedAnnotationNotice((prev) => markSavedAnnotationNotice(prev, notice.id));
-        return true;
-      }
-      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, notice.id));
-      return true;
+      ok = result?.ok === true;
     } finally {
       savedAnnotationBusyRef.current = false;
       setSavedAnnotationBusy(false);
     }
-  }, [urls.assessments, fetchJson, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+    return ok;
+  }, [urls.assessments, runAssessmentMutation]);
 
   const toggleAnnotationNoteState = useCallback(async (annotation, targetState) => {
     if (!annotation?.id || !urls.assessments) return false;
@@ -991,30 +1160,38 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setNoteStateBusyId(annotation.id);
     setCommentActionError(null);
     setProjectionNotice(null);
-    const payload = noteStatePayload(annotation, targetState, tokenRef.current);
+    let ok = false;
     try {
-      const { res, data } = await fetchJson(urls.assessments, {
-        method: 'POST',
-        body: JSON.stringify(payload),
+      const result = await runAssessmentMutation({
+        request: (token) => ({
+          url: urls.assessments,
+          method: 'POST',
+          body: noteStatePayload(annotation, targetState, token),
+          intent: {
+            kind: 'assess',
+            decision: targetState === 'request' ? 'perlu_perbaikan' : 'catatan',
+            note,
+            sourceCommentId: annotation.id,
+          },
+        }),
+        fallbackError: 'Gagal mengubah keadaan catatan.',
+        conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+        onResult: (outcome) => {
+          if (outcome.ok) {
+            setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
+            if (!outcome.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
+          } else if (!outcome.conflict) {
+            setCommentActionError(outcome.message || 'Gagal mengubah keadaan catatan.');
+          }
+          return outcome;
+        },
       });
-      if (res.status === 409) {
-        await handleConflict(data, data?.message);
-        return false;
-      }
-      if (!res.ok || !data?.ok) {
-        setCommentActionError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal mengubah keadaan catatan.');
-        return false;
-      }
-      adoptTokenVersion(data);
-      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
-      const projection = await refreshProjection();
-      if (!projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
-      loadComments();
-      return true;
+      ok = result?.ok === true;
     } finally {
       setNoteStateBusyId(null);
     }
-  }, [urls.assessments, fetchJson, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+    return ok;
+  }, [urls.assessments, runAssessmentMutation]);
 
   const saveNewPoint = useCallback(async () => {
     if (!pendingAnnotation || newPointBusyRef.current) return;
@@ -1025,47 +1202,60 @@ function ReviewWorkspaceApp({ initialConfig }) {
       return;
     }
     const sentPoint = { decision: currentPoint.decision, note: currentPoint.note };
-    const payload = buildAssessmentPayload({
-      decision: sentPoint.decision,
-      note: sentPoint.note,
-      sourceCommentId: pendingAnnotation.id,
-    }, tokenRef.current);
     newPointBusyRef.current = true;
     setNewPointBusy(true);
     setNewPointError(null);
     try {
-      const { res, data } = await fetchJson(urls.assessments, { method: 'POST', body: JSON.stringify(payload) });
-      if (res.status === 409) {
-        await handleConflict(data);
-        setNewPointError(data?.message || 'Keadaan review berubah — data server dimuat ulang.');
-        return;
-      }
-      if (!res.ok || !data?.ok) {
-        setNewPointError(data?.message || (data?.errors ? Object.values(data.errors)[0]?.[0] : null) || 'Gagal menyimpan permintaan baru.');
-        return;
-      }
-      adoptTokenVersion(data);
-      if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
-        setPendingAnnotation(null);
-        setNewPoint({ decision: 'perlu_perbaikan', note: '' });
-      }
-      await refreshProjection();
-      loadComments();
+      await runAssessmentMutation({
+        request: (token) => ({
+          url: urls.assessments,
+          method: 'POST',
+          body: buildAssessmentPayload({
+            decision: sentPoint.decision,
+            note: sentPoint.note,
+            sourceCommentId: pendingAnnotation.id,
+          }, token),
+          intent: {
+            kind: 'assess',
+            decision: sentPoint.decision,
+            note: String(sentPoint.note ?? '').trim(),
+            sourceCommentId: pendingAnnotation.id,
+          },
+        }),
+        fallbackError: 'Gagal menyimpan permintaan baru.',
+        conflictFallback: 'Keadaan review berubah — data server dimuat ulang.',
+        onResult: (outcome) => {
+          if (outcome.conflict) {
+            setNewPointError(outcome.message);
+          } else if (!outcome.ok) {
+            setNewPointError(outcome.message || 'Gagal menyimpan permintaan baru.');
+          } else if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
+            setPendingAnnotation(null);
+            setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+          }
+          return outcome;
+        },
+      });
     } finally {
       newPointBusyRef.current = false;
       setNewPointBusy(false);
     }
-  }, [pendingAnnotation, newPoint, fetchJson, urls.assessments, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+  }, [pendingAnnotation, newPoint, urls.assessments, runAssessmentMutation]);
 
   // --------------------------------------------------------------- keputusan
   const finishSuccess = useCallback((outcome) => {
     bypassUnloadRef.current = true;
-    if (mode === 'quick') {
-      const nextUrl = outcome?.next?.url || quick?.nextUrl || quick?.finishUrl || urls.quickReview;
-      if (nextUrl) window.location.href = nextUrl;
-      return;
-    }
-    window.location.reload();
+    const nextUrl = mode === 'quick'
+      ? (outcome?.next?.url || quick?.nextUrl || quick?.finishUrl || urls.quickReview)
+      : null;
+    const navigate = () => {
+      if (mode === 'quick') {
+        if (nextUrl) window.location.href = nextUrl;
+        return;
+      }
+      window.location.reload();
+    };
+    window.setTimeout(navigate, 400);
   }, [mode, quick, urls.quickReview]);
 
   const handleDecisionOutcome = useCallback(async (outcome) => {
@@ -1074,9 +1264,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       finishSuccess(outcome);
       return false;
     }
-    if (outcome.reviewToken || outcome.reviewStateVersion) {
-      adoptTokenVersion(outcome);
-    }
+    const decisionToken = decisionTokenVersion(outcome);
+    if (Object.keys(decisionToken).length) adoptTokenVersion(decisionToken);
     setDecisionError(outcome.message);
     const refreshed = await refreshProjection();
     const currentReview = refreshed?.review ?? reviewRef.current ?? review;
@@ -1195,6 +1384,71 @@ function ReviewWorkspaceApp({ initialConfig }) {
     run();
   }, [unsavedReplies]);
 
+  const clearDecisionTrigger = useCallback(() => {
+    dialogReturnRef.current = null;
+    dialogTriggerExplicitRef.current = false;
+  }, []);
+
+  const setDecisionTrigger = useCallback((trigger) => {
+    if (trigger instanceof HTMLElement && trigger.isConnected) {
+      dialogReturnRef.current = trigger;
+      dialogTriggerExplicitRef.current = true;
+    } else {
+      clearDecisionTrigger();
+    }
+  }, [clearDecisionTrigger]);
+
+  const runDecisionReady = useCallback(async (action) => {
+    if (approvePreparingRef.current || decisionBusyRef.current) return false;
+    approvePreparingRef.current = true;
+    setApprovePreparing(true);
+    try {
+      const ready = await prepareDecision();
+      if (!ready.ok) {
+        if (ready.failure) {
+          if (!threadPanelMounted()) {
+            setDecisionError(ready.failure.message || 'Gagal menyimpan penilaian. Coba lagi.');
+          }
+        } else {
+          setDecisionError(ready.message || 'Gagal memuat data terbaru. Coba lagi.');
+        }
+        if (!dialogLatestRef.current) clearDecisionTrigger();
+        return false;
+      }
+      return await action(ready.projection);
+    } finally {
+      approvePreparingRef.current = false;
+      setApprovePreparing(false);
+    }
+  }, [prepareDecision, clearDecisionTrigger]);
+
+  const applyApprovePlan = useCallback((fresh) => {
+    const plan = approveStartPlan(fresh);
+    if (!plan.ok) {
+      setDecisionError(plan.message);
+      if (!dialogLatestRef.current) clearDecisionTrigger();
+      return false;
+    }
+    reviewRef.current = plan.review;
+    if (plan.action === 'blocked') {
+      setDialog({ type: 'blocked', blockingIds: plan.blockingIds });
+      return true;
+    }
+    // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
+    // dikirim digabung menjadi satu dialog (tidak beruntun).
+    if (plan.action === 'confirm') {
+      setDialog({
+        type: 'confirm',
+        pendingIds: plan.pendingIds,
+        count: plan.count,
+        noteRequests: plan.noteRequests,
+      });
+      return true;
+    }
+    guardUnsavedDrafts('approve', sendApprove);
+    return true;
+  }, [clearDecisionTrigger, guardUnsavedDrafts, sendApprove]);
+
   const openRevisiDialog = useCallback((trigger = null, { fromDialog = false } = {}) => {
     if (approvePreparingRef.current || decisionBusyRef.current) return;
     if (!fromDialog && isDecisionDialogOpen(dialogLatestRef.current)) return;
@@ -1204,18 +1458,31 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const fallback = document.querySelector('[data-utas-lanjut]')
       || document.querySelector('[data-decision="revisi"]');
     const chosen = (trigger instanceof HTMLElement ? trigger : null) || active || fallback;
-    if (chosen instanceof HTMLElement && chosen.isConnected) {
-      dialogReturnRef.current = chosen;
-      dialogTriggerExplicitRef.current = true;
-    } else {
-      dialogReturnRef.current = null;
-      dialogTriggerExplicitRef.current = false;
-    }
+    setDecisionTrigger(chosen);
     setDecisionError(null);
-    setDialog({ type: 'revisi' });
-  }, []);
+    return runDecisionReady(() => {
+      setDialog({ type: 'revisi' });
+      return true;
+    });
+  }, [runDecisionReady, setDecisionTrigger]);
 
-  const startApprove = useCallback(async () => {
+  const openArchiveDialog = useCallback((trigger = null) => {
+    if (approvePreparingRef.current || decisionBusyRef.current
+      || isDecisionDialogOpen(dialogLatestRef.current)) return;
+    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+    const fallback = document.querySelector('[data-decision="archive"]');
+    const chosen = (trigger instanceof HTMLElement ? trigger : null) || active || fallback;
+    setDecisionTrigger(chosen);
+    setDecisionError(null);
+    return runDecisionReady(() => {
+      setDialog({ type: 'archive' });
+      return true;
+    });
+  }, [runDecisionReady, setDecisionTrigger]);
+
+  const startApprove = useCallback(() => {
     if (approvePreparingRef.current || decisionBusyRef.current
       || isDecisionDialogOpen(dialogLatestRef.current)) return;
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -1224,68 +1491,38 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const trigger = active
       || document.querySelector('[data-utas-lanjut]')
       || document.querySelector('[data-decision="approve"]');
-    if (trigger instanceof HTMLElement && trigger.isConnected) {
-      dialogReturnRef.current = trigger;
-      dialogTriggerExplicitRef.current = true;
-    } else {
-      dialogReturnRef.current = null;
-      dialogTriggerExplicitRef.current = false;
-    }
-    approvePreparingRef.current = true;
-    setApprovePreparing(true);
+    setDecisionTrigger(trigger);
     setDecisionError(null);
-    try {
-      // Tunggu penyimpanan anotasi yang masih berjalan sebelum memuat proyeksi.
-      while (annotationSavePromiseRef.current) {
-        const pending = annotationSavePromiseRef.current;
-        try {
-          await pending;
-        } catch (e) {
-          // Hasil muat ulang proyeksi di bawah tetap menentukan keputusan.
-        }
-        if (annotationSavePromiseRef.current === pending) annotationSavePromiseRef.current = null;
-      }
-      const fresh = await refreshProjection();
-      const plan = approveStartPlan(fresh);
-      if (!plan.ok) {
-        setDecisionError(plan.message);
-        if (!dialogLatestRef.current) {
-          dialogReturnRef.current = null;
-          dialogTriggerExplicitRef.current = false;
-        }
-        return;
-      }
-      reviewRef.current = plan.review;
-      if (plan.action === 'blocked') {
-        setDialog({ type: 'blocked', blockingIds: plan.blockingIds });
-        return;
-      }
-      // Konfirmasi poin yang belum ditinjau dan catatan yang belum pernah
-      // dikirim digabung menjadi satu dialog (tidak beruntun).
-      if (plan.action === 'confirm') {
-        setDialog({
-          type: 'confirm',
-          pendingIds: plan.pendingIds,
-          count: plan.count,
-          noteRequests: plan.noteRequests,
-        });
-        return;
-      }
-      guardUnsavedDrafts('approve', sendApprove);
-    } finally {
-      approvePreparingRef.current = false;
-      setApprovePreparing(false);
-    }
-  }, [refreshProjection, guardUnsavedDrafts, sendApprove]);
+    return runDecisionReady((fresh) => applyApprovePlan(fresh));
+  }, [runDecisionReady, setDecisionTrigger, applyApprovePlan]);
 
   const confirmApprove = useCallback(() => {
-    guardUnsavedDrafts('confirm', sendConfirmApprove);
-  }, [guardUnsavedDrafts, sendConfirmApprove]);
+    return runDecisionReady(() => guardUnsavedDrafts('confirm', sendConfirmApprove));
+  }, [runDecisionReady, guardUnsavedDrafts, sendConfirmApprove]);
 
   const handleNext = useCallback((target) => {
-    if (target === 'revisi') openRevisiDialog();
-    else if (target === 'setujui') startApprove();
-  }, [openRevisiDialog, startApprove]);
+    if (approvePreparingRef.current || decisionBusyRef.current
+      || isDecisionDialogOpen(dialogLatestRef.current)) return;
+    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+    const trigger = active || document.querySelector('[data-utas-lanjut]');
+    setDecisionTrigger(trigger);
+    setDecisionError(null);
+    return runDecisionReady((fresh) => {
+      const next = nextTarget(requestCountFrom(fresh?.review));
+      if (next === 'revisi') {
+        setDialog({ type: 'revisi' });
+        return true;
+      }
+      if (target === 'revisi') {
+        // Tadinya Minta Revisi, sekarang Setujui: jangan menyetujui.
+        if (!dialogLatestRef.current) clearDecisionTrigger();
+        return false;
+      }
+      return applyApprovePlan(fresh);
+    });
+  }, [runDecisionReady, setDecisionTrigger, clearDecisionTrigger, applyApprovePlan]);
 
   const submitRevisi = useCallback(() => {
     const check = validateRevisiMessage(revisiMessage);
@@ -1293,12 +1530,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setDecisionError(check.message);
       return;
     }
-    guardUnsavedDrafts('revisi', sendRevisi);
-  }, [revisiMessage, guardUnsavedDrafts, sendRevisi]);
+    return runDecisionReady(() => guardUnsavedDrafts('revisi', sendRevisi));
+  }, [revisiMessage, runDecisionReady, guardUnsavedDrafts, sendRevisi]);
 
   const submitArchive = useCallback(() => {
-    guardUnsavedDrafts('archive', sendArchive);
-  }, [guardUnsavedDrafts, sendArchive]);
+    return runDecisionReady(() => guardUnsavedDrafts('archive', sendArchive));
+  }, [runDecisionReady, guardUnsavedDrafts, sendArchive]);
 
   const continueWithoutSaving = useCallback(() => {
     const action = dialog?.action;
@@ -2127,61 +2364,54 @@ function ReviewWorkspaceApp({ initialConfig }) {
     }
   }, [requestPanelTab, selectThreadEnsuringVisible, selectAnnotation]);
 
-  const cancelBlocking = useCallback((pointId) => enqueueAssessmentTask(async () => {
-    if (pointId == null || blockingBusyRef.current) return;
+  const cancelBlocking = useCallback((pointId) => {
+    if (pointId == null || blockingBusyRef.current) return Promise.resolve();
     blockingBusyRef.current = true;
     setBlockingCancelBusy(pointId);
     const setBlockedError = (message) => setDialog((prev) => (
       prev && prev.type === 'blocked' ? { ...prev, error: message } : prev
     ));
     setDialog((prev) => (prev && prev.type === 'blocked' ? { ...prev, error: null } : prev));
-    try {
-      const { res, data, networkError } = await fetchJson(urls.assessmentsDestroy, {
+    return runAssessmentMutation({
+      request: (token) => ({
+        url: urls.assessmentsDestroy,
         method: 'DELETE',
-        body: JSON.stringify({
+        body: {
           point_id: Number(pointId),
-          review_token: tokenRef.current,
-        }),
-      });
-      if (networkError) {
-        setBlockedError('Koneksi terputus. Coba lagi.');
-        return;
-      }
-      if (res.status === 409) {
-        await handleConflict(data, data?.message);
-        setBlockedError(data?.message || 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.');
-        return;
-      }
-      if (!res.ok || !data?.ok) {
-        setBlockedError(data?.message
-          || (data?.errors ? Object.values(data.errors)[0]?.[0] : null)
-          || 'Gagal membatalkan permintaan.');
-        return;
-      }
-      adoptTokenVersion(data);
-      const projection = await refreshProjection();
-      loadComments();
-      if (!projection) {
-        setBlockedError(PROJECTION_RELOAD_MESSAGE);
-        return;
-      }
-      const remaining = Array.isArray(projection.review?.blocking_point_ids)
-        ? projection.review.blocking_point_ids
-        : [];
-      if (remaining.length === 0) {
-        setDialog((prev) => (prev && prev.type === 'blocked' ? null : prev));
-      } else {
-        setDialog((prev) => (prev && prev.type === 'blocked'
-          ? { ...prev, blockingIds: remaining, error: null }
-          : prev));
-      }
-    } catch (e) {
-      setBlockedError('Koneksi terputus. Coba lagi.');
-    } finally {
+          review_token: token,
+        },
+        intent: { kind: 'undo', pointId: Number(pointId) },
+      }),
+      fallbackError: 'Gagal membatalkan permintaan.',
+      conflictFallback: 'Keadaan review sudah berubah. Muat ulang halaman lalu coba lagi.',
+      networkMessage: 'Koneksi terputus. Coba lagi.',
+      onResult: (result) => {
+        if (!result.ok) {
+          setBlockedError(result.message || 'Gagal membatalkan permintaan.');
+          return result;
+        }
+        const projection = result.projection;
+        if (!projection) {
+          if (!result.reconciled) setBlockedError(PROJECTION_RELOAD_MESSAGE);
+          return result;
+        }
+        const remaining = Array.isArray(projection.review?.blocking_point_ids)
+          ? projection.review.blocking_point_ids
+          : [];
+        if (remaining.length === 0) {
+          setDialog((prev) => (prev && prev.type === 'blocked' ? null : prev));
+        } else {
+          setDialog((prev) => (prev && prev.type === 'blocked'
+            ? { ...prev, blockingIds: remaining, error: null }
+            : prev));
+        }
+        return result;
+      },
+    }).finally(() => {
       blockingBusyRef.current = false;
       setBlockingCancelBusy(null);
-    }
-  }), [enqueueAssessmentTask, fetchJson, urls.assessmentsDestroy, handleConflict, adoptTokenVersion, refreshProjection, loadComments]);
+    });
+  }, [runAssessmentMutation, urls.assessmentsDestroy]);
 
   // Sorot versi mana pun yang terlihat ke lokasi bukti miliknya sendiri.
   // Menunggu viewer + halaman + layout siap; intent usang dibatalkan.
@@ -2650,7 +2880,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const onKey = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (decisionBusyRef.current) return;
+        if (decisionBusyRef.current || approvePreparingRef.current) return;
         setDialog(null);
         setNavIntent(null);
         return;
@@ -2693,7 +2923,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       } else if (origin && origin.isConnected) {
         origin.focus?.({ preventScroll: true });
       }
-      if (!decisionBusyRef.current) {
+      if (!decisionBusyRef.current && !approvePreparingRef.current) {
         dialogReturnRef.current = null;
         dialogTriggerExplicitRef.current = false;
       }
@@ -2842,14 +3072,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           type="button"
           data-decision="archive"
           disabled={decisionBusy || approvePreparing}
-          onClick={(event) => {
-            if (approvePreparingRef.current || decisionBusyRef.current
-              || isDecisionDialogOpen(dialogLatestRef.current)) return;
-            dialogReturnRef.current = event.currentTarget;
-            dialogTriggerExplicitRef.current = true;
-            setDecisionError(null);
-            setDialog({ type: 'archive' });
-          }}
+          onClick={(event) => openArchiveDialog(event.currentTarget)}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
           <Archive className="h-3.5 w-3.5" /> Arsipkan
@@ -3400,8 +3623,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 </ul>
                 <p className="text-xs text-text-secondary">Pilih <strong>Batal</strong> untuk kembali mengedit tanpa kehilangan isi, atau <strong>Lanjut tanpa menyimpan</strong> untuk pindah tanpa mengirim/menyimpan apa pun.</p>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" autoFocus data-leave-cancel disabled={decisionBusy}
-                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); setNavIntent(null); }}
+                  <button type="button" autoFocus data-leave-cancel disabled={decisionBusy || approvePreparing}
+                    onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); setNavIntent(null); }}
                     className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Batal, kembali mengedit</button>
                   <button type="button" data-leave-continue onClick={leaveWithoutSaving}
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lanjut tanpa menyimpan</button>
@@ -3425,11 +3648,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   ))}
                 </ul>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" data-unsaved-cancel disabled={decisionBusy}
-                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                  <button type="button" data-unsaved-cancel disabled={decisionBusy || approvePreparing}
+                    onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                     className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
-                  <button type="button" data-unsaved-continue onClick={continueWithoutSaving}
-                    className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger">Tetap lanjutkan tanpa menyimpan</button>
+                  <button type="button" data-unsaved-continue disabled={decisionBusy || approvePreparing} onClick={continueWithoutSaving}
+                    className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger disabled:opacity-50">Tetap lanjutkan tanpa menyimpan</button>
                 </div>
               </>
             )}
@@ -3475,7 +3698,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   <p role="alert" data-blocked-error className="text-xs font-semibold text-status-danger">{dialog.error}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={(event) => {
+                  <button type="button" disabled={decisionBusy || approvePreparing} onClick={(event) => {
                     const revisiTrigger = document.querySelector('[data-decision="revisi"]');
                     const nextTrigger = document.querySelector('[data-utas-lanjut]');
                     const trigger = revisiTrigger instanceof HTMLElement
@@ -3483,9 +3706,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
                       : (nextTrigger instanceof HTMLElement ? nextTrigger : event.currentTarget);
                     openRevisiDialog(trigger, { fromDialog: true });
                   }}
-                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold">Minta Revisi ({revisiModel.count})</button>
-                  <button type="button" disabled={decisionBusy}
-                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                    className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Minta Revisi ({revisiModel.count})</button>
+                  <button type="button" disabled={decisionBusy || approvePreparing}
+                    onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                     className="whitespace-nowrap rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Tutup</button>
                 </div>
               </>
@@ -3528,24 +3751,24 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   {confirmDialogNotes.length > 0 ? (
                     <>
-                      <button type="button" data-confirm-back disabled={decisionBusy}
-                        onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                      <button type="button" data-confirm-back disabled={decisionBusy || approvePreparing}
+                        onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                         className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
                         Kembali
                       </button>
-                      <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
+                      <button type="button" data-confirm-approve disabled={decisionBusy || approvePreparing} onClick={confirmApprove}
                         className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                         Tetap setujui
                       </button>
                     </>
                   ) : (
                     <>
-                      <button type="button" data-confirm-approve disabled={decisionBusy} onClick={confirmApprove}
+                      <button type="button" data-confirm-approve disabled={decisionBusy || approvePreparing} onClick={confirmApprove}
                         className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                         Ya, setujui tanpa meninjau {confirmDialogPendingCount} permintaan
                       </button>
-                      <button type="button" disabled={decisionBusy}
-                        onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                      <button type="button" disabled={decisionBusy || approvePreparing}
+                        onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                         className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                     </>
                   )}
@@ -3673,12 +3896,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   <button type="button" onClick={() => saveTemplate()} className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold">Simpan sebagai Template</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" data-submit-revisi disabled={decisionBusy} onClick={submitRevisi}
+                  <button type="button" data-submit-revisi disabled={decisionBusy || approvePreparing} onClick={submitRevisi}
                     className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                     {decisionBusy ? 'Mengirim…' : 'Kirim Permintaan Revisi'}
                   </button>
-                  <button type="button" disabled={decisionBusy}
-                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                  <button type="button" disabled={decisionBusy || approvePreparing}
+                    onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                     className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                 </div>
               </>
@@ -3693,12 +3916,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
                   onChange={(e) => { archiveReasonRef.current = e.target.value; setArchiveReason(e.target.value); }}
                   className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" data-submit-archive disabled={decisionBusy} onClick={submitArchive}
+                  <button type="button" data-submit-archive disabled={decisionBusy || approvePreparing} onClick={submitArchive}
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger disabled:opacity-50">
                     Arsipkan
                   </button>
-                  <button type="button" disabled={decisionBusy}
-                    onClick={() => { if (decisionBusyRef.current) return; setDialog(null); }}
+                  <button type="button" disabled={decisionBusy || approvePreparing}
+                    onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
                     className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
                 </div>
               </>

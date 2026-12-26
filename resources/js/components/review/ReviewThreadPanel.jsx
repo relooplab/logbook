@@ -743,7 +743,7 @@ export default function ReviewThreadPanel({
                   <p className="review-threads__who review-threads__who--student">
                     <b>{isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa'}</b>
                     {answer.at ? ` · ${formatDateShort(answer.at)}` : ''}
-                    {hasAnswerPage ? ` · Hal. ${answer.page_number}` : ''}
+                    {hasAnswerPage ? ` · Hal. ${answer.page_number}` : ' · bukti tidak tersedia'}
                   </p>
                   {hasAnswerPage && (
                     <button

@@ -80,7 +80,20 @@ export function threadTargetForDoc(thread, answer, docId, entryId) {
   }
 
   const request = thread.request || null;
-  if (!request) return null;
+  if (!request) {
+    // Kartu tanpa komentar dosen (mis. catatan mahasiswa): pakai jawaban
+    // pertama yang punya halaman.
+    if (current != null && doc !== current) return null;
+    const answers = Array.isArray(thread.answers) ? thread.answers : [];
+    const answer = answers.find((item) => item && item.page_number != null);
+    if (!answer) return null;
+    return {
+      id: `answer-${thread.key}-${answer.annotation_id ?? answer.row_id ?? answer.page_number}`,
+      page: Number(answer.page_number),
+      location: answer.location || null,
+      text: answer.text || '',
+    };
+  }
   if (request.page_number == null) return null;
   const sourceEntry = idOf(request.entry_id ?? request.source_entry_id);
   if (sourceEntry != null) {
