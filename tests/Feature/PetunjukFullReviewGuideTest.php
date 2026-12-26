@@ -68,8 +68,8 @@ class PetunjukFullReviewGuideTest extends TestCase
         $d = $this->userWithRole('dosen');
 
         $c4 = $this->actingAs($d)->get('/petunjuk/c4')->assertOk();
-        foreach (['Keputusan Peninjauan', 'Konfirmasi Persetujuan', 'Persetujuan diblokir', 'Susun dari poin aktif',
-                  'Draf Penilaian Belum Disimpan', 'Pilih semua', 'perlu konfirmasi', 'terblokir', 'dilewati'] as $label) {
+        foreach (['Keputusan Peninjauan', 'Konfirmasi Persetujuan', 'Persetujuan Diblokir', 'Susun dari balasan',
+                  'Balasan belum dikirim', 'Pilih semua', 'perlu konfirmasi', 'terblokir', 'dilewati'] as $label) {
             $c4->assertSee($label);
         }
         $c4->assertSee(asset('images/petunjuk/d05b-review-detail.webp'), false)
@@ -86,7 +86,7 @@ class PetunjukFullReviewGuideTest extends TestCase
         $c6->assertSee(asset('images/petunjuk/d07b-quick-revisi-dialog.webp'), false);
 
         $c7 = $this->actingAs($d)->get('/petunjuk/c7')->assertOk();
-        foreach (['Versi lama (hanya baca)', 'Arah tiap versi untuk poin aktif', 'Tinjau nanti'] as $label) {
+        foreach (['Versi lama (hanya baca)', 'Arah tiap versi untuk tanggapan aktif', 'Tinjau nanti'] as $label) {
             $c7->assertSee($label);
         }
         $c7->assertSee(asset('images/petunjuk/d08-review-revisi.webp'), false)
@@ -95,7 +95,7 @@ class PetunjukFullReviewGuideTest extends TestCase
 
         // C5 menaut ke C4 (topik dosen) dan tautan itu aktif bagi dosen.
         $c5 = $this->actingAs($d)->get('/petunjuk/c5')->assertOk();
-        $c5->assertSee('Poin baru dari anotasi Anda')
+        $c5->assertSee('Permintaan baru dari anotasi Anda')
             ->assertSee('href="'.route('petunjuk.show', 'c4').'"', false);
     }
 
