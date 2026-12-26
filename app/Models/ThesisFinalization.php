@@ -211,6 +211,14 @@ class ThesisFinalization extends Model
             : filled($this->{$item});
     }
 
+    /** Item masih draf (status kosong/null termasuk draf) — belum dikirim mahasiswa. */
+    public function isDraft(string $item): bool
+    {
+        $status = $this->{$item.'_status'} ?? null;
+
+        return $status === null || $status === '' || $status === self::STATUS_DRAFT;
+    }
+
     /** empty | draft | submitted | approved | rejected */
     public function itemState(string $item): string
     {

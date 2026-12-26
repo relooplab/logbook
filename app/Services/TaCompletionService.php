@@ -36,6 +36,18 @@ class TaCompletionService
     }
 
     /**
+     * Syarat program langsung berstatus Selesai setelah semua berkas disetujui:
+     * fase akhir belum tercapai, sidang terakhir tidak mengulang, dan program
+     * berada di fase sebelum akhir atau sudah memasuki tahap penyelesaian.
+     */
+    public function canAutoComplete(MahasiswaTa $ta): bool
+    {
+        return ! $ta->isFinalFase()
+            && ! $ta->sidangTerakhirMengulang()
+            && ($ta->fase === $ta->preFinalFaseKey() || $ta->inCompletionStage());
+    }
+
+    /**
      * Tandai program selesai. True bila status berubah. Hanya program aktif yang bisa
      * ditandai; baris dikunci agar klik ganda / dua dosen bersamaan tidak dobel.
      */

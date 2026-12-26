@@ -278,7 +278,7 @@ class FinalizationInterfaceTest extends TestCase
         $this->assertStringContainsString(route('finalization.approve', [$f, 'abstrak']), $html);
         $this->assertStringContainsString(route('finalization.reject', [$f, 'abstrak']), $html);
         $this->assertStringContainsString('Setujui semua yang menunggu (2)', $html);
-        $this->assertStringContainsString('Tolak', $html);
+        $this->assertStringContainsString('Minta perbaikan', $html);
         // Nilai hanya pembimbing: penguji tidak melihat form nilai.
         $this->assertStringNotContainsString(route('finalization.nilai', $f), $html);
         $this->assertStringNotContainsString('Simpan Nilai', $html);
