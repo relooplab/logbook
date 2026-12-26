@@ -297,10 +297,12 @@
                                     <div class="mt-3 flex flex-wrap items-start gap-3 border-t border-border pt-3">
                                         <form method="POST" action="{{ route('finalization.approve', [$f, $item]) }}">
                                             @csrf
+                                            <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
                                             <button type="submit" class="btn-ghost inline-flex items-center px-3 py-1.5 text-xs font-semibold {{ $focusRing }}">Setujui</button>
                                         </form>
                                         <form method="POST" action="{{ route('finalization.reject', [$f, $item]) }}" class="flex min-w-0 flex-1 flex-wrap items-start gap-2">
                                             @csrf
+                                            <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
                                             <div class="min-w-[12rem] flex-1">
                                                 <label for="alasan-{{ $f->id }}-{{ $item }}" class="sr-only">Alasan penolakan {{ $label }}</label>
                                                 <input type="text" id="alasan-{{ $f->id }}-{{ $item }}" name="alasan" required minlength="5" maxlength="1000" placeholder="Alasan penolakan (min. 5 karakter)..." class="w-full rounded-control border border-border bg-bg-surface px-3 py-1.5 text-xs text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
@@ -319,6 +321,9 @@
                     @if (! $isFinal && count($awaiting) > 1)
                         <form method="POST" action="{{ route('finalization.approve-all', $f) }}">
                             @csrf
+                            @foreach ($awaiting as $item)
+                                <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
+                            @endforeach
                             <button type="submit" class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold {{ $focusRing }}">
                                 Setujui semua yang menunggu ({{ count($awaiting) }})
                             </button>

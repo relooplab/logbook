@@ -304,6 +304,7 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::get('/finalisasi/{finalization}/file/{item}', [FinalizationController::class, 'file'])->name('finalization.file');
     Route::post('/finalisasi/{finalization}/approve/{item}', [FinalizationController::class, 'approveItem'])->name('finalization.approve');
     Route::post('/finalisasi/{finalization}/reject/{item}', [FinalizationController::class, 'rejectItem'])->name('finalization.reject');
+    Route::post('/finalisasi/{finalization}/tarik/{item}', [FinalizationController::class, 'withdrawItem'])->name('finalization.withdraw');
     Route::post('/finalisasi/{finalization}/unlock/{item}', [FinalizationController::class, 'unlockItem'])->name('finalization.unlock');
     Route::post('/finalisasi/{finalization}/nilai', [FinalizationController::class, 'inputNilai'])->name('finalization.nilai');
 
