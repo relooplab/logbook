@@ -1,5 +1,6 @@
 @import './logbook-history.css';
 @import './annotation-room.css';
+@import './review-threads.css';
 
 @tailwind base;
 @tailwind components;
