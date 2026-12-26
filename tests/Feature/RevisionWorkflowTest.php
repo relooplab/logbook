@@ -1656,7 +1656,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertStringContainsString('data-ubah-pesan', $html);
 
         // R3+R4: heading hasil + anchor kartu.
-        $this->assertStringContainsString('3. Salin</h2>', $html);
+        $this->assertStringContainsString('3. Tanggapi Permintaan</h2>', $html);
         $this->assertStringContainsString('id="kartu-perbaikan"', $html);
         $this->assertStringContainsString('id="workspace-request-list"', $html);
 

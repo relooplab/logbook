@@ -375,12 +375,13 @@ class FullReviewG2aTest extends TestCase
         $this->assertSame(0, $config['summary']['answered']);
         $required = collect($config['points'])->flatMap(fn ($p) => collect($p['requests'])->where('required', true));
         $this->assertCount(2, $required);
-        $this->assertStringContainsString('3. Salin', $html);
+        $this->assertStringContainsString('3. Tanggapi Permintaan', $html);
         $this->assertStringContainsString('Perbaiki satuan konsentrasi pada tabel.', $html);
         $this->assertStringContainsString('Cantumkan sumber data pada tabel.', $html);
         $this->assertStringContainsString('Belum lengkap', $html);
         $this->assertStringContainsString('Konteks lama', $html);
-        $this->assertStringContainsString('0 dari 2 ditanggapi · 0 Sudah · 0 Sebagian · 0 Belum', $html);
+        $this->assertStringContainsString('0 dari 2 ditanggapi', $html);
+        $this->assertStringNotContainsString('0 Sudah', $html);
         $this->assertStringNotContainsString('name="addressed_comment_status[', $html);
         $this->assertSame(1, preg_match_all('/<input\s+type="file"(?=\s|>)/', $html));
 
@@ -461,7 +462,8 @@ class FullReviewG2aTest extends TestCase
 
         $doneHtml = $this->actingAs($this->mhs)->get(route('logbook.create-revisi', ['draft_id' => $r1->id]))
             ->assertOk()->getContent();
-        $this->assertStringContainsString('2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum', $doneHtml);
+        $this->assertStringContainsString('2 dari 2 ditanggapi', $doneHtml);
+        $this->assertStringNotContainsString('1 Sudah', $doneHtml);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $r1), $this->versions($r1))->assertOk();
         $this->assertSame(LogbookEntry::STATUS_SUBMITTED, $r1->fresh()->status);

@@ -1,31 +1,14 @@
 /**
  * Logika murni alur mahasiswa (tanpa React/DOM):
  * - ringkasan dari payload server `summary` (bukan hitungan lokal).
- * - daftar permintaan wajib putaran aktif dan status tanggapannya.
- * - validasi status/alasan dan gerbang kirim.
+ * - daftar permintaan wajib putaran aktif dan kelengkapan tanggapannya.
+ * - validasi teks tanggapan dan gerbang kirim.
  * Server tetap sumber kebenaran kelengkapan; fungsi di sini hanya menampilkan
  * dan memblokir kirim lebih awal dengan tautan ke bagian yang kurang.
  */
 
-export const RESPONSE_STATUSES = ['Sudah', 'Sebagian', 'Belum'];
-
-export function isSubmitStatus(status) {
-  return RESPONSE_STATUSES.includes(status);
-}
-
-/** Baris revisi yang statusnya belum dipilih sebagai Sudah/Sebagian/Belum. */
-export function rowsMissingStatus(rows) {
-  return (Array.isArray(rows) ? rows : [])
-    .filter((row) => row && typeof row === 'object' && !isSubmitStatus(row.status));
-}
-
 function nonEmptyId(value) {
   return value !== null && value !== undefined && String(value).trim() !== '';
-}
-
-export function hasRowIdentity(row) {
-  return !!(row && typeof row === 'object'
-    && (nonEmptyId(row.row_id) || nonEmptyId(row.anotasi_comment_id)));
 }
 
 /**
@@ -52,32 +35,20 @@ export function rowMatches(row, target) {
   return false;
 }
 
-/**
- * Kontrol "Status tanggapan" di kartu anotasi hanya untuk anotasi mahasiswa
- * yang barisnya nyata (ada di rows), pada mode revisi yang dapat diedit.
- * Baris terikat permintaan hanya boleh memakai kartu Catatan bila permintaan
- * itu tidak punya kartu di tab Jawaban (requestCardIds adalah daftar
- * permintaan yang dirender di requiredItems).
- */
-export function canSetCardStatus({
-  mode = 'logbook',
-  canEdit = false,
-  annotation = null,
-  row = null,
-  rows = null,
-  requestCardIds = null,
-} = {}) {
-  if (mode !== 'revision' || !canEdit) return false;
-  if (!annotation || annotation.isDosen === true) return false;
-  if (annotation.hasAnnotation === false) return false;
-  if (!hasRowIdentity(row)) return false;
-  if (Array.isArray(rows) && !rows.some((candidate) => rowMatches(candidate, row))) return false;
-  if (row.review_request_id !== null && row.review_request_id !== undefined
-    && String(row.review_request_id).trim() !== '' && Number(row.review_request_id) > 0) {
-    if (!Array.isArray(requestCardIds)) return false;
-    if (requestCardIds.some((id) => Number(id) === Number(row.review_request_id))) return false;
-  }
+/** Baris lengkap: tautan anotasi sah pada versi aktif + teks tidak kosong. */
+export function isRowComplete(row) {
+  if (!row || typeof row !== 'object') return false;
+  const annotationId = row.anotasi_comment_id ?? row.komentar_comment_id;
+  if (!nonEmptyId(annotationId)) return false;
+  if (row.tautan_valid !== true) return false;
+  if (['basi', 'tidak_sah', 'hilang'].includes(row.tautan_status)) return false;
+  if (String(row.perbaikan ?? '').trim() === '') return false;
   return true;
+}
+
+export function rowsIncomplete(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object' && !isRowComplete(row));
 }
 
 /** Payload event lb-workspace-state untuk ringkasan permintaan wajib. */
@@ -87,25 +58,10 @@ export function requiredItemsPayload(items) {
     text: item.text,
     isGeneral: item.isGeneral === true,
     response: item.answered ? {
-      status: item.status,
       reason: item.reason,
-      valid: item.done,
+      valid: item.done === true,
     } : null,
   }));
-}
-
-export function updateRowStatus(rows, rowId, status) {
-  const list = Array.isArray(rows) ? rows : [];
-  if (!isSubmitStatus(status)) return list;
-  const key = rowId == null ? '' : String(rowId);
-  if (!key.trim()) return list;
-  const targetObject = typeof rowId === 'object' && rowId !== null;
-  if (targetObject && !hasRowIdentity(rowId)) return list;
-  return list.map((row) => {
-    if (!row || typeof row !== 'object') return row;
-    if (!rowMatches(row, rowId)) return row;
-    return { ...row, status };
-  });
 }
 
 export function requestContextLabel(item) {
@@ -123,39 +79,44 @@ export function formatSummary(summary) {
   if (s.mode === 'revision') {
     const required = Number(s.required || 0);
     const answered = Number(s.answered || 0);
-    const claims = s.claims || {};
-    const sudah = Number(s.claims_sudah ?? claims.Sudah ?? 0);
-    const sebagian = Number(s.claims_sebagian ?? claims.Sebagian ?? 0);
-    const belum = Number(s.claims_belum ?? claims.Belum ?? 0);
-    return `${answered} dari ${required} ditanggapi · ${sudah} Sudah · ${sebagian} Sebagian · ${belum} Belum`;
+    if (required > 0) {
+      return `${answered} dari ${required} ditanggapi`;
+    }
+    return `${Number(s.notes_count || 0)} tanggapan`;
   }
   return `${Number(s.notes_count || 0)} catatan`;
 }
 
-export function statusNeedsReason(status) {
-  return status === 'Sebagian' || status === 'Belum';
-}
-
-export function validateResponse({ status, reason } = {}) {
-  if (!RESPONSE_STATUSES.includes(status)) {
-    return { ok: false, message: 'Pilih status Sudah, Sebagian, atau Belum.' };
-  }
-  if (statusNeedsReason(status) && !String(reason || '').trim()) {
-    return { ok: false, message: 'Alasan wajib diisi untuk status Sebagian atau Belum.' };
+export function validateResponse({ reason, text } = {}) {
+  const value = reason !== undefined ? reason : text;
+  if (!String(value ?? '').trim()) {
+    return { ok: false, message: 'Tulis tanggapan terlebih dahulu.' };
   }
   return { ok: true };
 }
 
-/** Draf tanggapan: status/alasan tersimpan dipakai apa adanya, tanpa default Sudah. */
+/** Draf tanggapan: hanya teks; teks tersimpan tidak boleh hilang oleh draf lokal. */
 export function resolveResponseDraft(item, storedDraft = null) {
   const stored = storedDraft && typeof storedDraft === 'object' ? storedDraft : null;
-  const status = stored ? stored.status : item?.status;
-  const reason = stored ? stored.reason : item?.reason;
-  return { status: status || '', reason: reason || '' };
+  const hasStoredText = stored
+    && Object.prototype.hasOwnProperty.call(stored, 'reason')
+    && stored.reason !== undefined
+    && stored.reason !== null;
+  const reason = hasStoredText ? String(stored.reason) : String(item?.reason ?? '');
+  return { reason };
 }
 
 function validResponses(point) {
   return (point?.responses || []).filter((r) => r && r.valid === true);
+}
+
+function responsePage(response) {
+  if (!response || typeof response !== 'object') return null;
+  const locationPage = response.location?.page ?? response.location?.pageNumber;
+  const numeric = Number(locationPage);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric;
+  const match = String(response.halaman ?? response.page ?? '').match(/(\d+)/);
+  return match ? Number(match[1]) : null;
 }
 
 /**
@@ -175,9 +136,16 @@ export function revisionItems(projection) {
       const validMatch = matching.find((r) => r.valid === true);
       const best = validMatch || matching[matching.length - 1] || null;
       const answered = !!best;
-      const reasonMissing = answered && statusNeedsReason(best.status) && !String(best.reason || '').trim();
-      const needsAnnotation = answered && !best.annotation_id;
-      const done = answered && best.valid === true && !reasonMissing && !needsAnnotation;
+      const reason = String(best?.reason ?? best?.perbaikan ?? '');
+      const annotationId = best?.annotation_id ?? best?.anotasi_comment_id ?? null;
+      const hasAnnotation = annotationId !== null && annotationId !== undefined && String(annotationId).trim() !== '';
+      const hasText = reason.trim() !== '';
+      const validFlag = best
+        ? (best.valid === true || (best.valid === undefined && hasAnnotation && hasText))
+        : false;
+      const done = answered && validFlag && hasAnnotation && hasText;
+      const needsAnnotation = answered && !hasAnnotation;
+      const emptyText = answered && !hasText;
       items.push({
         requestId: Number(req.id),
         pointId: pointId != null ? Number(pointId) : null,
@@ -192,12 +160,12 @@ export function revisionItems(projection) {
           location: req.location || point.location || null,
           source_author_name: req.source_author_name || null,
         },
-        status: best?.status || null,
-        reason: best?.reason || '',
-        annotationId: best?.annotation_id ?? null,
+        reason,
+        annotationId: hasAnnotation ? annotationId : null,
+        page: responsePage(best),
         answered,
-        reasonMissing,
         needsAnnotation,
+        emptyText,
         done,
         response: best,
       });
@@ -206,9 +174,21 @@ export function revisionItems(projection) {
   return items;
 }
 
+function pointHasCompleteResponse(projection) {
+  return (projection?.points || []).some((point) =>
+    validResponses(point).some((r) => {
+      const annotationId = r.annotation_id ?? r.anotasi_comment_id;
+      const text = String(r.reason ?? r.perbaikan ?? '').trim();
+      return nonEmptyId(annotationId) && text !== '';
+    }));
+}
+
 /**
- * Kelengkapan revisi dari proyeksi server. Bila hanya ada pesan revisi umum
- * (tanpa permintaan terstruktur), satu tanggapan umum beranotasi sudah cukup.
+ * Kelengkapan revisi dari proyeksi server.
+ * - Permintaan terstruktur: setiap permintaan wajib harus selesai.
+ * - Permintaan lama (`legacy_request`, required=1 tanpa items): minimal satu
+ *   tanggapan lengkap.
+ * - Tanpa permintaan (`required=0`): minimal satu tanggapan lengkap.
  */
 export function revisionCompletion(projection, { hasFile = true } = {}) {
   const items = revisionItems(projection);
@@ -218,22 +198,32 @@ export function revisionCompletion(projection, { hasFile = true } = {}) {
     return { revision: false, complete: false, items, pending: [], remainingRequests: 0 };
   }
   const required = Number(summary.required ?? items.length);
-  const generic = required === 0 && items.length === 0;
-  let genericSatisfied = false;
-  if (generic) {
-    genericSatisfied = (projection?.points || []).some((point) =>
-      validResponses(point).some((r) => r.annotation_id && String(r.reason || '').trim() !== ''));
-  }
+  const legacy = items.length === 0 && required > 0
+    && (summary.legacy_request === true || !!projection?.legacyRequest || required === 1);
+  const generic = items.length === 0 && !legacy && required === 0;
+  const rows = Array.isArray(projection?.rows) ? projection.rows : [];
+  const hasCompleteResponse = rows.some(isRowComplete) || pointHasCompleteResponse(projection);
+  const genericSatisfied = generic ? hasCompleteResponse : false;
+  const legacySatisfied = legacy ? hasCompleteResponse : false;
   const pending = items.filter((item) => !item.done);
-  const remainingRequests = generic ? (genericSatisfied ? 0 : 1) : pending.length;
+  const remainingRequests = generic
+    ? (genericSatisfied ? 0 : 1)
+    : legacy
+      ? (legacySatisfied ? 0 : 1)
+      : pending.length;
   const complete = !!hasFile && (generic
     ? genericSatisfied
-    : items.length > 0 && pending.length === 0);
+    : legacy
+      ? legacySatisfied
+      : items.length > 0 && pending.length === 0);
   return {
     revision: true,
+    legacy,
     generic,
     genericSatisfied,
+    legacySatisfied,
     missingGeneric: generic && !genericSatisfied,
+    missingLegacy: legacy && !legacySatisfied,
     complete,
     items,
     pending,
@@ -241,21 +231,25 @@ export function revisionCompletion(projection, { hasFile = true } = {}) {
   };
 }
 
-export function logbookCompletion({ cards = [], hasFile = false } = {}) {
-  const list = Array.isArray(cards) ? cards : [];
-  const nonEmpty = list.filter((c) => String(c?.text || '').trim() !== '');
+export function logbookCompletion({ cards = [], rows = null, hasFile = false } = {}) {
+  const rowList = Array.isArray(rows) ? rows : null;
+  const cardList = Array.isArray(cards) ? cards : [];
+  const count = rowList ? rowList.length : cardList.length;
+  const validCount = rowList
+    ? rowList.filter(isRowComplete).length
+    : cardList.filter((c) => String(c?.text || '').trim() !== '').length;
   return {
     revision: false,
-    complete: !!hasFile && nonEmpty.length > 0,
-    count: list.length,
-    validCount: nonEmpty.length,
+    complete: !!hasFile && validCount > 0,
+    count,
+    validCount,
   };
 }
 
 /**
  * Apakah ada perubahan lokal yang belum disimpan:
  * (a) kartu dalam mode edit dengan teks berbeda dari teks tersimpan;
- * (b) status/alasan tanggapan permintaan revisi berbeda dari item tersimpan.
+ * (b) teks tanggapan permintaan revisi berbeda dari item tersimpan.
  */
 export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } = {}) {
   const cardDirty = (Array.isArray(cards) ? cards : []).some((card) => {
@@ -271,12 +265,23 @@ export function hasUnsavedEdits({ cards = [], items = [], draftResponses = {} } 
     const key = item.requestId ?? item.id;
     const draft = draftResponses?.[key] ?? draftResponses?.[String(key)];
     if (!draft) return false;
-    return String(draft.status ?? '') !== String(item.status ?? '')
-      || String(draft.reason ?? '') !== String(item.reason ?? '');
+    return String(draft.reason ?? '') !== String(item.reason ?? '');
   });
 }
 
-export function submitGate({ mode = 'logbook', projection = null, cards = [], rows = [], hasFile = false, saveStatus = 'saved' } = {}) {
+function incompleteRowReason(missingRows) {
+  return {
+    section: 'rows',
+    message: `${missingRows.length} tanggapan belum lengkap`,
+    rowIds: missingRows.map((row) => row.row_id).filter((id) => id !== null && id !== undefined && id !== ''),
+    firstRowId: missingRows[0]?.row_id ?? null,
+    firstAnnotationId: missingRows[0]?.anotasi_comment_id ?? missingRows[0]?.komentar_comment_id ?? null,
+    firstRequestId: missingRows[0]?.review_request_id ?? null,
+    linkSection: 'workspace-cards',
+  };
+}
+
+export function submitGate({ mode = 'logbook', projection = null, cards = [], rows = null, hasFile = false, saveStatus = 'saved' } = {}) {
   const reasons = [];
   const savingOk = saveStatus === 'saved' || saveStatus === 'idle';
   if (!savingOk) {
@@ -292,58 +297,63 @@ export function submitGate({ mode = 'logbook', projection = null, cards = [], ro
   if (!hasFile) {
     reasons.push({ section: 'file', message: 'Unggah PDF terlebih dahulu.' });
   }
+  const rowList = Array.isArray(rows) ? rows : (Array.isArray(projection?.rows) ? projection.rows : []);
   if (mode === 'revision') {
-    const completion = revisionCompletion(projection, { hasFile });
-    if (!completion.complete) {
-      if (completion.generic) {
+    const projectionWithRows = projection ? { ...projection, rows: rowList } : { summary: { mode: 'revision' }, rows: rowList };
+    const completion = revisionCompletion(projectionWithRows, { hasFile });
+    if (completion.legacy) {
+      if (!completion.legacySatisfied) {
+        reasons.push({
+          section: 'requests',
+          message: 'Tandai dan tanggapi permintaan dosen untuk melengkapi kiriman.',
+          requestIds: [],
+          linkSection: 'workspace-request-list',
+        });
+      }
+    } else if (completion.generic) {
+      if (!completion.genericSatisfied) {
         reasons.push({
           section: 'requests',
           message: 'Tandai dan tanggapi pesan revisi umum untuk melengkapi kiriman.',
           requestIds: [],
           linkSection: 'workspace-request-list',
         });
-      } else {
-        const pendingIds = completion.pending.map((i) => i.requestId);
-        if (pendingIds.length > 0) {
-          reasons.push({
-            section: 'requests',
-            message: `${pendingIds.length} permintaan wajib belum ditanggapi lengkap.`,
-            requestIds: pendingIds,
-            linkSection: 'workspace-request-list',
-          });
-        }
-        if (completion.items.length === 0) {
-          reasons.push({
-            section: 'requests',
-            message: 'Belum ada tanggapan untuk permintaan revisi.',
-            requestIds: [],
-            linkSection: 'workspace-request-list',
-          });
-        }
+      }
+    } else {
+      const pendingIds = completion.pending.map((i) => i.requestId);
+      if (pendingIds.length > 0) {
+        reasons.push({
+          section: 'requests',
+          message: `${pendingIds.length} permintaan wajib belum ditanggapi lengkap.`,
+          requestIds: pendingIds,
+          linkSection: 'workspace-request-list',
+        });
+      }
+      if (completion.items.length === 0) {
+        reasons.push({
+          section: 'requests',
+          message: 'Belum ada tanggapan untuk permintaan revisi.',
+          requestIds: [],
+          linkSection: 'workspace-request-list',
+        });
       }
     }
-    const rowList = Array.isArray(rows) && rows.length > 0
-      ? rows
-      : (Array.isArray(projection?.rows) ? projection.rows : (Array.isArray(rows) ? rows : []));
-    const missingRows = rowsMissingStatus(rowList);
+    const missingRows = rowsIncomplete(rowList);
     if (missingRows.length > 0) {
-      reasons.push({
-        section: 'status',
-        message: `${missingRows.length} tanggapan belum diberi status`,
-        rowIds: missingRows.map((row) => row.row_id).filter((id) => id !== null && id !== undefined && id !== ''),
-        firstRowId: missingRows[0]?.row_id ?? null,
-        firstAnnotationId: missingRows[0]?.anotasi_comment_id ?? null,
-        linkSection: 'workspace-cards',
-      });
+      reasons.push(incompleteRowReason(missingRows));
     }
   } else {
-    const completion = logbookCompletion({ cards, hasFile });
+    const completion = logbookCompletion({ cards, rows, hasFile });
     if (!completion.complete) {
       reasons.push({
         section: 'catatan',
         message: 'Tandai PDF dan tulis sedikitnya satu catatan beranotasi.',
         linkSection: 'workspace-cards',
       });
+    }
+    const missingRows = rowsIncomplete(rowList);
+    if (missingRows.length > 0) {
+      reasons.push(incompleteRowReason(missingRows));
     }
   }
   return { ok: reasons.length === 0, reasons };

@@ -11,7 +11,7 @@ export function cardLabel(row) {
   if (!row) return 'Perlu anotasi';
   if (!row.tautan_valid || !row.anotasi_comment_id) return 'Perlu anotasi';
   if (String(row.perbaikan || '').trim() === '') return 'Teks jawaban kosong';
-  return row.status || 'Status belum dipilih';
+  return 'Lengkap';
 }
 
 export function isCardComplete(row) {
@@ -19,8 +19,7 @@ export function isCardComplete(row) {
   if (!row.tautan_valid || !row.anotasi_comment_id) return false;
   if (String(row.perbaikan || '').trim() === '') return false;
   if (row.tautan_status === 'basi' || row.tautan_status === 'tidak_sah' || row.tautan_status === 'hilang') return false;
-  if (!row.status) return true;
-  return ['Sudah', 'Sebagian', 'Belum'].includes(row.status);
+  return true;
 }
 
 export function textConflict(row) {
@@ -111,7 +110,6 @@ export function rowPayload(row = {}) {
     halaman: row.halaman ?? null,
     komentar_dosen: row.komentar_dosen ?? '',
     perbaikan: row.perbaikan ?? '',
-    status: row.status ?? null,
     kategori: row.kategori ?? null,
     point_id: row.point_id ?? null,
     review_request_id: row.review_request_id ?? null,

@@ -18,8 +18,10 @@ test('baris tanpa tautan anotasi sah berlabel Perlu anotasi', () => {
   assert.equal(cardLabel(legacy), 'Perlu anotasi');
   assert.equal(isCardComplete(legacy), false);
   const modern = { perbaikan: 'Teks', anotasi_comment_id: 8, tautan_valid: true, status: 'Sudah' };
-  assert.equal(cardLabel(modern), 'Sudah');
+  assert.equal(cardLabel(modern), 'Lengkap');
+  assert.equal(cardLabel({ perbaikan: 'Teks', anotasi_comment_id: 8, tautan_valid: true }), 'Lengkap');
   assert.equal(isCardComplete(modern), true);
+  assert.equal(isCardComplete({ perbaikan: 'Teks', anotasi_comment_id: 8, tautan_valid: true, status: 'Draf' }), true);
   assert.equal(cardLabel({ ...modern, perbaikan: '   ' }), 'Teks jawaban kosong');
   assert.equal(cardLabel({ perbaikan: 'Teks', anotasi_comment_id: null, tautan_valid: false }), 'Perlu anotasi');
 });
