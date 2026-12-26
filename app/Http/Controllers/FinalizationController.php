@@ -158,6 +158,7 @@ class FinalizationController extends Controller
                         }
                         $fileChanges[$item] = $request->file($item);
                     }
+                    $this->tolakBerkasSama($locked, $fileChanges);
 
                     $changedNow = array_fill_keys(array_keys($textChanges), true)
                         + array_fill_keys(array_keys($fileChanges), true);
@@ -290,6 +291,60 @@ class FinalizationController extends Controller
         return back()->with('success', 'Draf finalisasi disimpan.');
     }
 
+    /** Mahasiswa menarik satu berkas yang belum diputuskan dosen agar bisa diperbaiki. */
+    public function withdrawItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($finalization->mahasiswaTa?->isMember($user), 403);
+        $this->validateItem($finalization, $item);
+
+        $locked = DB::transaction(function () use ($user, $finalization, $item) {
+            $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
+            $locked->setRelation('mahasiswaTa', $ta);
+            abort_unless($ta->isMember($user), 403);
+            abort_unless($ta->status_ta === MahasiswaTa::STATUS_AKTIF, 403, 'Program belum aktif.');
+
+            if ($ta->isFinalFase() || $locked->{$item.'_status'} !== ThesisFinalization::STATUS_SUBMITTED) {
+                throw ValidationException::withMessages([
+                    'aksi' => $locked->itemLabel($item).' tidak bisa ditarik karena sudah diputuskan dosen atau sudah ditarik sebelumnya.',
+                ]);
+            }
+
+            $locked->approvals()->where('item', $item)->delete();
+            $locked->fill([
+                $item.'_status' => ThesisFinalization::STATUS_DRAFT,
+                $item.'_submitted_at' => null,
+                $item.'_auto_reminded_at' => null,
+            ]);
+            // Pernyataan siap dijilid gugur bila tidak ada lagi kiriman yang diwakilinya.
+            if (collect($locked->items())->every(fn ($i) => ! in_array(
+                $locked->{$i.'_status'},
+                [ThesisFinalization::STATUS_SUBMITTED, ThesisFinalization::STATUS_APPROVED],
+                true
+            ))) {
+                $locked->siap_jilid_at = null;
+            }
+            $locked->save();
+
+            return $locked;
+        });
+
+        $label = $locked->itemLabel($item);
+        $message = "{$user->name} menarik kembali {$label} untuk diperbaiki; belum perlu diperiksa sampai dikirim ulang.";
+        foreach ($locked->reviewers() as $reviewer) {
+            $this->bestEffort(fn () => $reviewer->notify(new ActivityNotification(
+                $message,
+                route('finalization.review').'#finalisasi-'.$locked->id,
+                'Berkas finalisasi ditarik mahasiswa',
+                ['database']
+            )));
+        }
+
+        return redirect()->to(route('finalization.index', $locked->mahasiswa_ta_id).'#finalisasi-item-'.$item)
+            ->with('success', $label.' ditarik. Perbaiki, lalu kirim lagi untuk disetujui.');
+    }
+
     /**
      * Berkas PDF finalisasi (hanya untuk anggota program, pembimbing, penguji, admin).
      */
@@ -365,6 +420,7 @@ class FinalizationController extends Controller
             $locked->setRelation('mahasiswaTa', $ta);
             $this->authorizeReviewer($user, $locked, $ta);
             $this->ensureSubmitted($locked, $item);
+            $this->ensureVersi($request, $locked, $item);
 
             if ($locked->approvals()
                 ->where('item', $item)
@@ -431,13 +487,16 @@ class FinalizationController extends Controller
         $newlyApproved = [];
         $allApproved = false;
 
-        DB::transaction(function () use ($finalization, $user, &$newlyApproved, &$allApproved) {
+        DB::transaction(function () use ($request, $finalization, $user, &$newlyApproved, &$allApproved) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
             $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
             $locked->setRelation('mahasiswaTa', $ta);
             $this->authorizeReviewer($user, $locked, $ta);
             $locked->load('approvals');
             $awaiting = $locked->itemsAwaiting($user);
+            foreach ($awaiting as $item) {
+                $this->ensureVersi($request, $locked, $item);
+            }
 
             $now = now();
             foreach ($awaiting as $item) {
@@ -512,12 +571,13 @@ class FinalizationController extends Controller
             'alasan' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($user, $finalization, $item, $validated) {
+        DB::transaction(function () use ($request, $user, $finalization, $item, $validated) {
             $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
             $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->first();
             $locked->setRelation('mahasiswaTa', $ta);
             $this->authorizeReviewer($user, $locked, $ta);
             $this->ensureSubmitted($locked, $item);
+            $this->ensureVersi($request, $locked, $item);
 
             // Satu keputusan per versi: hanya penolak yang tercatat sebagai keputusan
             // berjalan; riwayat permanen disimpan di finalization_decisions.
@@ -543,6 +603,7 @@ class FinalizationController extends Controller
                 'pelaku_nama' => $user->name,
                 'action' => FinalizationDecision::ACTION_REJECTED,
                 'alasan' => $validated['alasan'],
+                'berkas_sha256' => $locked->fileHash($item),
             ]);
         });
 
@@ -618,6 +679,7 @@ class FinalizationController extends Controller
                 'pelaku_nama' => $user->name,
                 'action' => FinalizationDecision::ACTION_REVISION_REQUESTED,
                 'alasan' => $validated['alasan'],
+                'berkas_sha256' => $locked->fileHash($item),
             ]);
 
             // Bila program sudah ditutup (otomatis maupun manual), buka kembali fase
@@ -767,6 +829,44 @@ class FinalizationController extends Controller
                 app(TaCompletionService::class)
                     ->markSelesai($ta, $approver, MahasiswaTa::SELESAI_FINALISASI);
             }
+        }
+    }
+
+    /**
+     * Tolak unggahan yang isinya sama persis dengan versi yang pernah ditolak,
+     * meskipun nama berkasnya berbeda.
+     *
+     * @param  array<string, \Illuminate\Http\UploadedFile>  $files
+     */
+    private function tolakBerkasSama(ThesisFinalization $finalization, array $files): void
+    {
+        $errors = [];
+        foreach ($files as $item => $file) {
+            $hash = ThesisFinalization::hashFile((string) $file->getRealPath());
+            if ($hash === null) {
+                continue;
+            }
+            $sama = $finalization->decisions()->where('item', $item)->where('berkas_sha256', $hash)->exists()
+                // Penolakan sebelum sidik jari dicatat: bandingkan dengan berkas yang masih tersimpan.
+                || ($finalization->{$item.'_status'} === ThesisFinalization::STATUS_REJECTED
+                    && $finalization->fileHash($item) === $hash);
+            if ($sama) {
+                $errors[$item] = $finalization->itemLabel($item).': isi berkas ini sama persis dengan versi yang sudah diminta diperbaiki dosen, walaupun namanya mungkin berbeda. Buka berkasnya, pastikan versi terbaru, lalu unggah lagi.';
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /** Halaman dosen yang sudah usang tidak boleh memutuskan versi yang belum dilihat. */
+    private function ensureVersi(Request $request, ThesisFinalization $finalization, string $item): void
+    {
+        $versi = $request->input('versi');
+        if (is_array($versi) && (string) ($versi[$item] ?? '') !== $finalization->versiKiriman($item)) {
+            throw ValidationException::withMessages([
+                'item' => $finalization->itemLabel($item).' sudah diganti mahasiswa sejak halaman ini dibuka. Periksa versi terbarunya, lalu putuskan lagi.',
+            ]);
         }
     }
 

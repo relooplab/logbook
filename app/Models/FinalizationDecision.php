@@ -13,7 +13,7 @@ class FinalizationDecision extends Model
 
     public const ACTION_REVISION_REQUESTED = 'revision_requested';
 
-    protected $fillable = ['finalization_id', 'item', 'user_id', 'pelaku_nama', 'action', 'alasan'];
+    protected $fillable = ['finalization_id', 'item', 'user_id', 'pelaku_nama', 'action', 'alasan', 'berkas_sha256'];
 
     /** Nama pelaku saat keputusan dibuat; fallback relasi user untuk data legacy. */
     public function actorName(): string
