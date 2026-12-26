@@ -21,8 +21,6 @@
         })
         ->values();
     $notesShowRows = $notesIsRevision || $notesReviewer || $revisionRows->isEmpty() || $notesRowsForViewer->isNotEmpty();
-    $readyRevisions = $logbook->completePerbaikanRows()->count();
-    $needsAttentionRevisions = $revisionRows->count() - $readyRevisions;
     // Satu ringkasan domain untuk semua peran (tidak menghitung persen atau
     // "diperbaiki" dari baris Sudah saja).
     $notesSummaryText = \App\Support\Logbook\ReviewSummaryPresenter::text(
@@ -33,6 +31,7 @@
     $notesSummaryPercent = \App\Support\Logbook\ReviewSummaryPresenter::progressPercent($reviewSummary ?? []);
     $notesRequiredTotal = (int) ($reviewSummary['required'] ?? 0);
     $notesAnsweredTotal = (int) ($reviewSummary['answered'] ?? 0);
+    $notesUnansweredTotal = max(0, $notesRequiredTotal - $notesAnsweredTotal);
     // Label sadar-peran (berbasis role, bukan ability): dosen membaca
     // transkrip masukannya sendiri + perbaikan mahasiswa; mahasiswa membaca
     // komentar dosen + perbaikannya.
@@ -75,14 +74,14 @@
             <h2 id="revision-list-title" class="font-heading font-semibold text-lg text-text-primary">{{ $notesTitle }}</h2>
             <p class="text-sm text-text-secondary mt-1">{{ $notesDesc }}</p>
         </div>
-        @if ($notesIsRevision && $needsAttentionRevisions > 0 && $notesOwner && $logbook->isEditable())
+        @if ($notesIsRevision && $notesRequiredTotal > $notesAnsweredTotal && $notesOwner && $logbook->isEditable())
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
-                <span class="font-medium">{{ $needsAttentionRevisions }} dari {{ $revisionRows->count() }} baris belum lengkap</span>
+                <span class="font-medium">{{ $notesUnansweredTotal }} dari {{ $notesRequiredTotal }} permintaan belum dijawab</span>
                 <a href="{{ route('logbook.edit', $logbook) }}" class="font-semibold text-brand hover:underline">Lengkapi →</a>
             </div>
-        @elseif ($notesIsRevision && $needsAttentionRevisions > 0 && $notesUser->can('review', $logbook))
+        @elseif ($notesIsRevision && $notesRequiredTotal > $notesAnsweredTotal && $notesUser->can('review', $logbook))
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
-                <span class="font-medium">{{ $needsAttentionRevisions }} dari {{ $revisionRows->count() }} jawaban belum lengkap</span>
+                <span class="font-medium">{{ $notesUnansweredTotal }} dari {{ $notesRequiredTotal }} permintaan belum dijawab</span>
             </div>
         @endif
         <div class="flex flex-wrap items-center gap-3 mb-3 text-sm" data-review-domain-summary><span>{{ $notesSummaryText }}</span>

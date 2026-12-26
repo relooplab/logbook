@@ -653,9 +653,10 @@ class LogbookEntry extends Model
     }
 
     /**
-     * Satu definisi "baris perbaikan lengkap": halaman + komentar dosen +
-     * perbaikan. Status tidak lagi menjadi syarat. Dipakai submit(), badge
-     * progres, dan gate UI agar tidak ada tiga definisi berbeda.
+     * Kriteria "baris perbaikan lengkap" untuk kiriman lama: halaman +
+     * komentar dosen + perbaikan. Hanya untuk hitungan klaim kiriman lama,
+     * bukan gerbang kirim atau peringatan jawaban belum dijawab;
+     * ReviewRoundService memakainya untuk data lama.
      */
     public static function isPerbaikanRowComplete(mixed $row): bool
     {
