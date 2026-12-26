@@ -19,14 +19,16 @@ test('recordSaveFailure: satu catatan per aksi asal dan tidak menghapus aksi lai
   list = recordSaveFailure(list, { type: 'note', annotationId: 7 }, 'Gagal D.');
   list = recordSaveFailure(list, { type: 'form', kind: 'savedAnnotation' }, 'Gagal E.');
   list = recordSaveFailure(list, { type: 'form', kind: 'newPoint' }, 'Gagal F.');
-  list = recordSaveFailure(list, { type: 'blocked' }, 'Gagal G.');
-  assert.equal(list.length, 7);
+  list = recordSaveFailure(list, { type: 'blocked', pointId: 11 }, 'Gagal G.');
+  list = recordSaveFailure(list, { type: 'blocked', pointId: 12 }, 'Gagal H.');
+  assert.equal(list.length, 8);
   assert.equal(saveFailureId({ type: 'card', key: 'request-1' }), 'card:request-1');
-  assert.equal(saveFailureId({ type: 'blocked' }), 'blocked');
+  assert.equal(saveFailureId({ type: 'blocked', pointId: 11 }), 'blocked:11');
+  assert.equal(saveFailureId({ type: 'blocked', pointId: '11' }), 'blocked:11');
 
   // Aksi asal yang sama memperbarui catatannya, bukan menambah.
   list = recordSaveFailure(list, { type: 'card', key: 'request-1' }, 'Gagal A2.');
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   assert.equal(saveFailureMessagesFor(list, { type: 'card', key: 'request-1' })[0], 'Gagal A2.');
 
   // Aksi berbeda tidak saling menghapus.
@@ -35,7 +37,14 @@ test('recordSaveFailure: satu catatan per aksi asal dan tidak menghapus aksi lai
   assert.equal(saveFailureMessagesFor(list, { type: 'note', annotationId: 7 })[0], 'Gagal D.');
   assert.equal(saveFailureMessagesFor(list, { type: 'form', kind: 'savedAnnotation' })[0], 'Gagal E.');
   assert.equal(saveFailureMessagesFor(list, { type: 'form', kind: 'newPoint' })[0], 'Gagal F.');
-  assert.equal(saveFailureMessagesFor(list, { type: 'blocked' })[0], 'Gagal G.');
+  assert.equal(saveFailureMessagesFor(list, { type: 'blocked', pointId: 11 })[0], 'Gagal G.');
+  assert.equal(saveFailureMessagesFor(list, { type: 'blocked', pointId: 12 })[0], 'Gagal H.');
+
+  // Pembaruan satu permintaan diblokir tidak menimpa permintaan lain.
+  list = recordSaveFailure(list, { type: 'blocked', pointId: 11 }, 'Gagal G2.');
+  assert.equal(list.length, 8);
+  assert.equal(saveFailureMessagesFor(list, { type: 'blocked', pointId: 11 })[0], 'Gagal G2.');
+  assert.equal(saveFailureMessagesFor(list, { type: 'blocked', pointId: 12 })[0], 'Gagal H.');
 });
 
 test('clearSaveFailure: hanya aksi yang sama yang dihapus', () => {
@@ -46,20 +55,36 @@ test('clearSaveFailure: hanya aksi yang sama yang dihapus', () => {
   assert.equal(cleared.length, 1);
   assert.equal(cleared[0].id, 'card:request-2');
   assert.equal(clearSaveFailure(cleared, { type: 'card', key: 'request-9' }), cleared);
+
+  let blocked = [];
+  blocked = recordSaveFailure(blocked, { type: 'blocked', pointId: 11 }, 'Gagal C.');
+  blocked = recordSaveFailure(blocked, { type: 'blocked', pointId: 12 }, 'Gagal D.');
+  const clearedBlocked = clearSaveFailure(blocked, { type: 'blocked', pointId: 11 });
+  assert.equal(clearedBlocked.length, 1);
+  assert.equal(clearedBlocked[0].id, 'blocked:12');
 });
 
-test('pruneSaveFailures: kartu dan catatan yang hilang dari data terbaru dibuang', () => {
+test('pruneSaveFailures: kartu, catatan, dan permintaan diblokir yang hilang dari data terbaru dibuang', () => {
   let list = [];
   list = recordSaveFailure(list, { type: 'card', key: 'request-1' }, 'Gagal A.');
   list = recordSaveFailure(list, { type: 'notice', key: 'request-2' }, 'Gagal B.');
   list = recordSaveFailure(list, { type: 'note', annotationId: 7 }, 'Gagal C.');
   list = recordSaveFailure(list, { type: 'form', kind: 'newPoint' }, 'Gagal D.');
-  list = recordSaveFailure(list, { type: 'blocked' }, 'Gagal E.');
+  list = recordSaveFailure(list, { type: 'blocked', pointId: 5 }, 'Gagal E.');
+  list = recordSaveFailure(list, { type: 'blocked', pointId: 6 }, 'Gagal F.');
   const next = pruneSaveFailures(list, {
     threadKeys: ['request-2'],
     annotationIds: [],
+    blockedPointIds: [5],
   });
-  assert.deepEqual(next.map((item) => item.id), ['notice:request-2', 'form:newPoint', 'blocked']);
+  assert.deepEqual(next.map((item) => item.id), ['notice:request-2', 'form:newPoint', 'blocked:5']);
+
+  // Tanpa daftar terbaru, catatan permintaan diblokir tidak dibuang.
+  const kept = pruneSaveFailures(list, {
+    threadKeys: ['request-2'],
+    annotationIds: [],
+  });
+  assert.deepEqual(kept.map((item) => item.id), ['notice:request-2', 'form:newPoint', 'blocked:5', 'blocked:6']);
 });
 
 test('partitionSaveFailures: wadah asal terlihat dipakai, sisanya ke kotak umum tanpa duplikat teks', () => {

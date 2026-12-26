@@ -14,7 +14,7 @@ export function normalizeSaveFailureScope(scope) {
     return { type: 'form', kind: String(scope.kind || '') };
   }
   if (scope.type === 'blocked') {
-    return { type: 'blocked' };
+    return { type: 'blocked', pointId: normalizeKey(scope.pointId) };
   }
   return null;
 }
@@ -26,7 +26,7 @@ export function saveFailureId(scope) {
   if (normalized.type === 'notice') return `notice:${normalized.key ?? ''}`;
   if (normalized.type === 'note') return `note:${normalized.annotationId ?? ''}`;
   if (normalized.type === 'form') return `form:${normalized.kind}`;
-  if (normalized.type === 'blocked') return 'blocked';
+  if (normalized.type === 'blocked') return `blocked:${normalized.pointId ?? ''}`;
   return null;
 }
 
@@ -51,11 +51,12 @@ export function clearSaveFailure(list, scope) {
   return base.filter((item) => item && item.id !== id);
 }
 
-export function pruneSaveFailures(list, { threadKeys = null, annotationIds = null } = {}) {
+export function pruneSaveFailures(list, { threadKeys = null, annotationIds = null, blockedPointIds = null } = {}) {
   const base = Array.isArray(list) ? list : [];
   if (base.length === 0) return base;
   const threads = threadKeys == null ? null : new Set(Array.from(threadKeys, (key) => String(key)));
   const notes = annotationIds == null ? null : new Set(Array.from(annotationIds, (id) => String(id)));
+  const blockedPoints = blockedPointIds == null ? null : new Set(Array.from(blockedPointIds, (id) => String(id)));
   const next = base.filter((item) => {
     const scope = item && item.scope;
     if (!scope) return false;
@@ -64,6 +65,11 @@ export function pruneSaveFailures(list, { threadKeys = null, annotationIds = nul
     }
     if (scope.type === 'note') {
       return notes == null ? true : notes.has(String(scope.annotationId));
+    }
+    if (scope.type === 'blocked') {
+      return blockedPoints == null
+        ? true
+        : (scope.pointId != null && blockedPoints.has(String(scope.pointId)));
     }
     return true;
   });

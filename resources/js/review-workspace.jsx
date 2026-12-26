@@ -146,6 +146,7 @@ import {
   pruneSaveFailures,
   recordSaveFailure,
   saveFailureMessagesFor,
+  uniqueSaveFailureMessages,
 } from './review/saveFailures.js';
 import { lastPointKey } from './student/shortcuts.js';
 
@@ -559,12 +560,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setSaveFailures((prev) => clearSaveFailure(prev, scope));
   }, []);
 
+  const clearThreadSaveFailures = useCallback((key) => {
+    clearSaveFailureFor(cardFailureScope(key));
+    clearSaveFailureFor(noticeFailureScope(key));
+  }, [clearSaveFailureFor]);
+
   useEffect(() => {
     setSaveFailures((prev) => pruneSaveFailures(prev, {
       threadKeys: (threads || []).map((thread) => thread && thread.key).filter((key) => key != null),
       annotationIds: (annotations || []).map((annotation) => annotation && annotation.id).filter((id) => id != null),
+      blockedPointIds: review && Array.isArray(review.blocking_point_ids)
+        ? review.blocking_point_ids
+        : null,
     }));
-  }, [threads, annotations]);
+  }, [threads, annotations, review]);
 
   useEffect(() => {
     if (!savedAnnotationNotice) {
@@ -1106,7 +1115,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const target = thread && typeof thread.target === 'object' && thread.target ? thread.target : null;
     const sentNote = note == null ? null : String(note).trim();
     const failureScope = cardFailureScope(thread?.key);
-    clearSaveFailureFor(failureScope);
+    clearThreadSaveFailures(thread?.key);
     return runAssessmentMutation({
       request: (token) => {
         if (!target) return { skipResult: { ok: false, message: 'Tanggapan ini tidak dapat dinilai.' } };
@@ -1135,7 +1144,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       failureScope,
       onResult: (result) => {
         if (result.ok) {
-          clearSaveFailureFor(failureScope);
+          clearThreadSaveFailures(thread?.key);
           if (thread?.key != null && (decision === 'perlu_perbaikan' || decision === 'catatan')) {
             clearThreadDraftAfterSuccess(thread.key, sentNote ?? '');
           }
@@ -1146,12 +1155,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
         return result;
       },
     });
-  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess, clearSaveFailureFor, reportSaveFailure]);
+  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess, clearThreadSaveFailures, reportSaveFailure]);
 
   const undoThread = useCallback((thread, origin) => {
     const fromNotice = origin === 'notice' || (origin && typeof origin === 'object' && origin.origin === 'notice');
     const failureScope = fromNotice ? noticeFailureScope(thread?.key) : cardFailureScope(thread?.key);
-    clearSaveFailureFor(failureScope);
+    clearThreadSaveFailures(thread?.key);
     return runAssessmentMutation({
       request: (token) => {
         const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
@@ -1178,7 +1187,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       failureScope,
       onResult: (result) => {
         if (result.ok) {
-          clearSaveFailureFor(failureScope);
+          clearThreadSaveFailures(thread?.key);
           if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
         } else if (!result.conflict) {
           reportSaveFailure(failureScope, result.message);
@@ -1186,7 +1195,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         return result;
       },
     });
-  }, [runAssessmentMutation, urls.assessmentsDestroy, clearSaveFailureFor, reportSaveFailure]);
+  }, [runAssessmentMutation, urls.assessmentsDestroy, clearThreadSaveFailures, reportSaveFailure]);
 
   // --------------------------------------------------------------- anotasi -> poin baru
   const createReviewAnnotation = useCallback((selection, commentText) => {
@@ -2548,7 +2557,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       prev && prev.type === 'blocked' ? { ...prev, error: message } : prev
     ));
     setDialog((prev) => (prev && prev.type === 'blocked' ? { ...prev, error: null } : prev));
-    const failureScope = { type: 'blocked' };
+    const failureScope = { type: 'blocked', pointId };
     clearSaveFailureFor(failureScope);
     return runAssessmentMutation({
       request: (token) => ({
@@ -3159,9 +3168,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
     newPointError,
     saveFailureMessagesFor(saveFailures, formFailureScope('newPoint')),
   );
+  const blockedFailureMessages = uniqueSaveFailureMessages(
+    saveFailures.filter((item) => item && item.scope && item.scope.type === 'blocked'),
+  );
   const blockedErrorText = collectErrorText(
     dialog?.type === 'blocked' ? dialog.error : null,
-    saveFailureMessagesFor(saveFailures, { type: 'blocked' }),
+    blockedFailureMessages,
   );
 
   const pointFlowNotice = (
