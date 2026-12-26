@@ -1162,4 +1162,329 @@ class ReviewUtasDosenTest extends TestCase
             'catatan' => 0,
         ], $proj['review']['thread_counts']);
     }
+
+    // ------------------------------------------------------------ Revisi 1: F1 riwayat permintaan lama
+
+    public function test_riwayat_permintaan_lama_memuat_semua_jawaban_dan_putaran_ketiga(): void
+    {
+        $parent = $this->makeLegacyParent('  Perbaiki pembahasan hasil pengujian.  ');
+        [$r1, $anns] = $this->makeRevision($parent, [
+            ['text' => 'Jawaban pertama A1.', 'page' => 2, 'coords' => [0.1, 0.2, 0.3, 0.4]],
+            ['text' => 'Jawaban kedua A2.', 'page' => 5, 'coords' => [0.5, 0.6, 0.7, 0.8]],
+        ]);
+        $rows = $r1->fresh()->riwayat_perbaikan;
+        $rows[] = [
+            'row_id' => 'tanpa-tanda',
+            'perbaikan' => 'Jawaban tanpa anotasi sah.',
+            'halaman' => 'Hal. 3',
+        ];
+        $rows[] = [
+            'row_id' => 'poin-lain',
+            'perbaikan' => 'Baris poin lain tidak boleh masuk.',
+            'point_id' => 999999,
+        ];
+        $rows[] = [
+            'row_id' => 'req-lain',
+            'perbaikan' => 'Baris permintaan lain tidak boleh masuk.',
+            'review_request_id' => 888888,
+        ];
+        $r1->fresh()->update(['riwayat_perbaikan' => $rows]);
+        $r1 = $r1->fresh();
+
+        $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Lengkapi kesimpulan.',
+            'source_comment_id' => $anns[1]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
+        $this->requestRevisi($r1, $this->dosen, 'Silakan perbaiki pembahasan sesuai catatan.')->assertOk();
+        $request = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->firstOrFail();
+
+        [$r2] = $this->makeRevision($r1, [
+            ['text' => 'Jawaban putaran kedua.', 'page' => 4],
+        ], function (array $row) use ($request) {
+            $row['point_id'] = (int) $request->point_id;
+            $row['review_request_id'] = (int) $request->id;
+
+            return $row;
+        });
+
+        $cardR2 = $this->cardByKind($this->project($r2, $this->dosen), 'permintaan');
+        $historyR2 = $cardR2['history'];
+        $textsR2 = array_column($historyR2, 'text');
+        $this->assertSame(1, count(array_keys($textsR2, 'Jawaban pertama A1.')));
+        $this->assertSame(1, count(array_keys($textsR2, 'Jawaban kedua A2.')));
+        $this->assertSame(1, count(array_keys($textsR2, 'Jawaban tanpa anotasi sah.')));
+        $this->assertLessThan(
+            array_search('Jawaban kedua A2.', $textsR2, true),
+            array_search('Jawaban pertama A1.', $textsR2, true)
+        );
+        $this->assertNotContains('Baris poin lain tidak boleh masuk.', $textsR2);
+        $this->assertNotContains('Baris permintaan lain tidak boleh masuk.', $textsR2);
+        $this->assertSame('Perbaiki pembahasan hasil pengujian.', $cardR2['request']['text']);
+        $feedbackOccurrences = count(array_filter(
+            $historyR2,
+            fn ($h) => $h['text'] === 'Perbaiki pembahasan hasil pengujian.'
+        )) + ($cardR2['request']['text'] === 'Perbaiki pembahasan hasil pengujian.' ? 1 : 0);
+        $this->assertSame(1, $feedbackOccurrences);
+
+        // Putaran ketiga: r2 dinilai Balas lalu Minta Revisi, r3 menjawab.
+        $this->assess($r2, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Tambahkan detail pembahasan.',
+            'review_request_id' => $request->id,
+        ], $this->freshToken($r2, $this->dosen))->assertOk();
+        $this->requestRevisi($r2, $this->dosen, 'Silakan lengkapi pembahasan putaran kedua.')->assertOk();
+        $request2 = LogbookReviewRequest::where('logbook_entry_id', $r2->id)->firstOrFail();
+
+        [$r3] = $this->makeRevision($r2, [
+            ['text' => 'Jawaban putaran ketiga.', 'page' => 6],
+        ], function (array $row) use ($request2) {
+            $row['point_id'] = (int) $request2->point_id;
+            $row['review_request_id'] = (int) $request2->id;
+
+            return $row;
+        });
+
+        $cardR3 = $this->cardByKind($this->project($r3, $this->dosen), 'permintaan');
+        $historyR3 = $cardR3['history'];
+        $textsR3 = array_column($historyR3, 'text');
+        $this->assertSame([
+            'Jawaban pertama A1.',
+            'Jawaban kedua A2.',
+            'Jawaban tanpa anotasi sah.',
+            'Perbaiki pembahasan hasil pengujian.',
+            'Jawaban putaran kedua.',
+        ], $textsR3);
+        $this->assertSame(1, count(array_keys($textsR3, 'Perbaiki pembahasan hasil pengujian.')));
+        $this->assertSame(1, count(array_keys($textsR3, 'Jawaban putaran kedua.')));
+    }
+
+    public function test_riwayat_catatan_mahasiswa_hanya_jangkar_dan_entri_tersembunyi_tidak_muncul(): void
+    {
+        $entry = $this->makeSubmittedLogbook('Topik Riwayat Catatan', [
+            ['text' => 'Catatan jangkar.', 'page' => 4],
+            ['text' => 'Catatan lain tidak ikut.', 'page' => 5],
+        ]);
+        $rows = $entry->fresh()->riwayat_perbaikan;
+        $anchorAnnId = (int) $rows[0]['anotasi_comment_id'];
+
+        $created = $this->assess($entry, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Tolong jelaskan.',
+            'source_comment_id' => $anchorAnnId,
+        ], $this->freshToken($entry, $this->dosen))->assertOk()->json();
+        $pointId = (int) $created['assessment']['point_id'];
+        $this->requestRevisi($entry, $this->dosen, 'Silakan lengkapi catatan.')->assertOk();
+        $request = LogbookReviewRequest::where('logbook_entry_id', $entry->id)->firstOrFail();
+
+        [$r1] = $this->makeRevision($entry, [
+            ['text' => 'Jawaban revisi pertama.', 'page' => 6],
+        ], function (array $row) use ($request) {
+            $row['point_id'] = (int) $request->point_id;
+            $row['review_request_id'] = (int) $request->id;
+
+            return $row;
+        });
+
+        $sesi = (int) LogbookEntry::where('mahasiswa_ta_id', $this->ta->id)->max('sesi_ke') + 1;
+        LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id,
+            'dosen_id' => $this->dosen->id,
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'parent_entry_id' => $r1->id,
+            'revision_round' => 1,
+            'sesi_ke' => $sesi,
+            'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Draf tersembunyi',
+            'progres_kendala' => 'Draf.',
+            'status' => LogbookEntry::STATUS_DRAFT,
+            'riwayat_perbaikan' => [[
+                'row_id' => 'rahasia-draft',
+                'perbaikan' => 'Rahasia draft tidak boleh muncul.',
+                'point_id' => $pointId,
+            ]],
+        ]);
+
+        $card = $this->cardByKind($this->project($r1, $this->dosen), 'permintaan');
+        $this->assertSame(['Catatan jangkar.'], array_column($card['history'], 'text'));
+        $this->assertNotContains('Catatan lain tidak ikut.', array_column($card['history'], 'text'));
+        $this->assertNotContains('Rahasia draft tidak boleh muncul.', array_column($card['history'], 'text'));
+    }
+
+    // ------------------------------------------------------------ Revisi 1: F2 kartu format lama
+
+    public function test_kartu_format_lama_permintaan_lama_seperti_baru_dan_data_tidak_berubah(): void
+    {
+        $parent = $this->makeLegacyParent('Perbaiki pembahasan format lama.');
+        [$r1, $anns] = $this->makeRevision($parent, [
+            ['text' => 'Jawaban lama satu.', 'page' => 2, 'coords' => [0.1, 0.2, 0.3, 0.4]],
+            ['text' => 'Jawaban lama dua.', 'page' => 5, 'coords' => [0.5, 0.6, 0.7, 0.8]],
+        ]);
+        $rows = $r1->fresh()->riwayat_perbaikan;
+        foreach ($rows as &$row) {
+            $row['komentar_comment_id'] = (int) $row['anotasi_comment_id'];
+            unset($row['anotasi_comment_id']);
+        }
+        unset($row);
+        $r1->fresh()->update(['riwayat_perbaikan' => $rows]);
+        $r1 = $r1->fresh();
+        $storedBefore = $r1->riwayat_perbaikan;
+
+        $proj = $this->project($r1, $this->dosen);
+        $card = $this->cardByKind($proj, 'permintaan_lama');
+        $this->assertTrue($card['assessable']);
+        $this->assertSame((int) $anns[0]['id'], $card['target']['source_comment_id']);
+        $this->assertCount(2, $card['answers']);
+        $this->assertSame((int) $anns[0]['id'], $card['answers'][0]['annotation_id']);
+        $this->assertSame((int) $anns[1]['id'], $card['answers'][1]['annotation_id']);
+        $this->assertSame(2, $card['answers'][0]['page_number']);
+        $this->assertSame(5, $card['answers'][1]['page_number']);
+        $this->assertEqualsWithDelta(0.1, $card['answers'][0]['location']['x1'], 0.0001);
+        $this->assertEqualsWithDelta(0.5, $card['answers'][1]['location']['x1'], 0.0001);
+        $this->assertSame($this->mhs->name, $card['answers'][0]['author_name']);
+        $this->assertSame($storedBefore, $r1->fresh()->riwayat_perbaikan);
+
+        // Selesai lalu urungkan memakai anotasi jawaban kedua.
+        $done = $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_TERIMA,
+            'source_comment_id' => $anns[1]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk()->json();
+        $pointId = (int) $done['assessment']['point_id'];
+        $this->assertSame('selesai', $this->cardByKind($this->project($r1, $this->dosen), 'permintaan_lama')['status']);
+        $this->destroyAssessment($r1, $this->dosen, [
+            'point_id' => $pointId,
+            'review_token' => $done['review_token'],
+        ])->assertOk();
+        $this->assertSame('perlu_ditinjau', $this->cardByKind($this->project($r1, $this->dosen), 'permintaan_lama')['status']);
+
+        // Balas lalu Minta Revisi membawa halaman dan lokasi jangkar.
+        $this->assess($r1, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => 'Lengkapi format lama.',
+            'source_comment_id' => $anns[0]['id'],
+        ], $this->freshToken($r1, $this->dosen))->assertOk();
+        $this->requestRevisi($r1, $this->dosen, 'Silakan perbaiki pembahasan format lama.')->assertOk();
+        $request = LogbookReviewRequest::where('logbook_entry_id', $r1->id)->firstOrFail();
+        $this->assertSame('Perbaiki pembahasan format lama.', $request->text_snapshot);
+        $this->assertSame('Lengkapi format lama.', $request->instruction);
+        $this->assertSame(2, (int) $request->page_number);
+        $this->assertEqualsWithDelta(0.1, (float) $request->location['x1'], 0.0001);
+        $this->assertSame((int) $pointId, (int) $request->point_id);
+        $this->assertSame($storedBefore, $r1->fresh()->riwayat_perbaikan);
+
+        [$r2] = $this->makeRevision($r1, [
+            ['text' => 'Jawaban putaran baru.', 'page' => 4],
+        ], function (array $row) use ($request) {
+            $row['point_id'] = (int) $request->point_id;
+            $row['review_request_id'] = (int) $request->id;
+
+            return $row;
+        });
+
+        $cardR2 = $this->cardByKind($this->project($r2, $this->dosen), 'permintaan');
+        $this->assertSame([
+            'Jawaban lama satu.',
+            'Jawaban lama dua.',
+        ], array_column($cardR2['history'], 'text'));
+        $this->assertSame($storedBefore, $r1->fresh()->riwayat_perbaikan);
+    }
+
+    public function test_kartu_format_lama_catatan_mahasiswa_seperti_baru_dan_data_tidak_berubah(): void
+    {
+        $entry = $this->makeSubmittedLogbook('Topik Format Lama Catatan', [
+            ['text' => 'Catatan format lama.', 'page' => 4, 'coords' => [0.11, 0.22, 0.33, 0.44]],
+        ]);
+        $rows = $entry->fresh()->riwayat_perbaikan;
+        $annId = (int) $rows[0]['anotasi_comment_id'];
+        $rows[0]['komentar_comment_id'] = $annId;
+        unset($rows[0]['anotasi_comment_id']);
+        $entry->fresh()->update(['riwayat_perbaikan' => $rows]);
+        $entry = $entry->fresh();
+        $storedBefore = $entry->riwayat_perbaikan;
+
+        $proj = $this->project($entry, $this->dosen);
+        $card = $this->cardByKind($proj, 'catatan_mahasiswa');
+        $this->assertTrue($card['assessable']);
+        $this->assertSame(['source_comment_id' => $annId], $card['target']);
+        $answer = $card['answers'][0];
+        $this->assertSame($annId, $answer['annotation_id']);
+        $this->assertSame(4, $answer['page_number']);
+        $this->assertEqualsWithDelta(0.11, $answer['location']['x1'], 0.0001);
+        $this->assertSame($this->mhs->name, $answer['author_name']);
+        $this->assertSame($storedBefore, $entry->fresh()->riwayat_perbaikan);
+
+        // Selesai lalu urungkan.
+        $done = $this->assess($entry, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_TERIMA,
+            'source_comment_id' => $annId,
+        ], $this->freshToken($entry, $this->dosen))->assertOk()->json();
+        $pointId = (int) $done['assessment']['point_id'];
+        $this->assertSame('selesai', $this->cardByKind($this->project($entry, $this->dosen), 'catatan_mahasiswa')['status']);
+        $this->destroyAssessment($entry, $this->dosen, [
+            'point_id' => $pointId,
+            'review_token' => $done['review_token'],
+        ])->assertOk();
+        $this->assertSame('perlu_ditinjau', $this->cardByKind($this->project($entry, $this->dosen), 'catatan_mahasiswa')['status']);
+
+        // Balas lalu Minta Revisi membawa halaman dan lokasi catatan.
+        $this->assess($entry, $this->dosen, [
+            'decision' => LogbookReviewAssessment::DECISION_PERLU_PERBAIKAN,
+            'note' => '  Tambahkan penjelasan format lama.  ',
+            'source_comment_id' => $annId,
+        ], $this->freshToken($entry, $this->dosen))->assertOk();
+        $this->requestRevisi($entry, $this->dosen, 'Silakan lengkapi catatan.')->assertOk();
+        $request = LogbookReviewRequest::where('logbook_entry_id', $entry->id)->firstOrFail();
+        $this->assertSame('Tambahkan penjelasan format lama.', $request->text_snapshot);
+        $this->assertNull($request->instruction);
+        $this->assertSame(4, (int) $request->page_number);
+        $this->assertEqualsWithDelta(0.11, (float) $request->location['x1'], 0.0001);
+        $this->assertSame((int) $pointId, (int) $request->point_id);
+        $this->assertSame($storedBefore, $entry->fresh()->riwayat_perbaikan);
+
+        [$r1] = $this->makeRevision($entry, [
+            ['text' => 'Jawaban catatan format lama.', 'page' => 6],
+        ], function (array $row) use ($request) {
+            $row['point_id'] = (int) $request->point_id;
+            $row['review_request_id'] = (int) $request->id;
+
+            return $row;
+        });
+
+        $cardR1 = $this->cardByKind($this->project($r1, $this->dosen), 'permintaan');
+        $this->assertSame(['Catatan format lama.'], array_column($cardR1['history'], 'text'));
+        $this->assertSame($storedBefore, $entry->fresh()->riwayat_perbaikan);
+    }
+
+    public function test_kartu_format_lama_menunjuk_komentar_dosen_tetap_bukan_anotasi_mahasiswa(): void
+    {
+        $entry = $this->makeSubmittedLogbook('Topik Format Lama Dosen', [
+            ['text' => 'Catatan awal.', 'page' => 4],
+        ]);
+        $dosenComment = $this->annotate($entry, $this->dosen, 'Komentar dosen.', 5);
+        $entry->fresh()->update(['riwayat_perbaikan' => [[
+            'row_id' => 'old-dosen',
+            'perbaikan' => 'Teks baris lama.',
+            'halaman' => 'Hal. 5',
+            'komentar_comment_id' => (int) $dosenComment['id'],
+        ]]]);
+        $entry = $entry->fresh();
+        $storedBefore = $entry->riwayat_perbaikan;
+
+        $proj = $this->project($entry, $this->dosen);
+        $card = $this->cardByKind($proj, 'catatan_mahasiswa');
+        $this->assertFalse($card['assessable']);
+        $this->assertNull($card['target']);
+        $answer = $card['answers'][0];
+        $this->assertSame('Teks baris lama.', $answer['text']);
+        $this->assertNull($answer['annotation_id']);
+        $this->assertNull($answer['page_number']);
+        $this->assertNull($answer['location']);
+
+        $item = collect($proj['points'])->firstWhere('text', 'Teks baris lama.');
+        $this->assertNotNull($item);
+        $this->assertSame('legacy', $item['origin']);
+        $this->assertFalse($item['responses'][0]['valid']);
+        $this->assertNull($item['responses'][0]['annotation_id']);
+        $this->assertSame($storedBefore, $entry->fresh()->riwayat_perbaikan);
+    }
 }

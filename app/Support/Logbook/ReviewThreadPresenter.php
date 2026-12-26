@@ -464,8 +464,30 @@ class ReviewThreadPresenter
             ];
         };
 
+        $isLegacyPoint = $isStudentAnchor
+            && (($ctx['point_anchors'][$pointId]['is_legacy'] ?? false) === true);
+
         // Catatan asli mahasiswa adalah butir pertama untuk poin berjangkar mahasiswa.
-        if ($isStudentAnchor && $point->origin_entry_id) {
+        if ($isLegacyPoint) {
+            // Permintaan lama memakai satu poin untuk semua jawaban di entri asal.
+            $originEntryId = $point->origin_entry_id ? (int) $point->origin_entry_id : 0;
+            if ($originEntryId > 0) {
+                foreach (($rowsByEntry[$originEntryId] ?? []) as $index => $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $rowPoint = (int) ($row['point_id'] ?? 0);
+                    if ($rowPoint > 0 && $rowPoint !== $pointId) {
+                        continue;
+                    }
+                    $rowRequest = (int) ($row['review_request_id'] ?? 0);
+                    if ($rowRequest > 0 && ! in_array($rowRequest, $requestIds, true)) {
+                        continue;
+                    }
+                    $rowEvent($originEntryId, (int) $index, $row);
+                }
+            }
+        } elseif ($isStudentAnchor && $point->origin_entry_id) {
             $originEntryId = (int) $point->origin_entry_id;
             foreach (($rowsByEntry[$originEntryId] ?? []) as $index => $row) {
                 if ((int) ($row['anotasi_comment_id'] ?? 0) === $anchorId) {
@@ -474,7 +496,7 @@ class ReviewThreadPresenter
                 }
             }
         }
-        if ($isStudentAnchor) {
+        if ($isStudentAnchor && ! $isLegacyPoint) {
             // Bila origin tidak sama dengan entry komentar jangkar, cari di entry lain yang terlihat.
             $anchorEntryId = $ctx['comments']->get($anchorId)?->logbook_entry_id;
             if ($anchorEntryId) {

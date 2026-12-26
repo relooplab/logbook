@@ -238,12 +238,24 @@ class ReviewRoundService
             return false;
         }
 
+        $commentId = (int) $comment->id;
         foreach (($entry->riwayat_perbaikan ?? []) as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            if ((int) ($row['anotasi_comment_id'] ?? 0) !== (int) $comment->id) {
-                continue;
+            $annotationId = (int) ($row['anotasi_comment_id'] ?? 0);
+            if ($annotationId > 0) {
+                if ($annotationId !== $commentId) {
+                    continue;
+                }
+            } else {
+                $legacyId = (int) ($row['komentar_comment_id'] ?? 0);
+                if ($legacyId <= 0 || $legacyId !== $commentId) {
+                    continue;
+                }
+                if ($comment->user?->isDosen() ?? false) {
+                    continue;
+                }
             }
             if (trim((string) ($row['perbaikan'] ?? '')) === '') {
                 continue;
@@ -266,12 +278,29 @@ class ReviewRoundService
     private function eligibleStudentCommentsInRowOrder(LogbookEntry $entry): array
     {
         $memberIds = $this->evidence->memberIds($entry);
-        $comments = [];
-        foreach (($entry->riwayat_perbaikan ?? []) as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
+        $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+        $candidateIds = [];
+        foreach ($rows as $row) {
             $commentId = (int) ($row['anotasi_comment_id'] ?? 0);
+            if ($commentId <= 0) {
+                $commentId = (int) ($row['komentar_comment_id'] ?? 0);
+            }
+            if ($commentId > 0) {
+                $candidateIds[$commentId] = true;
+            }
+        }
+        $loaded = $candidateIds === []
+            ? collect()
+            : PdfComment::with('user')->whereIn('id', array_keys($candidateIds))->get()->keyBy('id');
+
+        $comments = [];
+        foreach ($rows as $row) {
+            $commentId = (int) ($row['anotasi_comment_id'] ?? 0);
+            $legacy = false;
+            if ($commentId <= 0) {
+                $commentId = (int) ($row['komentar_comment_id'] ?? 0);
+                $legacy = true;
+            }
             if ($commentId <= 0 || isset($comments[$commentId])) {
                 continue;
             }
@@ -281,8 +310,14 @@ class ReviewRoundService
             if (! empty($row['review_request_id']) || ! empty($row['point_id'])) {
                 continue;
             }
-            $comment = PdfComment::with('user')->find($commentId);
-            if (! $comment || ! $this->evidence->isStudentAnnotationValid($comment, $entry, $memberIds)) {
+            $comment = $loaded->get($commentId);
+            if (! $comment) {
+                continue;
+            }
+            if ($legacy && ($comment->user?->isDosen() ?? false)) {
+                continue;
+            }
+            if (! $this->evidence->isStudentAnnotationValid($comment, $entry, $memberIds)) {
                 continue;
             }
             $comments[$commentId] = $comment;
@@ -1157,14 +1192,68 @@ class ReviewRoundService
         }
         foreach ($rowsByEntry as $rows) {
             foreach ($rows as $row) {
-                if (! empty($row['anotasi_comment_id'])) {
-                    $commentIds[] = (int) $row['anotasi_comment_id'];
+                foreach (['anotasi_comment_id', 'komentar_comment_id'] as $key) {
+                    if (isset($row[$key]) && (int) $row[$key] > 0) {
+                        $commentIds[] = (int) $row[$key];
+                    }
                 }
             }
         }
         $comments = $commentIds === []
             ? collect()
             : PdfComment::with('user')->whereIn('id', array_values(array_unique($commentIds)))->get()->keyBy('id');
+
+        // Normalkan salinan lokal baris kartu format lama (komentar_comment_id
+        // yang menunjuk anotasi mahasiswa sah) tanpa mengubah data tersimpan.
+        foreach ($entries as $eid => $e) {
+            if (! $e instanceof LogbookEntry) {
+                continue;
+            }
+            foreach ($rowsByEntry[$eid] ?? [] as $index => $row) {
+                if ($row['anotasi_comment_id'] ?? 0) {
+                    continue;
+                }
+                $commentId = (int) ($row['komentar_comment_id'] ?? 0);
+                if ($commentId <= 0) {
+                    continue;
+                }
+                $this->evidence->publicRow($row, $e, $comments->get($commentId), true);
+                $rowsByEntry[$eid][$index] = $row;
+            }
+        }
+
+        $requestsByEntry = [];
+        foreach ($requestsByPoint as $pointRequests) {
+            foreach ($pointRequests as $requestRow) {
+                $requestsByEntry[(int) $requestRow->logbook_entry_id][] = $requestRow;
+            }
+        }
+        $legacyOriginEntryIds = [];
+        foreach ($entries as $eid => $e) {
+            if (! $e instanceof LogbookEntry || $e->jenis !== LogbookEntry::JENIS_REVISI || ! $e->parent_entry_id) {
+                continue;
+            }
+            $parent = $entries->get((int) $e->parent_entry_id);
+            if (! $parent instanceof LogbookEntry
+                || (int) $parent->mahasiswa_ta_id !== (int) $e->mahasiswa_ta_id
+                || trim((string) ($parent->feedback_dosen ?? '')) === '') {
+                continue;
+            }
+            $sourceCycle = $e->review_source_cycle !== null
+                ? max(1, (int) $e->review_source_cycle)
+                : $this->cycle($parent);
+            $hasStructuredRequest = false;
+            foreach ($requestsByEntry[(int) $parent->id] ?? [] as $parentRequest) {
+                if ((int) $parentRequest->cycle === $sourceCycle) {
+                    $hasStructuredRequest = true;
+                    break;
+                }
+            }
+            if (! $hasStructuredRequest) {
+                $legacyOriginEntryIds[(int) $e->id] = true;
+            }
+        }
+
         $pointAnchors = [];
         $pointsBySource = [];
         foreach ($points as $point) {
@@ -1181,7 +1270,11 @@ class ReviewRoundService
                         && $anchor->user !== null && ! $anchor->user->isDosen();
                 }
             }
-            $pointAnchors[(int) $point->id] = ['comment' => $anchor, 'is_student' => $isStudentAnchor];
+            $pointAnchors[(int) $point->id] = [
+                'comment' => $anchor,
+                'is_student' => $isStudentAnchor,
+                'is_legacy' => $isStudentAnchor && isset($legacyOriginEntryIds[(int) $point->origin_entry_id]),
+            ];
             if ($point->source_comment_id) {
                 $pointsBySource[(int) $point->source_comment_id] = $point;
             }
@@ -1197,7 +1290,7 @@ class ReviewRoundService
 
         foreach ($points as $point) {
             $requests = $requestsByPoint->get($point->id, collect());
-            $anchorInfo = $pointAnchors[(int) $point->id] ?? ['comment' => null, 'is_student' => false];
+            $anchorInfo = $pointAnchors[(int) $point->id] ?? ['comment' => null, 'is_student' => false, 'is_legacy' => false];
             $isStudentAnchor = (bool) $anchorInfo['is_student'];
             $hasRequests = $requests->isNotEmpty();
             if ($isStudentAnchor && ! $hasRequests) {
@@ -1264,9 +1357,8 @@ class ReviewRoundService
                     if ($rowPoint !== (int) $point->id && ! in_array($rowRequest, $requestIds, true)) {
                         continue;
                     }
-                    $ann = ! empty($row['anotasi_comment_id'])
-                        ? $comments->get((int) $row['anotasi_comment_id']) : null;
-                    $public = $this->evidence->publicRow($row, $e, $ann);
+                    $ann = $this->commentForRow($row, $comments);
+                    $public = $this->evidence->publicRow($row, $e, $ann, true);
                     $annValid = $public['tautan_valid'] ?? false;
                     $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                     $location = $locationAvailable ? [
@@ -1386,9 +1478,8 @@ class ReviewRoundService
                 if (! empty($row['point_id']) || ! empty($row['review_request_id'])) {
                     continue;
                 }
-                $ann = ! empty($row['anotasi_comment_id'])
-                    ? $comments->get((int) $row['anotasi_comment_id']) : null;
-                $public = $this->evidence->publicRow($row, $e, $ann);
+                $ann = $this->commentForRow($row, $comments);
+                $public = $this->evidence->publicRow($row, $e, $ann, true);
                 $annValid = $public['tautan_valid'] ?? false;
                 $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                 $location = $locationAvailable ? [
@@ -1516,7 +1607,7 @@ class ReviewRoundService
         )) : 0;
         if ($legacyRequest) {
             $required = 1;
-            $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? []) ? 1 : 0;
+            $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? [], $comments) ? 1 : 0;
             $claimCounts = ['Sudah' => 0, 'Sebagian' => 0, 'Belum' => 0];
             foreach ($rowsByEntry[(int) $entry->id] ?? [] as $row) {
                 if (! LogbookEntry::isPerbaikanRowComplete($row)) {
@@ -1669,8 +1760,18 @@ class ReviewRoundService
         return $payload;
     }
 
+    private function commentForRow(array $row, Collection $comments): ?PdfComment
+    {
+        $commentId = (int) ($row['anotasi_comment_id'] ?? 0);
+        if ($commentId <= 0) {
+            $commentId = (int) ($row['komentar_comment_id'] ?? 0);
+        }
+
+        return $commentId > 0 ? $comments->get($commentId) : null;
+    }
+
     /** Minimal satu baris entri ini punya tautan anotasi sah + teks tidak kosong. */
-    private function entryHasValidResponseRow(LogbookEntry $entry, array $rows): bool
+    private function entryHasValidResponseRow(LogbookEntry $entry, array $rows, Collection $comments): bool
     {
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -1679,7 +1780,8 @@ class ReviewRoundService
             if (trim((string) ($row['perbaikan'] ?? '')) === '') {
                 continue;
             }
-            $public = $this->evidence->publicRow($row, $entry);
+            $ann = $this->commentForRow($row, $comments);
+            $public = $this->evidence->publicRow($row, $entry, $ann, true);
             if ($public['tautan_valid'] ?? false) {
                 return true;
             }
