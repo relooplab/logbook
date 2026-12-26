@@ -296,6 +296,9 @@
                                           data-confirm-always="1"
                                           data-review-form-key="{{ $row['form_key_approve_all'] }}">
                                         @csrf
+                                        @foreach ($awaiting as $awaitingItem)
+                                            <input type="hidden" name="versi[{{ $awaitingItem }}]" value="{{ $f->versiKiriman($awaitingItem) }}">
+                                        @endforeach
                                         <input type="hidden" name="_form" value="{{ $row['form_key_approve_all'] }}">
                                         @if ($row['is_old_approve_all'] && $errors->any())
                                             <p class="mb-1 text-xs text-status-danger" role="alert" data-review-form-error>{{ $errors->first() }}</p>
@@ -326,6 +329,7 @@
                                   data-review-reason-key="{{ $formKeyReject }}"
                                   data-review-reason-form="{{ $item }}">
                                 @csrf
+                                <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
                                 <input type="hidden" name="_form" value="{{ $formKeyReject }}">
                                 <div>
                                     <label for="alasan-{{ $row['id'] }}-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">Yang perlu diperbaiki pada {{ mb_strtolower($label) }}</label>
@@ -347,6 +351,7 @@
                                   data-review-form-key="{{ $formKeyApprove }}"
                                   data-confirm-last="{{ $iv['is_last_approval'] ? '1' : '0' }}">
                                 @csrf
+                                <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
                                 <input type="hidden" name="_form" value="{{ $formKeyApprove }}">
                                 @if ($iv['is_old_approve'] && $errors->any())
                                     <p class="mb-1 text-xs text-status-danger" role="alert" data-review-form-error>{{ $errors->first() }}</p>

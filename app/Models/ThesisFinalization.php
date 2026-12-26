@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Berkas akhir program (finalisasi). TA punya 4 item, KP hanya file lengkap.
@@ -52,7 +53,7 @@ class ThesisFinalization extends Model
 
     public const LABEL_COVER_GABUNGAN = 'Cover & lembar pengesahan';
 
-    /** Checklist wajib sebelum berkas dikirim untuk disetujui. */
+    /** Checklist wajib sebelum berkas dikirim (TA dan KP; pada KP lembar pengesahan ada di dalam laporan). */
     public const PERNYATAAN = [
         'revisi' => 'Semua revisi dari pembimbing dan penguji sudah selesai',
         'bersih' => 'Naskah bersih: tidak ada komentar, coretan, atau bagian yang masih kosong',
@@ -166,12 +167,6 @@ class ThesisFinalization extends Model
         return self::ITEM_LABELS[$item] ?? $item;
     }
 
-    /** Butir checklist kirim; KP tidak punya item lembar pengesahan. */
-    public static function pernyataanFor(?MahasiswaTa $ta): array
-    {
-        return $ta?->isKp() ? array_diff_key(self::PERNYATAAN, ['pengesahan' => true]) : self::PERNYATAAN;
-    }
-
     /** Penjelasan singkat isi item untuk mahasiswa. */
     public function itemHelp(string $item): string
     {
@@ -236,6 +231,49 @@ class ThesisFinalization extends Model
         $isReviewer = $user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user));
 
         return $isReviewer && ! $isMember && ! $isAdmin && $this->isDraft($item);
+    }
+
+    /**
+     * Ukuran dan waktu unggah berkas tersimpan; null bila berkas tidak ada.
+     *
+     * @return array{ukuran: string, diunggah: CarbonInterface}|null
+     */
+    public function fileInfo(string $item): ?array
+    {
+        $path = in_array($item, self::FILE_ITEMS, true) ? $this->{$item.'_path'} : null;
+        $disk = Storage::disk('local');
+        if (blank($path) || ! $disk->exists($path)) {
+            return null;
+        }
+        $bytes = $disk->size($path);
+
+        return [
+            'ukuran' => $bytes >= 1048576
+                ? number_format($bytes / 1048576, 1, ',', '.').' MB'
+                : max(1, (int) ceil($bytes / 1024)).' KB',
+            'diunggah' => Carbon::createFromTimestamp($disk->lastModified($path), config('app.timezone')),
+        ];
+    }
+
+    /** Sidik jari berkas tersimpan suatu item (null untuk teks/berkas tidak ada). */
+    public function fileHash(string $item): ?string
+    {
+        $path = in_array($item, self::FILE_ITEMS, true) ? $this->{$item.'_path'} : null;
+
+        return filled($path) && Storage::disk('local')->exists($path)
+            ? self::hashFile(Storage::disk('local')->path($path))
+            : null;
+    }
+
+    public static function hashFile(string $path): ?string
+    {
+        return is_file($path) && filesize($path) > 0 ? (hash_file('sha256', $path) ?: null) : null;
+    }
+
+    /** Penanda versi kiriman, agar dosen tidak memutuskan versi yang belum dilihatnya. */
+    public function versiKiriman(string $item): string
+    {
+        return (string) ($this->{$item.'_submitted_at'}?->getTimestamp() ?? '');
     }
 
     /** empty | draft | submitted | approved | rejected */

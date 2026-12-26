@@ -199,7 +199,7 @@ class FinalizationCoverPengesahanTest extends TestCase
         $this->assertTrue($f->fresh()->siap_jilid_at->equalTo(now()));
     }
 
-    public function test_checklist_tampil_wajib_dan_kp_tanpa_butir_pengesahan(): void
+    public function test_checklist_wajib_sama_untuk_ta_dan_kp(): void
     {
         $html = $this->page($this->program());
         $this->assertSame(4, substr_count($html, 'name="pernyataan[]"'));
@@ -207,11 +207,15 @@ class FinalizationCoverPengesahanTest extends TestCase
 
         $kp = $this->program(['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']);
         $html = $this->page($kp);
-        $this->assertSame(3, substr_count($html, 'name="pernyataan[]"'));
-        $this->assertStringNotContainsString('Lembar pengesahan sudah', $html);
-        $this->actingAs($this->student)->post(route('finalization.store', $kp), [
-            'aksi' => 'kirim', 'pernyataan' => ['revisi', 'bersih', 'siap_jilid'], 'full_file' => $this->pdf('kp.pdf'),
-        ])->assertSessionHasNoErrors();
+        $this->assertSame(4, substr_count($html, 'name="pernyataan[]"'));
+        $this->assertStringContainsString('Lembar pengesahan sudah ditandatangani lengkap', $html);
+
+        $kirim = fn (array $pernyataan) => $this->actingAs($this->student)->post(route('finalization.store', $kp), [
+            'aksi' => 'kirim', 'pernyataan' => $pernyataan, 'full_file' => $this->pdf('kp.pdf'),
+        ]);
+        $kirim(['revisi', 'bersih', 'siap_jilid'])->assertSessionHasErrors('pernyataan');
+        $this->assertSame('draft', $kp->finalization()->first()->full_file_status);
+        $kirim(array_keys(ThesisFinalization::PERNYATAAN))->assertSessionHasNoErrors();
         $this->assertSame('submitted', $kp->finalization()->first()->full_file_status);
     }
 
