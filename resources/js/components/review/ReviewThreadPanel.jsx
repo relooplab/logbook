@@ -45,6 +45,8 @@ export default function ReviewThreadPanel({
   onAssess,
   onUndo,
   onNext,
+  cardErrors = null,
+  noticeErrors = null,
 }) {
   const list = Array.isArray(threads) ? threads : [];
 
@@ -304,15 +306,19 @@ export default function ReviewThreadPanel({
     };
     activeCleanupsRef.current.add(cleanupListeners);
 
-    const failSave = (message) => {
+    const failSave = (message, result = null) => {
       revertOptimistic(key);
+      const controlled = options.fromNotice ? noticeErrors != null : cardErrors != null;
+      const writeLocal = !controlled || Boolean(result && result.conflict);
       if (options.fromNotice) {
-        applyNotice((prev) => (prev
-          ? { ...prev, error: message, errorSeq: noticeSeqRef.current + 1 }
-          : prev));
+        if (writeLocal) {
+          applyNotice((prev) => (prev
+            ? { ...prev, error: message, errorSeq: noticeSeqRef.current + 1 }
+            : prev));
+        }
         if (!movedAny) focusNoticeUndo();
       } else {
-        setErrors((prev) => ({ ...prev, [key]: message }));
+        if (writeLocal) setErrors((prev) => ({ ...prev, [key]: message }));
         if (options.focus === 'menu' && !movedAny) focusMenuTrigger(key);
       }
     };
@@ -331,7 +337,7 @@ export default function ReviewThreadPanel({
         const message = result && typeof result.message === 'string' && result.message.trim() !== ''
           ? result.message
           : 'Gagal menyimpan. Coba lagi.';
-        failSave(message);
+        failSave(message, result);
         return;
       }
 
@@ -469,7 +475,7 @@ export default function ReviewThreadPanel({
     setOptimisticDone((prev) => ({ ...prev, [thread.key]: checked }));
     runSave(
       thread.key,
-      () => (checked ? onAssess?.(thread, 'terima', null) : onUndo?.(thread)),
+      () => (checked ? onAssess?.(thread, 'terima', null) : onUndo?.(thread, 'card')),
       {
         kind: checked ? 'done' : 'undo',
         notice: checked ? 'Tanggapan ditandai selesai.' : 'Penilaian diurungkan.',
@@ -486,7 +492,7 @@ export default function ReviewThreadPanel({
     if (busyRef.current.has(key)) return;
     const thread = (threadsRef.current || []).find((t) => t && t.key === key);
     if (!thread) return;
-    runSave(key, () => onUndo?.(thread), {
+    runSave(key, () => onUndo?.(thread, 'notice'), {
       kind: 'undo',
       notice: 'Penilaian diurungkan.',
       focus: 'card',
@@ -642,7 +648,7 @@ export default function ReviewThreadPanel({
     const composerOpen = Boolean(draft?.open);
     const saving = isBusy(key);
     const disabledForCard = Boolean(locked) || saving;
-    const error = errors[key];
+    const error = (cardErrors && cardErrors[key]) || errors[key];
     const doneChecked = Object.prototype.hasOwnProperty.call(optimisticDone, key)
       ? Boolean(optimisticDone[key])
       : thread.status === 'selesai';
@@ -968,11 +974,11 @@ export default function ReviewThreadPanel({
       </div>
 
       {notice && (
-        <div className="review-threads__notice" role="status">
+        <div className="review-threads__notice" role="status" data-utas-notice={notice.undoKey != null ? String(notice.undoKey) : ''}>
           <div className="review-threads__notice-body">
             <span className="review-threads__notice-text">{notice.message}</span>
-            {notice.error && (
-              <p className="review-threads__error review-threads__notice-error" role="alert">{notice.error}</p>
+            {(noticeErrors?.[notice.undoKey] || notice.error) && (
+              <p className="review-threads__error review-threads__notice-error" role="alert">{noticeErrors?.[notice.undoKey] || notice.error}</p>
             )}
           </div>
           {notice.undoKey && (

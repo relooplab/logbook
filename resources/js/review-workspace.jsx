@@ -140,6 +140,13 @@ import {
 import { unsavedReplyDrafts } from './review/threadDrafts.js';
 import { draftAfterSuccess, nextTarget } from './review/threadsModel.js';
 import { resolveBlockedTargets, resolvePendingTargets } from './review/blockedTargets.js';
+import {
+  clearSaveFailure,
+  partitionSaveFailures,
+  pruneSaveFailures,
+  recordSaveFailure,
+  saveFailureMessagesFor,
+} from './review/saveFailures.js';
 import { lastPointKey } from './student/shortcuts.js';
 
 const NATIVE = 100;
@@ -186,46 +193,32 @@ function threadCardVisible(key, root = null) {
   return false;
 }
 
-function currentThreadPanel() {
-  return typeof document === 'undefined' ? null : document.querySelector('[data-utas-panel]');
-}
-
 function cardFailureScope(key) {
-  return { type: 'card', key: key ?? null, panel: currentThreadPanel() };
+  return { type: 'card', key: key ?? null };
 }
 
-function undoFailureScope(key) {
-  const active = typeof document !== 'undefined' && document.activeElement
-    && document.activeElement.nodeType === 1
-    ? document.activeElement
-    : null;
-  const noticeButton = active && typeof active.closest === 'function'
-    ? active.closest('[data-utas-urung]')
-    : null;
-  if (noticeButton) {
-    return {
-      type: 'notice',
-      key: key ?? null,
-      panel: noticeButton.closest('[data-utas-panel]'),
-      notice: noticeButton.closest('.review-threads__notice') || noticeButton.parentElement,
-    };
-  }
-  return cardFailureScope(key);
+function noticeFailureScope(key) {
+  return { type: 'notice', key: key ?? null };
 }
 
 function formFailureScope(kind) {
   return { type: 'form', kind };
 }
 
-function failureMessageVisible(failureOrScope) {
-  const scope = failureOrScope && failureOrScope.scope ? failureOrScope.scope : failureOrScope;
+function failureOriginVisible(scope) {
   if (!scope || typeof document === 'undefined') return false;
   if (scope.type === 'card') {
-    if (!elementVisibleInDom(scope.panel)) return false;
-    return threadCardVisible(scope.key, scope.panel);
+    return threadCardVisible(scope.key);
   }
   if (scope.type === 'notice') {
-    return elementVisibleInDom(scope.panel) && elementVisibleInDom(scope.notice);
+    if (scope.key == null) return false;
+    const notices = document.querySelectorAll('[data-utas-notice]');
+    for (const notice of notices) {
+      if (notice.getAttribute('data-utas-notice') === String(scope.key)) {
+        return elementVisibleInDom(notice);
+      }
+    }
+    return false;
   }
   if (scope.type === 'note') {
     return elementVisibleInDom(document.querySelector('[data-review-notes]'));
@@ -486,6 +479,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   draftsRef.current = drafts;
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState(null);
+  const [saveFailures, setSaveFailures] = useState([]);
   const [revisiMessage, setRevisiMessage] = useState(config.draft?.feedback_dosen || '');
   const [archiveReason, setArchiveReason] = useState(config.draft?.archive_reason || '');
   const [approveFeedback, setApproveFeedback] = useState('');
@@ -554,17 +548,68 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const newPointBusyRef = useRef(false);
   const savedAnnotationBusyRef = useRef(false);
 
-  // Satu cara menentukan tujuan galat simpan: wadah asal bila masih tampil,
-  // selain itu decisionError.
-  const reportSaveFailure = useCallback((scope, message, setLocal = null) => {
-    if (failureMessageVisible(scope)) {
-      setDecisionError(null);
-      if (setLocal) setLocal(message);
-      return true;
+  // Satu catatan galat simpan per aksi asal; penempatan ditentukan saat render
+  // dari wadah asal yang masih terlihat (atau kotak umum decisionError).
+  const reportSaveFailure = useCallback((scope, message) => {
+    if (!message) return;
+    setSaveFailures((prev) => recordSaveFailure(prev, scope, message));
+  }, []);
+
+  const clearSaveFailureFor = useCallback((scope) => {
+    setSaveFailures((prev) => clearSaveFailure(prev, scope));
+  }, []);
+
+  useEffect(() => {
+    setSaveFailures((prev) => pruneSaveFailures(prev, {
+      threadKeys: (threads || []).map((thread) => thread && thread.key).filter((key) => key != null),
+      annotationIds: (annotations || []).map((annotation) => annotation && annotation.id).filter((id) => id != null),
+    }));
+  }, [threads, annotations]);
+
+  useEffect(() => {
+    if (!savedAnnotationNotice) {
+      setSaveFailures((prev) => clearSaveFailure(prev, formFailureScope('savedAnnotation')));
     }
-    if (setLocal) setLocal(null);
-    if (message) setDecisionError(message);
-    return false;
+  }, [savedAnnotationNotice]);
+
+  useEffect(() => {
+    if (!pendingAnnotation) {
+      setSaveFailures((prev) => clearSaveFailure(prev, formFailureScope('newPoint')));
+    }
+  }, [pendingAnnotation]);
+
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return undefined;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      const flush = () => {
+        frame = 0;
+        setSaveFailures((prev) => (prev.length === 0 ? prev : prev.slice()));
+      };
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frame = window.requestAnimationFrame(flush);
+      } else {
+        frame = setTimeout(flush, 0);
+      }
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'style', 'class', 'aria-hidden'],
+    });
+    return () => {
+      observer.disconnect();
+      if (frame) {
+        if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+          window.cancelAnimationFrame(frame);
+        } else {
+          clearTimeout(frame);
+        }
+      }
+    };
   }, []);
 
   const onAnnotationDirtyChange = useCallback((dirty) => {
@@ -1061,6 +1106,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     const target = thread && typeof thread.target === 'object' && thread.target ? thread.target : null;
     const sentNote = note == null ? null : String(note).trim();
     const failureScope = cardFailureScope(thread?.key);
+    clearSaveFailureFor(failureScope);
     return runAssessmentMutation({
       request: (token) => {
         if (!target) return { skipResult: { ok: false, message: 'Tanggapan ini tidak dapat dinilai.' } };
@@ -1089,6 +1135,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       failureScope,
       onResult: (result) => {
         if (result.ok) {
+          clearSaveFailureFor(failureScope);
           if (thread?.key != null && (decision === 'perlu_perbaikan' || decision === 'catatan')) {
             clearThreadDraftAfterSuccess(thread.key, sentNote ?? '');
           }
@@ -1099,10 +1146,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
         return result;
       },
     });
-  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess, reportSaveFailure]);
+  }, [runAssessmentMutation, urls.assessments, clearThreadDraftAfterSuccess, clearSaveFailureFor, reportSaveFailure]);
 
-  const undoThread = useCallback((thread) => {
-    const failureScope = undoFailureScope(thread?.key);
+  const undoThread = useCallback((thread, origin) => {
+    const fromNotice = origin === 'notice' || (origin && typeof origin === 'object' && origin.origin === 'notice');
+    const failureScope = fromNotice ? noticeFailureScope(thread?.key) : cardFailureScope(thread?.key);
+    clearSaveFailureFor(failureScope);
     return runAssessmentMutation({
       request: (token) => {
         const latest = (threadsRef.current || []).find((item) => item && item.key === thread?.key) || null;
@@ -1129,6 +1178,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       failureScope,
       onResult: (result) => {
         if (result.ok) {
+          clearSaveFailureFor(failureScope);
           if (!result.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
         } else if (!result.conflict) {
           reportSaveFailure(failureScope, result.message);
@@ -1136,7 +1186,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         return result;
       },
     });
-  }, [runAssessmentMutation, urls.assessmentsDestroy, reportSaveFailure]);
+  }, [runAssessmentMutation, urls.assessmentsDestroy, clearSaveFailureFor, reportSaveFailure]);
 
   // --------------------------------------------------------------- anotasi -> poin baru
   const createReviewAnnotation = useCallback((selection, commentText) => {
@@ -1173,6 +1223,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
         setSavedAnnotationError(null);
         setPendingAnnotation(null);
         setNewPointError(null);
+        clearSaveFailureFor(formFailureScope('savedAnnotation'));
+        clearSaveFailureFor(formFailureScope('newPoint'));
         setNewPoint({ decision: 'perlu_perbaikan', note: '' });
         loadComments();
         const projection = await refreshProjection();
@@ -1189,16 +1241,18 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (annotationSavePromiseRef.current === run) annotationSavePromiseRef.current = null;
     });
     return run;
-  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments, refreshProjection]);
+  }, [entryId, entry.content_version, entry.file_version, fetchJson, urls.storeComment, loadComments, refreshProjection, clearSaveFailureFor]);
 
   const openPointFormForNotice = useCallback((notice) => {
     if (!notice) return;
     setSavedAnnotationNotice(null);
     setSavedAnnotationError(null);
     setNewPointError(null);
+    clearSaveFailureFor(formFailureScope('savedAnnotation'));
+    clearSaveFailureFor(formFailureScope('newPoint'));
     setPendingAnnotation({ id: notice.id, text: notice.text });
     setNewPoint({ decision: 'perlu_perbaikan', note: notice.text });
-  }, []);
+  }, [clearSaveFailureFor]);
 
   const saveAnnotationAsNote = useCallback(async (notice) => {
     if (!notice?.id || notice.saved || savedAnnotationBusyRef.current) return false;
@@ -1207,6 +1261,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setSavedAnnotationError(null);
     setProjectionNotice(null);
     const failureScope = formFailureScope('savedAnnotation');
+    clearSaveFailureFor(failureScope);
     let ok = false;
     try {
       const result = await runAssessmentMutation({
@@ -1228,8 +1283,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
           if (outcome.conflict) {
             setSavedAnnotationError(outcome.message);
           } else if (!outcome.ok) {
-            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan catatan.', setSavedAnnotationError);
+            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan catatan.');
           } else {
+            clearSaveFailureFor(failureScope);
+            setSavedAnnotationError(null);
             setNewPoint({ decision: 'perlu_perbaikan', note: '' });
             if (!outcome.projection) {
               setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
@@ -1247,19 +1304,21 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setSavedAnnotationBusy(false);
     }
     return ok;
-  }, [urls.assessments, runAssessmentMutation, reportSaveFailure]);
+  }, [urls.assessments, runAssessmentMutation, clearSaveFailureFor, reportSaveFailure]);
 
   const toggleAnnotationNoteState = useCallback(async (annotation, targetState) => {
     if (!annotation?.id || !urls.assessments) return false;
     const note = String(annotation.comment ?? '').trim();
+    const failureScope = { type: 'note', annotationId: annotation.id };
     if (!note) {
+      clearSaveFailureFor(failureScope);
       setCommentActionError('Teks catatan kosong tidak dapat dinilai.');
       return false;
     }
+    clearSaveFailureFor(failureScope);
     setNoteStateBusyId(annotation.id);
     setCommentActionError(null);
     setProjectionNotice(null);
-    const failureScope = { type: 'note' };
     let ok = false;
     try {
       const result = await runAssessmentMutation({
@@ -1279,10 +1338,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
         failureScope,
         onResult: (outcome) => {
           if (outcome.ok) {
+            clearSaveFailureFor(failureScope);
             setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, annotation.id));
             if (!outcome.projection) setProjectionNotice(PROJECTION_RELOAD_MESSAGE);
           } else if (!outcome.conflict) {
-            reportSaveFailure(failureScope, outcome.message || 'Gagal mengubah keadaan catatan.', setCommentActionError);
+            reportSaveFailure(failureScope, outcome.message || 'Gagal mengubah keadaan catatan.');
           }
           return outcome;
         },
@@ -1292,13 +1352,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setNoteStateBusyId(null);
     }
     return ok;
-  }, [urls.assessments, runAssessmentMutation, reportSaveFailure]);
+  }, [urls.assessments, runAssessmentMutation, clearSaveFailureFor, reportSaveFailure]);
 
   const saveNewPoint = useCallback(async () => {
     if (!pendingAnnotation || newPointBusyRef.current) return;
     const currentPoint = newPointRef.current || newPoint;
+    const failureScope = formFailureScope('newPoint');
     const check = validateAssessment(currentPoint);
     if (!check.ok) {
+      clearSaveFailureFor(failureScope);
       setNewPointError(check.message);
       return;
     }
@@ -1306,7 +1368,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     newPointBusyRef.current = true;
     setNewPointBusy(true);
     setNewPointError(null);
-    const failureScope = formFailureScope('newPoint');
+    clearSaveFailureFor(failureScope);
     try {
       await runAssessmentMutation({
         request: (token) => ({
@@ -1331,10 +1393,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
           if (outcome.conflict) {
             setNewPointError(outcome.message);
           } else if (!outcome.ok) {
-            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan permintaan baru.', setNewPointError);
-          } else if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
-            setPendingAnnotation(null);
-            setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+            reportSaveFailure(failureScope, outcome.message || 'Gagal menyimpan permintaan baru.');
+          } else {
+            clearSaveFailureFor(failureScope);
+            setNewPointError(null);
+            if (shouldClearNewPointAfterSave(newPointRef.current, sentPoint)) {
+              setPendingAnnotation(null);
+              setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+            }
           }
           return outcome;
         },
@@ -1343,7 +1409,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       newPointBusyRef.current = false;
       setNewPointBusy(false);
     }
-  }, [pendingAnnotation, newPoint, urls.assessments, runAssessmentMutation, reportSaveFailure]);
+  }, [pendingAnnotation, newPoint, urls.assessments, runAssessmentMutation, clearSaveFailureFor, reportSaveFailure]);
 
   // --------------------------------------------------------------- keputusan
   const finishSuccess = useCallback((outcome) => {
@@ -2483,6 +2549,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     ));
     setDialog((prev) => (prev && prev.type === 'blocked' ? { ...prev, error: null } : prev));
     const failureScope = { type: 'blocked' };
+    clearSaveFailureFor(failureScope);
     return runAssessmentMutation({
       request: (token) => ({
         url: urls.assessmentsDestroy,
@@ -2502,14 +2569,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
           if (result.conflict) {
             setBlockedError(result.message || 'Gagal membatalkan permintaan.');
           } else {
-            reportSaveFailure(failureScope, result.message || 'Gagal membatalkan permintaan.', setBlockedError);
+            reportSaveFailure(failureScope, result.message || 'Gagal membatalkan permintaan.');
           }
           return result;
         }
+        clearSaveFailureFor(failureScope);
         const projection = result.projection;
         if (!projection) {
           if (!result.reconciled) {
-            reportSaveFailure(failureScope, PROJECTION_RELOAD_MESSAGE, setBlockedError);
+            reportSaveFailure(failureScope, PROJECTION_RELOAD_MESSAGE);
           }
           return result;
         }
@@ -2529,7 +2597,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       blockingBusyRef.current = false;
       setBlockingCancelBusy(null);
     });
-  }, [runAssessmentMutation, urls.assessmentsDestroy, reportSaveFailure]);
+  }, [runAssessmentMutation, urls.assessmentsDestroy, clearSaveFailureFor, reportSaveFailure]);
 
   // Sorot versi mana pun yang terlihat ke lokasi bukti miliknya sendiri.
   // Menunggu viewer + halaman + layout siap; intent usang dibatalkan.
@@ -3053,6 +3121,49 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const activeHighlightCount = (showOldMarks ? oldHighlights.highlights.length : 0) + currentHighlights.highlights.length;
   const compareSingleVisible = isNarrow && comparePaneVisible;
 
+  const failureDisplay = partitionSaveFailures(saveFailures, (scope) => failureOriginVisible(scope));
+  const cardFailureErrors = {};
+  const noticeFailureErrors = {};
+  const noteFailureMessages = [];
+  for (const item of saveFailures) {
+    if (!item || !item.scope) continue;
+    if (item.scope.type === 'card' && item.scope.key != null) {
+      cardFailureErrors[item.scope.key] = item.message;
+    } else if (item.scope.type === 'notice' && item.scope.key != null) {
+      noticeFailureErrors[item.scope.key] = item.message;
+    } else if (item.scope.type === 'note' && !noteFailureMessages.includes(item.message)) {
+      noteFailureMessages.push(item.message);
+    }
+  }
+  const generalErrorMessages = [];
+  if (decisionError) generalErrorMessages.push(decisionError);
+  for (const message of failureDisplay.generalMessages) {
+    if (!generalErrorMessages.includes(message)) generalErrorMessages.push(message);
+  }
+  const generalErrorText = generalErrorMessages.join(' ');
+  const collectErrorText = (...parts) => {
+    const messages = [];
+    for (const part of parts) {
+      for (const message of Array.isArray(part) ? part : [part]) {
+        if (message && !messages.includes(message)) messages.push(message);
+      }
+    }
+    return messages.join(' ');
+  };
+  const noteErrorText = collectErrorText(commentActionError, noteFailureMessages);
+  const savedAnnotationErrorText = collectErrorText(
+    savedAnnotationError,
+    saveFailureMessagesFor(saveFailures, formFailureScope('savedAnnotation')),
+  );
+  const newPointErrorText = collectErrorText(
+    newPointError,
+    saveFailureMessagesFor(saveFailures, formFailureScope('newPoint')),
+  );
+  const blockedErrorText = collectErrorText(
+    dialog?.type === 'blocked' ? dialog.error : null,
+    saveFailureMessagesFor(saveFailures, { type: 'blocked' }),
+  );
+
   const pointFlowNotice = (
     <>
       {savedAnnotationNotice && !pendingAnnotation && (
@@ -3081,8 +3192,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
               </button>
             </div>
           )}
-          {savedAnnotationError && (
-            <p role="alert" data-annotation-notice-error className="mt-1 text-[11px] text-status-danger">{savedAnnotationError}</p>
+          {savedAnnotationErrorText && (
+            <p role="alert" data-annotation-notice-error className="mt-1 text-[11px] text-status-danger">{savedAnnotationErrorText}</p>
           )}
         </div>
       )}
@@ -3123,12 +3234,17 @@ function ReviewWorkspaceApp({ initialConfig }) {
               Simpan permintaan
             </button>
             <button type="button" disabled={newPointBusy}
-              onClick={() => { setPendingAnnotation(null); setNewPointError(null); setNewPoint({ decision: 'perlu_perbaikan', note: '' }); }}
+              onClick={() => {
+                setPendingAnnotation(null);
+                setNewPointError(null);
+                clearSaveFailureFor(formFailureScope('newPoint'));
+                setNewPoint({ decision: 'perlu_perbaikan', note: '' });
+              }}
               className="rounded-md bg-bg-surface px-2.5 py-1 text-xs font-semibold disabled:opacity-50">
               Batal
             </button>
           </div>
-          {newPointError && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointError}</p>}
+          {newPointErrorText && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointErrorText}</p>}
         </div>
       )}
     </>
@@ -3342,9 +3458,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
           </button>
         </div>
       )}
-      {(decisionError) && (
+      {generalErrorText && (
         <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
-          {decisionError}
+          {generalErrorText}
         </div>
       )}
       {reloadNote && (
@@ -3468,9 +3584,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const notesPanel = (
     <div className="space-y-2" data-review-notes>
       {commentsErrorBlock}
-      {commentActionError && (
+      {noteErrorText && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger/40 bg-status-danger/10 p-2 text-xs text-status-danger" data-comment-action-error>
-          <span>{commentActionError}</span>
+          <span>{noteErrorText}</span>
           {lockedNotes.length > 0 && (
             <button
               type="button"
@@ -3570,6 +3686,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
       onAssess={assessThread}
       onUndo={undoThread}
       onNext={handleNext}
+      cardErrors={cardFailureErrors}
+      noticeErrors={noticeFailureErrors}
     />
   );
   const panelTabs = shellTabs('dosen', { catatanCount: annotations.length, secondCount: threads.length }).map((tab) => ({
@@ -3817,8 +3935,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     </li>
                   ))}
                 </ul>
-                {dialog.error && (
-                  <p role="alert" data-blocked-error className="text-xs font-semibold text-status-danger">{dialog.error}</p>
+                {blockedErrorText && (
+                  <p role="alert" data-blocked-error className="text-xs font-semibold text-status-danger">{blockedErrorText}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={decisionBusy || approvePreparing} onClick={(event) => {
@@ -4144,9 +4262,9 @@ function ReviewWorkspaceApp({ initialConfig }) {
             </div>
           )}
 
-          {decisionError && (
+          {generalErrorText && (
             <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
-              {decisionError}
+              {generalErrorText}
             </div>
           )}
 
