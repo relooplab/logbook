@@ -69,6 +69,26 @@ test('mapPdfError: status HTTP menang atas nama galat pdf.js', () => {
   assert.equal(mapPdfError({ kind: 'forbidden', status: 403 }).message, PDF_MESSAGES.forbidden);
 });
 
+test('mapPdfError: UnknownErrorException dengan details FormatError dipetakan ke PDF rusak', () => {
+  const wrapped = mapPdfError({
+    name: 'UnknownErrorException',
+    message: 'UnknownErrorException: PDF format error',
+    details: 'FormatError: Invalid PDF structure.',
+  });
+  assert.equal(wrapped.kind, 'corrupt');
+  assert.equal(wrapped.message, 'PDF tidak dapat dibaca. Coba buka di tab baru.');
+  assert.equal(wrapped.retry, true);
+
+  const other = mapPdfError({
+    name: 'UnknownErrorException',
+    message: 'UnknownErrorException: boom',
+    details: 'Error: something else',
+  });
+  assert.equal(other.kind, 'unknown');
+  assert.equal(other.message, 'PDF gagal dimuat. Periksa koneksi lalu coba lagi.');
+  assert.equal(other.retry, true);
+});
+
 test('selectCanvasesToRelease: delapan canvas hidup dipertahankan, yang terjauh dilepas', () => {
   assert.equal(MAX_LIVE_CANVASES, 8);
   const eight = Array.from({ length: 8 }, (_, index) => ({ pageNumber: index + 1, distance: index + 1 }));

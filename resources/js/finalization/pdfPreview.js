@@ -50,6 +50,40 @@ function isRenderingCancelled(error) {
   );
 }
 
+// pdf.js menganggap objek apa pun tanpa /Kids sebagai halaman. Pastikan objek
+// halaman pertama memang halaman, bukan objek lain pada PDF yang rusak.
+function isObjectPage(bytes, page) {
+  const ref = page && page.ref;
+  if (!ref || !bytes || !bytes.length) return true;
+
+  const header = new TextEncoder().encode(`${ref.num} ${ref.gen ?? 0} obj`);
+  let found = -1;
+  let from = 0;
+  while (from <= bytes.length - header.length) {
+    const index = bytes.indexOf(header[0], from);
+    if (index < 0 || index > bytes.length - header.length) break;
+    let match = true;
+    for (let offset = 1; offset < header.length; offset += 1) {
+      if (bytes[index + offset] !== header[offset]) {
+        match = false;
+        break;
+      }
+    }
+    if (match) {
+      found = index;
+      break;
+    }
+    from = index + 1;
+  }
+  if (found < 0) return true;
+
+  const snippet = bytes.subarray(found, Math.min(bytes.length, found + 4096));
+  const text = new TextDecoder('latin1').decode(snippet);
+  const typeMatch = text.match(/\/Type\s*\/([A-Za-z0-9]+)/);
+  if (!typeMatch) return true;
+  return typeMatch[1] === 'Page';
+}
+
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -164,12 +198,19 @@ function findScrollRoot(element) {
 }
 
 function measureWidth(view) {
+  // Wadah tersembunyi, misalnya saat mode cetak, tidak punya kotak terlihat.
+  if (
+    !view.pagesEl
+    || !view.pagesEl.isConnected
+    || view.pagesEl.getClientRects().length === 0
+  ) {
+    return 0;
+  }
   const firstPage = view.pageEls.get(1);
   const width = (firstPage && firstPage.clientWidth)
     || view.pagesEl.clientWidth
-    || view.preview.clientWidth
-    || 320;
-  return Math.max(1, width);
+    || view.preview.clientWidth;
+  return width > 0 ? Math.max(1, width) : 0;
 }
 
 function pageDistance(view, pageNumber) {
@@ -189,6 +230,28 @@ function pageDistance(view, pageNumber) {
   return Math.abs(pageCenter - viewportCenter);
 }
 
+function cleanupReleasedPage(view, page, token) {
+  if (!page || typeof page.cleanup !== 'function') return;
+
+  if (view && view.pageRenders) {
+    const currentToken = view.pageRenders.get(page);
+    if (token !== undefined) {
+      if (currentToken !== token) return;
+      view.pageRenders.delete(page);
+    } else if (currentToken !== undefined) {
+      // Masih ada render yang berjalan pada halaman yang sama.
+      return;
+    }
+  }
+
+  try {
+    const result = page.cleanup();
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (error) {
+    // Halaman sudah dibersihkan atau tidak dapat dibersihkan.
+  }
+}
+
 function removeLive(view, pageNumber, { cancel = true } = {}) {
   const live = view.live.get(pageNumber);
   if (!live) return;
@@ -201,7 +264,13 @@ function removeLive(view, pageNumber, { cancel = true } = {}) {
       // Render mungkin sudah selesai atau dibatalkan.
     }
   }
+  const hadRenderTask = Boolean(live.renderTask);
   live.renderTask = null;
+
+  if (!hadRenderTask && live.page) {
+    cleanupReleasedPage(view, live.page);
+  }
+  live.page = null;
 
   if (live.canvas && live.canvas.parentNode) {
     live.canvas.parentNode.removeChild(live.canvas);
@@ -213,47 +282,55 @@ function isLiveStill(view, live) {
 }
 
 async function renderPage(view, live) {
-  const page = await view.document.getPage(live.pageNumber);
-  if (!isLiveStill(view, live)) return;
+  const token = {};
+  let page = null;
+  try {
+    page = await view.document.getPage(live.pageNumber);
+    view.pageRenders.set(page, token);
+    live.page = page;
+    if (!isLiveStill(view, live)) return;
 
-  const baseViewport = page.getViewport({ scale: 1 });
-  const container = view.pageEls.get(live.pageNumber);
-  if (!container) return;
+    const baseViewport = page.getViewport({ scale: 1 });
+    const container = view.pageEls.get(live.pageNumber);
+    if (!container) return;
 
-  // Koreksi rasio halaman dari perkiraan halaman 1 ke rasio sebenarnya.
-  container.style.aspectRatio = `${baseViewport.width} / ${baseViewport.height}`;
+    // Koreksi rasio halaman dari perkiraan halaman 1 ke rasio sebenarnya.
+    container.style.aspectRatio = `${baseViewport.width} / ${baseViewport.height}`;
 
-  const width = view.currentWidth || container.clientWidth || view.preview.clientWidth || 320;
-  const size = computeRenderSize({
-    containerWidth: width,
-    pageWidth: baseViewport.width,
-    pageHeight: baseViewport.height,
-    devicePixelRatio: window.devicePixelRatio || 1,
-  });
-  const viewport = page.getViewport({ scale: size.scale });
-  const pixelWidth = Math.max(1, Math.floor(viewport.width));
-  const pixelHeight = Math.max(1, Math.floor(viewport.height));
+    const width = view.currentWidth || container.clientWidth || view.preview.clientWidth || 320;
+    const size = computeRenderSize({
+      containerWidth: width,
+      pageWidth: baseViewport.width,
+      pageHeight: baseViewport.height,
+      devicePixelRatio: window.devicePixelRatio || 1,
+    });
+    const viewport = page.getViewport({ scale: size.scale });
+    const pixelWidth = Math.max(1, Math.floor(viewport.width));
+    const pixelHeight = Math.max(1, Math.floor(viewport.height));
 
-  const canvas = live.canvas;
-  canvas.width = pixelWidth;
-  canvas.height = pixelHeight;
+    const canvas = live.canvas;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
 
-  const context = canvas.getContext('2d', { alpha: false });
-  if (!context) throw new Error('Canvas 2D tidak tersedia.');
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('Canvas 2D tidak tersedia.');
 
-  context.save();
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, pixelWidth, pixelHeight);
-  context.restore();
+    context.save();
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, pixelWidth, pixelHeight);
+    context.restore();
 
-  const renderTask = page.render({ canvasContext: context, viewport });
-  live.renderTask = renderTask;
-  live.status = 'rendering';
-  await renderTask.promise;
+    const renderTask = page.render({ canvasContext: context, viewport });
+    live.renderTask = renderTask;
+    live.status = 'rendering';
+    await renderTask.promise;
 
-  if (!isLiveStill(view, live)) return;
-  live.renderTask = null;
-  live.status = 'rendered';
+    if (!isLiveStill(view, live)) return;
+    live.renderTask = null;
+    live.status = 'rendered';
+  } finally {
+    if (page) cleanupReleasedPage(view, page, token);
+  }
 }
 
 function requestPageRender(view, pageNumber) {
@@ -297,6 +374,7 @@ function requestPageRender(view, pageNumber) {
   const live = {
     pageNumber,
     canvas,
+    page: null,
     renderTask: null,
     width: view.currentWidth,
     status: 'rendering',
@@ -425,6 +503,7 @@ function showLoading(preview, url) {
 
 function showError(preview, mapped, onRetry) {
   preview.replaceChildren();
+  setPageCount(preview, 0);
   const box = createElement('div', 'fr-pdf-error');
   const message = createElement('p', '', mapped.message);
   message.setAttribute('role', 'alert');
@@ -463,6 +542,23 @@ export function initPdfPreviews(root) {
     state.view = null;
   };
 
+  const destroyEntry = (entry) => {
+    if (!entry || entry.destroyed) return;
+    entry.destroyed = true;
+    destroyTask(entry.loadingTask);
+  };
+
+  const releaseFailedEntry = (state, entry) => {
+    if (!entry) return;
+    if (documents.get(entry.key) !== entry) return;
+    if (active && active !== state && active.docEntry === entry) return;
+
+    documents.delete(entry.key);
+    if (state && state.docEntry === entry) state.docEntry = null;
+    if (active && active.docEntry === entry) active.docEntry = null;
+    destroyEntry(entry);
+  };
+
   const evictDocuments = () => {
     const entries = Array.from(documents.entries()).map(([key, entry]) => ({
       key,
@@ -485,7 +581,7 @@ export function initPdfPreviews(root) {
           createElement('div', 'fr-pdf-error', 'PDF gagal dimuat. Periksa koneksi lalu coba lagi.'),
         );
       }
-      destroyTask(entry.loadingTask);
+      destroyEntry(entry);
     }
   };
 
@@ -518,7 +614,16 @@ export function initPdfPreviews(root) {
     setPageCount(state.preview, entry.numPages);
     const run = state.run;
 
-    const firstPage = await entry.document.getPage(1);
+    let firstPage;
+    try {
+      firstPage = await entry.document.getPage(1);
+    } catch (error) {
+      releaseFailedEntry(state, entry);
+      if (isCurrent(state) && state.run === run) {
+        setPageCount(state.preview, 0);
+      }
+      throw error;
+    }
     if (!isCurrent(state) || state.run !== run) return;
 
     const firstViewport = firstPage.getViewport({ scale: 1 });
@@ -540,6 +645,7 @@ export function initPdfPreviews(root) {
       document: entry.document,
       numPages: entry.numPages,
       live: new Map(),
+      pageRenders: new Map(),
       visiblePages: new Set(),
       failedPages: new Set(),
       observer: null,
@@ -594,8 +700,22 @@ export function initPdfPreviews(root) {
       }
       if (state.pendingTask === loadingTask) state.pendingTask = null;
 
+      try {
+        const firstPage = await documentProxy.getPage(1);
+        if (!isObjectPage(fetched.bytes, firstPage)) {
+          throw makePdfError('corrupt');
+        }
+      } catch (error) {
+        destroyTask(loadingTask);
+        throw error;
+      }
+      if (!isCurrent(state) || state.run !== run) {
+        destroyTask(loadingTask);
+        return;
+      }
+
       const existing = documents.get(fileUrl);
-      if (existing) destroyTask(existing.loadingTask);
+      if (existing) destroyEntry(existing);
 
       const entry = {
         key: fileUrl,
@@ -613,6 +733,7 @@ export function initPdfPreviews(root) {
     } catch (error) {
       if (!isCurrent(state) || state.run !== run || isAbortError(error)) return;
       if (state.view) cleanupView(state);
+      setPageCount(state.preview, 0);
       showError(state.preview, mapPdfError(error), () => retryPreview(state.preview));
     } finally {
       if (objectUrl) URL.revokeObjectURL(objectUrl);

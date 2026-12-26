@@ -28,6 +28,7 @@ export function mapPdfError(error) {
   const status = Number(info.status);
   const kind = typeof info.kind === 'string' ? info.kind : '';
   const name = typeof info.name === 'string' ? info.name : '';
+  const details = typeof info.details === 'string' ? info.details.trim() : '';
 
   if (status === 404 || kind === 'not-found') {
     return { kind: 'not-found', message: PDF_MESSAGES.notFound, retry: true };
@@ -46,7 +47,11 @@ export function mapPdfError(error) {
     return { kind: 'password', message: PDF_MESSAGES.password, retry: false };
   }
 
-  if (kind === 'corrupt' || CORRUPT_ERROR_NAMES.has(name)) {
+  if (
+    kind === 'corrupt'
+    || CORRUPT_ERROR_NAMES.has(name)
+    || (name === 'UnknownErrorException' && /^FormatError\b/.test(details))
+  ) {
     return { kind: 'corrupt', message: PDF_MESSAGES.corrupt, retry: true };
   }
 
