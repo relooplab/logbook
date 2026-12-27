@@ -650,6 +650,11 @@ html:not(.dark) .seminar-review {
     font-size: 14px;
 }
 
+.seminar-review #tautan-list input,
+.seminar-review [data-tautan-list] input {
+    border-color: var(--review-control-border);
+}
+
 .seminar-review .form-control::placeholder,
 .seminar-review input::placeholder,
 .seminar-review textarea::placeholder {

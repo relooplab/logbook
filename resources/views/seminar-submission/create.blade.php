@@ -6,6 +6,7 @@
 @php
     $typesLabel = strtoupper(implode(', ', $allowedTypes));
     $fileHint = $typesLabel.' • Maks. '.$maxMb.' MB';
+    $materiErrorTarget = old('materi_source', 'upload') === 'workspace' ? 'materi_workspace_id' : 'materi_upload';
     $reviewErrorTargets = [
         'jenis' => 'jenis',
         'tanggal' => 'tanggal',
@@ -14,12 +15,18 @@
         'meeting_link' => 'meeting_link',
         'undangan' => 'undangan',
         'undangan_kepada' => 'undangan-kepada',
-        'materi_upload' => 'materi_upload',
+        'materi_upload' => $materiErrorTarget,
         'materi_workspace_id' => 'materi_workspace_id',
         'dokumen_tambahan' => 'dokumen_tambahan',
         'tautan' => 'tautan-list',
         'catatan_keterangan' => 'catatan_keterangan',
     ];
+    $tautanErrorKeys = [];
+    foreach (['tautan', 'tautan.*'] as $tautanErrorKey) {
+        if ($errors->has($tautanErrorKey)) {
+            $tautanErrorKeys[] = $tautanErrorKey;
+        }
+    }
 @endphp
 <div class="form-workspace seminar-review" data-review-root>
     <x-page-header subtitle="Seminar" title="Pengajuan {{ $jenisLabel }}"
@@ -281,7 +288,8 @@
 
                 <div class="form-field mt-5">
                     <span class="form-field-label" id="tautan-label">Tautan</span>
-                    <div class="form-field-body" role="group" aria-labelledby="tautan-label" id="tautan-list">
+                    <div class="form-field-body" role="group" aria-labelledby="tautan-label" id="tautan-list"
+                        @if (count($tautanErrorKeys) > 0) aria-invalid="true" aria-describedby="{{ implode(' ', array_map(fn ($key) => $key === 'tautan' ? 'tautan-error' : 'tautan-items-error', $tautanErrorKeys)) }}" data-review-error-keys="{{ implode(' ', $tautanErrorKeys) }}" @endif>
                         @include('seminar-submission.partials.tautan-rows', [
                             'values' => old('tautan', ['']),
                             'maxLinks' => $tautanMaxLinks,
@@ -379,6 +387,7 @@
         if (upload) upload.disabled = isWorkspace;
         if (workspace) workspace.disabled = !isWorkspace;
         if (typeof window.seminarReviewRefresh === 'function') window.seminarReviewRefresh();
+        if (typeof window.seminarReviewSyncErrorState === 'function') window.seminarReviewSyncErrorState();
     }
 </script>
 <script>
@@ -393,7 +402,7 @@
         var openBtn = root.querySelector('[data-review-open]');
         var lastTrigger = null;
         var suppressRestoreFocus = false;
-        var pendingFocusKind = null;
+        var pendingAfterClose = null;
         var dirty = false;
         var submitting = false;
         var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -532,10 +541,40 @@
             refresh();
         });
 
+        function listState() {
+            var tautanValues = Array.prototype.map.call(form.querySelectorAll('input[name="tautan[]"]'), function (el) {
+                return el.value;
+            }).join('\u0001');
+            var multiInput = document.getElementById('dokumen_tambahan');
+            var fileNames = multiInput && multiInput.files
+                ? Array.prototype.map.call(multiInput.files, function (file) {
+                    return file.name + ':' + file.size + ':' + file.lastModified;
+                }).join('\u0001')
+                : '';
+            return tautanValues + '\u0002' + fileNames;
+        }
+
+        var clickListSnapshot = null;
+
         form.addEventListener('click', function (event) {
             if (!(event.target instanceof Element)) return;
-            if (event.target.closest('button') && !event.target.closest('[data-review-jump], [data-review-open], [data-review-close]')) {
-                markDirty();
+            if (event.target.closest('button') && event.target.closest('#tautan-list, [data-multi-upload]')) {
+                clickListSnapshot = listState();
+            }
+        }, true);
+
+        form.addEventListener('click', function (event) {
+            if (!(event.target instanceof Element)) return;
+            var actionButton = event.target.closest('button');
+            if (!actionButton) return;
+            if (actionButton.closest('#tautan-list, [data-multi-upload]')) {
+                if (clickListSnapshot !== null && listState() !== clickListSnapshot) {
+                    markDirty();
+                }
+                clickListSnapshot = null;
+                refresh();
+            } else {
+                clickListSnapshot = null;
             }
         });
 
@@ -549,29 +588,89 @@
         observeList(multiList);
         form.querySelectorAll('[data-tautan-list]').forEach(observeList);
 
-        function targetFor(kind) {
-            if (kind === 'jenis') return document.getElementById('jenis');
-            if (kind === 'jadwal') return document.getElementById('tanggal');
-            if (kind === 'undangan') return document.getElementById('undangan') || form.querySelector('[data-upload-pick="undangan"]');
-            if (kind === 'materi') return form.querySelector('input[name="materi_source"]:checked') || document.getElementById('materi_upload');
-            if (kind === 'tambahan') return document.getElementById('dokumen_tambahan');
-            if (kind === 'catatan') return document.getElementById('catatan_keterangan');
+        function isTargetUsable(el) {
+            if (!el || !(el instanceof Element)) return false;
+            if (el.closest('[hidden], .hidden, [aria-hidden="true"]')) return false;
+            if (typeof el.matches === 'function' && el.matches(':disabled')) return false;
+            if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+            return true;
+        }
+
+        function firstUsableTarget(candidates) {
+            for (var i = 0; i < candidates.length; i++) {
+                if (isTargetUsable(candidates[i])) return candidates[i];
+            }
             return null;
         }
 
-        function focusTarget(kind) {
-            var el = targetFor(kind);
+        function materiSourceValue() {
+            var checked = form.querySelector('input[name="materi_source"]:checked');
+            return checked ? checked.value : 'upload';
+        }
+
+        function materiTargets() {
+            var checked = form.querySelector('input[name="materi_source"]:checked');
+            var radios = Array.prototype.slice.call(form.querySelectorAll('input[name="materi_source"]'));
+            var upload = document.getElementById('materi_upload');
+            var workspace = document.getElementById('materi_workspace_id');
+            if (materiSourceValue() === 'workspace') {
+                return [workspace, checked, upload].concat(radios);
+            }
+            return [upload, checked, workspace].concat(radios);
+        }
+
+        function targetFor(kind) {
+            if (kind === 'jenis') return firstUsableTarget([document.getElementById('jenis')]);
+            if (kind === 'jadwal') return firstUsableTarget([document.getElementById('tanggal'), document.getElementById('waktu'), document.getElementById('lokasi')]);
+            if (kind === 'undangan') return firstUsableTarget([document.getElementById('undangan'), form.querySelector('[data-upload-pick="undangan"]')]);
+            if (kind === 'materi') {
+                var checked = form.querySelector('input[name="materi_source"]:checked');
+                var radios = Array.prototype.slice.call(form.querySelectorAll('input[name="materi_source"]'));
+                if (materiSourceValue() === 'workspace') {
+                    return firstUsableTarget([document.getElementById('materi_workspace_id'), checked].concat(radios));
+                }
+                return firstUsableTarget([checked, document.getElementById('materi_upload')].concat(radios));
+            }
+            if (kind === 'tambahan') return firstUsableTarget([document.getElementById('dokumen_tambahan'), form.querySelector('[data-multi-drop]')]);
+            if (kind === 'catatan') return firstUsableTarget([document.getElementById('catatan_keterangan')]);
+            return null;
+        }
+
+        function resolveErrorTarget(id) {
+            if (id === 'materi_upload' || id === 'materi_workspace_id') {
+                return firstUsableTarget(materiTargets());
+            }
+            var candidates = [document.getElementById(id)];
+            if (id === 'tautan-list') {
+                candidates = candidates.concat(Array.prototype.slice.call(form.querySelectorAll('#tautan-list input[name="tautan[]"]')));
+            } else if (id === 'dokumen_tambahan') {
+                candidates.push(form.querySelector('[data-multi-drop]'));
+            } else if (id === 'undangan-kepada') {
+                candidates = candidates.concat(Array.prototype.slice.call(form.querySelectorAll('input[name="undangan_kepada[]"]')));
+            }
+            return firstUsableTarget(candidates);
+        }
+
+        function focusElement(el, smooth) {
             if (!el) return;
+            if (!el.hasAttribute('tabindex') && !/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(el.tagName)) {
+                el.setAttribute('tabindex', '-1');
+            }
             try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
             if (typeof el.scrollIntoView === 'function') {
                 var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+                el.scrollIntoView({ behavior: (smooth && !reduce) ? 'smooth' : 'auto', block: 'center' });
             }
+        }
+
+        function focusTarget(kind) {
+            focusElement(targetFor(kind), true);
         }
 
         function openSheet(trigger) {
             if (!dialog) return;
             lastTrigger = trigger || openBtn || document.activeElement;
+            pendingAfterClose = null;
             suppressRestoreFocus = false;
             if (typeof dialog.showModal === 'function') {
                 if (!dialog.open) dialog.showModal();
@@ -591,6 +690,24 @@
             }
         }
 
+        function afterSheetClosed(action) {
+            if (!dialog) {
+                action();
+                return;
+            }
+            pendingAfterClose = action;
+            suppressRestoreFocus = true;
+            closeSheet();
+            if (!dialog.open) {
+                setTimeout(function () {
+                    if (!pendingAfterClose) return;
+                    var run = pendingAfterClose;
+                    pendingAfterClose = null;
+                    run();
+                }, 30);
+            }
+        }
+
         if (openBtn) {
             openBtn.addEventListener('click', function (event) {
                 event.preventDefault();
@@ -601,6 +718,30 @@
         if (dialog) {
             dialog.addEventListener('click', function (event) {
                 if (!(event.target instanceof Element)) return;
+
+                var sheetSubmit = event.target.closest('[data-review-submit]');
+                if (sheetSubmit && dialog.contains(sheetSubmit)) {
+                    event.preventDefault();
+                    if (submitting || pendingAfterClose) return;
+                    var valid = form.checkValidity();
+                    var firstInvalid = valid ? null : form.querySelector(':invalid');
+                    afterSheetClosed(function () {
+                        if (valid) {
+                            if (submitting) return;
+                            if (typeof form.requestSubmit === 'function') {
+                                form.requestSubmit();
+                            } else {
+                                var submitEvent = new Event('submit', { bubbles: true, cancelable: true });
+                                if (form.dispatchEvent(submitEvent)) form.submit();
+                            }
+                        } else {
+                            try { form.reportValidity(); } catch (e) {}
+                            focusElement(firstInvalid, true);
+                        }
+                    });
+                    return;
+                }
+
                 if (event.target.closest('[data-review-close]')) {
                     event.preventDefault();
                     closeSheet();
@@ -614,11 +755,11 @@
             dialog.addEventListener('close', function () {
                 var trigger = lastTrigger;
                 lastTrigger = null;
-                if (pendingFocusKind) {
-                    var pendingKind = pendingFocusKind;
-                    pendingFocusKind = null;
+                if (pendingAfterClose) {
+                    var run = pendingAfterClose;
+                    pendingAfterClose = null;
                     suppressRestoreFocus = false;
-                    focusTarget(pendingKind);
+                    run();
                     return;
                 }
                 if (!suppressRestoreFocus && trigger && typeof trigger.focus === 'function') {
@@ -635,22 +776,8 @@
             if (jump) {
                 event.preventDefault();
                 var kind = jump.getAttribute('data-review-jump');
-                var inDialog = !!(dialog && jump.closest('[data-review-sheet]'));
-                if (inDialog) {
-                    pendingFocusKind = kind;
-                    suppressRestoreFocus = true;
-                    closeSheet();
-                    if (!dialog || !dialog.open) {
-                        // Fallback untuk browser tanpa event close native.
-                        setTimeout(function () {
-                            if (pendingFocusKind) {
-                                var fallbackKind = pendingFocusKind;
-                                pendingFocusKind = null;
-                                suppressRestoreFocus = false;
-                                focusTarget(fallbackKind);
-                            }
-                        }, 30);
-                    }
+                if (dialog && jump.closest('[data-review-sheet]')) {
+                    afterSheetClosed(function () { focusTarget(kind); });
                 } else {
                     focusTarget(kind);
                 }
@@ -661,16 +788,10 @@
             if (errorLink) {
                 event.preventDefault();
                 var href = errorLink.getAttribute('href') || '';
-                var id = href.charAt(0) === '#' ? href.slice(1) : '';
-                var target = id ? document.getElementById(id) : null;
+                var id = href.charAt(0) === '#' ? href.slice(1) : (errorLink.getAttribute('data-review-error-link') || '');
+                var target = resolveErrorTarget(id);
                 if (target) {
-                    if (!target.hasAttribute('tabindex') && !/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(target.tagName)) {
-                        target.setAttribute('tabindex', '-1');
-                    }
-                    try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
-                    if (typeof target.scrollIntoView === 'function') {
-                        target.scrollIntoView({ block: 'center' });
-                    }
+                    focusElement(target, false);
                 }
             }
         });
@@ -711,27 +832,134 @@
             });
         });
 
-        function bindUploadError(inputId) {
-            var input = document.getElementById(inputId);
-            var uploadRoot = document.querySelector('[data-upload="' + inputId + '"]');
-            if (!input || !uploadRoot) return;
-            var errorEl = uploadRoot.querySelector('p.text-status-danger:not([data-upload-error])');
-            if (!errorEl) return;
-            if (!errorEl.id) errorEl.id = inputId + '-error';
-            input.setAttribute('aria-invalid', 'true');
-            var describedBy = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
-            if (describedBy.indexOf(errorEl.id) === -1) describedBy.push(errorEl.id);
-            input.setAttribute('aria-describedby', describedBy.join(' '));
+        var materiUploadDescribedBase = null;
+        var materiWorkspaceDescribedBase = null;
+
+        function describedByTokens(el) {
+            if (!el) return [];
+            return (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
         }
 
+        function addDescribedBy(el, id) {
+            if (!el || !id) return;
+            var tokens = describedByTokens(el);
+            if (tokens.indexOf(id) === -1) tokens.push(id);
+            el.setAttribute('aria-describedby', tokens.join(' '));
+        }
+
+        function ensureErrorId(el, preferredId) {
+            if (!el) return '';
+            if (el.id) return el.id;
+            var base = preferredId || 'field-error';
+            var id = base;
+            var suffix = 2;
+            while (document.getElementById(id)) {
+                id = base + '-' + suffix++;
+            }
+            el.id = id;
+            return id;
+        }
+
+        function bindUploadError(inputId, preferredId) {
+            var input = document.getElementById(inputId);
+            var uploadRoot = document.querySelector('[data-upload="' + inputId + '"]');
+            if (!input || !uploadRoot) return null;
+            var errorEl = uploadRoot.querySelector('p.text-status-danger:not([data-upload-error])');
+            if (!errorEl) return null;
+            var errorId = ensureErrorId(errorEl, preferredId || (inputId + '-error'));
+            input.setAttribute('aria-invalid', 'true');
+            if (inputId !== 'materi_upload') addDescribedBy(input, errorId);
+            return errorEl;
+        }
+
+        function bindGroupErrors() {
+            var multiRoot = document.querySelector('[data-multi-upload="dokumen_tambahan"]');
+            var multiInput = document.getElementById('dokumen_tambahan');
+            if (multiRoot && multiInput) {
+                var multiErrors = Array.prototype.filter.call(multiRoot.querySelectorAll('p.text-status-danger'), function (p) {
+                    return !p.hasAttribute('data-multi-error');
+                });
+                var multiIds = multiErrors.map(function (p, index) {
+                    return ensureErrorId(p, index === 0 ? 'dokumen_tambahan-error' : 'dokumen_tambahan-files-error');
+                });
+                if (multiIds.length) {
+                    multiInput.setAttribute('aria-invalid', 'true');
+                    multiIds.forEach(function (id) { addDescribedBy(multiInput, id); });
+                }
+            }
+
+            var tautanList = document.getElementById('tautan-list');
+            if (tautanList) {
+                var tautanErrors = Array.prototype.slice.call(tautanList.querySelectorAll('p.text-status-danger'));
+                var errorKeys = (tautanList.getAttribute('data-review-error-keys') || '').split(/\s+/).filter(Boolean);
+                var tautanIds = tautanErrors.map(function (p, index) {
+                    var key = errorKeys[index] || '';
+                    var preferred = key === 'tautan.*'
+                        ? 'tautan-items-error'
+                        : (key === 'tautan' ? 'tautan-error' : (index === 0 ? 'tautan-error' : 'tautan-error-' + (index + 1)));
+                    return ensureErrorId(p, preferred);
+                });
+                if (tautanIds.length) {
+                    tautanList.setAttribute('aria-invalid', 'true');
+                    tautanIds.forEach(function (id) { addDescribedBy(tautanList, id); });
+                }
+            }
+        }
+
+        function syncMateriErrorAria() {
+            var isWorkspace = materiSourceValue() === 'workspace';
+            var upload = document.getElementById('materi_upload');
+            var workspace = document.getElementById('materi_workspace_id');
+            var uploadRoot = document.querySelector('[data-upload="materi_upload"]');
+            var componentError = uploadRoot ? uploadRoot.querySelector('p.text-status-danger:not([data-upload-error])') : null;
+            var outerError = document.getElementById('materi_upload-error');
+
+            if (upload) {
+                var uploadTokens = (materiUploadDescribedBase || []).slice();
+                if (!isWorkspace && componentError) {
+                    var componentId = ensureErrorId(componentError, 'materi_upload-component-error');
+                    if (uploadTokens.indexOf(componentId) === -1) uploadTokens.push(componentId);
+                }
+                if (uploadTokens.length) upload.setAttribute('aria-describedby', uploadTokens.join(' '));
+                else upload.removeAttribute('aria-describedby');
+            }
+
+            if (workspace) {
+                var workspaceTokens = (materiWorkspaceDescribedBase || []).slice();
+                if (isWorkspace && outerError) {
+                    var outerId = ensureErrorId(outerError, 'materi_upload-error');
+                    if (workspaceTokens.indexOf(outerId) === -1) workspaceTokens.push(outerId);
+                }
+                if (workspaceTokens.length) workspace.setAttribute('aria-describedby', workspaceTokens.join(' '));
+                else workspace.removeAttribute('aria-describedby');
+            }
+        }
+
+        window.seminarReviewSyncErrorState = syncMateriErrorAria;
+
         function init() {
+            bindUploadError('undangan');
+            bindUploadError('materi_upload', 'materi_upload-component-error');
+            bindGroupErrors();
+
+            var uploadInput = document.getElementById('materi_upload');
+            var uploadRoot = document.querySelector('[data-upload="materi_upload"]');
+            var componentError = uploadRoot ? uploadRoot.querySelector('p.text-status-danger:not([data-upload-error])') : null;
+            var workspaceSelect = document.getElementById('materi_workspace_id');
+            var componentErrorId = componentError ? ensureErrorId(componentError, 'materi_upload-component-error') : '';
+            materiUploadDescribedBase = describedByTokens(uploadInput).filter(function (token) {
+                return token !== 'materi_upload-error' && token !== componentErrorId;
+            });
+            materiWorkspaceDescribedBase = describedByTokens(workspaceSelect).filter(function (token) {
+                return token !== 'materi_upload-error';
+            });
+            syncMateriErrorAria();
+
             var checkedSource = form.querySelector('input[name="materi_source"]:checked');
             if (checkedSource && typeof window.toggleMateriSource === 'function') {
                 window.toggleMateriSource(checkedSource.value);
             }
             refresh();
-            bindUploadError('undangan');
-            bindUploadError('materi_upload');
 
             var errorsBox = root.querySelector('[data-review-errors]');
             if (errorsBox) {

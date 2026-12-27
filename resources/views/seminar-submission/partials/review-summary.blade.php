@@ -43,6 +43,7 @@
     }
 
     $oldMateriSource = old('materi_source', 'upload');
+    $materiJumpTarget = $oldMateriSource === 'workspace' ? 'materi_workspace_id' : 'materi_upload';
     $materiSummary = 'Belum dipilih';
     if ($oldMateriSource === 'workspace' && filled(old('materi_workspace_id'))) {
         $selectedWorkspace = $workspaceFiles->firstWhere('id', (int) old('materi_workspace_id'));
@@ -130,7 +131,7 @@
         <div class="seminar-review-row">
             <dt>Dokumen Materi</dt>
             <dd data-review-value="materi">{{ $materiSummary }}</dd>
-            <a href="#materi_upload" class="seminar-review-jump" data-review-jump="materi">Ubah<span class="sr-only"> Dokumen Materi</span></a>
+            <a href="#{{ $materiJumpTarget }}" class="seminar-review-jump" data-review-jump="materi">Ubah<span class="sr-only"> Dokumen Materi</span></a>
         </div>
         <div class="seminar-review-row">
             <dt>Dokumen Tambahan</dt>

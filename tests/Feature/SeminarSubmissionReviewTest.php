@@ -7,6 +7,7 @@ use App\Models\MahasiswaTa;
 use App\Models\SeminarSubmission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -83,6 +84,8 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('Info Mahasiswa')
             ->assertSee('Kirim Pengajuan')
             ->assertSee('Batal')
+            ->assertSee('id="seminar-review-sheet" data-review-sheet', false)
+            ->assertSee('form="seminar-form"', false)
             ->assertDontSee('Diteruskan kepada')
             // field existing dengan name/id yang sama
             ->assertSee('name="jenis" id="jenis"', false)
@@ -114,6 +117,7 @@ class SeminarSubmissionReviewTest extends TestCase
                     'lokasi' => 'Gedung A, Ruang Sidang 2',
                     'catatan_keterangan' => 'Mohon disiapkan proyektor.',
                     'undangan_kepada' => ['pembimbing_1'],
+                    'tautan' => ['https://example.com/data'],
                 ],
             ])
             ->get(route('seminar-submission.create', $this->ta));
@@ -130,7 +134,8 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('09.00 WIB')
             ->assertSee('Gedung A, Ruang Sidang 2')
             ->assertSee('Mohon disiapkan proyektor')
-            ->assertSee('1 penerima');
+            ->assertSee('1 penerima')
+            ->assertSee('0 file · 1 tautan');
     }
 
     public function test_post_kosong_ditolak_dan_halaman_error_menampilkan_ringkasan_error(): void
@@ -174,5 +179,76 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('data-tautan-list', false)
             ->assertSee('Catatan Penting')
             ->assertSee('Bawa hardcopy saat jadwal seminar.');
+    }
+
+    private function payloadValidDasar(): array
+    {
+        return [
+            'tanggal' => now()->addWeek()->toDateString(),
+            'waktu' => '09:00',
+            'undangan' => UploadedFile::fake()->create('undangan.pdf', 100, 'application/pdf'),
+            'undangan_kepada' => ['pembimbing_1'],
+            'materi_upload' => UploadedFile::fake()->create('materi.pdf', 100, 'application/pdf'),
+        ];
+    }
+
+    public function test_error_materi_upload_mode_workspace_mengarah_ke_kontrol_workspace_dan_id_unik(): void
+    {
+        $url = route('seminar-submission.create', $this->ta);
+        $payload = $this->payloadValidDasar();
+        unset($payload['materi_upload']);
+        $payload['materi_source'] = 'workspace';
+        $payload['materi_workspace_id'] = '';
+
+        $response = $this->actingAs($this->mhs)->from($url)
+            ->post(route('seminar-submission.store', $this->ta), $payload);
+
+        $response->assertRedirect($url);
+        $response->assertSessionHasErrors('materi_upload');
+
+        $page = $this->actingAs($this->mhs)->get($url);
+
+        $page->assertOk()
+            ->assertSee('data-review-error-link="materi_workspace_id"', false)
+            ->assertSee('href="#materi_workspace_id" data-review-error-link="materi_workspace_id"', false)
+            ->assertSee('href="#materi_workspace_id" class="seminar-review-jump" data-review-jump="materi"', false)
+            ->assertSee('id="materi_upload-error"', false)
+            ->assertSee('materi_upload-component-error', false);
+
+        $html = $page->getContent();
+        $this->assertSame(1, substr_count($html, 'id="materi_upload-error"'));
+        $this->assertMatchesRegularExpression(
+            '/<select name="materi_workspace_id" id="materi_workspace_id" class="form-control"(?![^>]*\bdisabled\b)[^>]*>/',
+            $html
+        );
+    }
+
+    public function test_error_dokumen_tambahan_dan_tautan_mengaitkan_aria_dan_id_unik(): void
+    {
+        $url = route('seminar-submission.create', $this->ta);
+        $payload = $this->payloadValidDasar();
+        $payload['dokumen_tambahan'] = [
+            UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'),
+            UploadedFile::fake()->create('b.pdf', 10, 'application/pdf'),
+            UploadedFile::fake()->create('c.pdf', 10, 'application/pdf'),
+            UploadedFile::fake()->create('d.pdf', 10, 'application/pdf'),
+        ];
+        $payload['tautan'] = ['bukan-url'];
+
+        $response = $this->actingAs($this->mhs)->from($url)
+            ->post(route('seminar-submission.store', $this->ta), $payload);
+
+        $response->assertRedirect($url);
+        $response->assertSessionHasErrors(['dokumen_tambahan', 'tautan.0']);
+
+        $page = $this->actingAs($this->mhs)->get($url);
+
+        $page->assertOk()
+            ->assertSee('aria-invalid="true" aria-describedby="tautan-items-error" data-review-error-keys="tautan.*"', false)
+            ->assertSee('tautan-items-error', false)
+            ->assertSee('dokumen_tambahan-error', false)
+            ->assertSee('dokumen_tambahan-files-error', false)
+            ->assertSee('value="bukan-url"', false)
+            ->assertSee('0 file · 1 tautan');
     }
 }
