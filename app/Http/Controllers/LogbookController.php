@@ -3104,6 +3104,9 @@ class LogbookController extends Controller
                     if ((int) ($fresh->operation_actor_id ?? 0) === $userId
                         && is_string($fresh->operation_id) && hash_equals($fresh->operation_id, $opId)
                         && $this->lbOperationMatches($fresh, $fp)) {
+                        if ($this->lbSubmitContentDiffers($request, $fresh)) {
+                            $this->lbAlreadySubmittedConflict($request, $fresh);
+                        }
                         $reused = true;
 
                         return $fresh;
@@ -3282,6 +3285,93 @@ class LogbookController extends Controller
         }
 
         return $fields;
+    }
+
+    private function lbAlreadySubmittedConflict(Request $request, LogbookEntry $entry): never
+    {
+        $message = ($entry->jenis === LogbookEntry::JENIS_REVISI ? 'Revisi ini' : 'Logbook ini')
+            .' sudah terkirim. Perubahan terakhir Anda tidak ikut tersimpan.';
+
+        if ($request->expectsJson()) {
+            throw new HttpResponseException(response()->json([
+                'code' => 'already_submitted',
+                'message' => $message,
+                'show_url' => route('logbook.show', $entry, false),
+            ], 409));
+        }
+
+        throw new HttpResponseException(back()->with('error', $message));
+    }
+
+    private function lbSubmitContentDiffers(Request $request, LogbookEntry $entry): bool
+    {
+        $isLogbook = $entry->jenis === LogbookEntry::JENIS_LOGBOOK;
+        $isRevisi = $entry->jenis === LogbookEntry::JENIS_REVISI;
+        $sent = [];
+
+        if ($isLogbook || $isRevisi) {
+            if ($request->exists('progres_kendala')) {
+                $sent['progres_kendala'] = $this->lbNormalizeSubmitText($request->input('progres_kendala'));
+            }
+            if ($request->exists('addressed_dosen_id') && filled($request->input('addressed_dosen_id'))) {
+                $rawRecipient = $request->input('addressed_dosen_id');
+                $sent['dosen_id'] = is_numeric($rawRecipient) ? (int) $rawRecipient : $rawRecipient;
+            }
+        }
+
+        if ($isLogbook) {
+            if ($request->exists('topik')) {
+                $sent['topik'] = $this->lbNormalizeSubmitText($request->input('topik'));
+            }
+            if ($request->exists('tanggal_bimbingan')) {
+                $sent['tanggal_bimbingan'] = $this->lbNormalizeSubmitDate($request->input('tanggal_bimbingan'));
+            }
+        } elseif ($isRevisi && $request->exists('tanggal_pengiriman')) {
+            $sent['tanggal_pengiriman'] = $this->lbNormalizeSubmitDate($request->input('tanggal_pengiriman'));
+        }
+
+        foreach ($sent as $column => $value) {
+            $stored = match ($column) {
+                'progres_kendala', 'topik' => $this->lbNormalizeSubmitText($entry->getAttribute($column)),
+                'tanggal_bimbingan', 'tanggal_pengiriman' => $this->lbNormalizeSubmitDate($entry->getAttribute($column)),
+                'dosen_id' => $entry->getAttribute('dosen_id') === null ? null : (int) $entry->getAttribute('dosen_id'),
+                default => $entry->getAttribute($column),
+            };
+            if ($value !== $stored) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function lbNormalizeSubmitText(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $text = trim(is_scalar($value) ? (string) $value : '');
+
+        return $text === '' ? null : $text;
+    }
+
+    private function lbNormalizeSubmitDate(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+        $text = trim(is_scalar($value) ? (string) $value : '');
+        if ($text === '') {
+            return null;
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($text)->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return $text;
+        }
     }
 
     // ------------------------------------------------------------ annotations

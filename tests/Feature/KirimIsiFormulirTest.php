@@ -407,12 +407,13 @@ class KirimIsiFormulirTest extends TestCase
     {
         $draft = $this->makeLogbookDraft();
         $versions = $this->versions($draft);
+        $tanggal = now()->subDay()->toDateString();
 
         $first = $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft->id), array_merge($versions, [
             'operation_id' => 'kirim-formulir-replay-1',
             'progres_kendala' => 'Pesan pertama.',
             'topik' => 'Topik Pertama',
-            'tanggal_bimbingan' => now()->subDay()->toDateString(),
+            'tanggal_bimbingan' => $tanggal,
             'addressed_dosen_id' => $this->penguji->id,
         ]))->assertOk();
 
@@ -427,7 +428,9 @@ class KirimIsiFormulirTest extends TestCase
             'topik' => 'Topik Kedua Berbeda',
             'tanggal_bimbingan' => now()->subDays(3)->toDateString(),
             'addressed_dosen_id' => $this->dosen2->id,
-        ]))->assertOk()->assertJsonPath('reused', true);
+        ]))->assertStatus(409)
+            ->assertJsonPath('code', 'already_submitted')
+            ->assertJsonPath('show_url', route('logbook.show', $draft->id, false));
 
         $afterReplay = $draft->fresh();
         $this->assertSame($saved->progres_kendala, $afterReplay->progres_kendala);
@@ -435,7 +438,15 @@ class KirimIsiFormulirTest extends TestCase
         $this->assertSame($saved->tanggal_bimbingan?->format('Y-m-d'), $afterReplay->tanggal_bimbingan?->format('Y-m-d'));
         $this->assertSame((int) $saved->dosen_id, (int) $afterReplay->dosen_id);
         $this->assertSame((int) $saved->content_version, (int) $afterReplay->content_version);
-        $this->assertSame((int) $first->json('content_version'), (int) $second->json('content_version'));
+
+        $third = $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft->id), array_merge($versions, [
+            'operation_id' => 'kirim-formulir-replay-1',
+            'progres_kendala' => 'Pesan pertama.',
+            'topik' => 'Topik Pertama',
+            'tanggal_bimbingan' => $tanggal,
+            'addressed_dosen_id' => $this->penguji->id,
+        ]))->assertOk()->assertJsonPath('reused', true);
+        $this->assertSame((int) $first->json('content_version'), (int) $third->json('content_version'));
     }
 
     public function test_topik_pada_revisi_diabaikan_dan_tidak_disimpan(): void
