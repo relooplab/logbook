@@ -2577,29 +2577,33 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [requestPanelTab, selectAnnotation]);
 
   // Anchor anotasi lama (#highlight-{commentId}) membuka kartu/catatan terkait.
-  const applyLocationAnchor = useCallback((force = false) => {
-    if (typeof window === 'undefined') return false;
+  const resolveLocationAnchor = useCallback(() => {
+    if (typeof window === 'undefined') return null;
     const match = String(window.location.hash || '').match(HIGHLIGHT_HASH);
-    if (!match) return false;
+    if (!match) return null;
     let raw = match[1];
     try { raw = decodeURIComponent(raw); } catch (e) { /* pakai nilai mentah */ }
-    if (!raw) return false;
-    if (!force && anchorHashRef.current === raw) return true;
+    if (!raw) return null;
     const card = threadForAnnotation(threadsRef.current || threads, raw, pointsRef.current || points);
-    if (card) {
-      anchorHashRef.current = raw;
-      openThreadFromPdf(card);
-      return true;
-    }
+    if (card) return { raw, card, annotation: null };
     const annotation = (annotationsRef.current || annotations)
       .find((item) => item && String(item.id) === String(raw));
-    if (annotation) {
-      anchorHashRef.current = raw;
-      openAnnotationFromPdf(annotation);
+    if (annotation) return { raw, card: null, annotation };
+    return null;
+  }, [threads, points, annotations]);
+
+  const applyLocationAnchor = useCallback((force = false) => {
+    const found = resolveLocationAnchor();
+    if (!found) return false;
+    if (!force && anchorHashRef.current === found.raw) return true;
+    anchorHashRef.current = found.raw;
+    if (found.card) {
+      openThreadFromPdf(found.card);
       return true;
     }
-    return false;
-  }, [threads, points, annotations, openThreadFromPdf, openAnnotationFromPdf]);
+    openAnnotationFromPdf(found.annotation);
+    return true;
+  }, [resolveLocationAnchor, openThreadFromPdf, openAnnotationFromPdf]);
 
   useEffect(() => {
     if (!roomOpen) return undefined;
@@ -2964,6 +2968,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   });
   useEffect(() => {
     if (!rememberKey || activeKey != null) return;
+    // Anchor #highlight-... yang valid selalu menang atas kartu terakhir.
+    if (anchorHashRef.current || resolveLocationAnchor()) return;
     let raw = null;
     try { raw = window.localStorage.getItem(rememberKey); } catch (e) { raw = null; }
     if (raw == null) return;
@@ -2972,7 +2978,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       selectedThreadAnswerRef.current = { key: restored, answer: null };
       setActiveKey(restored);
     }
-  }, [rememberKey, threads, points, activeKey]);
+  }, [rememberKey, threads, points, activeKey, resolveLocationAnchor]);
   useEffect(() => {
     if (!rememberKey || activeKey == null) return;
     if (!threads.some((t) => t && t.key === activeKey)) return;
@@ -3975,12 +3981,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
     spreadDisabled: comparePaneVisible,
     spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
   });
-  if (urls.catatanPdf) {
+  if (urls.catatanViewer) {
     menuItems.push({
       key: 'catatan-pdf',
       tool: 'open-catatan-pdf',
-      href: urls.catatanPdf,
-      target: '_blank',
+      href: urls.catatanViewer,
       label: 'Berkas catatan',
     });
   }

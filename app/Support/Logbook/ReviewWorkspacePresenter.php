@@ -41,6 +41,13 @@ class ReviewWorkspacePresenter
         $catatanPdfUrl = filled($entry->catatan_perbaikan_path)
             ? route('logbook.catatan-pdf', $entryId)
             : null;
+        $catatanViewerParams = ['logbook' => $entryId, 'file' => 'catatan'];
+        if ($isQuick || ! empty($options['quickReviewContext'])) {
+            $catatanViewerParams['quick_review'] = 1;
+        }
+        $catatanViewerUrl = filled($entry->catatan_perbaikan_path)
+            ? route('logbook.pdf-viewer', $catatanViewerParams)
+            : null;
 
         $urls = [
             'reviewData' => route('logbook.review-data', $entryId),
@@ -66,6 +73,7 @@ class ReviewWorkspacePresenter
             'show' => route('logbook.show', $entryId),
             'quickReview' => route('quick-review.index'),
             'catatanPdf' => $catatanPdfUrl,
+            'catatanViewer' => $catatanViewerUrl,
         ];
         if (! empty($options['legacyViewerKeys'])) {
             // Nama kunci lama viewer dipertahankan untuk pemanggil/tes viewer.

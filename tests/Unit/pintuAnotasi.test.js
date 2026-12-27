@@ -40,3 +40,16 @@ test('viewer lama tetap memakai PdfViewerApp untuk non-reviewer/non-PDF dan meng
   assert.match(viewer, /activeType/);
   assert.match(viewer, /window\.PDF_VIEWER_DATA/);
 });
+
+test('menu Berkas catatan membuka viewer lama mode catatan, bukan berkas mentah', () => {
+  assert.match(review, /urls\.catatanViewer/);
+  assert.match(review, /href: urls\.catatanViewer/);
+  assert.match(review, /label: 'Berkas catatan'/);
+  assert.doesNotMatch(review, /href: urls\.catatanPdf/);
+});
+
+test('anchor highlight menang atas pemulihan kartu terakhir dari localStorage', () => {
+  assert.match(review, /resolveLocationAnchor/);
+  assert.match(review, /anchorHashRef\.current \|\| resolveLocationAnchor\(\)/);
+  assert.match(review, /if \(!rememberKey \|\| activeKey != null\) return;/);
+});

@@ -316,15 +316,85 @@ class PintuAnotasiDosenTest extends TestCase
         ]);
         Storage::disk('local')->put('lampiran/catatan.pdf', "%PDF-1.4\n% catatan\n");
 
-        $html = $this->actingAs($this->dosen)
-            ->get(route('logbook.pdf-viewer', ['logbook' => $entry, 'file' => 'catatan']))
+        $showHtml = $this->actingAs($this->dosen)
+            ->get(route('logbook.show', $entry))
             ->assertOk()
             ->getContent();
-        $config = $this->configFromHtml($html);
+        $show = $this->configFromHtml($showHtml);
+        $this->assertSame(route('logbook.catatan-pdf', $entry), $show['urls']['catatanPdf'] ?? null);
+        $this->assertSame(
+            route('logbook.pdf-viewer', ['logbook' => $entry, 'file' => 'catatan']),
+            $show['urls']['catatanViewer'] ?? null,
+            'Menu Berkas catatan membuka viewer lama dalam mode catatan.'
+        );
+
+        $config = app(\App\Support\Logbook\ReviewWorkspacePresenter::class)->config(
+            $entry,
+            $this->dosen,
+            'detail',
+            [],
+            ['legacyViewerKeys' => true, 'requestedFile' => 'catatan'],
+        );
 
         $this->assertSame(route('logbook.catatan-pdf', $entry), $config['urls']['catatanPdf'] ?? null);
         $this->assertSame('catatan', $config['requestedFile'] ?? null);
         $this->assertArrayHasKey('feedbackSourcesUrl', $config['urls']);
         $this->assertArrayHasKey('feedbackDraftUrl', $config['urls']);
+    }
+
+    public function test_viewer_file_catatan_memakai_viewer_lama_dan_membawa_anotasinya(): void
+    {
+        $catatanPath = 'lampiran/catatan-'.uniqid().'.pdf';
+        Storage::disk('local')->put($catatanPath, "%PDF-1.4\n% catatan\n");
+        $entry = $this->makeEntry([
+            'catatan_perbaikan_path' => $catatanPath,
+            'catatan_original_name' => 'catatan.pdf',
+        ]);
+        $comment = $entry->comments()->create([
+            'user_id' => $this->dosen->id,
+            'file_type' => PdfComment::FILE_TYPE_CATATAN,
+            'page_number' => 1,
+            'pos_x' => 0.15,
+            'pos_y' => 0.2,
+            'x2' => 0.55,
+            'y2' => 0.26,
+            'comment' => 'Catatan perbaikan pada berkas catatan.',
+            'resolution_status' => PdfComment::STATUS_OPEN,
+            'is_resolved' => false,
+        ]);
+
+        $html = $this->actingAs($this->dosen)
+            ->get(route('logbook.pdf-viewer', ['logbook' => $entry, 'file' => 'catatan']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('id="pdf-viewer-root"', $html);
+        $this->assertStringNotContainsString('review-workspace-root', $html);
+        $this->assertStringNotContainsString('review-workspace-config', $html);
+        $this->assertStringContainsString('hasCatatan: true', $html);
+        $this->assertStringContainsString(str_replace('/', '\/', route('logbook.catatan-pdf', $entry)), $html);
+        $this->assertStringContainsString(str_replace('/', '\/', route('logbook.pdf.comments', $entry)), $html);
+        $this->assertStringContainsString('storeUrl:', $html);
+        $this->assertSame($entry->status, $entry->fresh()->status, 'Membuka viewer catatan tidak mengubah status.');
+        $this->assertSame($comment->id, (int) $entry->comments()->where('file_type', PdfComment::FILE_TYPE_CATATAN)->first()->id);
+
+        // Permintaan yang sama dari mahasiswa/non-reviewer tetap viewer lama tanpa data reviewer.
+        $mhsHtml = $this->actingAs($this->mhs)
+            ->get(route('logbook.pdf-viewer', ['logbook' => $entry, 'file' => 'catatan']))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('id="pdf-viewer-root"', $mhsHtml);
+        $this->assertStringContainsString('canReview: false', $mhsHtml);
+        $this->assertStringNotContainsString('review-workspace-root', $mhsHtml);
+        $this->assertStringNotContainsString('review-workspace-config', $mhsHtml);
+
+        // Tanpa berkas catatan, parameter file=catatan tidak membajak pintu utama ruang terpadu.
+        $plain = $this->makeEntry();
+        $plainHtml = $this->actingAs($this->dosen)
+            ->get(route('logbook.pdf-viewer', ['logbook' => $plain, 'file' => 'catatan']))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('id="review-workspace-root"', $plainHtml);
+        $this->assertStringNotContainsString('id="pdf-viewer-root"', $plainHtml);
     }
 }

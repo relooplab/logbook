@@ -1674,6 +1674,12 @@ class LogbookController extends Controller
         if ($name !== '' && ! str_ends_with(strtolower($name), '.pdf')) {
             return false;
         }
+        // Berkas catatan perbaikan tetap memakai viewer lama (PdfViewerApp)
+        // agar anotasi catatan dapat dibaca, ditandai, dan dibalas seperti
+        // sebelumnya. Pintu utama tanpa file=catatan tetap ruang terpadu.
+        if ($request->query('file') === 'catatan' && filled($logbook->catatan_perbaikan_path)) {
+            return false;
+        }
 
         return true;
     }
@@ -1736,6 +1742,7 @@ class LogbookController extends Controller
             'returnLabel' => $returnLabel,
             'wizard' => $wizard,
             'legacyViewerKeys' => $viewerEntry,
+            'quickReviewContext' => $request->boolean('quick_review') && $canReview,
             'requestedFile' => $request->query('file'),
         ];
     }
