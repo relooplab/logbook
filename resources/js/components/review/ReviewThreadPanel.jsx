@@ -10,10 +10,10 @@ import {
   draftAfterSuccess,
   draftFor,
   footerStatusText,
-  formatDateShort,
   formatSummary,
   groupKeyFor,
   groupThreads,
+  messageMeta,
   nextAssessableKey,
   nextButtonLabel,
   nextTarget,
@@ -22,6 +22,7 @@ import {
   otherDecisionLabel,
   progressFraction,
   requestAuthor,
+  statusPresentation,
 } from '../../review/threadsModel.js';
 
 function isElement(value) {
@@ -32,6 +33,18 @@ function initialOpenGroups(threads) {
   const list = Array.isArray(threads) ? threads : [];
   const allDone = list.length > 0 && list.every((t) => t && t.status === 'selesai');
   return { catatan: true, selesai: allDone };
+}
+
+function InitialBadge({ letter, tone }) {
+  return (
+    <span
+      className={`review-threads__avatar review-threads__avatar--${tone}`}
+      data-utas-inisial
+      aria-hidden="true"
+    >
+      {letter}
+    </span>
+  );
 }
 
 export default function ReviewThreadPanel({
@@ -665,6 +678,10 @@ export default function ReviewThreadPanel({
       ? thread.own_assessment.note
       : null;
     const requestPage = request?.page_number != null;
+    const status = statusPresentation(thread.status);
+    const requestMeta = request
+      ? messageMeta(request, { page: requestPage ? request.page_number : null })
+      : '';
 
     return (
       <article
@@ -674,12 +691,16 @@ export default function ReviewThreadPanel({
         aria-current={isActive ? 'true' : undefined}
         tabIndex={-1}
       >
-        {(otherLabel || tinjauNanti) && (
-          <div className="review-threads__meta">
-            {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
-            {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
-          </div>
-        )}
+        <div className="review-threads__meta">
+          <span
+            className={`review-threads__state review-threads__state--${status.tone}`}
+            data-utas-status
+          >
+            {status.label}
+          </span>
+          {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
+          {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
+        </div>
 
         {history.length > 0 && (
           <div className="review-threads__history">
@@ -694,43 +715,54 @@ export default function ReviewThreadPanel({
                 ? `Sembunyikan ${history.length} pesan sebelumnya`
                 : `Lihat ${history.length} pesan sebelumnya`}
             </button>
-            {historyVisible && history.map((item, index) => (
-              <div className="review-threads__history-item" key={`${key}-h-${index}`}>
-                <p className="review-threads__who">
-                  <b>{item.role === 'dosen' ? 'Dosen' : 'Mahasiswa'}</b>
-                  {item.at ? ` · ${formatDateShort(item.at)}` : ''}
-                </p>
-                <p className="review-threads__text">{item.text}</p>
-              </div>
-            ))}
+            {historyVisible && history.map((item, index) => {
+              const fromDosen = item.role === 'dosen';
+              const historyMeta = messageMeta(item, { page: item.page_number ?? null });
+              return (
+                <div className="review-threads__msg review-threads__history-item" key={`${key}-h-${index}`}>
+                  <InitialBadge letter={fromDosen ? 'D' : 'M'} tone={fromDosen ? 'dosen' : 'student'} />
+                  <div className="review-threads__msg-body">
+                    <div className="review-threads__msg-head">
+                      <p className="review-threads__who">
+                        <b>{fromDosen ? 'Dosen' : 'Mahasiswa'}</b>
+                      </p>
+                      {historyMeta ? <p className="review-threads__msg-meta">{historyMeta}</p> : null}
+                    </div>
+                    <p className="review-threads__text">{item.text}</p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
         {!isStudentNote && request ? (
-          <div className="review-threads__comment">
-            <div className="review-threads__comment-head">
-              <p className="review-threads__who">
-                <b>{requestAuthor(thread)}</b>
-                {request.at ? ` · ${formatDateShort(request.at)}` : ''}
-                {requestPage ? ` · Hal. ${request.page_number}` : ''}
-              </p>
-              {requestPage && (
-                <button
-                  type="button"
-                  className="review-threads__link"
-                  data-utas-lihat
-                  aria-label="Lihat di PDF: komentar dosen"
-                  disabled={Boolean(locked)}
-                  onClick={() => onSelect?.(thread)}
-                >
-                  Lihat di PDF
-                </button>
-              )}
+          <div className="review-threads__msg review-threads__comment">
+            <InitialBadge letter="D" tone="dosen" />
+            <div className="review-threads__msg-body">
+              <div className="review-threads__msg-head">
+                <p className="review-threads__who">
+                  <b>{requestAuthor(thread)}</b>
+                </p>
+                {requestMeta ? <p className="review-threads__msg-meta">{requestMeta}</p> : null}
+                {requestPage && (
+                  <button
+                    type="button"
+                    className="review-threads__link"
+                    data-utas-lihat
+                    aria-label="Lihat di PDF: komentar dosen"
+                    disabled={Boolean(locked)}
+                    onClick={() => onSelect?.(thread)}
+                  >
+                    Lihat di PDF
+                  </button>
+                )}
+              </div>
+              <p className="review-threads__text">{request.text}</p>
+              {request.instruction ? (
+                <p className="review-threads__instruction">Instruksi: {request.instruction}</p>
+              ) : null}
             </div>
-            <p className="review-threads__text">{request.text}</p>
-            {request.instruction ? (
-              <p className="review-threads__instruction">Instruksi: {request.instruction}</p>
-            ) : null}
           </div>
         ) : null}
 
@@ -743,43 +775,52 @@ export default function ReviewThreadPanel({
             const answerPdfLabel = answers.length > 1
               ? `Lihat di PDF: jawaban mahasiswa ${index + 1}`
               : 'Lihat di PDF: jawaban mahasiswa';
+            const answerMeta = messageMeta(answer, {
+              page: hasAnswerPage ? answer.page_number : null,
+              pageFallback: 'bukti tidak tersedia',
+            });
             return (
-              <div className="review-threads__answer" key={answerKey}>
-                <div className="review-threads__answer-head">
-                  <p className="review-threads__who review-threads__who--student">
-                    <b>{isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa'}</b>
-                    {answer.at ? ` · ${formatDateShort(answer.at)}` : ''}
-                    {hasAnswerPage ? ` · Hal. ${answer.page_number}` : ' · bukti tidak tersedia'}
-                  </p>
-                  {hasAnswerPage && (
-                    <button
-                      type="button"
-                      className="review-threads__link"
-                      data-utas-lihat
-                      aria-label={answerPdfLabel}
-                      disabled={Boolean(locked)}
-                      onClick={() => onSelect?.(thread, answer)}
-                    >
-                      Lihat di PDF
-                    </button>
-                  )}
+              <div className="review-threads__msg review-threads__answer" key={answerKey}>
+                <InitialBadge letter="M" tone="student" />
+                <div className="review-threads__msg-body">
+                  <div className="review-threads__msg-head">
+                    <p className="review-threads__who">
+                      <b>{isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa'}</b>
+                    </p>
+                    {answerMeta ? <p className="review-threads__msg-meta">{answerMeta}</p> : null}
+                    {hasAnswerPage && (
+                      <button
+                        type="button"
+                        className="review-threads__link"
+                        data-utas-lihat
+                        aria-label={answerPdfLabel}
+                        disabled={Boolean(locked)}
+                        onClick={() => onSelect?.(thread, answer)}
+                      >
+                        Lihat di PDF
+                      </button>
+                    )}
+                  </div>
+                  {answer.dosen_text ? (
+                    <p className="review-threads__quote">Menanggapi: {answer.dosen_text}</p>
+                  ) : null}
+                  <p className="review-threads__text">{answer.text}</p>
                 </div>
-                {answer.dosen_text ? (
-                  <p className="review-threads__quote">Menanggapi: {answer.dosen_text}</p>
-                ) : null}
-                <p className="review-threads__text">{answer.text}</p>
               </div>
             );
           })
         )}
 
         {savedNote && (
-          <div className="review-threads__saved">
-            <p className="review-threads__who">
-              <b>{thread.own_assessment?.decision === 'catatan' ? 'Catatan tersimpan' : 'Balasan tersimpan'}</b>
-              {thread.status === 'masuk_revisi' ? ' · masuk permintaan revisi' : ''}
-            </p>
-            <p className="review-threads__text">{savedNote}</p>
+          <div className="review-threads__msg review-threads__saved">
+            <InitialBadge letter="D" tone="dosen" />
+            <div className="review-threads__msg-body">
+              <p className="review-threads__who">
+                <b>{thread.own_assessment?.decision === 'catatan' ? 'Catatan tersimpan' : 'Balasan tersimpan'}</b>
+                {thread.status === 'masuk_revisi' ? ' · masuk permintaan revisi' : ''}
+              </p>
+              <p className="review-threads__text">{savedNote}</p>
+            </div>
           </div>
         )}
 
@@ -960,7 +1001,7 @@ export default function ReviewThreadPanel({
                   </button>
                 </h3>
               ) : (
-                <h3 className="review-threads__group-title">
+                <h3 className="review-threads__group-title review-threads__sr-only">
                   <span>{GROUP_LABELS[groupKey]}</span>
                   <span className="review-threads__count">{items.length}</span>
                 </h3>

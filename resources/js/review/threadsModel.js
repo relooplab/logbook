@@ -37,6 +37,44 @@ export function groupKeyFor(thread) {
   return STATUS_GROUP[thread.status] || 'perlu';
 }
 
+const GROUP_TONES = {
+  perlu: 'info',
+  revisi: 'pending',
+  catatan: 'neutral',
+  selesai: 'success',
+};
+
+/** Tulisan status (dari GROUP_LABELS) dan nada warna untuk lencana status kartu. */
+export function statusPresentation(status) {
+  const group = groupKeyFor({ status });
+  return {
+    label: GROUP_LABELS[group],
+    tone: GROUP_TONES[group] || 'info',
+  };
+}
+
+/** "Versi N" bila data versi tersedia dan sah; kosong bila tidak ada. */
+export function versionLabel(source) {
+  if (!source || typeof source !== 'object') return '';
+  const raw = source.version ?? source.file_version ?? source.source_file_version;
+  if (raw == null || raw === '') return '';
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) return '';
+  return `Versi ${value}`;
+}
+
+/** Keterangan redup pesan: versi (bila ada), tanggal, dan halaman/bukti. */
+export function messageMeta(source, { page = null, pageFallback = '' } = {}) {
+  const parts = [];
+  const version = versionLabel(source);
+  if (version) parts.push(version);
+  const date = formatDateShort(source?.at);
+  if (date) parts.push(date);
+  if (page != null) parts.push(`Hal. ${page}`);
+  else if (pageFallback) parts.push(pageFallback);
+  return parts.join(' · ');
+}
+
 /** Kelompokkan kartu tanpa mengubah urutan dari server di tiap grup. */
 export function groupThreads(threads) {
   const groups = { perlu: [], revisi: [], catatan: [], selesai: [] };
