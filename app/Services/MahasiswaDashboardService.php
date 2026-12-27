@@ -81,9 +81,35 @@ class MahasiswaDashboardService
     public function buildTimeline(?MahasiswaTa $ta, $entries): array
     {
         $items = [];
+        $recentEntries = $entries->take(8);
 
-        foreach ($entries->take(8) as $e) {
-            $label = $e->jenis === LogbookEntry::JENIS_REVISI ? 'Revisi' : 'Entri #'.$e->sesi_ke.' "'.($e->topik ?: 'Logbook').'"';
+        // Eager load induk revisi untuk 8 entri yang dipakai (hindari N+1).
+        if ($recentEntries instanceof \Illuminate\Database\Eloquent\Collection) {
+            $recentEntries->loadMissing('parentEntry');
+        } else {
+            $parentIds = collect($recentEntries)->pluck('parent_entry_id')->filter()->unique()->values();
+            $parents = $parentIds->isNotEmpty()
+                ? LogbookEntry::whereIn('id', $parentIds)->get()->keyBy('id')
+                : collect();
+            foreach ($recentEntries as $entry) {
+                if (! $entry->relationLoaded('parentEntry')) {
+                    $entry->setRelation('parentEntry', $entry->parent_entry_id ? $parents->get($entry->parent_entry_id) : null);
+                }
+            }
+        }
+
+        foreach ($recentEntries as $e) {
+            if ($e->jenis === LogbookEntry::JENIS_REVISI) {
+                $label = $e->shortTitle();
+                if ((int) ($e->revision_round ?? 0) > 0) {
+                    $label .= ' · putaran '.$e->revision_round;
+                }
+                if (! $e->parentEntry && filled($e->topik)) {
+                    $label .= ' "'.$e->topik.'"';
+                }
+            } else {
+                $label = 'Entri #'.$e->sesi_ke.' "'.($e->topik ?: 'Logbook').'"';
+            }
             $items[] = [
                 'date' => $e->created_at->translatedFormat('d M'),
                 'ts' => $e->created_at->timestamp,

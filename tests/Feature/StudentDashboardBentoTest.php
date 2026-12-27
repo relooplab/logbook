@@ -11,7 +11,9 @@ use App\Models\SeminarSubmission;
 use App\Models\StudyProgram;
 use App\Models\University;
 use App\Models\User;
+use App\Services\MahasiswaDashboardService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -310,5 +312,190 @@ class StudentDashboardBentoTest extends TestCase
         $this->assertStringContainsString('Perlu tindakan', $finished);
         $this->assertStringContainsString('Semua tahap selesai', $finished);
         $this->assertStringNotContainsString('Di luar langkah berikutnya', $finished);
+    }
+
+    public function test_heatmap_memakai_label_bulan_indonesia_bukan_nama_inggris(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-15 12:00:00', 'Asia/Jakarta'));
+        try {
+            $this->program();
+            $html = $this->dashboard();
+
+            foreach (['>Mei<', '>Agu<', '>Okt<', '>Des<'] as $label) {
+                $this->assertStringContainsString($label, $html);
+            }
+            foreach (['>May<', '>Aug<', '>Oct<', '>Dec<'] as $label) {
+                $this->assertStringNotContainsString($label, $html);
+            }
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_label_hari_heatmap_mengikuti_tanggal_sel_untuk_awal_minggu_senin(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-15 12:00:00', 'Asia/Jakarta'));
+        try {
+            $ta = $this->program();
+            $heatmap = app(MahasiswaDashboardService::class)->buildHeatmap($ta, collect());
+            $this->assertSame(1, Carbon::parse($heatmap[0][0]['date'])->dayOfWeekIso);
+
+            $rows = $this->heatmapRows(view('partials.heatmap', ['heatmap' => $heatmap])->render());
+            $this->assertCount(8, $rows);
+
+            $senDays = [];
+            for ($day = 0; $day < 7; $day++) {
+                $date = Carbon::parse($heatmap[0][$day]['date']);
+                $label = $rows[$day + 1]['label'];
+                $this->assertStringContainsString($date->translatedFormat('d M Y').':', $rows[$day + 1]['html']);
+                if ($date->dayOfWeekIso === 1) {
+                    $this->assertSame('Sen', $label);
+                    $senDays[] = $day;
+                } elseif ($date->dayOfWeekIso === 3) {
+                    $this->assertSame('Rab', $label);
+                } elseif ($date->dayOfWeekIso === 5) {
+                    $this->assertSame('Jum', $label);
+                } else {
+                    $this->assertSame('', $label);
+                }
+            }
+            $this->assertCount(1, $senDays);
+            $this->assertSame(0, $senDays[0]);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_label_hari_heatmap_tetap_benar_untuk_data_yang_dimulai_hari_minggu(): void
+    {
+        $start = Carbon::parse('2026-11-01'); // Minggu
+        $heatmap = [];
+        for ($w = 0; $w < 4; $w++) {
+            $week = [];
+            for ($d = 0; $d < 7; $d++) {
+                $week[] = [
+                    'date' => $start->copy()->addDays($w * 7 + $d)->toDateString(),
+                    'count' => 0,
+                ];
+            }
+            $heatmap[] = $week;
+        }
+
+        $rows = $this->heatmapRows(view('partials.heatmap', ['heatmap' => $heatmap])->render());
+        $this->assertCount(8, $rows);
+        $this->assertSame('', $rows[1]['label']); // Minggu
+        $this->assertSame('Sen', $rows[2]['label']);
+        $this->assertStringContainsString('02 Nov 2026:', $rows[2]['html']);
+        $this->assertSame('Rab', $rows[4]['label']);
+        $this->assertSame('Jum', $rows[6]['label']);
+    }
+
+    public function test_judul_kartu_statistik_kp_tanpa_pencapaian_dan_ta_tetap(): void
+    {
+        $this->program([
+            'jenis' => MahasiswaTa::JENIS_KP,
+            'fase' => 'pelaksanaan',
+            'judul_ta' => null,
+            'tempat_kp' => 'PDAM Tirtanadi',
+        ]);
+        $kpHtml = $this->dashboard(['program' => 'kp']);
+        $kpCard = Str::between($kpHtml, 'data-persist-open="dashboard-mahasiswa-statistik"', '</details>');
+        $this->assertStringContainsString('data-persist-open="dashboard-mahasiswa-statistik"', $kpHtml);
+        $this->assertMatchesRegularExpression('/Statistik\s*<\/h2>/', $kpCard);
+        $this->assertStringNotContainsString('Pencapaian', $kpCard);
+        $this->assertStringContainsString('lg:grid-cols-4', $kpCard);
+
+        $this->program();
+        $taHtml = $this->dashboard(['program' => 'ta']);
+        $taCard = Str::between($taHtml, 'data-persist-open="dashboard-mahasiswa-statistik"', '</details>');
+        $this->assertStringContainsString('Statistik &amp; Pencapaian', $taCard);
+        $this->assertStringContainsString('pencapaian terbuka', $taCard);
+    }
+
+    public function test_timeline_revisi_memakai_label_berbeda_tanpa_revisi_polos(): void
+    {
+        $ta = $this->program();
+        $parent = $this->entry($ta, ['sesi_ke' => 1, 'topik' => 'Topik induk']);
+        $r1 = $this->entry($ta, [
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'sesi_ke' => null,
+            'parent_entry_id' => $parent->id,
+            'revision_round' => 1,
+            'topik' => 'Putaran satu',
+        ]);
+        $r2 = $this->entry($ta, [
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'sesi_ke' => null,
+            'parent_entry_id' => $parent->id,
+            'revision_round' => 2,
+            'topik' => 'Putaran dua',
+        ]);
+        $orphan = $this->entry($ta, [
+            'jenis' => LogbookEntry::JENIS_REVISI,
+            'sesi_ke' => null,
+            'revision_round' => 0,
+            'topik' => 'Topik yatim',
+        ]);
+        $r1->forceFill(['created_at' => now()->subMinutes(2)])->save();
+        $r2->forceFill(['created_at' => now()->subMinute()])->save();
+        $orphan->forceFill(['created_at' => now()->subMinutes(3)])->save();
+
+        $service = app(MahasiswaDashboardService::class);
+        $entries = $ta->entries()->latest()->get();
+        $labels = collect($service->buildTimeline($ta, $entries))->pluck('label')->all();
+
+        $this->assertContains('Jawaban Sesi 1 · putaran 1', $labels);
+        $this->assertContains('Jawaban Sesi 1 · putaran 2', $labels);
+        $this->assertContains('Jawaban baru "Topik yatim"', $labels);
+        $this->assertNotContains('Revisi', $labels);
+
+        // Koleksi biasa (bukan Eloquent Collection) tetap aman.
+        $plainLabels = collect($service->buildTimeline($ta, collect($entries)))->pluck('label')->all();
+        $this->assertContains('Jawaban Sesi 1 · putaran 1', $plainLabels);
+        $this->assertContains('Jawaban Sesi 1 · putaran 2', $plainLabels);
+    }
+
+    public function test_sr_only_heatmap_memuat_total_dan_tanggal_terakhir(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-05 12:00:00', 'Asia/Jakarta'));
+        try {
+            $ta = $this->program();
+            $this->entry($ta, ['sesi_ke' => 1]);
+            $this->entry($ta, ['sesi_ke' => 2]);
+            $old = $this->entry($ta, ['sesi_ke' => 3]);
+            $old->forceFill(['created_at' => now()->subYears(2)])->save();
+
+            $html = $this->dashboard();
+
+            $this->assertStringContainsString('2 aktivitas dalam 12 bulan terakhir. Terakhir 05 Okt 2026.', $html);
+            $this->assertStringContainsString('title="05 Okt 2026: 2 aktivitas"', $html);
+            $this->assertStringContainsString('aria-hidden="true"', $html);
+            $this->assertStringContainsString('role="region"', $html);
+            $this->assertStringContainsString('aria-label="Grafik aktivitas 12 bulan"', $html);
+            $this->assertStringContainsString('dir="rtl"', $html);
+            $this->assertStringContainsString('dir="ltr"', $html);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /**
+     * @return array<int, array{label: string, html: string}>
+     */
+    private function heatmapRows(string $html): array
+    {
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="utf-8" ?><div>'.$html.'</div>');
+        $xpath = new \DOMXPath($dom);
+        $rows = [];
+        foreach ($xpath->query('//table/tr') as $tr) {
+            $cells = $xpath->query('./td', $tr);
+            $rows[] = [
+                'label' => trim($cells->item(0)?->textContent ?? ''),
+                'html' => $dom->saveHTML($tr),
+            ];
+        }
+
+        return $rows;
     }
 }
