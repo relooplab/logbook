@@ -1095,6 +1095,9 @@
             file_version: entry.file_version,
             operation_id: 'lb-revisi-submit-' + draftEntryId
         };
+        if (pesanInput) payload.progres_kendala = pesanInput.value;
+        if (tanggalEl) payload.tanggal_pengiriman = tanggalEl.value;
+        if (recipientSelect) payload.addressed_dosen_id = recipientSelect.value;
         fetch(@json($ws['viewer']['urls']['submit'] ?? ''), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value },
@@ -1103,8 +1106,10 @@
         }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, status: res.status, d: d }; }); })
           .then(function (out) {
               if (out.ok) { window.location.href = @json($ws['viewer']['urls']['show'] ?? route('logbook.index')); return; }
+              var msg = (out.d && out.d.message) || 'Gagal mengirim.';
+              if (out.d && out.d.errors) { var first = Object.values(out.d.errors)[0]; if (first && first[0]) msg = first[0]; }
               var hint = document.getElementById('kirim-hint');
-              if (hint) { hint.textContent = (out.d && out.d.message) || 'Gagal mengirim.'; hint.classList.remove('hidden'); }
+              if (hint) { hint.textContent = msg; hint.classList.remove('hidden'); }
               if (out.status === 409) window.dispatchEvent(new CustomEvent('lb-workspace-reload'));
           });
     });
