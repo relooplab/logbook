@@ -221,6 +221,18 @@ class SeminarSubmissionReviewTest extends TestCase
             '/<select name="materi_workspace_id" id="materi_workspace_id" class="form-control"(?![^>]*\bdisabled\b)[^>]*>/',
             $html
         );
+
+        $xp = $this->xpath($html);
+        $uploadError = $xp->query('//*[@id="materi_upload-error"]');
+        $this->assertSame(1, $uploadError->length);
+        $this->assertSame('p', $uploadError->item(0)->nodeName);
+
+        $workspaceSelect = $xp->query('//select[@id="materi_workspace_id"]');
+        $this->assertSame(1, $workspaceSelect->length);
+        $this->assertSame('true', $workspaceSelect->item(0)->getAttribute('aria-invalid'));
+        $workspaceDescribedBy = preg_split('/\s+/', trim($workspaceSelect->item(0)->getAttribute('aria-describedby')));
+        $this->assertContains('materi_upload-error', $workspaceDescribedBy);
+        $this->assertSame(1, $xp->query('//a[@data-review-error-link="materi_workspace_id" and @href="#materi_workspace_id"]')->length);
     }
 
     public function test_error_dokumen_tambahan_dan_tautan_mengaitkan_aria_dan_id_unik(): void
@@ -231,7 +243,7 @@ class SeminarSubmissionReviewTest extends TestCase
             UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'),
             UploadedFile::fake()->create('b.pdf', 10, 'application/pdf'),
             UploadedFile::fake()->create('c.pdf', 10, 'application/pdf'),
-            UploadedFile::fake()->create('d.pdf', 10, 'application/pdf'),
+            UploadedFile::fake()->create('d.exe', 10, 'application/x-msdownload'),
         ];
         $payload['tautan'] = ['bukan-url'];
 
@@ -239,7 +251,7 @@ class SeminarSubmissionReviewTest extends TestCase
             ->post(route('seminar-submission.store', $this->ta), $payload);
 
         $response->assertRedirect($url);
-        $response->assertSessionHasErrors(['dokumen_tambahan', 'tautan.0']);
+        $response->assertSessionHasErrors(['dokumen_tambahan', 'dokumen_tambahan.3', 'tautan.0']);
 
         $page = $this->actingAs($this->mhs)->get($url);
 
@@ -250,5 +262,36 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('dokumen_tambahan-files-error', false)
             ->assertSee('value="bukan-url"', false)
             ->assertSee('0 file · 1 tautan');
+
+        $xp = $this->xpath($page->getContent());
+        foreach (['dokumen_tambahan-error', 'dokumen_tambahan-files-error', 'tautan-items-error'] as $id) {
+            $errorNodes = $xp->query('//*[@id="'.$id.'"]');
+            $this->assertSame(1, $errorNodes->length, 'Elemen error #'.$id.' harus dirender tepat sekali.');
+            $this->assertSame('p', $errorNodes->item(0)->nodeName);
+        }
+
+        $multiInput = $xp->query('//input[@id="dokumen_tambahan"]');
+        $this->assertSame(1, $multiInput->length);
+        $this->assertSame('true', $multiInput->item(0)->getAttribute('aria-invalid'));
+        $multiDescribedBy = preg_split('/\s+/', trim($multiInput->item(0)->getAttribute('aria-describedby')));
+        $this->assertContains('dokumen_tambahan-error', $multiDescribedBy);
+        $this->assertContains('dokumen_tambahan-files-error', $multiDescribedBy);
+
+        $tautanList = $xp->query('//*[@id="tautan-list"]');
+        $this->assertSame(1, $tautanList->length);
+        $this->assertSame('true', $tautanList->item(0)->getAttribute('aria-invalid'));
+        $tautanDescribedBy = preg_split('/\s+/', trim($tautanList->item(0)->getAttribute('aria-describedby')));
+        $this->assertContains('tautan-items-error', $tautanDescribedBy);
+    }
+
+    private function xpath(string $html): \DOMXPath
+    {
+        $document = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return new \DOMXPath($document);
     }
 }

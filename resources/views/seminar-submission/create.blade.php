@@ -6,7 +6,16 @@
 @php
     $typesLabel = strtoupper(implode(', ', $allowedTypes));
     $fileHint = $typesLabel.' • Maks. '.$maxMb.' MB';
-    $materiErrorTarget = old('materi_source', 'upload') === 'workspace' ? 'materi_workspace_id' : 'materi_upload';
+    $materiSourceOld = old('materi_source', 'upload');
+    $materiErrorTarget = $materiSourceOld === 'workspace' ? 'materi_workspace_id' : 'materi_upload';
+    $workspaceHasError = $errors->has('materi_workspace_id') || ($materiSourceOld === 'workspace' && $errors->has('materi_upload'));
+    $workspaceErrorIds = [];
+    if ($errors->has('materi_workspace_id')) {
+        $workspaceErrorIds[] = 'materi_workspace_id-error';
+    }
+    if ($materiSourceOld === 'workspace' && $errors->has('materi_upload')) {
+        $workspaceErrorIds[] = 'materi_upload-error';
+    }
     $reviewErrorTargets = [
         'jenis' => 'jenis',
         'tanggal' => 'tanggal',
@@ -44,12 +53,12 @@
             aria-labelledby="seminar-review-errors-title">
             <h2 id="seminar-review-errors-title" class="seminar-review-errors-title">Periksa kembali pengajuan Anda</h2>
             <ul class="seminar-review-errors-list">
-                @foreach ($errors->getMessages() as $errorKey => $errorMessages)
+                @foreach ($errors->getMessages() as $validationKey => $validationMessages)
                     @php
-                        $baseErrorKey = explode('.', $errorKey)[0];
+                        $baseErrorKey = explode('.', $validationKey)[0];
                         $errorTargetId = $reviewErrorTargets[$baseErrorKey] ?? $baseErrorKey;
                     @endphp
-                    @foreach ($errorMessages as $errorMessage)
+                    @foreach ($validationMessages as $errorMessage)
                         <li>
                             <a href="#{{ $errorTargetId }}" data-review-error-link="{{ $errorTargetId }}">{{ $errorMessage }}</a>
                         </li>
@@ -246,7 +255,7 @@
                 <div class="form-field mt-4 {{ old('materi_source') === 'workspace' ? '' : 'hidden' }}" data-materi-workspace>
                     <label class="form-field-label" for="materi_workspace_id">File Workspace</label>
                     <div class="form-field-body">
-                        <select name="materi_workspace_id" id="materi_workspace_id" class="form-control" @disabled(old('materi_source') !== 'workspace') onchange="toggleMateriSource('workspace')" @error('materi_workspace_id') aria-invalid="true" aria-describedby="materi_workspace_id-error" @enderror>
+                        <select name="materi_workspace_id" id="materi_workspace_id" class="form-control" @disabled($materiSourceOld !== 'workspace') onchange="toggleMateriSource('workspace')" @if ($workspaceHasError) aria-invalid="true" @endif @if (count($workspaceErrorIds) > 0) aria-describedby="{{ implode(' ', $workspaceErrorIds) }}" @endif>
                             <option value="">— Pilih file workspace —</option>
                             @foreach ($workspaceFiles as $file)
                                 <option value="{{ $file->id }}" data-name="{{ $file->original_name }}" @selected(old('materi_workspace_id') == $file->id)>
@@ -523,6 +532,7 @@
             if (recipients.length === 0) missing++;
             if (!materiComplete) missing++;
             setReviewStatus(missing);
+            syncListDirty();
         }
 
         window.seminarReviewRefresh = refresh;
@@ -554,28 +564,43 @@
             return tautanValues + '\u0002' + fileNames;
         }
 
+        var lastListState = null;
+
+        function syncListDirty() {
+            var state = listState();
+            if (lastListState === null) {
+                lastListState = state;
+                return;
+            }
+            if (state !== lastListState) {
+                lastListState = state;
+                markDirty();
+            }
+        }
+
         var clickListSnapshot = null;
+        var clickInsideList = false;
 
         form.addEventListener('click', function (event) {
             if (!(event.target instanceof Element)) return;
-            if (event.target.closest('button') && event.target.closest('#tautan-list, [data-multi-upload]')) {
-                clickListSnapshot = listState();
-            }
+            clickInsideList = !!event.target.closest('#tautan-list, [data-multi-upload]');
+            clickListSnapshot = clickInsideList && event.target.closest('button') ? listState() : null;
         }, true);
 
         form.addEventListener('click', function (event) {
             if (!(event.target instanceof Element)) return;
-            var actionButton = event.target.closest('button');
-            if (!actionButton) return;
-            if (actionButton.closest('#tautan-list, [data-multi-upload]')) {
-                if (clickListSnapshot !== null && listState() !== clickListSnapshot) {
+            if (!clickInsideList) {
+                clickListSnapshot = null;
+                return;
+            }
+            clickInsideList = false;
+            if (clickListSnapshot !== null) {
+                if (listState() !== clickListSnapshot) {
                     markDirty();
                 }
                 clickListSnapshot = null;
-                refresh();
-            } else {
-                clickListSnapshot = null;
             }
+            refresh();
         });
 
         function observeList(list) {

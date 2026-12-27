@@ -14,10 +14,23 @@
     'errorKey' => 'dokumen_tambahan',
 ])
 
+@php
+    $hasGroupError = $errors->has($errorKey);
+    $hasFilesError = $errors->has($errorKey.'.*');
+    $errorIds = [];
+    if ($hasGroupError) {
+        $errorIds[] = $inputId.'-error';
+    }
+    if ($hasFilesError) {
+        $errorIds[] = $inputId.'-files-error';
+    }
+@endphp
+
 <div class="upload-field" data-multi-upload="{{ $inputId }}"
     data-max-files="{{ $maxFiles }}" data-max-total-mb="{{ $maxTotalMb }}">
     <input type="file" name="{{ $input }}" id="{{ $inputId }}" multiple accept="{{ $accept }}"
-        class="sr-only" data-multi-input aria-label="Pilih file tambahan">
+        class="sr-only" data-multi-input aria-label="Pilih file tambahan"
+        @if ($errorIds) aria-invalid="true" aria-describedby="{{ implode(' ', $errorIds) }}" @endif>
 
     <div class="rounded-xl border-2 border-dashed border-border bg-bg-panel px-4 py-4 text-center transition cursor-pointer hover:border-brand/40"
         data-multi-drop role="button" tabindex="0" aria-label="Pilih file tambahan">
@@ -32,10 +45,10 @@
     <p class="mt-2 hidden text-xs text-status-danger" data-multi-error role="alert"></p>
 
     @error($errorKey)
-        <p class="mt-2 text-xs text-status-danger">{{ $message }}</p>
+        <p class="mt-2 text-xs text-status-danger" id="{{ $inputId }}-error">{{ $message }}</p>
     @enderror
     @error($errorKey.'.*')
-        <p class="mt-2 text-xs text-status-danger">{{ $message }}</p>
+        <p class="mt-2 text-xs text-status-danger" id="{{ $inputId }}-files-error">{{ $message }}</p>
     @enderror
 </div>
 

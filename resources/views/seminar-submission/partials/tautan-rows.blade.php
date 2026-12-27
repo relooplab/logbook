@@ -22,8 +22,8 @@
     class="btn-secondary mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium">
     <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span> Tambah tautan
 </button>
-@error('tautan') <p class="mt-2 text-xs text-status-danger">{{ $message }}</p> @enderror
-@error('tautan.*') <p class="mt-2 text-xs text-status-danger">{{ $message }}</p> @enderror
+@error('tautan') <p class="mt-2 text-xs text-status-danger" id="tautan-error">{{ $message }}</p> @enderror
+@error('tautan.*') <p class="mt-2 text-xs text-status-danger" id="tautan-items-error">{{ $message }}</p> @enderror
 
 <script>
     function addTautanRow(value) {

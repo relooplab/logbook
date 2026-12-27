@@ -1066,7 +1066,7 @@ html:not(.dark) .seminar-review-jump { color: #3b5aa0; }
     right: 0;
     bottom: 0;
     z-index: 45;
-    display: flex;
+    display: none;
     align-items: center;
     flex-wrap: nowrap;
     gap: 8px;
@@ -1094,6 +1094,7 @@ html:not(.dark) .seminar-review-jump { color: #3b5aa0; }
 
 @container (max-width: 999px) {
     .seminar-review .form-workspace-grid { gap: 16px; }
+    .seminar-review .seminar-review-mobilebar { display: flex; }
 }
 
 /* Cegah zoom otomatis iOS: kontrol >= 16px pada layar <= 767px. */
