@@ -14,6 +14,7 @@ export function createAnnotationAttempt({
   opId = null,
   payload = null,
   versions = null,
+  sentDraftText = null,
 } = {}) {
   return {
     __annotationAttempt: true,
@@ -26,6 +27,9 @@ export function createAnnotationAttempt({
     opId,
     payload,
     versions: versions ? { ...versions } : null,
+    sentDraftText: sentDraftText === null || sentDraftText === undefined
+      ? null
+      : String(sentDraftText),
   };
 }
 
@@ -46,5 +50,6 @@ export function resolveAnnotationAttempt(candidate) {
     opId: candidate.opId,
     payload: candidate.payload,
     versions: candidate.versions,
+    sentDraftText: candidate.sentDraftText ?? null,
   };
 }

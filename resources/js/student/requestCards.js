@@ -38,6 +38,31 @@ export function resolveActiveRequest({ items = [], chosenId = null } = {}) {
   return list.find((entry) => entry.done !== true) || list[0];
 }
 
+/**
+ * Permintaan yang dipilih setelah satu permintaan berhasil disimpan:
+ * permintaan berikutnya yang belum lengkap menurut urutan daftar (memutar
+ * ke awal). Bila semua sudah lengkap, tetap di permintaan yang baru disimpan.
+ * `savedId` dianggap lengkap walau daftar masih memuat status lamanya.
+ */
+export function nextRequestAfterSave({ items = [], savedId = null } = {}) {
+  const list = (Array.isArray(items) ? items : [])
+    .filter((entry) => entry && nonEmpty(entry.requestId));
+  if (list.length === 0) return nonEmpty(savedId) ? savedId : null;
+  const savedIdx = nonEmpty(savedId)
+    ? list.findIndex((entry) => String(entry.requestId) === String(savedId))
+    : -1;
+  const start = savedIdx >= 0 ? savedIdx : -1;
+  for (let step = 1; step <= list.length; step += 1) {
+    const candidate = list[(start + step + list.length) % list.length];
+    if (!candidate) continue;
+    const isSaved = nonEmpty(savedId) && String(candidate.requestId) === String(savedId);
+    if (isSaved || candidate.done === true) continue;
+    return candidate.requestId;
+  }
+  if (savedIdx >= 0) return list[savedIdx].requestId;
+  return nonEmpty(savedId) ? savedId : null;
+}
+
 export function requestProgress({ items = [], legacy = false, legacyDone = false } = {}) {
   const list = (Array.isArray(items) ? items : []).filter(Boolean);
   if (list.length > 0) {

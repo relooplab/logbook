@@ -912,6 +912,7 @@
         var detail = event.detail || {};
         if (detail.ok) {
             kirimConflict = false;
+            kirimFeedback = null;
             if (kirimConflictErrorEl) {
                 kirimConflictErrorEl.textContent = '';
                 kirimConflictErrorEl.classList.add('hidden');

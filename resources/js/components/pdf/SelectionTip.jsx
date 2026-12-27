@@ -10,14 +10,18 @@ import { usePdfHighlighterContext } from 'react-pdf-highlighter-plus';
  * onSave(selection, comment) -> Promise<boolean>: true bila tersimpan,
  * tip ditutup dan ghost dibersihkan; false bila gagal (tip tetap terbuka).
  */
-export default function SelectionTip({ onSave, onDirtyChange }) {
+export default function SelectionTip({ onSave, onDirtyChange, initialComment = '' }) {
   const [expanded, setExpanded] = useState(false);
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const selectionRef = useRef(null);
+  const initialCommentRef = useRef(initialComment);
+  initialCommentRef.current = initialComment;
+  const openedInitialRef = useRef('');
   const onDirtyChangeRef = useRef(onDirtyChange);
   onDirtyChangeRef.current = onDirtyChange;
-  const dirty = saving || comment.trim().length > 0;
+  const dirty = saving
+    || (comment !== openedInitialRef.current && comment.trim().length > 0);
 
   const { getCurrentSelection, removeGhostHighlight, setTip, updateTipPosition } =
     usePdfHighlighterContext();
@@ -44,6 +48,7 @@ export default function SelectionTip({ onSave, onDirtyChange }) {
     setExpanded(false);
     setComment('');
     setSaving(false);
+    openedInitialRef.current = '';
     selectionRef.current = null;
     try {
       removeGhostHighlight();
@@ -86,6 +91,9 @@ export default function SelectionTip({ onSave, onDirtyChange }) {
     } catch (e) {
       /* abaikan */
     }
+    const initial = String(initialCommentRef.current ?? '');
+    openedInitialRef.current = initial;
+    setComment(initial);
     setExpanded(true);
   }
 

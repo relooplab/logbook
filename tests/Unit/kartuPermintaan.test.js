@@ -8,6 +8,8 @@ import {
   requestProgress,
   resolveActiveRequest,
 } from '../../resources/js/student/requestCards.js';
+import * as requestCards from '../../resources/js/student/requestCards.js';
+import * as reviewLogic from '../../resources/js/student/reviewLogic.js';
 
 function item(overrides = {}) {
   return {
@@ -144,4 +146,101 @@ test('potongan komentar satu baris, dipotong dengan elipsis bila panjang', () =>
   assert.equal(snippet.endsWith('…'), true);
   assert.equal(requestCommentSnippet(null), '');
   assert.equal(requestCommentSnippet('   '), '');
+});
+
+test('isi kotak PDF yang tidak kosong selalu menang atas teks kartu', () => {
+  const { annotationContentText } = reviewLogic;
+  assert.equal(typeof annotationContentText, 'function');
+
+  const fromBox = annotationContentText({
+    targetRequest: { requestId: 7 },
+    draft: { reason: 'Teks kartu.' },
+    commentText: '  Teks kotak PDF.  ',
+  });
+  assert.deepEqual(fromBox, { ok: true, reason: 'Teks kotak PDF.', text: 'Teks kotak PDF.' });
+
+  // Kotak dikosongkan: kembali memakai teks kartu.
+  const fromCard = annotationContentText({
+    targetRequest: { requestId: 7 },
+    draft: { reason: 'Teks kartu.' },
+    commentText: '   ',
+  });
+  assert.deepEqual(fromCard, { ok: true, reason: 'Teks kartu.', text: 'Teks kartu.' });
+
+  const empty = annotationContentText({
+    targetRequest: { requestId: 7 },
+    draft: { reason: '' },
+    commentText: '',
+  });
+  assert.equal(empty.ok, false);
+
+  // Tanpa permintaan yang dituju, teks kotak dipertahankan apa adanya.
+  assert.deepEqual(
+    annotationContentText({ commentText: '  bebas  ' }),
+    { ok: true, reason: null, text: '  bebas  ' },
+  );
+});
+
+test('draf kartu yang dipakai saat mengirim dihapus walau beda dari teks tersimpan', () => {
+  const { cleanupSentResponseDraft } = reviewLogic;
+  assert.equal(typeof cleanupSentResponseDraft, 'function');
+
+  const drafts = { 7: { reason: 'Ketikan kartu.' }, 8: { reason: 'Lain' } };
+  assert.deepEqual(
+    cleanupSentResponseDraft(drafts, 7, 'Ketikan kartu.'),
+    { 8: { reason: 'Lain' } },
+  );
+  assert.deepEqual(
+    cleanupSentResponseDraft({ 7: { reason: '  Ketikan kartu. ' } }, '7', 'Ketikan kartu.'),
+    {},
+  );
+
+  // Diubah lagi selama penyimpanan: ketikan baru dipertahankan.
+  const changed = { 7: { reason: 'Ketikan kartu. tambahan' } };
+  assert.equal(cleanupSentResponseDraft(changed, 7, 'Ketikan kartu.'), changed);
+  assert.deepEqual(changed, { 7: { reason: 'Ketikan kartu. tambahan' } });
+
+  // Tidak ada draf snapshot: tidak menghapus ketikan baru yang muncul.
+  const created = { 7: { reason: 'Baru diketik' } };
+  assert.equal(cleanupSentResponseDraft(created, 7, null), created);
+  assert.deepEqual(created, { 7: { reason: 'Baru diketik' } });
+
+  // Draf request lain tidak disentuh.
+  const other = { 9: { reason: 'Ketikan kartu.' } };
+  assert.equal(cleanupSentResponseDraft(other, 7, 'Ketikan kartu.'), other);
+});
+
+test('pemilihan permintaan berikutnya setelah simpan: urut daftar lalu dari awal', () => {
+  const nextRequestAfterSave = requestCards.nextRequestAfterSave;
+  assert.equal(typeof nextRequestAfterSave, 'function');
+  const items = [
+    item({ requestId: 10, done: true }),
+    item({ requestId: 11, done: false }),
+    item({ requestId: 12, done: false }),
+  ];
+  assert.equal(nextRequestAfterSave({ items, savedId: 11 }), 12);
+  assert.equal(nextRequestAfterSave({ items, savedId: 12 }), 11);
+
+  // Item tersimpan dianggap lengkap walau daftar masih menandai belum.
+  const stale = [
+    item({ requestId: 21, done: false }),
+    item({ requestId: 22, done: false }),
+  ];
+  assert.equal(nextRequestAfterSave({ items: stale, savedId: 22 }), 21);
+
+  // Semua lengkap: tetap di yang baru disimpan.
+  const allDone = [
+    item({ requestId: 31, done: true }),
+    item({ requestId: 32, done: true }),
+  ];
+  assert.equal(nextRequestAfterSave({ items: allDone, savedId: 31 }), 31);
+  assert.equal(nextRequestAfterSave({ items: allDone, savedId: '32' }), 32);
+
+  assert.equal(nextRequestAfterSave({ items: [], savedId: 44 }), 44);
+  assert.equal(nextRequestAfterSave({ items: [], savedId: null }), null);
+
+  // Tidak mengubah daftar masukan.
+  const snapshot = JSON.stringify(items);
+  nextRequestAfterSave({ items, savedId: 11 });
+  assert.equal(JSON.stringify(items), snapshot);
 });

@@ -119,14 +119,33 @@ export function cleanupResponseDraft(draftResponses, requestId, sentText) {
 }
 
 /**
- * Teks untuk menandai PDF. Bila menandai untuk suatu permintaan, teks kartu
- * tanggapan (`reason`) yang sama dipakai untuk comment, payload, dan operation_id.
- * Tanpa permintaan yang dituju, teks kotak PDF dipertahankan apa adanya.
+ * Hapus draf kartu yang dipakai saat mengirim (snapshot), walaupun teks yang
+ * tersimpan berbeda (mis. mahasiswa menulis di kotak PDF). Bila kartu diubah
+ * lagi selama penyimpanan, ketikan baru (bukan snapshot) dipertahankan.
+ * `sentDraftText` null/undefined berarti tidak ada draf kartu saat mengirim.
+ */
+export function cleanupSentResponseDraft(draftResponses, requestId, sentDraftText) {
+  if (!draftResponses || typeof draftResponses !== 'object') return draftResponses;
+  if (sentDraftText === null || sentDraftText === undefined) return draftResponses;
+  if (!Object.prototype.hasOwnProperty.call(draftResponses, requestId)) return draftResponses;
+  const draft = draftResponses[requestId];
+  const currentText = String(draft?.reason ?? '').trim();
+  if (currentText !== String(sentDraftText).trim()) return draftResponses;
+  const next = { ...draftResponses };
+  delete next[requestId];
+  return next;
+}
+
+/**
+ * Teks untuk menandai PDF. Bila kotak PDF berisi, teksnya selalu menang;
+ * bila kotak dikosongkan, pakai teks kartu tanggapan (`reason`). Teks yang
+ * sama dipakai untuk comment, payload, dan operation_id. Tanpa permintaan
+ * yang dituju, teks kotak PDF dipertahankan apa adanya.
  */
 export function annotationContentText({ targetRequest = null, draft = null, commentText = '' } = {}) {
   const raw = String(commentText || '');
   if (!targetRequest) return { ok: true, reason: null, text: raw };
-  const reason = String(draft?.reason ?? '').trim() || raw.trim();
+  const reason = raw.trim() || String(draft?.reason ?? '').trim();
   const check = validateResponse({ reason });
   if (!check.ok) return { ok: false, message: check.message };
   return { ok: true, reason, text: reason };

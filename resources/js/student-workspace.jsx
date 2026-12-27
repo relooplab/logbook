@@ -85,6 +85,7 @@ import {
   validateResponse,
   resolveResponseDraft,
   cleanupResponseDraft,
+  cleanupSentResponseDraft,
   annotationContentText,
   hasUnsavedEdits,
   rowMatches,
@@ -119,6 +120,7 @@ import {
   requestTabCount,
 } from './student/workspaceTabs.js';
 import {
+  nextRequestAfterSave,
   requestCardStatus,
   requestCommentSnippet,
   requestCountLabel,
@@ -438,6 +440,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   const clearResponseDraftIfUnchanged = useCallback((requestId, sentText) => {
     setDraftResponses((prev) => cleanupResponseDraft(prev, requestId, sentText));
   }, []);
+  const clearSentResponseDraft = useCallback((requestId, sentCardText) => {
+    setDraftResponses((prev) => cleanupSentResponseDraft(prev, requestId, sentCardText));
+  }, []);
   const [category, setCategory] = useState('');
   const [areaMode, setAreaMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => initialPanelOpen({
@@ -461,6 +466,8 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [utilsReady, setUtilsReady] = useState(false);
   const [hasSelectableText, setHasSelectableText] = useState(true);
   const [pullState, setPullState] = useState({ busy: false, message: '', count: 0 });
+  const [reloading, setReloading] = useState(false);
+  const reloadInFlightRef = useRef(null);
   const reopenRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [isMobile, setIsMobile] = useState(() => {
@@ -894,16 +901,27 @@ function StudentWorkspaceApp({ initialConfig }) {
     setConflictNote(message || 'Data di server lebih baru. Muat ulang untuk melanjutkan.');
   }, []);
 
-  const reloadFromServer = useCallback(async () => {
-    const latest = await refresh();
-    if (!latest) {
-      setPanelError('Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.');
-      return false;
-    }
-    setPanelError(null);
-    setConflictNote(null);
-    dispatch({ type: 'SAVE_OK' });
-    return true;
+  const reloadFromServer = useCallback(() => {
+    if (reloadInFlightRef.current) return reloadInFlightRef.current;
+    setReloading(true);
+    const task = (async () => {
+      try {
+        const latest = await refresh();
+        if (!latest) {
+          setPanelError('Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.');
+          return false;
+        }
+        setPanelError(null);
+        setConflictNote(null);
+        dispatch({ type: 'SAVE_OK' });
+        return true;
+      } finally {
+        reloadInFlightRef.current = null;
+        setReloading(false);
+      }
+    })();
+    reloadInFlightRef.current = task;
+    return task;
   }, [refresh]);
 
   // Balasan diskusi & status selesai/buka kembali pada anotasi (endpoint lama).
@@ -1140,8 +1158,13 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (!rememberKey) return;
     const stored = loadLastPoint(window.localStorage, rememberKey);
     if (stored) {
-      if (mode === 'revision') setActiveRequestId(stored);
-      else setActiveId(stored);
+      if (mode === 'revision') {
+        const storedItem = requiredItemsRef.current
+          .find((item) => String(item.requestId) === String(stored));
+        if (!storedItem || storedItem.done !== true) setActiveRequestId(stored);
+      } else {
+        setActiveId(stored);
+      }
     }
   }, [rememberKey, mode]);
   const rememberPoint = useCallback((id) => {
@@ -1223,8 +1246,8 @@ function StudentWorkspaceApp({ initialConfig }) {
     }
     adoptVersions(data);
     clearRetry();
-    await refresh();
-    return { ok: true, conflict: false, uncertain: false, res, data };
+    const latest = await refresh();
+    return { ok: true, conflict: false, uncertain: false, res, data, latest };
   }, [urls.update, entryId, versionPayload, formData, mode, requestJson, handleConflict, adoptVersions, clearRetry, refresh]);
 
   const putRowsSafe = useCallback(async (nextRows) => {
@@ -1248,6 +1271,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     let payload;
     let opId;
     let versions;
+    let sentDraftText = null;
     if (retry) {
       text = retry.commentText;
       targetRequest = retry.targetRequest;
@@ -1258,11 +1282,18 @@ function StudentWorkspaceApp({ initialConfig }) {
       payload = retry.payload;
       opId = retry.opId;
       versions = retry.versions || versionPayload();
+      sentDraftText = retry.sentDraftText ?? null;
     } else {
       text = String(commentText || '');
       targetRequest = pendingRequest;
+      const draftKey = targetRequest ? targetRequest.requestId : null;
+      const hasCardDraft = targetRequest
+        && Object.prototype.hasOwnProperty.call(draftResponses, draftKey);
       const draftResp = targetRequest
-        ? resolveResponseDraft(targetRequest, draftResponses[targetRequest.requestId])
+        ? resolveResponseDraft(targetRequest, draftResponses[draftKey])
+        : null;
+      sentDraftText = hasCardDraft
+        ? String(draftResponses[draftKey]?.reason ?? '')
         : null;
       const resolved = annotationContentText({
         targetRequest,
@@ -1277,6 +1308,18 @@ function StudentWorkspaceApp({ initialConfig }) {
       categoryValue = category || null;
       rowId = pendingRowId || null;
     }
+    const selectNextAfterSave = (latest) => {
+      const items = latest && Array.isArray(latest.points)
+        ? revisionItems({
+          entry: latest.entry || {},
+          summary: latest.summary || {},
+          points: latest.points || [],
+        })
+        : requiredItemsRef.current;
+      const nextId = nextRequestAfterSave({ items, savedId: targetRequest.requestId });
+      setActiveRequestId(nextId);
+      rememberPoint(nextId);
+    };
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
@@ -1328,6 +1371,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       opId,
       payload,
       versions,
+      sentDraftText,
     });
     const { res, data } = await requestJson(urls.storeComment, {
       method: 'POST',
@@ -1366,27 +1410,25 @@ function StudentWorkspaceApp({ initialConfig }) {
           review_request_id: targetRequest.requestId,
         };
         const nextRows = [...baseRows, linked];
-        const ok = await putRowsSafe(nextRows);
-        if (ok) {
+        const putOutcome = await putRowsSafeResult(nextRows);
+        if (putOutcome.ok) {
           clearRetry();
           setPanelError(null);
           setPendingRequest(null);
-          setActiveRequestId(targetRequest.requestId);
-          rememberPoint(targetRequest.requestId);
-          clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
+          selectNextAfterSave(putOutcome.latest);
+          clearSentResponseDraft(targetRequest.requestId, sentDraftText);
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
         }
         const retryPut = async () => {
-          const retried = await actionRefs.current.putRowsSafe(nextRows);
-          if (retried) {
+          const retried = await actionRefs.current.putRowsSafeResult(nextRows);
+          if (retried && retried.ok) {
             clearRetry();
             setPanelError(null);
             setPendingRequest(null);
-            setActiveRequestId(targetRequest.requestId);
-            rememberPoint(targetRequest.requestId);
-            clearResponseDraftIfUnchanged(targetRequest.requestId, reason);
+            selectNextAfterSave(retried.latest);
+            clearSentResponseDraft(targetRequest.requestId, sentDraftText);
             requestPanelTab('second');
             dispatch({ type: 'SAVE_OK' });
             return true;
@@ -1405,7 +1447,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafe, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearResponseDraftIfUnchanged]);
+  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearSentResponseDraft]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1660,6 +1702,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     saveReply,
     toggleResolveAnnotation,
     putRowsSafe,
+    putRowsSafeResult,
   };
 
   const retryLastAction = useCallback(async () => {
@@ -2111,7 +2154,14 @@ function StudentWorkspaceApp({ initialConfig }) {
                       utilsRef.current = u;
                       if (u) setUtilsReady(true);
                     }}
-                    selectionTip={canEdit ? <SelectionTip onSave={createAnnotation} /> : null}
+                    selectionTip={canEdit ? (
+                      <SelectionTip
+                        onSave={createAnnotation}
+                        initialComment={pendingRequest
+                          ? resolveResponseDraft(pendingRequest, draftResponses[pendingRequest.requestId]).reason
+                          : ''}
+                      />
+                    ) : null}
                     style={{ height: '100%' }}
                   >
                     <HighlightBody annotationsById={annotationsById} onOpen={scrollToAnnotation} />
@@ -2204,8 +2254,9 @@ function StudentWorkspaceApp({ initialConfig }) {
       {conflictNote && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
           <span>{conflictNote}</span>
-          <button type="button" onClick={reloadFromServer}
-            className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang dari server</button>
+          <button type="button" onClick={reloadFromServer} disabled={reloading}
+            aria-busy={reloading ? 'true' : undefined}
+            className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary disabled:cursor-not-allowed disabled:opacity-50">Muat ulang dari server</button>
         </div>
       )}
       {pullState.message && (
