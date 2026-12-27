@@ -16,6 +16,15 @@ const viewer = readFileSync(new URL('../../resources/js/components/PdfViewerApp.
 const student = readFileSync(new URL('../../resources/js/student-workspace.jsx', import.meta.url), 'utf8');
 const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
 const pins = readFileSync(new URL('../../resources/js/components/pdf/useMarkerPins.js', import.meta.url), 'utf8');
+const roomCss = readFileSync(new URL('../../resources/css/annotation-room.css', import.meta.url), 'utf8');
+
+function cssRuleHas(css, selectorPattern, bodyPattern) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, selector, body]) => (
+    selector.split(',').some((part) => selectorPattern.test(part.trim()))
+    && bodyPattern.test(body)
+  ));
+}
 
 test('tab panel per peran: Catatan + Tanggapan (dosen) / Permintaan perbaikan (mahasiswa)', () => {
   assert.deepEqual(shellTabs('dosen', { catatanCount: 3, secondCount: 2 }).map((t) => t.label), ['Catatan', 'Tanggapan']);
@@ -113,4 +122,37 @@ test('viewer "Buka PDF", ruang mahasiswa, ruang dosen memakai shell & model yang
   for (const src of [viewer, student, review]) {
     assert.doesNotMatch(src, /\bfooter=\{(?!null)/);
   }
+});
+
+test('kontras ruang: teks di atas bg-brand-fill dan bg-brand memakai --room-on-brand', () => {
+  const onBrand = /color:\s*rgb\(var\(--room-on-brand\)\)/;
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.bg-brand$/, onBrand), '.bg-brand');
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.bg-brand-fill$/, onBrand), '.bg-brand-fill');
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.bg-brand-fill:hover$/, onBrand), 'hover .bg-brand-fill');
+  assert.ok(
+    cssRuleHas(roomCss, /^\.annotation-room\s+\.hover\\:bg-brand-fill-hover:hover$/, onBrand),
+    'hover:bg-brand-fill-hover',
+  );
+});
+
+test('label ikon menu disembunyikan saat aria-expanded=true, tanpa menyembunyikan panel', () => {
+  const hidden = /(opacity:\s*0|visibility:\s*hidden)/;
+  assert.ok(
+    cssRuleHas(
+      roomCss,
+      /^\.annotation-room\s+\.annotation-room__tip-host\[aria-haspopup="menu"\]\[aria-expanded="true"\]\s*>\s*\.annotation-room__tip$/,
+      hidden,
+    ),
+    'aturan label menu tersembunyi',
+  );
+  const clean = roomCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const blanket = [...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, selector]) => (
+    selector.split(',').some((part) => {
+      const s = part.trim();
+      return /\[aria-expanded="true"\]/.test(s)
+        && /\.annotation-room__tip\b/.test(s)
+        && !/aria-haspopup="menu"/.test(s);
+    })
+  ));
+  assert.equal(blanket, false, 'label panel/daftar isi tetap tampil saat aria-expanded=true');
 });

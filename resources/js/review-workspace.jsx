@@ -3338,7 +3338,6 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const headerActions = (
     <>
       <span className="annotation-room__header-status text-xs text-text-secondary" role="status" aria-live="polite" data-review-summary-text>{summaryText}</span>
-      <span className="hidden text-xs text-text-secondary xl:inline">{progressText}</span>
     </>
   );
 

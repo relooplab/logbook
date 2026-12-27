@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import {
   normalizeMenuSeparators,
   splitHeaderMenuItems,
   viewMenuItems,
 } from '../../resources/js/components/pdf/viewMenuModel.js';
+
+const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
 
 test('butir viewMenu desktop bertanda header; ponsel tanpa Dua halaman', () => {
   const desktop = viewMenuItems({
@@ -72,4 +75,15 @@ test('pemisah menu: tidak dobel, tidak di awal, tidak di akhir', () => {
 
   assert.deepEqual(normalizeMenuSeparators([]), []);
   assert.deepEqual(normalizeMenuSeparators([{ type: 'separator' }, { type: 'separator' }]), []);
+});
+
+test('header dosen hanya summaryText; progressText tetap di panel keputusan dan detail', () => {
+  const start = review.indexOf('const headerActions = (');
+  const end = review.indexOf('const toolbar = (', start);
+  assert.ok(start >= 0 && end > start, 'blok headerActions ditemukan');
+  const headerActions = review.slice(start, end);
+  assert.match(headerActions, /data-review-summary-text[^>]*>\{summaryText\}/);
+  assert.doesNotMatch(headerActions, /progressText/);
+  assert.match(review, /text-\[11px\] text-text-secondary">\{progressText\}/);
+  assert.match(review, /data-review-summary-text[^>]*>\{summaryText\} · \{progressText\}/);
 });

@@ -106,7 +106,11 @@
     padding: 0 14px;
 }
 .annotation-room .annotation-room__btn--primary,
-.annotation-room .bg-brand { color: rgb(var(--room-on-brand)); }
+.annotation-room .bg-brand,
+.annotation-room .bg-brand:hover,
+.annotation-room .bg-brand-fill,
+.annotation-room .bg-brand-fill:hover,
+.annotation-room .hover\:bg-brand-fill-hover:hover { color: rgb(var(--room-on-brand)); }
 .annotation-room__btn--primary:hover:not(:disabled) { filter: brightness(1.06); background: rgb(var(--brand)); }
 
 .annotation-room__btn:hover:not(:disabled),
@@ -173,6 +177,10 @@
 .annotation-room__tip-host:focus-visible > .annotation-room__tip { opacity: 1; visibility: visible; }
 @media (hover: hover) {
     .annotation-room__tip-host:hover > .annotation-room__tip { opacity: 1; visibility: visible; }
+}
+.annotation-room .annotation-room__tip-host[aria-haspopup="menu"][aria-expanded="true"] > .annotation-room__tip {
+    opacity: 0;
+    visibility: hidden;
 }
 .annotation-room__capsule .annotation-room__tip { top: auto; bottom: calc(100% + 8px); }
 
