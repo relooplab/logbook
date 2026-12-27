@@ -27,6 +27,8 @@
         $hasStatusColumn = collect($riwayat)->contains(
             fn ($r) => is_array($r) && \App\Models\LogbookEntry::perbaikanStatus($r) !== null
         );
+        $exportRows = $riwayat instanceof \Illuminate\Support\Collection ? $riwayat->all() : (is_array($riwayat) ? $riwayat : []);
+        $exportComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)->reviewComments($logbook, $exportRows);
     @endphp
     <h1>CATATAN PERBAIKAN</h1>
     <h2>{{ $logbook->mahasiswaTa?->mahasiswa?->name }} · {{ $logbook->mahasiswaTa?->mahasiswa?->nim }}</h2>
@@ -68,7 +70,7 @@
                 <tr>
                     <td>{{ $i + 1 }}</td>
                     <td>{{ $r['halaman'] ?? '—' }}</td>
-                    <td>{{ $r['komentar_dosen'] ?? '—' }}</td>
+                    <td style="white-space: pre-wrap">{{ $exportComments[$i] ?? '—' }}</td>
                     <td>{{ $r['perbaikan'] ?? '—' }}</td>
                     <td>{{ $r['dosen_reply'] ?? '—' }}</td>
                     @if ($hasStatusColumn)

@@ -191,18 +191,21 @@ class FeedbackSourceCatalog
 
         // 3. Tanggapan dosen per baris jawaban mahasiswa (kontrak lama).
         $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+        $rowComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)
+            ->reviewComments($entry, $rows, $viewer);
         foreach ($rows as $index => $row) {
             $replyText = trim((string) ($row['dosen_reply'] ?? ''));
             if ($replyText === '') {
                 continue;
             }
             $pageLabel = $this->pageLabel($row['halaman'] ?? null);
-            $preview = ($row['komentar_dosen'] ?? '—').' → '.($row['perbaikan'] ?? '—').' → '.$replyText.' | '.$pageLabel;
+            $commentText = $rowComments[$index] ?? '—';
+            $preview = $commentText.' → '.($row['perbaikan'] ?? '—').' → '.$replyText.' | '.$pageLabel;
             $hash = substr(sha1(json_encode([
                 'entry' => (int) $entry->id,
                 'index' => $index,
                 'halaman' => $row['halaman'] ?? null,
-                'komentar' => $row['komentar_dosen'] ?? null,
+                'komentar' => $commentText,
                 'perbaikan' => $row['perbaikan'] ?? null,
                 'reply' => $replyText,
             ], JSON_UNESCAPED_UNICODE)), 0, 12);
@@ -217,7 +220,7 @@ class FeedbackSourceCatalog
                 'version' => (int) ($entry->file_version ?? 1),
                 'status' => $claim !== '' ? $claim : null,
                 'status_label' => $claim !== '' ? 'Klaim mahasiswa: '.$claim : 'Jawaban mahasiswa',
-                'context' => ($row['komentar_dosen'] ?? '—').' → '.($row['perbaikan'] ?? '—'),
+                'context' => $commentText.' → '.($row['perbaikan'] ?? '—'),
                 'preview' => $preview,
             ];
         }

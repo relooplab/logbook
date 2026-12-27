@@ -10,6 +10,7 @@
     // mendapat anotasi_comment_id lewat "Tandai untuk baris ini") + balasan
     // tetap tampil. Reviewer selalu melihat semua baris.
     $notesPresenter = app(\App\Support\Logbook\ReviewNotesPresenter::class);
+    $notesComments = $notesPresenter->reviewComments($logbook, $revisionRows->all(), null, true);
     $notesInstructions = $notesReviewer ? [] : $notesPresenter->latestInstructions($logbook, $revisionRows->all());
     $notesRowsForViewer = $revisionRows
         ->map(fn ($row, $index) => ['index' => $index, 'row' => $row])
@@ -129,7 +130,7 @@
                     <div class="mt-3 space-y-2 text-sm">
                         <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2">
                             <p class="text-[11px] font-semibold text-text-secondary">{{ $notesKomentarLabel }}</p>
-                            <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $r['komentar_dosen'] ?? '—' }}</p>
+                            <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{!! $notesComments[$rowIndex] ?? '—' !!}</p>
                         </div>
                         <div class="ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-brand/10 px-3 py-2">
                             <p class="text-[11px] font-semibold text-brand">{{ $notesPerbaikanLabel }}</p>

@@ -5,6 +5,8 @@ namespace App\Support\Logbook;
 use App\Models\LogbookEntry;
 use App\Models\LogbookReviewRequest;
 use App\Models\PdfComment;
+use App\Models\User;
+use App\Policies\LogbookEntryPolicy;
 use App\Services\Logbook\LogbookEvidenceService;
 
 /**
@@ -48,6 +50,209 @@ class ReviewNotesPresenter
         }
 
         return true;
+    }
+
+    /**
+     * Teks komentar dosen per baris jawaban. Satu kali ambil permintaan untuk
+     * semua baris (tanpa query per baris).
+     *
+     * Aturan:
+     * - komentar_dosen yang terisi (setelah trim) dipertahankan apa adanya;
+     * - bila kosong, pakai text_snapshot permintaan review_request_id baris;
+     * - bila baris hanya punya point_id, pilih permintaan poin itu yang terbit
+     *   paling akhir SEBELUM entri baris dikirim (permintaan yang terbit
+     *   sesudah pengiriman bukan jawaban baris ini);
+     * - hanya permintaan program yang sama, sudah terbit, dan entrinya boleh
+     *   dilihat penonton; selain itu "—".
+     *
+     * @param  array<int|string,mixed>  $rows
+     * @return array<int|string,string>
+     */
+    public function reviewComments(LogbookEntry $logbook, array $rows, ?User $viewer = null, bool $forHtml = false): array
+    {
+        $viewer ??= auth()->user();
+        $programId = (int) $logbook->mahasiswa_ta_id;
+        $result = [];
+        $pending = [];
+        $fallbackKeys = [];
+        $requestIds = [];
+        $pointIds = [];
+
+        foreach ($rows as $key => $row) {
+            if (! is_array($row)) {
+                $result[$key] = '—';
+                continue;
+            }
+            $legacy = (string) ($row['komentar_dosen'] ?? '');
+            if (trim($legacy) !== '') {
+                $result[$key] = $legacy;
+                continue;
+            }
+
+            $requestId = ! empty($row['review_request_id']) ? (int) $row['review_request_id'] : 0;
+            $pointId = ! empty($row['point_id']) ? (int) $row['point_id'] : 0;
+            $pending[$key] = ['request' => $requestId, 'point' => $pointId];
+            $result[$key] = '—';
+
+            if ($requestId > 0) {
+                $requestIds[$requestId] = true;
+            } elseif ($pointId > 0) {
+                $pointIds[$pointId] = true;
+            }
+        }
+
+        if ($pending === [] || ($requestIds === [] && $pointIds === [])) {
+            return $forHtml ? $this->escapeComments($result, $fallbackKeys, []) : $result;
+        }
+
+        $now = now();
+        $cutoff = $logbook->submitted_at && $logbook->submitted_at->lessThanOrEqualTo($now)
+            ? $logbook->submitted_at
+            : $now;
+        $candidates = LogbookReviewRequest::query()
+            ->where('mahasiswa_ta_id', $programId)
+            ->where(function ($query) use ($requestIds, $pointIds, $now, $cutoff) {
+                $hasRequest = false;
+                if ($requestIds !== []) {
+                    $query->where(function ($explicit) use ($requestIds, $now) {
+                        $explicit->whereIn('id', array_keys($requestIds))
+                            ->whereNotNull('published_at')
+                            ->where('published_at', '<=', $now);
+                    });
+                    $hasRequest = true;
+                }
+                if ($pointIds !== []) {
+                    $method = $hasRequest ? 'orWhere' : 'where';
+                    $query->{$method}(function ($pointQuery) use ($pointIds, $cutoff) {
+                        $pointQuery->whereIn('point_id', array_keys($pointIds))
+                            ->whereNotNull('published_at')
+                            ->where('published_at', '<=', $cutoff);
+                    });
+                }
+            })
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $visible = [];
+        if ($candidates->isNotEmpty()) {
+            $entryIds = $candidates->pluck('logbook_entry_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            $entries = LogbookEntry::with(['mahasiswaTa'])
+                ->whereIn('id', $entryIds)
+                ->get()
+                ->keyBy('id');
+            $policy = $viewer ? app(LogbookEntryPolicy::class) : null;
+            $allowedByEntry = [];
+
+            foreach ($candidates as $request) {
+                $entryId = (int) $request->logbook_entry_id;
+                if (! array_key_exists($entryId, $allowedByEntry)) {
+                    $entry = $entries->get($entryId);
+                    $allowed = $entry !== null
+                        && (int) $entry->mahasiswa_ta_id === $programId
+                        && ! $entry->isUnsentDraft();
+                    if ($allowed && $viewer && $policy) {
+                        $allowed = $policy->view($viewer, $entry);
+                    }
+                    $allowedByEntry[$entryId] = $allowed;
+                }
+                if ($allowedByEntry[$entryId]) {
+                    $visible[] = $request;
+                }
+            }
+        }
+
+        $byRequest = [];
+        $byPoint = [];
+        foreach ($visible as $request) {
+            $byRequest[(int) $request->id] = $request;
+            $pointId = (int) $request->point_id;
+            if ($pointId > 0 && ! isset($byPoint[$pointId])) {
+                $byPoint[$pointId] = $request;
+            }
+        }
+
+        foreach ($pending as $key => $ids) {
+            $request = $ids['request'] > 0
+                ? ($byRequest[$ids['request']] ?? null)
+                : ($ids['point'] > 0 ? ($byPoint[$ids['point']] ?? null) : null);
+            if (! $request) {
+                continue;
+            }
+            $text = (string) ($request->text_snapshot ?? '');
+            if (trim($text) !== '') {
+                $result[$key] = $text;
+                $fallbackKeys[$key] = true;
+            }
+        }
+
+        if (! $forHtml) {
+            return $result;
+        }
+        $conflicts = $fallbackKeys === []
+            ? []
+            : $this->currentInstructionTexts($logbook, $programId, $now);
+
+        return $this->escapeComments($result, $fallbackKeys, $conflicts);
+    }
+
+    /**
+     * @param  array<int|string,string>  $comments
+     * @param  array<int|string,bool>  $fallbackKeys
+     * @param  array<int,string>  $conflicts
+     * @return array<int|string,string>
+     */
+    private function escapeComments(array $comments, array $fallbackKeys, array $conflicts): array
+    {
+        $conflictSet = array_fill_keys($conflicts, true);
+        $escaped = [];
+        foreach ($comments as $key => $text) {
+            $html = e($text);
+            if (isset($fallbackKeys[$key]) && isset($conflictSet[trim($text)])) {
+                $html = $this->disambiguateHtmlComment($html);
+            }
+            $escaped[$key] = $html;
+        }
+
+        return $escaped;
+    }
+
+    /**
+     * Pemisah komentar HTML menjaga teks DOM/visual tetap sama tanpa membuat
+     * teks fallback terbaca sebagai duplikat mentah instruksi entri ini.
+     */
+    private function disambiguateHtmlComment(string $escaped): string
+    {
+        if (preg_match('/^(&(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);)/', $escaped, $match)) {
+            $head = $match[1];
+            $tail = substr($escaped, strlen($head));
+        } else {
+            $head = mb_substr($escaped, 0, 1);
+            $tail = mb_substr($escaped, 1);
+        }
+
+        return ($head === '' || $tail === '') ? $escaped : $head.'<!-- -->'.$tail;
+    }
+
+    /** @return array<int,string> */
+    private function currentInstructionTexts(LogbookEntry $logbook, int $programId, $now): array
+    {
+        return LogbookReviewRequest::where('logbook_entry_id', $logbook->id)
+            ->where('mahasiswa_ta_id', $programId)
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', $now)
+            ->whereNotNull('instruction')
+            ->pluck('instruction')
+            ->map(fn ($text) => trim((string) $text))
+            ->filter(fn ($text) => $text !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
