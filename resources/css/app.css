@@ -811,6 +811,10 @@ html:not(.dark) .seminar-review {
     color: rgb(var(--text-primary));
 }
 
+.seminar-review .seminar-review-errors {
+    margin-top: 20px;
+}
+
 .seminar-review-errors:focus {
     outline: 2px solid rgb(var(--status-danger));
     outline-offset: 2px;

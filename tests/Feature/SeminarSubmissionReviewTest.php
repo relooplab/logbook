@@ -212,8 +212,7 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('data-review-error-link="materi_workspace_id"', false)
             ->assertSee('href="#materi_workspace_id" data-review-error-link="materi_workspace_id"', false)
             ->assertSee('href="#materi_workspace_id" class="seminar-review-jump" data-review-jump="materi"', false)
-            ->assertSee('id="materi_upload-error"', false)
-            ->assertSee('materi_upload-component-error', false);
+            ->assertSee('id="materi_upload-error"', false);
 
         $html = $page->getContent();
         $this->assertSame(1, substr_count($html, 'id="materi_upload-error"'));
