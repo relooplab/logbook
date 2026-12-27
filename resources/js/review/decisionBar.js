@@ -7,6 +7,7 @@
 import { noteRequestsFrom } from './noteRequests.js';
 
 export const REVISI_MIN_LENGTH = 20;
+export const REVISI_MAX_LENGTH = 5000;
 export const APPROVAL_CONFIRMATION_FALLBACK = 'Persetujuan memerlukan konfirmasi.';
 
 export function approvalState(review) {
@@ -103,10 +104,23 @@ export function composeRevisiSummary(points) {
   return lines.join('\n');
 }
 
-export function validateRevisiMessage(message) {
+/** Tambahkan teks di akhir pesan; pesan yang sudah ditulis tidak pernah ditimpa. */
+export function appendRevisiText(current, addition) {
+  const base = String(current ?? '').trimEnd();
+  const extra = String(addition ?? '').trim();
+  const text = [base, extra].filter(Boolean).join('\n\n');
+  if (text.length > REVISI_MAX_LENGTH) {
+    return { ok: false, message: `Pesan melebihi ${REVISI_MAX_LENGTH} huruf. Ringkas pesan dulu, lalu coba lagi.` };
+  }
+  return { ok: true, text };
+}
+
+export function validateRevisiMessage(message, requestCount = 0) {
   const text = String(message ?? '').trim();
+  // Sudah ada permintaan revisi: pesan umum boleh kosong.
+  if (requestCount > 0) return { ok: true };
   if (text.length < REVISI_MIN_LENGTH) {
-    return { ok: false, message: `Pesan revisi minimal ${REVISI_MIN_LENGTH} huruf.` };
+    return { ok: false, message: `Tulis pesan minimal ${REVISI_MIN_LENGTH} huruf.` };
   }
   return { ok: true };
 }

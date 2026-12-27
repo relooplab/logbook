@@ -215,7 +215,7 @@ class QuickReviewController extends Controller
         $this->authorize('view', $logbook);
 
         $validated = $request->validate([
-            'feedback_dosen' => ['required', 'string', 'min:20'],
+            'feedback_dosen' => ['nullable', 'string', 'max:5000'],
             'review_token' => ['nullable', 'string', 'max:100'],
         ]);
 

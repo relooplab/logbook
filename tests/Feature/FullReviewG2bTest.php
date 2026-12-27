@@ -778,6 +778,23 @@ class FullReviewG2bTest extends TestCase
         $this->assertSame('Sudah dibahas saat bimbingan.', $fresh->archive_reason);
     }
 
+    public function test_revisi_tanpa_pesan_boleh_bila_sudah_ada_permintaan(): void
+    {
+        $entry = $this->plainSubmitted('Revisi tanpa pesan');
+        PdfComment::create([
+            'logbook_entry_id' => $entry->id, 'user_id' => $this->dosen->id,
+            'page_number' => 1, 'comment' => 'Perbaiki tabel.', 'file_type' => PdfComment::FILE_TYPE_DRAFT,
+            'file_version' => 1,
+        ]);
+
+        $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $entry->id), [
+            'feedback_dosen' => '',
+            'review_token' => $this->freshToken($entry, $this->dosen),
+        ])->assertOk()->assertJsonPath('ok', true);
+        $this->assertSame(LogbookEntry::STATUS_REVISI, $entry->fresh()->status);
+        $this->assertSame(1, LogbookReviewRequest::where('logbook_entry_id', $entry->id)->count());
+    }
+
     public function test_legacy_tanpa_poin_tetap_direview_lewat_config_dan_approve(): void
     {
         $entry = $this->makeSubmittedLogbook('Legacy', 5, 'Catatan mahasiswa lama.');

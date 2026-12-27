@@ -19,6 +19,7 @@ use App\Services\LogbookReviewTransition;
 use App\Support\Audit;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Satu pintu keputusan review (approve / minta revisi / arsip) dengan
@@ -169,6 +170,13 @@ class ReviewDecisionService
                 // penilaian perlu_perbaikan lalu diterbitkan jalur yang sama.
                 $this->rounds->createAutomaticAssessments($entry, $actor, $cycle);
                 $published = $this->rounds->publishFromAssessments($entry, $actor, $cycle);
+                // Pesan hanya wajib bila ia satu-satunya isi revisi. Exception
+                // di dalam transaksi membatalkan penilaian otomatis di atas.
+                if (mb_strlen(trim($feedback)) < 20 && ! $this->rounds->hasActiveRevisionRequest($entry, $cycle)) {
+                    throw ValidationException::withMessages([
+                        'feedback_dosen' => 'Belum ada permintaan revisi, jadi pesan wajib diisi minimal 20 huruf.',
+                    ]);
+                }
                 $general = $this->rounds->publishGeneralRevisionRequest($entry, $actor, $feedback, $cycle);
                 if ($general) {
                     $published[] = $general;
@@ -208,9 +216,12 @@ class ReviewDecisionService
 
         if (($outcome['result'] ?? null) === self::RESULT_OK) {
             $fresh = $outcome['entry'];
-            $this->bestEffort(fn () => EntryStatusChanged::dispatch($fresh, 'Entri Anda diminta revisi: '.$fresh->feedback_dosen));
+            $notice = filled($fresh->feedback_dosen)
+                ? 'Entri Anda diminta revisi: '.$fresh->feedback_dosen
+                : 'Entri Anda diminta revisi. Lihat daftar permintaan.';
+            $this->bestEffort(fn () => EntryStatusChanged::dispatch($fresh, $notice));
             $fresh->notifyParties(
-                'Entri Anda diminta revisi: '.$fresh->feedback_dosen,
+                $notice,
                 route('logbook.show', $fresh),
                 'Permintaan Revisi',
             );

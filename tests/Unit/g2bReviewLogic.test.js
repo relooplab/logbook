@@ -21,6 +21,7 @@ import {
   revisiPayload,
   archivePayload,
   normalizeDecisionOutcome,
+  appendRevisiText,
 } from '../../resources/js/review/decisionBar.js';
 import {
   noteRequired,
@@ -232,6 +233,18 @@ test('validateRevisiMessage menegakkan min 20 huruf seperti server', () => {
   assert.equal(validateRevisiMessage('  Perbaiki metodologi dan lengkapi data hasil pengujian.  ').ok, true);
   assert.equal(validateRevisiMessage('').ok, false);
   assert.equal(validateRevisiMessage(null).ok, false);
+});
+
+test('validateRevisiMessage: pesan opsional bila sudah ada permintaan', () => {
+  assert.equal(validateRevisiMessage('', 1).ok, true);
+  assert.equal(validateRevisiMessage('Cek lagi.', 2).ok, true);
+  assert.equal(validateRevisiMessage('', 0).ok, false);
+});
+
+test('appendRevisiText menambah tanpa menimpa dan menolak yang terlalu panjang', () => {
+  assert.deepEqual(appendRevisiText('', ' Template. '), { ok: true, text: 'Template.' });
+  assert.deepEqual(appendRevisiText('Tulisan saya.', 'Template.'), { ok: true, text: 'Tulisan saya.\n\nTemplate.' });
+  assert.equal(appendRevisiText('a'.repeat(4995), 'Template.').ok, false);
 });
 
 test('revisiPayload dan archivePayload membawa token terkini', () => {

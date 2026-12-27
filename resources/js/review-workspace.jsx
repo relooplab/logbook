@@ -15,15 +15,14 @@ import {
   Check,
   Download,
   Lock,
-  Save,
   Send,
-  Trash2,
 } from 'lucide-react';
 
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './components/pdf/LockedAreaHighlight.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
 import ReviewThreadPanel from './components/review/ReviewThreadPanel.jsx';
+import RevisiRequestList from './components/review/RevisiRequestList.jsx';
 import { getFocusableElements, trapTargetIndex } from './components/pdf/annotationFocus.js';
 import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
 import OutlinePane from './components/pdf/OutlinePane.jsx';
@@ -69,6 +68,7 @@ import {
   APPROVAL_CONFIRMATION_FALLBACK,
   approvalState,
   approveConfirmationReason,
+  appendRevisiText,
   composeRevisiSummary,
   validateRevisiMessage,
   revisiPayload,
@@ -332,6 +332,9 @@ function highlightFromLocation(id, page, location, text) {
   };
 }
 
+const NO_DRAFT_STATUS = 'Belum ada draf';
+const REVISI_TOOL = 'min-h-8 text-xs font-semibold text-brand hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
+
 function HighlightBody({ metaById, onOpen }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = metaById[String(highlight.id)];
@@ -558,6 +561,8 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [templates, setTemplates] = useState(config.templates || []);
   const [templateTitle, setTemplateTitle] = useState('');
   const [templateChoice, setTemplateChoice] = useState('');
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [revisiInvalid, setRevisiInvalid] = useState(false);
   const [draftVersion, setDraftVersion] = useState(Number(config.draft?.draft_version || 0));
   const [draftStatus, setDraftStatus] = useState(config.draft?.exists ? 'Draf tersimpan' : 'Belum ada draf');
   const [revisiSaved, setRevisiSaved] = useState(config.draft?.feedback_dosen || '');
@@ -1616,16 +1621,36 @@ function ReviewWorkspaceApp({ initialConfig }) {
     postDecision(urls.approve, built.payload);
   }, [review, postDecision, urls.approve]);
 
+  const rejectRevisiMessage = useCallback((message) => {
+    setRevisiInvalid(true);
+    setDecisionError(message);
+    focusRevisiMessage();
+  }, [focusRevisiMessage]);
+
+  // Sisipkan teks ke pesan tanpa menimpa yang sudah diketik dosen.
+  const insertRevisiText = useCallback((addition) => {
+    const next = appendRevisiText(revisiMessageRef.current, addition);
+    if (!next.ok) {
+      setDecisionError(next.message);
+      return;
+    }
+    setRevisiInvalid(false);
+    setDecisionError(null);
+    revisiMessageRef.current = next.text;
+    setRevisiMessage(next.text);
+    focusRevisiMessage();
+  }, [focusRevisiMessage]);
+
   const sendRevisi = useCallback(() => {
     const message = revisiMessageRef.current;
-    const check = validateRevisiMessage(message);
+    const check = validateRevisiMessage(message, requestCountFrom(reviewRef.current));
     if (!check.ok) {
-      setDecisionError(check.message);
+      rejectRevisiMessage(check.message);
       return false;
     }
     postDecision(urls.revisi, revisiPayload({ message, token: tokenRef.current }));
     return true;
-  }, [postDecision, urls.revisi]);
+  }, [postDecision, urls.revisi, rejectRevisiMessage]);
 
   const sendArchive = useCallback(() => {
     postDecision(urls.archive, archivePayload({ reason: archiveReasonRef.current, token: tokenRef.current }));
@@ -1722,6 +1747,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       || document.querySelector('[data-decision="revisi"]');
     const chosen = (trigger instanceof HTMLElement ? trigger : null) || active || fallback;
     setDecisionTrigger(chosen);
+    setRevisiInvalid(false);
     setDecisionError(null);
     return runDecisionReady(() => {
       setDialog({ type: 'revisi' });
@@ -1788,13 +1814,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, [runDecisionReady, setDecisionTrigger, clearDecisionTrigger, applyApprovePlan]);
 
   const submitRevisi = useCallback(() => {
-    const check = validateRevisiMessage(revisiMessageRef.current);
+    const check = validateRevisiMessage(revisiMessageRef.current, requestCountFrom(reviewRef.current));
     if (!check.ok) {
-      setDecisionError(check.message);
+      rejectRevisiMessage(check.message);
       return false;
     }
     return runDecisionReady(() => guardUnsavedDrafts('revisi', sendRevisi));
-  }, [runDecisionReady, guardUnsavedDrafts, sendRevisi]);
+  }, [runDecisionReady, guardUnsavedDrafts, sendRevisi, rejectRevisiMessage]);
 
   const submitArchive = useCallback(() => {
     return runDecisionReady(() => guardUnsavedDrafts('archive', sendArchive));
@@ -2085,6 +2111,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         setArchiveSaved('');
         setDraftStatus('Belum ada draf');
         updateDraftConflict(null);
+        focusRevisiMessage();
       } else if (res.status === 409 && isDraftVersionConflict(res.status, data)) {
         updateDraftConflict({ ...conflictFromResponse(data), source: 'discard' });
         setDraftStatus(data?.message || 'Gagal membuang draf.');
@@ -2094,7 +2121,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     } finally {
       endDraftRequest();
     }
-  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, rememberTimedOutDraft, clearTimedOutDraft]);
+  }, [beginDraftRequest, endDraftRequest, fetchJson, urls.draftDestroy, entry.review_cycle, acceptDraftVersion, isStaleResponse, updateDraftConflict, rememberTimedOutDraft, clearTimedOutDraft, focusRevisiMessage]);
 
   const discardLatestDraft = useCallback(async () => {
     const conflict = draftConflictRef.current;
@@ -2152,7 +2179,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
   const saveTemplate = useCallback(async () => {
     const body = revisiMessage.trim();
-    if (!body) return;
+    if (!body) {
+      setDecisionError('Tulis pesan dulu, lalu simpan sebagai template.');
+      return;
+    }
     const { res, data } = await fetchJson(urls.templateStore, {
       method: 'POST',
       body: JSON.stringify({ title: templateTitle.trim() || null, body }),
@@ -2160,6 +2190,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     if (res.ok && data?.id) {
       setTemplates((prev) => [...prev, { id: data.id, title: data.title, body: data.body }]);
       setTemplateTitle('');
+      setDecisionError(null);
     } else {
       setDecisionError(data?.message || 'Gagal menyimpan template.');
     }
@@ -2168,7 +2199,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const deleteTemplate = useCallback(async (id) => {
     const url = String(urls.templateDestroy || '').replace('__ID__', String(id));
     const { res } = await fetchJson(url, { method: 'DELETE' });
-    if (res.ok) setTemplates((prev) => prev.filter((t) => Number(t.id) !== Number(id)));
+    if (res.ok) {
+      setTemplates((prev) => prev.filter((t) => Number(t.id) !== Number(id)));
+      setTemplateChoice('');
+    }
   }, [fetchJson, urls.templateDestroy]);
 
   // --------------------------------------------------------------- izin & aksi catatan
@@ -3110,14 +3144,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
   );
 
   const state = approvalState(review);
-  const revisionableCount = useMemo(
-    () => points.filter((p) => ['perlu_perbaikan', 'catatan'].includes(p.own_assessment?.decision)).length,
-    [points],
-  );
   const revisiModel = useMemo(
     () => revisiDialogModel({ review, points, annotations }),
     [review, points, annotations],
   );
+  const revisiSummaryText = useMemo(() => composeRevisiSummary(points), [points]);
   const blockedTargets = useMemo(() => resolveBlockedTargets({
     blockingIds: Array.isArray(review?.blocking_point_ids) ? review.blocking_point_ids : [],
     threads,
@@ -3213,6 +3244,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       if (!el) return;
       const focusable = (focusConflictUse && el.querySelector('[data-draft-use-server]'))
         || (hasNoteConfirm && el.querySelector('[data-confirm-back]'))
+        || (dialog.type === 'revisi' && el.querySelector('#revisi-message'))
         || el.querySelector('textarea, button, input, select, [tabindex]');
       focusable?.focus?.({ preventScroll: true });
     }, 0);
@@ -3616,7 +3648,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           </button>
         </div>
       )}
-      {generalErrorText && (
+      {generalErrorText && dialog?.type !== 'revisi' && (
         <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
           {generalErrorText}
         </div>
@@ -3999,7 +4031,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const reviewDialog = dialog && dialog.type !== 'delete-note' ? (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-2" role="dialog" aria-modal="true" data-room-overlay
           aria-label={dialog.type === 'blocked' ? 'Persetujuan diblokir' : dialog.type === 'confirm' ? 'Konfirmasi persetujuan' : dialog.type === 'revisi' ? 'Minta revisi' : dialog.type === 'unsaved' ? 'Balasan belum dikirim' : dialog.type === 'leave' ? 'Draf belum tersimpan' : dialog.type === 'delete-note' ? 'Hapus catatan' : 'Arsipkan entri'}>
-          <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-4 shadow-xl">
+          <div ref={dialogRef} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-lg flex-col gap-2 overflow-y-auto rounded-xl border border-border bg-bg-surface p-5 shadow-xl">
             {dialog.type === 'leave' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Draf Belum Tersimpan</h3>
@@ -4189,56 +4221,60 @@ function ReviewWorkspaceApp({ initialConfig }) {
             {dialog.type === 'revisi' && (
               <>
                 <h3 className="font-heading text-base font-semibold text-text-primary">Minta Revisi</h3>
-                <div className="rounded-lg border border-border bg-bg-panel p-2.5 text-xs" data-revisi-request-summary>
-                  <p className="font-semibold text-text-primary">
-                    Permintaan yang akan dikirim: <span data-revisi-request-count>{revisiModel.count}</span>
+                <div className="rounded-lg bg-bg-panel p-3" data-revisi-request-summary>
+                  <p className="text-sm font-semibold text-text-primary">
+                    {revisiModel.zero
+                      ? 'Belum ada permintaan revisi'
+                      : <><span data-revisi-request-count>{revisiModel.count}</span> permintaan akan dikirim</>}
                   </p>
-                  {revisiModel.items.length > 0 ? (
-                    <ul className="mt-1 list-disc pl-4 text-text-secondary">
-                      {revisiModel.items.map((item, idx) => (
-                        <li key={item.key ?? idx} data-revisi-request-item>
-                          Hal. {item.page_number != null ? item.page_number : '—'} — {item.text || 'Tanpa teks'}
-                          {item.note && item.note !== item.text ? ` — ${item.note}` : ''}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-text-secondary" data-revisi-empty>
-                      {revisiModel.zero
-                        ? revisiModel.explanation
-                        : 'Permintaan berasal dari penilaian Anda.'}
-                    </p>
+                  {revisiModel.items.length > 0 && <RevisiRequestList items={revisiModel.items} />}
+                  {revisiModel.zero && (
+                    <p className="mt-1 text-sm text-text-secondary" data-revisi-empty>Pesan Anda akan menjadi satu permintaan.</p>
                   )}
                 </div>
-                <p className="text-xs text-text-secondary">
-                  Hanya tanggapan berstatus Perlu perbaikan/Catatan milik Anda yang diterbitkan ({revisionableCount} ditandai); bila kosong, pesan umum dikirim ke mahasiswa.
-                </p>
-                <label htmlFor="revisi-message" className="text-xs text-text-secondary">Pesan untuk mahasiswa (wajib, min. 20 huruf)</label>
+                <label htmlFor="revisi-message" className="mt-2 text-xs font-medium text-text-secondary">
+                  Pesan untuk mahasiswa {revisiModel.count > 0 ? '(opsional)' : '(min. 20 huruf)'}
+                </label>
                 <textarea id="revisi-message" rows={4} maxLength={5000} value={revisiMessage}
                   readOnly={approvePreparing || decisionBusy}
-                  onChange={(e) => { revisiMessageRef.current = e.target.value; setRevisiMessage(e.target.value); }}
-                  className="w-full rounded-md border border-border bg-bg-panel px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" data-compose-revisi
-                    disabled={approvePreparing || decisionBusy}
-                    onClick={() => {
-                      const composed = composeRevisiSummary(points);
-                      if (composed) setRevisiMessage(composed);
-                    }}
-                    className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold disabled:opacity-50">
-                    Susun dari balasan
+                  aria-invalid={revisiInvalid || undefined}
+                  aria-describedby={generalErrorText ? 'revisi-error' : undefined}
+                  onChange={(e) => {
+                    revisiMessageRef.current = e.target.value;
+                    setRevisiMessage(e.target.value);
+                    if (revisiInvalid) {
+                      setRevisiInvalid(false);
+                      setDecisionError(null);
+                    }
+                  }}
+                  className={`w-full shrink-0 rounded-lg border bg-bg-panel px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand ${revisiInvalid ? 'border-status-danger' : 'border-text-secondary'}`} />
+                {generalErrorText && (
+                  <p id="revisi-error" role="alert" data-decision-error className="text-xs text-status-danger">{generalErrorText}</p>
+                )}
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                  {revisiSummaryText && (
+                    <button type="button" data-compose-revisi disabled={approvePreparing || decisionBusy}
+                      onClick={() => insertRevisiText(revisiSummaryText)} className={REVISI_TOOL}>
+                      Susun dari balasan
+                    </button>
+                  )}
+                  <button type="button" data-template-toggle aria-expanded={templateOpen} aria-controls="revisi-template"
+                    disabled={approvePreparing || decisionBusy} onClick={() => setTemplateOpen((v) => !v)} className={REVISI_TOOL}>
+                    Template
                   </button>
                   <button type="button" onClick={() => saveDraft()} aria-disabled={draftRequestBusy}
                     disabled={approvePreparing || decisionBusy}
-                    className={`flex items-center gap-1 rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
-                    <Save className="h-3 w-3" /> Simpan Draf
+                    className={`${REVISI_TOOL} ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                    Simpan Draf
                   </button>
-                  <button type="button" onClick={() => discardDraft()} aria-disabled={draftRequestBusy}
-                    disabled={approvePreparing || decisionBusy}
-                    className={`flex items-center gap-1 rounded-md bg-status-danger/10 px-2.5 py-1 text-xs font-semibold text-status-danger ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
-                    <Trash2 className="h-3 w-3" /> Buang Draf
-                  </button>
-                  <span className="text-[11px] text-text-secondary" role="status">{draftStatus}</span>
+                  {draftStatus !== NO_DRAFT_STATUS && (
+                    <button type="button" data-discard-draft onClick={() => discardDraft()} aria-disabled={draftRequestBusy}
+                      disabled={approvePreparing || decisionBusy}
+                      className={`${REVISI_TOOL} !text-status-danger ${draftRequestBusy ? 'opacity-50' : ''}`}>
+                      Buang Draf
+                    </button>
+                  )}
+                  <span className="text-xs text-text-secondary" role="status">{draftStatus === NO_DRAFT_STATUS ? '' : draftStatus}</span>
                 </div>
                 {draftConflict && (
                   <div data-draft-conflict role="group" aria-labelledby="draft-conflict-title"
@@ -4287,41 +4323,49 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     <p className="text-[11px] text-text-secondary">Memakai draf terbaru akan mengganti teks dan alasan arsip yang belum Anda simpan.</p>
                   </div>
                 )}
-                {templates.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <label htmlFor="template-select" className="text-xs text-text-secondary">Template</label>
-                    <select id="template-select" value={templateChoice}
-                      disabled={approvePreparing || decisionBusy}
-                      onChange={(e) => {
-                        const id = e.target.value;
-                        setTemplateChoice(id);
-                        const tpl = templates.find((t) => String(t.id) === String(id));
-                        if (tpl?.body) setRevisiMessage(tpl.body);
-                      }}
-                      className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs disabled:opacity-50">
-                      <option value="">Pilih template…</option>
-                      {templates.map((t) => <option key={t.id} value={t.id}>{t.title || t.body.slice(0, 40)}</option>)}
-                    </select>
-                    {templateChoice && (
-                      <button type="button" disabled={approvePreparing || decisionBusy} onClick={() => deleteTemplate(templateChoice)} className="text-[11px] text-status-danger disabled:opacity-50">Hapus template</button>
+                {templateOpen && (
+                  <div id="revisi-template" className="space-y-3 rounded-lg bg-bg-panel p-3">
+                    {templates.length > 0 && (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <label htmlFor="template-select" className="block text-xs text-text-secondary">Pilih template</label>
+                          <select id="template-select" value={templateChoice} disabled={approvePreparing || decisionBusy}
+                            onChange={(e) => setTemplateChoice(e.target.value)}
+                            className="min-h-9 w-full rounded-lg border border-text-secondary bg-bg-surface px-2 text-sm disabled:opacity-50">
+                            <option value="">Belum dipilih</option>
+                            {templates.map((t) => <option key={t.id} value={t.id}>{t.title || t.body.slice(0, 40)}</option>)}
+                          </select>
+                        </div>
+                        {templateChoice && (
+                          <>
+                            <button type="button" data-template-use disabled={approvePreparing || decisionBusy}
+                              onClick={() => insertRevisiText(templates.find((t) => String(t.id) === String(templateChoice))?.body)}
+                              className={REVISI_TOOL}>Sisipkan</button>
+                            <button type="button" disabled={approvePreparing || decisionBusy}
+                              onClick={() => deleteTemplate(templateChoice)} className={`${REVISI_TOOL} !text-status-danger`}>Hapus template</button>
+                          </>
+                        )}
+                      </div>
                     )}
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <label htmlFor="template-title" className="block text-xs text-text-secondary">Judul template baru (opsional)</label>
+                        <input id="template-title" type="text" value={templateTitle} maxLength={100}
+                          onChange={(e) => setTemplateTitle(e.target.value)} disabled={approvePreparing || decisionBusy}
+                          className="min-h-9 w-full rounded-lg border border-text-secondary bg-bg-surface px-2 text-sm disabled:opacity-50" />
+                      </div>
+                      <button type="button" disabled={approvePreparing || decisionBusy} onClick={() => saveTemplate()} className={REVISI_TOOL}>Simpan sebagai Template</button>
+                    </div>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <input type="text" value={templateTitle} maxLength={100} onChange={(e) => setTemplateTitle(e.target.value)}
-                    disabled={approvePreparing || decisionBusy}
-                    placeholder="Judul template baru (opsional)" aria-label="Judul template"
-                    className="rounded-md border border-border bg-bg-panel px-2 py-1 text-xs disabled:opacity-50" />
-                  <button type="button" disabled={approvePreparing || decisionBusy} onClick={() => saveTemplate()} className="rounded-md bg-bg-panel px-2.5 py-1 text-xs font-semibold disabled:opacity-50">Simpan sebagai Template</button>
-                </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="sticky bottom-0 -mb-5 mt-2 flex flex-wrap gap-3 bg-bg-surface pb-5 pt-2">
                   <button type="button" data-submit-revisi disabled={decisionBusy || approvePreparing} onClick={submitRevisi}
-                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                    className="min-h-10 rounded-lg bg-brand px-3.5 text-sm font-semibold text-[#0b1420] disabled:opacity-50">
                     {decisionBusy ? 'Mengirim…' : 'Kirim Permintaan Revisi'}
                   </button>
                   <button type="button" disabled={decisionBusy || approvePreparing}
                     onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); }}
-                    className="rounded-md bg-bg-panel px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Batal</button>
+                    className="min-h-10 rounded-lg border border-text-secondary px-3.5 text-sm font-semibold disabled:opacity-50">Batal</button>
                 </div>
               </>
             )}
@@ -4430,7 +4474,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             </div>
           )}
 
-          {generalErrorText && (
+          {generalErrorText && dialog?.type !== 'revisi' && (
             <div role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger" data-decision-error>
               {generalErrorText}
             </div>

@@ -639,18 +639,22 @@ class ReviewRoundService
         return $created;
     }
 
+    public function hasActiveRevisionRequest(LogbookEntry $entry, int $cycle): bool
+    {
+        return LogbookReviewRequest::where('logbook_entry_id', $entry->id)
+            ->where('cycle', $cycle)
+            ->where('kind', LogbookReviewRequest::KIND_PERBAIKAN)
+            ->where('status', LogbookReviewRequest::STATUS_ACTIVE)
+            ->exists();
+    }
+
     /**
      * Bila belum ada permintaan perbaikan aktif pada entri + putaran itu,
      * pesan umum dosen menjadi satu poin tanpa sumber dan satu permintaan.
      */
     public function publishGeneralRevisionRequest(LogbookEntry $entry, User $reviewer, string $feedback, int $cycle): ?LogbookReviewRequest
     {
-        $hasActive = LogbookReviewRequest::where('logbook_entry_id', $entry->id)
-            ->where('cycle', $cycle)
-            ->where('kind', LogbookReviewRequest::KIND_PERBAIKAN)
-            ->where('status', LogbookReviewRequest::STATUS_ACTIVE)
-            ->exists();
-        if ($hasActive) {
+        if ($this->hasActiveRevisionRequest($entry, $cycle)) {
             return null;
         }
 
