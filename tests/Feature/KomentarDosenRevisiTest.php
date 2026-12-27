@@ -532,4 +532,82 @@ class KomentarDosenRevisiTest extends TestCase
             "Query bertambah per baris: satu baris={$queriesSatu}, enam baris={$queriesBanyak}."
         );
     }
+
+    public function test_komentar_tampil_utuh_saat_sama_dengan_instruction(): void
+    {
+        $text = "Komentar dosen utuh.\nBaris kedua tetap utuh.";
+        $revision = $this->makeRevision([
+            $this->row([
+                'komentar_dosen' => '',
+                'perbaikan' => 'Jawaban untuk komentar utuh.',
+            ]),
+        ], now()->subDay());
+        $request = $this->makeRequest($text, $revision, ['instruction' => $text]);
+        $rows = $revision->riwayat_perbaikan;
+        $rows[0]['review_request_id'] = $request->id;
+        $rows[0]['point_id'] = $request->point_id;
+        $revision->update(['riwayat_perbaikan' => $rows]);
+
+        $html = $this->pageHtml($revision->fresh(), $this->mhs);
+        $this->assertSame($text, $this->rowCommentText($html, 0));
+        $this->assertStringContainsString(e($text), $html);
+        $this->assertStringNotContainsString('data-jawaban-instruction', $html);
+    }
+
+    public function test_html_di_dalam_komentar_dosen_tetap_di_escape(): void
+    {
+        $text = '<script>alert("xss")</script> <b>tebal</b> & "kutip"';
+        $request = $this->makeRequest($text, $this->parent);
+        $revision = $this->makeRevision([
+            $this->row([
+                'komentar_dosen' => '',
+                'perbaikan' => 'Jawaban untuk komentar HTML.',
+                'review_request_id' => $request->id,
+            ]),
+        ], now()->subDay());
+
+        $html = $this->pageHtml($revision, $this->mhs);
+        $this->assertSame($text, $this->rowCommentText($html, 0));
+        $this->assertStringContainsString(e($text), $html);
+        $this->assertStringNotContainsString($text, $html);
+    }
+
+    public function test_id_sumber_baris_memakai_rumus_lama(): void
+    {
+        $text = 'Komentar asal untuk id sumber.';
+        $request = $this->makeRequest($text, $this->parent);
+        $row = $this->row([
+            'halaman' => '3',
+            'komentar_dosen' => '',
+            'perbaikan' => 'Jawaban untuk id sumber.',
+            'dosen_reply' => 'Balasan dosen untuk id sumber.',
+            'review_request_id' => $request->id,
+        ]);
+        $revision = $this->makeRevision([$row], now()->subDay());
+
+        $oldHash = substr(sha1(json_encode([
+            'entry' => (int) $revision->id,
+            'index' => 0,
+            'halaman' => $row['halaman'] ?? null,
+            'komentar' => $row['komentar_dosen'] ?? null,
+            'perbaikan' => $row['perbaikan'] ?? null,
+            'reply' => trim((string) ($row['dosen_reply'] ?? '')),
+        ], JSON_UNESCAPED_UNICODE)), 0, 12);
+        $resolvedHash = substr(sha1(json_encode([
+            'entry' => (int) $revision->id,
+            'index' => 0,
+            'halaman' => $row['halaman'] ?? null,
+            'komentar' => $text,
+            'perbaikan' => $row['perbaikan'] ?? null,
+            'reply' => trim((string) ($row['dosen_reply'] ?? '')),
+        ], JSON_UNESCAPED_UNICODE)), 0, 12);
+        $this->assertNotSame($oldHash, $resolvedHash);
+
+        $catalog = app(FeedbackSourceCatalog::class)->catalog($revision, $this->dosen);
+        $source = collect($catalog['sources'])->firstWhere('kind', 'row_reply');
+        $this->assertNotNull($source);
+        $this->assertSame('row:'.$revision->id.':'.$oldHash, $source['id']);
+        $this->assertSame($text.' → '.$row['perbaikan'].' → '.$row['dosen_reply'].' | Hal. 3', $source['preview']);
+        $this->assertSame($text.' → '.$row['perbaikan'], $source['context']);
+    }
 }

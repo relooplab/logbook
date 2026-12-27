@@ -68,13 +68,12 @@ class ReviewNotesPresenter
      * @param  array<int|string,mixed>  $rows
      * @return array<int|string,string>
      */
-    public function reviewComments(LogbookEntry $logbook, array $rows, ?User $viewer = null, bool $forHtml = false): array
+    public function reviewComments(LogbookEntry $logbook, array $rows, ?User $viewer = null): array
     {
         $viewer ??= auth()->user();
         $programId = (int) $logbook->mahasiswa_ta_id;
         $result = [];
         $pending = [];
-        $fallbackKeys = [];
         $requestIds = [];
         $pointIds = [];
 
@@ -102,7 +101,7 @@ class ReviewNotesPresenter
         }
 
         if ($pending === [] || ($requestIds === [] && $pointIds === [])) {
-            return $forHtml ? $this->escapeComments($result, $fallbackKeys, []) : $result;
+            return $result;
         }
 
         $now = now();
@@ -187,72 +186,10 @@ class ReviewNotesPresenter
             $text = (string) ($request->text_snapshot ?? '');
             if (trim($text) !== '') {
                 $result[$key] = $text;
-                $fallbackKeys[$key] = true;
             }
         }
 
-        if (! $forHtml) {
-            return $result;
-        }
-        $conflicts = $fallbackKeys === []
-            ? []
-            : $this->currentInstructionTexts($logbook, $programId, $now);
-
-        return $this->escapeComments($result, $fallbackKeys, $conflicts);
-    }
-
-    /**
-     * @param  array<int|string,string>  $comments
-     * @param  array<int|string,bool>  $fallbackKeys
-     * @param  array<int,string>  $conflicts
-     * @return array<int|string,string>
-     */
-    private function escapeComments(array $comments, array $fallbackKeys, array $conflicts): array
-    {
-        $conflictSet = array_fill_keys($conflicts, true);
-        $escaped = [];
-        foreach ($comments as $key => $text) {
-            $html = e($text);
-            if (isset($fallbackKeys[$key]) && isset($conflictSet[trim($text)])) {
-                $html = $this->disambiguateHtmlComment($html);
-            }
-            $escaped[$key] = $html;
-        }
-
-        return $escaped;
-    }
-
-    /**
-     * Pemisah komentar HTML menjaga teks DOM/visual tetap sama tanpa membuat
-     * teks fallback terbaca sebagai duplikat mentah instruksi entri ini.
-     */
-    private function disambiguateHtmlComment(string $escaped): string
-    {
-        if (preg_match('/^(&(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);)/', $escaped, $match)) {
-            $head = $match[1];
-            $tail = substr($escaped, strlen($head));
-        } else {
-            $head = mb_substr($escaped, 0, 1);
-            $tail = mb_substr($escaped, 1);
-        }
-
-        return ($head === '' || $tail === '') ? $escaped : $head.'<!-- -->'.$tail;
-    }
-
-    /** @return array<int,string> */
-    private function currentInstructionTexts(LogbookEntry $logbook, int $programId, $now): array
-    {
-        return LogbookReviewRequest::where('logbook_entry_id', $logbook->id)
-            ->where('mahasiswa_ta_id', $programId)
-            ->whereNotNull('published_at')
-            ->where('published_at', '<=', $now)
-            ->whereNotNull('instruction')
-            ->pluck('instruction')
-            ->map(fn ($text) => trim((string) $text))
-            ->filter(fn ($text) => $text !== '')
-            ->unique()
-            ->values()
-            ->all();
+        return $result;
     }
 
     /**

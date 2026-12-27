@@ -370,7 +370,13 @@ class BalasanDosenMahasiswaTest extends TestCase
         $article = $this->rowArticle($html, 'Jawaban untuk komentar awal.');
         $this->assertStringNotContainsString('data-jawaban-instruction', $article);
         $this->assertStringNotContainsString('Balasan Dosen <span', $article);
-        $this->assertStringNotContainsString($awal, $article);
+        $this->assertSame(1, substr_count($article, $awal));
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$article);
+        $xpath = new \DOMXPath($dom);
+        $nodes = $xpath->query('//p[normalize-space(.)="Komentar dosen"]/following-sibling::p[1]');
+        $this->assertSame(1, $nodes->length, 'Elemen "Komentar dosen" harus tampil tepat satu kali.');
+        $this->assertSame($awal, $nodes->item(0)->textContent);
         $this->assertStringContainsString('Belum ada balasan dosen', $article);
 
         $draftId = $this->createDraftAfter($r1);

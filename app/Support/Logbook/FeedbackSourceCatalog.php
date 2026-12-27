@@ -205,7 +205,7 @@ class FeedbackSourceCatalog
                 'entry' => (int) $entry->id,
                 'index' => $index,
                 'halaman' => $row['halaman'] ?? null,
-                'komentar' => $commentText,
+                'komentar' => $row['komentar_dosen'] ?? null,
                 'perbaikan' => $row['perbaikan'] ?? null,
                 'reply' => $replyText,
             ], JSON_UNESCAPED_UNICODE)), 0, 12);
