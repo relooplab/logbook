@@ -25,9 +25,10 @@ class ReviewWorkspacePresenter
 
     /**
      * @param  array<string,mixed>  $quick  meta antrean Quick Review (opsional)
+     * @param  array<string,mixed>  $options  konteks view: buka langsung, tujuan kembali, file
      * @return array<string,mixed>
      */
-    public function config(LogbookEntry $entry, User $viewer, string $mode = 'detail', array $quick = []): array
+    public function config(LogbookEntry $entry, User $viewer, string $mode = 'detail', array $quick = [], array $options = []): array
     {
         $entry = $entry->fresh() ?? $entry;
         $entryId = (int) $entry->id;
@@ -37,6 +38,9 @@ class ReviewWorkspacePresenter
         $projection = $this->rounds->projection($entry, $viewer);
         $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($viewer, $entry);
         $fileVersion = max(1, (int) ($entry->file_version ?? 1));
+        $catatanPdfUrl = filled($entry->catatan_perbaikan_path)
+            ? route('logbook.catatan-pdf', $entryId)
+            : null;
 
         $urls = [
             'reviewData' => route('logbook.review-data', $entryId),
@@ -61,7 +65,13 @@ class ReviewWorkspacePresenter
             'templateDestroy' => route('feedback-templates.destroy', '__ID__'),
             'show' => route('logbook.show', $entryId),
             'quickReview' => route('quick-review.index'),
+            'catatanPdf' => $catatanPdfUrl,
         ];
+        if (! empty($options['legacyViewerKeys'])) {
+            // Nama kunci lama viewer dipertahankan untuk pemanggil/tes viewer.
+            $urls['feedbackSourcesUrl'] = route('quick-review.feedback-sources', $entryId);
+            $urls['feedbackDraftUrl'] = route('quick-review.feedback-draft', $entryId);
+        }
 
         $draft = ReviewDraft::where('logbook_entry_id', $entryId)
             ->where('user_id', $viewer->id)
@@ -120,6 +130,13 @@ class ReviewWorkspacePresenter
                 'archive_reason' => $draft?->archive_reason,
             ],
             'quick' => $quickMeta,
+            'openRoom' => (bool) ($options['openRoom'] ?? false),
+            'viewerEntry' => (bool) ($options['viewerEntry'] ?? false),
+            'canonicalUrl' => $options['canonicalUrl'] ?? route('logbook.show', $entryId),
+            'returnUrl' => $options['returnUrl'] ?? null,
+            'returnLabel' => $options['returnLabel'] ?? null,
+            'wizard' => $options['wizard'] ?? null,
+            'requestedFile' => $options['requestedFile'] ?? null,
         ];
     }
 }

@@ -692,8 +692,9 @@ class LogbookController extends Controller
         // mahasiswa & non-reviewer tetap memakai halaman lama tanpa data reviewer.
         $reviewWorkspace = null;
         if ($request->user()->can('review', $logbook)) {
+            $isViewerEntry = $request->attributes->get('logbook_viewer_entry') === true;
             $reviewWorkspace = app(\App\Support\Logbook\ReviewWorkspacePresenter::class)
-                ->config($logbook, $request->user(), 'detail');
+                ->config($logbook, $request->user(), 'detail', [], $this->reviewWorkspaceOptions($request, $logbook, $isViewerEntry));
         }
 
         // Token keadaan review terkini hanya untuk reviewer/reopen yang sah;
@@ -1580,6 +1581,17 @@ class LogbookController extends Controller
         if ($request->user()->isDosen() && $request->user()->can('review', $logbook)) {
             $logbook->update(['review_opened_at' => now(), 'review_opened_by' => $request->user()->id]);
         }
+
+        // Satu ruang anotasi dosen: reviewer entri submitted PDF memakai
+        // ReviewWorkspace mode detail yang sama dengan halaman detail (termasuk
+        // ReviewThreadPanel), langsung terbuka tanpa klik kedua. Mahasiswa,
+        // non-reviewer, non-PDF, draf, dan riwayat read-only tetap ke viewer lama.
+        if ($this->viewerUsesReviewWorkspace($request, $logbook)) {
+            $request->attributes->set('logbook_viewer_entry', true);
+
+            return $this->show($request, $logbook);
+        }
+
         $logbook->load('comments.user');
 
         // Edge non-PDF: institusi bisa mengizinkan doc/docx — viewer hanya untuk PDF.
@@ -1643,6 +1655,89 @@ class LogbookController extends Controller
         }
 
         return view('logbook.pdf-viewer', compact('logbook', 'isDraftPdf', 'isCatatanPdf', 'wizardParentId', 'wizardDraftId', 'wizardReturnUrl', 'parentPdfUrl', 'parentCommentsUrl', 'parentTitle', 'parentEntryId'));
+    }
+
+    /**
+     * Reviewer sah entri submitted ber-PDF memakai ReviewWorkspace, bukan
+     * viewer terpisah. Entri tanpa lampiran utama atau non-PDF tetap di viewer
+     * lama agar unduhan/penanganan berkas khusus tidak hilang.
+     */
+    private function viewerUsesReviewWorkspace(Request $request, LogbookEntry $logbook): bool
+    {
+        if (! $request->user()->can('review', $logbook)) {
+            return false;
+        }
+        if (! filled($logbook->lampiran_path)) {
+            return false;
+        }
+        $name = (string) ($logbook->lampiran_original_name ?? '');
+        if ($name !== '' && ! str_ends_with(strtolower($name), '.pdf')) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Opsi konteks untuk ReviewWorkspace: buka langsung dari URL viewer lama
+     * atau flag buka langsung, tujuan kembali (detail/Quick Review/wizard),
+     * serta parameter file yang dipertahankan.
+     *
+     * @return array<string,mixed>
+     */
+    private function reviewWorkspaceOptions(Request $request, LogbookEntry $logbook, bool $viewerEntry): array
+    {
+        $user = $request->user();
+        $canReview = $user->can('review', $logbook);
+        $returnUrl = null;
+        $returnLabel = null;
+        $wizard = null;
+
+        if ($request->boolean('quick_review') && $canReview) {
+            $returnUrl = route('quick-review.index', ['item' => $logbook->id]);
+            $returnLabel = 'Kembali ke peninjauan';
+        } elseif ($request->query('from') === 'create-revisi' && $user->can('update', $logbook)) {
+            $parentId = null;
+            $draftId = null;
+            if ($logbook->jenis === LogbookEntry::JENIS_REVISI && $logbook->parent_entry_id) {
+                $parentId = $logbook->parent_entry_id;
+                $draftId = $logbook->id;
+            } else {
+                $parentId = $logbook->id;
+            }
+            $returnUrl = route('logbook.create-revisi', array_filter([
+                'program' => $logbook->mahasiswaTa?->jenis,
+                'parent_entry_id' => $parentId,
+                'draft_id' => $draftId,
+                'step' => 3,
+                'autopull' => 1,
+            ]));
+            $returnLabel = 'Kembali & Lengkapi';
+            $wizard = ['from' => 'create-revisi', 'parentId' => $parentId, 'draftId' => $draftId];
+        } elseif ($request->query('from') === 'create-logbook' && $user->can('update', $logbook)) {
+            $returnUrl = route('logbook.create', array_filter([
+                'program' => $logbook->mahasiswaTa?->jenis,
+                'draft_id' => $logbook->id,
+                'step' => 3,
+                'autopull' => 1,
+            ]));
+            $returnLabel = 'Kembali & Salin';
+            $wizard = ['from' => 'create-logbook', 'draftId' => $logbook->id];
+        } elseif ($viewerEntry) {
+            $returnUrl = route('logbook.show', $logbook);
+            $returnLabel = 'Kembali ke peninjauan';
+        }
+
+        return [
+            'openRoom' => $viewerEntry || $request->boolean('buka_ruang') || $request->boolean('open_room'),
+            'viewerEntry' => $viewerEntry,
+            'canonicalUrl' => route('logbook.show', $logbook),
+            'returnUrl' => $returnUrl,
+            'returnLabel' => $returnLabel,
+            'wizard' => $wizard,
+            'legacyViewerKeys' => $viewerEntry,
+            'requestedFile' => $request->query('file'),
+        ];
     }
 
     public function comments(Request $request, LogbookEntry $logbook): JsonResponse

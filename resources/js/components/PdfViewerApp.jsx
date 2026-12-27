@@ -272,7 +272,22 @@ function HighlighterView({
 }
 
 function PdfViewerApp() {
-  const [activeType, setActiveType] = useState('draft');
+  const [activeType, setActiveType] = useState(() => {
+    try {
+      const requested = new URLSearchParams(window.location.search).get('file');
+      if (requested === 'catatan' && hasCatatan) return 'catatan';
+    } catch (e) { /* abaikan */ }
+    return 'draft';
+  });
+  const initialPageRef = useRef(null);
+  if (initialPageRef.current === null) {
+    try {
+      const requestedPage = Number(new URLSearchParams(window.location.search).get('page'));
+      initialPageRef.current = Number.isInteger(requestedPage) && requestedPage >= 1 ? requestedPage : undefined;
+    } catch (e) {
+      initialPageRef.current = undefined;
+    }
+  }
   const [annotations, setAnnotations] = useState([]);
   const [numPages, setNumPages] = useState(0);
   // Skala awal "page-width" (pas lebar panel, seperti viewer lama) agar tajam;
@@ -1108,7 +1123,7 @@ function PdfViewerApp() {
                 hasNext={unrespondedDosen.length > 0}
                 areaMode={areaMode}
                 scale={scale}
-                    initialPage={positionsRef.current[activeType]?.page}
+                    initialPage={positionsRef.current[activeType]?.page ?? initialPageRef.current}
                     onPageChange={(p) => { setPageA(p); restorePending(p); }}
                 onScaleChange={setScale}
                 onSaveSelection={saveAnnotation}

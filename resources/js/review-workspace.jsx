@@ -152,6 +152,72 @@ import {
 import { lastPointKey } from './student/shortcuts.js';
 
 const NATIVE = 100;
+const DIRECT_OPEN_FLAGS = ['buka_ruang', 'open_room'];
+const HIGHLIGHT_HASH = /^#highlight-(.+)$/;
+
+// Tujuan kembali wizard create-revisi: sinyal autopull yang sama dengan viewer lama.
+function signalWizardReturn(wizard, entryId) {
+  try {
+    if (!wizard || wizard.from !== 'create-revisi') return;
+    const now = String(Date.now());
+    const draftId = wizard.draftId ?? null;
+    const parentId = wizard.parentId ?? null;
+    localStorage.setItem('lbta-revisi-autopull:' + entryId, now);
+    if (draftId && String(draftId) !== String(entryId)) {
+      localStorage.setItem('lbta-revisi-autopull:' + draftId, now);
+    }
+    if (parentId) {
+      localStorage.setItem('lbta-revisi-autopull:parent:' + parentId, now);
+    }
+    localStorage.setItem('lbta-revisi-autopull', JSON.stringify({
+      entryId,
+      wizardParentId: parentId,
+      wizardDraftId: draftId,
+      at: Date.now(),
+    }));
+  } catch (e) { /* abaikan */ }
+}
+
+// Konsumsi buka-langsung: hapus HANYA flag buka langsung; URL viewer lama
+// diarahkan ke URL kanonik halaman detail dengan query/hash lain tetap utuh.
+function consumeDirectOpenUrl(config) {
+  try {
+    if (typeof window === 'undefined' || !window.location) return;
+    const before = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const current = new URL(window.location.href);
+    let changed = false;
+    DIRECT_OPEN_FLAGS.forEach((key) => {
+      if (current.searchParams.has(key)) {
+        current.searchParams.delete(key);
+        changed = true;
+      }
+    });
+    let target = current;
+    if (config?.viewerEntry && config?.canonicalUrl) {
+      const canonical = new URL(String(config.canonicalUrl), window.location.origin);
+      target = canonical;
+      current.searchParams.forEach((value, key) => {
+        if (!DIRECT_OPEN_FLAGS.includes(key)) target.searchParams.set(key, value);
+      });
+      target.hash = current.hash;
+      changed = true;
+    }
+    const next = `${target.pathname}${target.search}${target.hash}`;
+    if (changed && next !== before && window.history?.replaceState) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  } catch (e) { /* URL tidak sah diabaikan */ }
+}
+
+function pageFromLocation() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('page');
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 ? n : null;
+  } catch (e) {
+    return null;
+  }
+}
 
 function readConfig() {
   const el = document.getElementById('review-workspace-config');
@@ -292,7 +358,7 @@ function HighlightBody({ metaById, onOpen }) {
 
 function PdfPane({
   docKey, url, highlights, metaById, readOnly, areaMode, utilsRefs, paneRefs, onOpenHighlight, selectionTip,
-  scale, onScaleChange, onPageChange, onUtilsReady, leftOpen, onLeftOpenChange, isNarrow, activePane,
+  scale, onScaleChange, onPageChange, onUtilsReady, leftOpen, onLeftOpenChange, isNarrow, activePane, initialPage = null,
 }) {
   const readyRef = useRef(null);
   const utilsRef = useRef(null);
@@ -336,6 +402,7 @@ function PdfPane({
                   <PdfHighlighter
                     pdfDocument={pdfDocument}
                     highlights={highlights}
+                    initialPage={initialPage || undefined}
                     enableAreaSelection={() => !readOnly && !!areaMode}
                     areaSelectionMode={!readOnly && !!areaMode}
                     pdfScaleValue={scale}
@@ -437,8 +504,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTabRequest, setPanelTabRequest] = useState(null);
   const panelTabNonceRef = useRef(0);
-  const [roomOpen, setRoomOpen] = useState(() => mode === 'quick');
+  const [roomOpen, setRoomOpen] = useState(() => mode === 'quick' || config.openRoom === true);
   const roomWasOpenRef = useRef(roomOpen);
+  const directOpenConsumedRef = useRef(false);
+  const initialPageRef = useRef(null);
+  if (initialPageRef.current === null) initialPageRef.current = pageFromLocation();
   const [scale, setScale] = useState('page-width');
   const [pageMeta, setPageMeta] = useState({});
   const [utilsTick, setUtilsTick] = useState(0);
@@ -509,6 +579,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const threadsRef = useRef(threads);
   threadsRef.current = threads;
   const selectedThreadAnswerRef = useRef({ key: null, answer: null });
+  const anchorHashRef = useRef(null);
   const assessQueueRef = useRef(Promise.resolve());
   const assessFailureSerialRef = useRef(0);
   const assessLastFailureRef = useRef(null);
@@ -549,6 +620,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const decisionBusyRef = useRef(false);
   const newPointBusyRef = useRef(false);
   const savedAnnotationBusyRef = useRef(false);
+
+  // URL buka-langsung dikonsumsi sekali setelah mount: flag dihapus, path
+  // viewer lama menjadi URL kanonik halaman detail (query/hash lain dipertahankan).
+  useEffect(() => {
+    if (directOpenConsumedRef.current) return;
+    directOpenConsumedRef.current = true;
+    if (config.openRoom === true || config.viewerEntry === true) consumeDirectOpenUrl(config);
+  }, []);
 
   // Satu catatan galat simpan per aksi asal; penempatan ditentukan saat render
   // dari wadah asal yang masih terlihat (atau kotak umum decisionError).
@@ -2497,6 +2576,43 @@ function ReviewWorkspaceApp({ initialConfig }) {
     return true;
   }, [requestPanelTab, selectAnnotation]);
 
+  // Anchor anotasi lama (#highlight-{commentId}) membuka kartu/catatan terkait.
+  const applyLocationAnchor = useCallback((force = false) => {
+    if (typeof window === 'undefined') return false;
+    const match = String(window.location.hash || '').match(HIGHLIGHT_HASH);
+    if (!match) return false;
+    let raw = match[1];
+    try { raw = decodeURIComponent(raw); } catch (e) { /* pakai nilai mentah */ }
+    if (!raw) return false;
+    if (!force && anchorHashRef.current === raw) return true;
+    const card = threadForAnnotation(threadsRef.current || threads, raw, pointsRef.current || points);
+    if (card) {
+      anchorHashRef.current = raw;
+      openThreadFromPdf(card);
+      return true;
+    }
+    const annotation = (annotationsRef.current || annotations)
+      .find((item) => item && String(item.id) === String(raw));
+    if (annotation) {
+      anchorHashRef.current = raw;
+      openAnnotationFromPdf(annotation);
+      return true;
+    }
+    return false;
+  }, [threads, points, annotations, openThreadFromPdf, openAnnotationFromPdf]);
+
+  useEffect(() => {
+    if (!roomOpen) return undefined;
+    const onHashChange = () => { applyLocationAnchor(false); };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [roomOpen, applyLocationAnchor]);
+
+  useEffect(() => {
+    if (!roomOpen) return;
+    applyLocationAnchor(false);
+  }, [roomOpen, commentsLoading, annotations, threads, points, applyLocationAnchor]);
+
   const openHighlightMeta = useCallback((meta) => {
     if (!meta) return;
     if (meta.annotationId != null) {
@@ -3038,6 +3154,25 @@ function ReviewWorkspaceApp({ initialConfig }) {
     setPanelTabRequest(null);
     window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
   }, []);
+
+  // Tombol Kembali di ruang: hormati tujuan kembali viewer lama (Quick Review
+  // atau wizard); untuk detail biasa cukup menutup ruang di halaman yang sama.
+  const backRoom = useCallback(() => {
+    const returnTarget = config.returnUrl ? String(config.returnUrl) : '';
+    const canonical = config.canonicalUrl ? String(config.canonicalUrl) : '';
+    if (mode === 'detail' && returnTarget && returnTarget !== canonical) {
+      if (config.wizard && config.wizard.from === 'create-revisi') {
+        signalWizardReturn(config.wizard, entryId);
+        if (window.opener) {
+          try { window.close(); } catch (e) { /* abaikan */ }
+          return;
+        }
+      }
+      window.location.href = returnTarget;
+      return;
+    }
+    closeRoom();
+  }, [closeRoom, mode, config.returnUrl, config.canonicalUrl, config.wizard, entryId]);
 
   const openDraftConflictFromRoom = useCallback(() => {
     if (approvePreparingRef.current || decisionBusyRef.current) return;
@@ -3711,7 +3846,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     ...tab,
     content: tab.id === 'catatan' ? notesPanel : threadPanel,
   }));
-  const backLabel = 'Kembali ke peninjauan';
+  const backLabel = config.returnLabel || 'Kembali ke peninjauan';
 
   const roomContent = (
     <>
@@ -3762,6 +3897,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 onLeftOpenChange={setLeftOpen}
                 isNarrow={isNarrow}
                 activePane={activeKeyDoc === Number(entryId)}
+                initialPage={initialPageRef.current}
                 selectionTip={selectionTip}
               />
             </div>
@@ -3790,6 +3926,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             onLeftOpenChange={setLeftOpen}
             isNarrow={isNarrow}
             activePane={activeKeyDoc === (showingOld ? oldId : Number(entryId))}
+            initialPage={showingOld ? null : initialPageRef.current}
             selectionTip={showingOld ? null : selectionTip}
           />
         </div>
@@ -3838,6 +3975,15 @@ function ReviewWorkspaceApp({ initialConfig }) {
     spreadDisabled: comparePaneVisible,
     spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
   });
+  if (urls.catatanPdf) {
+    menuItems.push({
+      key: 'catatan-pdf',
+      tool: 'open-catatan-pdf',
+      href: urls.catatanPdf,
+      target: '_blank',
+      label: 'Berkas catatan',
+    });
+  }
   const confirmDialogNotes = dialog?.type === 'confirm' && Array.isArray(dialog.noteRequests)
     ? dialog.noteRequests
     : [];
@@ -4212,7 +4358,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             ? `Versi ${oldDoc?.file_version ?? 1} · versi lama`
             : `Versi ${currentDoc?.file_version ?? entry.file_version ?? 1}${compareOpen && compare.available ? ' · bandingkan' : ''}`}
           fileName={activeDocLabel}
-          onBack={closeRoom}
+          onBack={backRoom}
           backLabel={backLabel}
           headerActions={headerActions}
           banners={banners}
