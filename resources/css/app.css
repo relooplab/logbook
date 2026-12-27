@@ -595,6 +595,15 @@ html:not(.dark) .seminar-review {
 
 .seminar-review .seminar-review-required { white-space: nowrap; }
 
+/* Grid Tanggal/Waktu: dua field sejajar atas tanpa offset .form-field + .form-field. */
+.seminar-review .seminar-review-schedule-fields {
+    align-items: start;
+}
+
+.seminar-review .seminar-review-schedule-fields > .form-field {
+    margin-top: 0;
+}
+
 .seminar-review :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;

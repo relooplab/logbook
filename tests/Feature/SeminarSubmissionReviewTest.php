@@ -91,6 +91,7 @@ class SeminarSubmissionReviewTest extends TestCase
             ->assertSee('name="jenis" id="jenis"', false)
             ->assertSee('name="tanggal" id="tanggal"', false)
             ->assertSee('name="waktu" id="waktu"', false)
+            ->assertSee('mt-5 grid gap-4 sm:grid-cols-2 seminar-review-schedule-fields', false)
             ->assertSee('name="lokasi" id="lokasi"', false)
             ->assertSee('name="meeting_link" id="meeting_link"', false)
             ->assertSee('name="undangan" id="undangan"', false)

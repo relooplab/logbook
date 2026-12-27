@@ -138,7 +138,7 @@
                     </div>
                 </div>
 
-                <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <div class="mt-5 grid gap-4 sm:grid-cols-2 seminar-review-schedule-fields">
                     <div class="form-field form-field--stack">
                         <label class="form-field-label" for="tanggal"><span class="seminar-review-required">Tanggal <span class="text-status-danger" aria-hidden="true">*</span></span></label>
                         <div class="form-field-body">
