@@ -9,6 +9,41 @@ export function createSaveState() {
   return { status: 'idle', error: null, queued: false, lastSavedAt: null, conflict: null };
 }
 
+/**
+ * Status muat ulang dipisah dari state aksi simpan agar galat, ketikan, dan
+ * slot "Coba lagi" milik aksi lain tidak tersentuh.
+ */
+export function createReloadState() {
+  return { status: 'idle', error: null };
+}
+
+export function reloadReducer(state, action) {
+  const s = state || createReloadState();
+  switch (action?.type) {
+    case 'RELOAD_START':
+      return { status: 'loading', error: null };
+    case 'RELOAD_OK':
+      return { status: 'idle', error: null };
+    case 'RELOAD_FAIL':
+      return { status: 'error', error: action?.error || 'Gagal memuat data terbaru.' };
+    default:
+      return s;
+  }
+}
+
+/**
+ * Muat ulang sukses hanya menutup konflik yang dimulainya. Bila ada konflik
+ * baru selama fetch, banner dan state konflik tidak disentuh; bila state aksi
+ * lain (mis. galat/Coba lagi B) yang aktif, state itu dipertahankan.
+ */
+export function reloadSuccessPlan({ saveState = null, conflictSeq = 0, startedConflictSeq = 0 } = {}) {
+  const unchangedConflict = conflictSeq === startedConflictSeq;
+  return {
+    clearConflictBanner: unchangedConflict,
+    clearSaveConflict: unchangedConflict && saveState?.status === 'conflict',
+  };
+}
+
 export function saveReducer(state, action) {
   const s = state || createSaveState();
   switch (action?.type) {

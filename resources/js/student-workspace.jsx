@@ -64,7 +64,12 @@ import {
   resolvePersistedAfterReload,
   saveResponse404Decision,
 } from './student/noteReconcile.js';
-import { detachRowAnnotationLink } from './student/relinkRow.js';
+import {
+  consumedTargetPlan,
+  createRowTarget,
+  detachRowAnnotationLink,
+  rowIdForRequestTarget,
+} from './student/relinkRow.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -74,6 +79,9 @@ import { correctAreaSelection } from './components/pdf/areaPosition.js';
 import {
   createSaveState,
   saveReducer,
+  createReloadState,
+  reloadReducer,
+  reloadSuccessPlan,
   saveLabel,
   canSubmitSave,
   makeOperationId,
@@ -425,20 +433,30 @@ function StudentWorkspaceApp({ initialConfig }) {
   }), [mode, summary, points, rows, annotations, legacyRequest]);
   const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
   const [roomWide, setRoomWide] = useState(readWideRoom);
-  const [save, dispatch] = useReducer(saveReducer, undefined, createSaveState);
+  const [save, dispatchRaw] = useReducer(saveReducer, undefined, createSaveState);
+  const saveStateRef = useRef(save);
+  const dispatch = useCallback((action) => {
+    saveStateRef.current = saveReducer(saveStateRef.current, action);
+    dispatchRaw(action);
+  }, []);
   const [error, setError] = useState(null);
   const [panelError, setPanelError] = useState(null);
   const [conflictNote, setConflictNote] = useState(null);
+  const conflictSeqRef = useRef(0);
   const [activeId, setActiveId] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const pendingRequestRef = useRef(null);
+  const pendingRequestTokenRef = useRef(0);
+  const pendingRowTargetRef = useRef(null);
+  const targetSeqRef = useRef(0);
   const [pendingRequest, setPendingRequestState] = useState(null);
   const setPendingRequest = useCallback((next) => {
     const value = typeof next === 'function' ? next(pendingRequestRef.current) : next;
     pendingRequestRef.current = value;
+    targetSeqRef.current += 1;
+    pendingRequestTokenRef.current = targetSeqRef.current;
     setPendingRequestState(value);
   }, []);
-  const [pendingRowId, setPendingRowId] = useState(null);
   const draftResponsesRef = useRef({});
   const [draftResponses, setDraftResponsesState] = useState({});
   const setDraftResponses = useCallback((updater) => {
@@ -490,8 +508,11 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [utilsReady, setUtilsReady] = useState(false);
   const [hasSelectableText, setHasSelectableText] = useState(true);
   const [pullState, setPullState] = useState({ busy: false, message: '', count: 0 });
-  const [reloading, setReloading] = useState(false);
+  const [reloadState, dispatchReload] = useReducer(reloadReducer, undefined, createReloadState);
+  const reloading = reloadState.status === 'loading';
+  const reloadError = reloadState.error;
   const reloadInFlightRef = useRef(null);
+  const [retryReady, setRetryReady] = useState(false);
   const reopenRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [isMobile, setIsMobile] = useState(() => {
@@ -518,13 +539,19 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
   }, []);
   const utilsRef = useRef(null);
-  const saveRef = useRef(save);
-  saveRef.current = save;
   const versionsRef = useRef(null);
   if (!versionsRef.current) versionsRef.current = createEntryVersions(initialConfig?.entry || {});
   const entryVersions = versionsRef.current;
   const retrySlotRef = useRef(null);
   if (!retrySlotRef.current) retrySlotRef.current = createRetrySlot();
+  const syncRetryReady = useCallback(() => {
+    setRetryReady(retrySlotRef.current ? retrySlotRef.current.has() : false);
+  }, []);
+  const storeRetry = useCallback((fn) => {
+    const result = retrySlotRef.current.remember(fn);
+    syncRetryReady();
+    return result;
+  }, [syncRetryReady]);
   const actionRefs = useRef({});
   const createAnnotationRef = useRef(null);
   const saveSelection = useCallback((selection, commentText) => {
@@ -561,31 +588,44 @@ function StudentWorkspaceApp({ initialConfig }) {
     setEntry((prev) => ({ ...prev, ...next }));
     return next;
   }, [entryVersions]);
-  const rememberRetry = useCallback((key, args, opId = null, options = null) => {
-    retrySlotRef.current.remember(async () => {
-      const fn = actionRefs.current[key];
-      if (typeof fn !== 'function') return false;
-      const invokeArgs = typeof options?.retryArgs === 'function' ? options.retryArgs() : args;
-      const cancelReason = typeof options?.shouldCancel === 'function'
-        ? options.shouldCancel(invokeArgs)
-        : null;
-      if (cancelReason) {
-        if (typeof options?.onCancel === 'function') options.onCancel(cancelReason);
-        return false;
-      }
-      const result = opId != null ? await fn(...invokeArgs, opId) : await fn(...invokeArgs);
-      if (result && typeof options?.afterSuccess === 'function') options.afterSuccess(invokeArgs);
-      return result;
-    });
-  }, []);
-  const clearRetry = useCallback(() => { retrySlotRef.current.clear(); }, []);
+  const rememberRetry = useCallback((key, args, opId = null, options = null) => storeRetry(async () => {
+    const fn = actionRefs.current[key];
+    if (typeof fn !== 'function') return false;
+    const invokeArgs = typeof options?.retryArgs === 'function' ? options.retryArgs() : args;
+    const cancelReason = typeof options?.shouldCancel === 'function'
+      ? options.shouldCancel(invokeArgs)
+      : null;
+    if (cancelReason) {
+      if (typeof options?.onCancel === 'function') options.onCancel(cancelReason);
+      return false;
+    }
+    const result = opId != null ? await fn(...invokeArgs, opId) : await fn(...invokeArgs);
+    if (result && typeof options?.afterSuccess === 'function') options.afterSuccess(invokeArgs);
+    return result;
+  }), [storeRetry]);
+  const clearRetry = useCallback(() => {
+    retrySlotRef.current.clear();
+    syncRetryReady();
+  }, [syncRetryReady]);
   const relinkRow = useCallback((rowId) => {
     if (!rowId) return;
-    setPendingRowId(rowId);
+    const row = (rowsRef.current || []).find((r) => r && String(r.row_id ?? '') === String(rowId)) || null;
+    targetSeqRef.current += 1;
+    pendingRowTargetRef.current = createRowTarget(rowId, row, targetSeqRef.current);
     setPanelError(null);
     setAreaMode(true);
     if (isMobile) setPanelOpen(false);
   }, [isMobile]);
+  const clearConsumedPendingTargets = useCallback((identity) => {
+    const plan = consumedTargetPlan({
+      identity,
+      currentRowTarget: pendingRowTargetRef.current,
+      currentRequestToken: pendingRequestTokenRef.current,
+      currentRequest: pendingRequestRef.current,
+    });
+    if (plan.clearRequest) setPendingRequest(null);
+    if (plan.clearRow) pendingRowTargetRef.current = null;
+  }, [setPendingRequest]);
 
   useEffect(() => {
     let mq;
@@ -927,13 +967,15 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [urls.workspaceData, applyConfig]);
 
   const handleConflict = useCallback(async (message, serverPayload) => {
+    conflictSeqRef.current += 1;
     dispatch({ type: 'CONFLICT', server: serverPayload || { message } });
     setConflictNote(message || 'Data di server lebih baru. Muat ulang untuk melanjutkan.');
-  }, []);
+  }, [dispatch]);
 
   const reloadFromServer = useCallback(() => {
     if (reloadInFlightRef.current) return reloadInFlightRef.current;
-    setReloading(true);
+    dispatchReload({ type: 'RELOAD_START' });
+    const startedConflictSeq = conflictSeqRef.current;
     const task = (async () => {
       let ok = false;
       let failureMessage = '';
@@ -941,19 +983,23 @@ function StudentWorkspaceApp({ initialConfig }) {
         const latest = await refresh();
         if (!latest) {
           failureMessage = 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.';
-          setPanelError(failureMessage);
+          dispatchReload({ type: 'RELOAD_FAIL', error: failureMessage });
         } else {
-          setPanelError(null);
-          setConflictNote(null);
-          dispatch({ type: 'SAVE_OK' });
           ok = true;
+          dispatchReload({ type: 'RELOAD_OK' });
+          const plan = reloadSuccessPlan({
+            saveState: saveStateRef.current,
+            conflictSeq: conflictSeqRef.current,
+            startedConflictSeq,
+          });
+          if (plan.clearConflictBanner) setConflictNote(null);
+          if (plan.clearSaveConflict) dispatch({ type: 'SAVE_OK' });
         }
       } catch (e) {
         failureMessage = 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.';
-        setPanelError(failureMessage);
+        dispatchReload({ type: 'RELOAD_FAIL', error: failureMessage });
       } finally {
         reloadInFlightRef.current = null;
-        setReloading(false);
         // Satu sumber hasil untuk tombol ruang PDF maupun langkah 4.
         window.dispatchEvent(new CustomEvent('lb-workspace-reload-done', {
           detail: { ok, message: ok ? '' : failureMessage },
@@ -963,7 +1009,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     })();
     reloadInFlightRef.current = task;
     return task;
-  }, [refresh]);
+  }, [refresh, dispatch]);
 
   // Balasan diskusi & status selesai/buka kembali pada anotasi (endpoint lama).
   const saveReply = useCallback(async (card, text, meta = null) => {
@@ -1296,6 +1342,9 @@ function StudentWorkspaceApp({ initialConfig }) {
       return false;
     }
     const retry = resolveAnnotationAttempt(selection);
+    const retryIdentity = retry && selection && typeof selection === 'object'
+      ? selection.__targetIdentity || null
+      : null;
     let text;
     let targetRequest;
     let reason;
@@ -1306,6 +1355,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     let opId;
     let versions;
     let sentDraftText = null;
+    let targetIdentity = null;
     if (retry) {
       text = retry.commentText;
       targetRequest = retry.targetRequest;
@@ -1317,6 +1367,13 @@ function StudentWorkspaceApp({ initialConfig }) {
       opId = retry.opId;
       versions = retry.versions || versionPayload();
       sentDraftText = retry.sentDraftText ?? null;
+      targetIdentity = retryIdentity || {
+        rowToken: null,
+        rowId: rowId ?? null,
+        requestToken: null,
+        requestId: targetRequest?.requestId ?? null,
+        presetOpId: presetOpId ?? null,
+      };
     } else {
       text = String(commentText || '');
       // Tip/seleksi bisa berasal dari closure lama elemen yang disimpan pustaka:
@@ -1339,7 +1396,15 @@ function StudentWorkspaceApp({ initialConfig }) {
       }
       reason = resolved.reason ?? resolved.text;
       categoryValue = category || null;
-      rowId = pendingRowId || null;
+      rowId = rowIdForRequestTarget(pendingRowTargetRef.current, targetRequest);
+      corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
+      targetIdentity = {
+        rowToken: pendingRowTargetRef.current ? pendingRowTargetRef.current.token : null,
+        rowId: rowId ?? null,
+        requestToken: targetRequest ? pendingRequestTokenRef.current : null,
+        requestId: targetRequest ? targetRequest.requestId : null,
+        presetOpId: presetOpId ?? null,
+      };
     }
     const selectNextAfterSave = (latest) => {
       const items = latest && Array.isArray(latest.points)
@@ -1353,11 +1418,13 @@ function StudentWorkspaceApp({ initialConfig }) {
       setActiveRequestId(nextId);
       rememberPoint(nextId);
     };
+    let attempt = retry ? selection : null;
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
     let workingRows = rowsRef.current;
-    if (!retry && rowId) {
+    const needsDetach = !!rowId && (!retry || payload === null);
+    if (needsDetach) {
       const detach = detachRowAnnotationLink(workingRows, rowId);
       if (detach.changed) {
         const detachOutcome = await putRowsSafeResult(detach.rows);
@@ -1372,7 +1439,22 @@ function StudentWorkspaceApp({ initialConfig }) {
           }
         }
         if (!detached) {
-          rememberRetry('createAnnotation', [selection, commentText]);
+          if (!attempt) {
+            attempt = createAnnotationAttempt({
+              selection: corrected,
+              commentText: text,
+              reason,
+              targetRequest,
+              category: categoryValue,
+              rowId,
+              opId: null,
+              payload: null,
+              versions: null,
+              sentDraftText,
+            });
+            attempt.__targetIdentity = targetIdentity;
+          }
+          rememberRetry('createAnnotation', [attempt]);
           return false;
         }
         workingRows = detach.rows;
@@ -1380,11 +1462,10 @@ function StudentWorkspaceApp({ initialConfig }) {
         setRows(workingRows);
       }
     }
-    if (!retry) {
-      corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
+    if (!retry || payload === null) {
       payload = buildPayloadFromSelection(entryId, 'draft', corrected, reason);
       const page = corrected?.position?.boundingRect?.pageNumber ?? 1;
-      opId = presetOpId || makeOperationId('annotation-create', {
+      opId = targetIdentity?.presetOpId || presetOpId || makeOperationId('annotation-create', {
         entryId,
         page,
         text: reason,
@@ -1393,19 +1474,21 @@ function StudentWorkspaceApp({ initialConfig }) {
         contentVersion: versionPayload().content_version,
       });
       versions = versionPayload();
+      const nextAttempt = createAnnotationAttempt({
+        selection: corrected,
+        commentText: text,
+        reason,
+        targetRequest,
+        category: categoryValue,
+        rowId,
+        opId,
+        payload,
+        versions,
+        sentDraftText,
+      });
+      nextAttempt.__targetIdentity = targetIdentity;
+      attempt = nextAttempt;
     }
-    const attempt = retry ? selection : createAnnotationAttempt({
-      selection: corrected,
-      commentText: text,
-      reason,
-      targetRequest,
-      category: categoryValue,
-      rowId,
-      opId,
-      payload,
-      versions,
-      sentDraftText,
-    });
     const { res, data } = await requestJson(urls.storeComment, {
       method: 'POST',
       body: JSON.stringify({
@@ -1443,44 +1526,36 @@ function StudentWorkspaceApp({ initialConfig }) {
           review_request_id: targetRequest.requestId,
         };
         const nextRows = [...baseRows, linked];
-        const putOutcome = await putRowsSafeResult(nextRows);
-        if (putOutcome.ok) {
+        const finishRequestSave = (latest) => {
           clearRetry();
           setPanelError(null);
-          setPendingRequest(null);
-          selectNextAfterSave(putOutcome.latest);
+          clearConsumedPendingTargets(targetIdentity);
+          selectNextAfterSave(latest);
           clearSentResponseDraft(targetRequest.requestId, sentDraftText);
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
-        }
+        };
+        const putOutcome = await putRowsSafeResult(nextRows);
+        if (putOutcome.ok) return finishRequestSave(putOutcome.latest);
         const retryPut = async () => {
           const retried = await actionRefs.current.putRowsSafeResult(nextRows);
-          if (retried && retried.ok) {
-            clearRetry();
-            setPanelError(null);
-            setPendingRequest(null);
-            selectNextAfterSave(retried.latest);
-            clearSentResponseDraft(targetRequest.requestId, sentDraftText);
-            requestPanelTab('second');
-            dispatch({ type: 'SAVE_OK' });
-            return true;
-          }
-          retrySlotRef.current.remember(retryPut);
+          if (retried && retried.ok) return finishRequestSave(retried.latest);
+          storeRetry(retryPut);
           return false;
         };
-        retrySlotRef.current.remember(retryPut);
+        storeRetry(retryPut);
         return false;
       }
     }
     await refresh();
     clearRetry();
     setPanelError(null);
-    if (rowId && String(pendingRowId || '') === String(rowId)) setPendingRowId(null);
+    clearConsumedPendingTargets(targetIdentity);
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRowId, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearSentResponseDraft]);
+  }, [canEdit, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, storeRetry, requestPanelTab, clearSentResponseDraft, clearConsumedPendingTargets]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1503,7 +1578,7 @@ function StudentWorkspaceApp({ initialConfig }) {
         return decision.action === 'cancel' ? decision.reason : null;
       },
       onCancel: (reason) => {
-        retrySlotRef.current.clear();
+        clearRetry();
         setPanelError(reason === 'empty' ? 'Teks catatan tidak boleh kosong.' : null);
         dispatch({ type: 'RESET' });
       },
@@ -1740,7 +1815,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   };
 
   const retryLastAction = useCallback(async () => {
+    if (reloadInFlightRef.current) return;
     const action = retrySlotRef.current.take();
+    syncRetryReady();
     if (!action) {
       dispatch({ type: 'SAVE_FAIL', error: 'Tidak ada aksi tersimpan untuk diulang.' });
       return;
@@ -1751,8 +1828,10 @@ function StudentWorkspaceApp({ initialConfig }) {
       const msg = e?.message || 'Gagal menyimpan.';
       setPanelError(msg);
       dispatch({ type: 'SAVE_FAIL', error: msg });
+    } finally {
+      syncRetryReady();
     }
-  }, []);
+  }, [dispatch, syncRetryReady]);
 
   // Pintasan keyboard (diabaikan saat mengetik di input/textarea/contenteditable).
   useEffect(() => {
@@ -2049,6 +2128,10 @@ function StudentWorkspaceApp({ initialConfig }) {
                       if (requiredItems.length > 0) {
                         if (!selectedRequest) return;
                         selectActiveRequest(selectedRequest.requestId);
+                        const pendingRow = pendingRowTargetRef.current;
+                        if (pendingRow && String(pendingRow.requestId ?? '') !== String(selectedRequest.requestId)) {
+                          pendingRowTargetRef.current = null;
+                        }
                         setPendingRequest(selectedRequest);
                       } else {
                         setPendingRequest(null);
@@ -2258,8 +2341,8 @@ function StudentWorkspaceApp({ initialConfig }) {
       <span role="status" aria-live="polite" className={`annotation-room__header-status px-2 text-xs ${saveTone}`} data-save-status={save.status}>
         {saveText}
       </span>
-      {save.status === 'error' && (
-        <button type="button" onClick={retryLastAction}
+      {save.status === 'error' && retryReady && (
+        <button type="button" onClick={retryLastAction} disabled={reloading}
           className="annotation-room__btn" data-tool="retry-save">
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Coba lagi
         </button>
@@ -2284,6 +2367,11 @@ function StudentWorkspaceApp({ initialConfig }) {
       {(panelError || error) && (
         <p role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">
           {panelError || error}
+        </p>
+      )}
+      {reloadError && (
+        <p role="alert" className="rounded-lg border border-status-danger/40 bg-status-danger/10 px-3 py-2 text-xs text-status-danger">
+          {reloadError}
         </p>
       )}
       {conflictNote && (

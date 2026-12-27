@@ -298,3 +298,91 @@ test('pemilihan permintaan berikutnya setelah simpan: urut daftar lalu dari awal
   nextRequestAfterSave({ items, savedId: 11 });
   assert.equal(JSON.stringify(items), snapshot);
 });
+
+test('target baris relink terikat identitas permintaan dan tidak dipakai permintaan lain', async () => {
+  const { createRowTarget, rowIdForRequestTarget } = await import('../../resources/js/student/relinkRow.js');
+  const target = createRowTarget('r-a', { row_id: 'r-a', review_request_id: 11 }, 5);
+  assert.equal(target.rowId, 'r-a');
+  assert.equal(target.requestId, '11');
+  assert.equal(target.token, 5);
+  assert.equal(rowIdForRequestTarget(target, { requestId: 11 }), 'r-a');
+  assert.equal(rowIdForRequestTarget(target, { requestId: '11' }), 'r-a');
+  assert.equal(rowIdForRequestTarget(target, { requestId: 12 }), null);
+  // Tanpa jalur permintaan (tab Catatan), relink tetap dipakai.
+  assert.equal(rowIdForRequestTarget(target, null), 'r-a');
+
+  // Baris biasa tanpa permintaan tidak boleh menempel bila pengguna memilih permintaan.
+  const common = createRowTarget('r-b', { row_id: 'r-b' }, 6);
+  assert.equal(common.requestId, null);
+  assert.equal(rowIdForRequestTarget(common, { requestId: 11 }), null);
+  assert.equal(rowIdForRequestTarget(createRowTarget('', {}, 1), { requestId: 1 }), null);
+  assert.equal(createRowTarget(null, {}, 1), null);
+});
+
+test('pembersihan target memakai identitas percobaan, pilihan lebih baru tidak dihapus', async () => {
+  const { consumedTargetPlan } = await import('../../resources/js/student/relinkRow.js');
+  const identity = { rowToken: 7, requestToken: 8, requestId: 11 };
+  assert.deepEqual(consumedTargetPlan({
+    identity,
+    currentRowTarget: { rowId: 'r-a', token: 7 },
+    currentRequestToken: 8,
+    currentRequest: { requestId: 11 },
+  }), { clearRow: true, clearRequest: true });
+
+  // Pengguna memilih target lain saat operasi lama berjalan.
+  assert.deepEqual(consumedTargetPlan({
+    identity,
+    currentRowTarget: { rowId: 'r-b', token: 9 },
+    currentRequestToken: 10,
+    currentRequest: { requestId: 12 },
+  }), { clearRow: false, clearRequest: false });
+
+  // Hanya baris yang belum punya target atau sudah dihapus.
+  assert.deepEqual(consumedTargetPlan({
+    identity,
+    currentRowTarget: null,
+    currentRequestToken: 8,
+    currentRequest: { requestId: 11 },
+  }), { clearRow: false, clearRequest: true });
+  assert.deepEqual(consumedTargetPlan({ identity }), { clearRow: false, clearRequest: false });
+  assert.deepEqual(consumedTargetPlan(), { clearRow: false, clearRequest: false });
+});
+
+test('status muat ulang terpisah dan tidak menghapus galat aksi lain', async () => {
+  const state = await import('../../resources/js/student/saveState.js');
+  assert.equal(typeof state.createReloadState, 'function');
+  assert.equal(typeof state.reloadReducer, 'function');
+  assert.equal(typeof state.reloadSuccessPlan, 'function');
+
+  let r = state.createReloadState();
+  r = state.reloadReducer(r, { type: 'RELOAD_START' });
+  assert.equal(r.status, 'loading');
+  r = state.reloadReducer(r, { type: 'RELOAD_FAIL', error: 'Gagal memuat.' });
+  assert.equal(r.status, 'error');
+  assert.equal(r.error, 'Gagal memuat.');
+  r = state.reloadReducer(r, { type: 'RELOAD_START' });
+  assert.equal(r.status, 'loading');
+  assert.equal(r.error, null);
+  r = state.reloadReducer(r, { type: 'RELOAD_OK' });
+  assert.equal(r.status, 'idle');
+  assert.equal(r.error, null);
+
+  // Konflik A selesai bila tak ada perubahan; galat B tetap milik aksi B.
+  assert.deepEqual(state.reloadSuccessPlan({ saveState: { status: 'conflict' }, conflictSeq: 3, startedConflictSeq: 3 }), {
+    clearConflictBanner: true,
+    clearSaveConflict: true,
+  });
+  assert.deepEqual(state.reloadSuccessPlan({ saveState: { status: 'error' }, conflictSeq: 3, startedConflictSeq: 3 }), {
+    clearConflictBanner: true,
+    clearSaveConflict: false,
+  });
+  // Konflik baru/aksi lain muncul selama fetch: jangan ditimpa.
+  assert.deepEqual(state.reloadSuccessPlan({ saveState: { status: 'conflict' }, conflictSeq: 4, startedConflictSeq: 3 }), {
+    clearConflictBanner: false,
+    clearSaveConflict: false,
+  });
+  assert.deepEqual(state.reloadSuccessPlan({ saveState: null }), {
+    clearConflictBanner: true,
+    clearSaveConflict: false,
+  });
+});
