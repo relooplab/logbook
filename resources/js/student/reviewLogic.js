@@ -150,6 +150,17 @@ function responsePage(response) {
 }
 
 /**
+ * Teks balasan dosen yang tampil di kartu permintaan: kosong, hanya spasi,
+ * atau sama persis (setelah trim) dengan komentar awal tidak ditampilkan.
+ */
+export function visibleInstruction(item) {
+  const trimmed = String(item?.instruction ?? '').trim();
+  if (trimmed === '') return '';
+  if (trimmed === String(item?.text ?? '').trim()) return '';
+  return trimmed;
+}
+
+/**
  * Permintaan wajib putaran aktif (dari data server) beserta tanggapan valid.
  * Permintaan informatif / non-wajib tidak pernah masuk daftar.
  */

@@ -88,6 +88,7 @@ import {
   hasUnsavedEdits,
   rowMatches,
   requestContextLabel,
+  visibleInstruction,
   requiredItemsPayload,
   submitGate,
 } from './student/reviewLogic.js';
@@ -1829,6 +1830,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
             const active = String(activeRequestId) === String(item.requestId);
             const sourceUrl = sourceUrlFor(item);
+            const instruction = visibleInstruction(item);
             return (
               <div
                 key={item.requestId}
@@ -1846,6 +1848,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                   className="block min-h-11 w-full text-left">
                   <p className="min-w-0 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{item.text}</p>
                 </button>
+                {instruction && (
+                  <div className="mt-2 max-w-[85%] rounded-xl rounded-tl-sm border border-border bg-bg-panel px-3 py-2" data-workspace-instruction>
+                    <p className="text-[11px] font-semibold text-text-secondary">Balasan dosen</p>
+                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{instruction}</p>
+                  </div>
+                )}
                 <p className="mt-1 text-[11px] text-text-secondary">
                   {requestContextLabel(item)}
                 </p>

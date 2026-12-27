@@ -10,6 +10,7 @@
     // mendapat anotasi_comment_id lewat "Tandai untuk baris ini") + balasan
     // tetap tampil. Reviewer selalu melihat semua baris.
     $notesPresenter = app(\App\Support\Logbook\ReviewNotesPresenter::class);
+    $notesInstructions = $notesReviewer ? [] : $notesPresenter->latestInstructions($logbook, $revisionRows->all());
     $notesRowsForViewer = $revisionRows
         ->map(fn ($row, $index) => ['index' => $index, 'row' => $row])
         ->filter(function ($item) use ($notesIsRevision, $notesReviewer, $notesPresenter) {
@@ -51,6 +52,14 @@
         if (empty($r['dosen_reply_at'])) return '';
         try {
             return '· '.\Illuminate\Support\Carbon::parse($r['dosen_reply_at'])->diffForHumans();
+        } catch (\Throwable $e) {
+            return '';
+        }
+    };
+    $instructionTime = function ($at) {
+        if (empty($at)) return '';
+        try {
+            return '· '.\Illuminate\Support\Carbon::parse($at)->diffForHumans();
         } catch (\Throwable $e) {
             return '';
         }
@@ -98,6 +107,7 @@
                     $rowIndex = $notesRowItem['index'];
                     $revisionStatus = \App\Models\LogbookEntry::perbaikanStatus($r);
                     $rowSrc = $notesPresenter->sourceComment($logbook, $r);
+                    $rowInstruction = $notesReviewer ? null : ($notesInstructions[$rowIndex] ?? null);
                 @endphp
                 <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $rowIndex }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
                     <div class="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
@@ -125,7 +135,7 @@
                             <p class="text-[11px] font-semibold text-brand">{{ $notesPerbaikanLabel }}</p>
                             <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $r['perbaikan'] ?? '—' }}</p>
                         </div>
-                        <div data-jawaban-bubble-wrap data-reply-label="{{ $replyLabel }}">
+                        <div data-jawaban-bubble-wrap data-reply-label="{{ $replyLabel }}" class="space-y-2">
                             @if (trim((string) ($r['dosen_reply'] ?? '')) !== '')
                                 <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2" data-jawaban-bubble>
                                     <p class="text-[11px] font-semibold text-text-secondary">{{ $replyLabel }} <span class="font-normal" data-jawaban-bubble-time>{{ $replyTime($r) }}</span></p>
@@ -133,6 +143,12 @@
                                     @if ($ackLabel($r))
                                         <p class="mt-1 text-[11px] text-status-success" data-jawaban-ack-state>{{ $ackLabel($r) }}</p>
                                     @endif
+                                </div>
+                            @endif
+                            @if (! $notesReviewer && is_array($rowInstruction))
+                                <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2" data-jawaban-bubble data-jawaban-instruction>
+                                    <p class="text-[11px] font-semibold text-text-secondary">Balasan Dosen <span class="font-normal" data-jawaban-bubble-time>{{ $instructionTime($rowInstruction['published_at'] ?? null) }}</span></p>
+                                    <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary" data-jawaban-bubble-text>{{ $rowInstruction['text'] }}</p>
                                 </div>
                             @endif
                         </div>
@@ -152,9 +168,9 @@
                                     <span class="hidden text-[11px] text-text-secondary" data-jawaban-status role="status" aria-live="polite"></span>
                                 </div>
                             </div>
-                        @elseif (empty($r['dosen_reply']))
+                        @elseif (empty($r['dosen_reply']) && empty($rowInstruction))
                             <p class="text-xs text-text-secondary">Belum ada balasan dosen.</p>
-                        @elseif ($isRowOwner && empty($r['dosen_reply_ack']))
+                        @elseif ($isRowOwner && ! empty($r['dosen_reply']) && empty($r['dosen_reply_ack']))
                             <div class="flex items-center gap-2 pt-1">
                                 <button type="button" data-jawaban-ack
                                     class="inline-flex min-h-9 items-center px-3 py-1.5 rounded-lg bg-status-success/10 text-status-success text-xs font-semibold hover:bg-status-success/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Sudah ditindaklanjuti</button>

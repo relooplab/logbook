@@ -51,6 +51,93 @@ class ReviewNotesPresenter
     }
 
     /**
+     * Balasan dosen terbaru per baris jawaban mahasiswa, hanya dari
+     * logbook_review_requests yang terbit pada entri dan program ini.
+     * Poin baris: point_id baris; bila kosong, point_id milik
+     * review_request_id baris (program yang sama). Satu kali ambil untuk
+     * semua baris. Teks kosong/spasi atau sama dengan komentar awal
+     * (text_snapshot) tidak ditampilkan; teks yang sama dengan dosen_reply
+     * lama juga tidak digandakan.
+     *
+     * @param  array<int|string,mixed>  $rows
+     * @return array<int|string,array{text:string,published_at:mixed}>
+     */
+    public function latestInstructions(LogbookEntry $logbook, array $rows): array
+    {
+        $programId = (int) $logbook->mahasiswa_ta_id;
+        $entryId = (int) $logbook->id;
+        $rowPoints = [];
+        $requestIds = [];
+        foreach ($rows as $key => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if (! empty($row['point_id']) && (int) $row['point_id'] > 0) {
+                $rowPoints[$key] = (int) $row['point_id'];
+            } elseif (! empty($row['review_request_id']) && (int) $row['review_request_id'] > 0) {
+                $requestIds[$key] = (int) $row['review_request_id'];
+            }
+        }
+
+        if ($requestIds !== []) {
+            $requestPoints = LogbookReviewRequest::whereIn('id', array_values(array_unique($requestIds)))
+                ->where('mahasiswa_ta_id', $programId)
+                ->pluck('point_id', 'id')
+                ->all();
+            foreach ($requestIds as $key => $requestId) {
+                $pointId = (int) ($requestPoints[$requestId] ?? 0);
+                if ($pointId > 0) {
+                    $rowPoints[$key] = $pointId;
+                }
+            }
+        }
+
+        if ($rowPoints === []) {
+            return [];
+        }
+
+        $requests = LogbookReviewRequest::where('logbook_entry_id', $entryId)
+            ->where('mahasiswa_ta_id', $programId)
+            ->whereIn('point_id', array_values(array_unique($rowPoints)))
+            ->orderByDesc('id')
+            ->get();
+        $latestByPoint = [];
+        foreach ($requests as $request) {
+            $pointId = (int) $request->point_id;
+            if (! isset($latestByPoint[$pointId])) {
+                $latestByPoint[$pointId] = $request;
+            }
+        }
+
+        $result = [];
+        foreach ($rows as $key => $row) {
+            $pointId = $rowPoints[$key] ?? null;
+            $request = $pointId !== null ? ($latestByPoint[$pointId] ?? null) : null;
+            if (! $request) {
+                continue;
+            }
+            $instruction = (string) ($request->instruction ?? '');
+            $trimmed = trim($instruction);
+            if ($trimmed === '') {
+                continue;
+            }
+            if ($trimmed === trim((string) ($request->text_snapshot ?? ''))) {
+                continue;
+            }
+            $rowReply = is_array($row) ? trim((string) ($row['dosen_reply'] ?? '')) : '';
+            if ($rowReply !== '' && $rowReply === $trimmed) {
+                continue;
+            }
+            $result[$key] = [
+                'text' => $trimmed,
+                'published_at' => $request->published_at,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Komentar dosen sumber untuk satu baris. Hanya ID eksplisit
      * (komentar_comment_id) yang sah menurut aturan server; tanpa fallback
      * anotasi mahasiswa atau kecocokan teks.

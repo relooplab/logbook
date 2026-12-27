@@ -358,12 +358,20 @@
                                             $isGeneral = !empty($req['is_general']);
                                             $sourceOk = !empty($req['source_link_valid']);
                                             $respPage = $resp['location']['page'] ?? null;
+                                            $reqInstruction = trim((string) ($req['instruction'] ?? ''));
+                                            $showReqInstruction = $reqInstruction !== '' && $reqInstruction !== trim((string) ($req['text'] ?? ''));
                                         @endphp
                                         <div class="rounded-lg border border-border bg-bg-panel p-3" data-request-id="{{ $req['id'] }}" data-point-id="{{ $item['point']['point_id'] ?? '' }}">
                                             <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
                                                 <p class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{{ $req['text'] ?? '' }}</p>
                                                 <span class="badge {{ $done ? 'badge-success' : 'badge-pending' }}">{{ $done ? 'Ditanggapi' : 'Belum lengkap' }}</span>
                                             </div>
+                                            @if ($showReqInstruction)
+                                                <div class="mt-2 max-w-[85%] rounded-xl rounded-tl-sm border border-border bg-bg-panel px-3 py-2" data-workspace-instruction>
+                                                    <p class="text-[11px] font-semibold text-text-secondary">Balasan dosen</p>
+                                                    <p class="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{{ $reqInstruction }}</p>
+                                                </div>
+                                            @endif
                                             <p class="mt-1 break-words text-xs text-text-secondary">
                                                 @if ($isGeneral)
                                                     Pesan umum dosen
