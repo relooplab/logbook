@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import {
   requestCardStatus,
@@ -91,6 +92,20 @@ test('pemilihan aktif: tanpa pilihan sah memilih permintaan pertama yang belum l
   assert.equal(resolveActiveRequest({ items, chosenId: 'tidak-ada' }).requestId, 11);
 });
 
+test('pemulihan pilihan eksplisit: kartu lengkap tetap dipulihkan bila masih ada', () => {
+  const restoredActiveRequestId = requestCards.restoredActiveRequestId;
+  assert.equal(typeof restoredActiveRequestId, 'function');
+  const items = [
+    item({ requestId: 10, done: true }),
+    item({ requestId: 11, done: false }),
+  ];
+  assert.equal(restoredActiveRequestId({ items, storedId: 10 }), 10);
+  assert.equal(restoredActiveRequestId({ items, storedId: '11' }), 11);
+  assert.equal(restoredActiveRequestId({ items, storedId: 99 }), null);
+  assert.equal(restoredActiveRequestId({ items, storedId: null }), null);
+  assert.equal(restoredActiveRequestId({ items: [], storedId: 10 }), null);
+});
+
 test('pemilihan aktif: semua lengkap memilih yang pertama; daftar kosong null', () => {
   const allDone = [
     item({ requestId: 21, done: true }),
@@ -179,6 +194,45 @@ test('isi kotak PDF yang tidak kosong selalu menang atas teks kartu', () => {
     annotationContentText({ commentText: '  bebas  ' }),
     { ok: true, reason: null, text: '  bebas  ' },
   );
+});
+
+test('draf kartu terkini dibaca saat simpan, bukan closure seleksi', () => {
+  const resolveLiveResponseDraft = reviewLogic.resolveLiveResponseDraft;
+  assert.equal(typeof resolveLiveResponseDraft, 'function');
+  const target = item({ requestId: 7 });
+  const responses = { 7: { reason: 'Versi ketiga dari kartu.' } };
+  const live = resolveLiveResponseDraft({ targetRequest: target, draftResponses: responses });
+  assert.equal(live.draft.reason, 'Versi ketiga dari kartu.');
+  assert.equal(live.sentDraftText, 'Versi ketiga dari kartu.');
+
+  const noDraft = resolveLiveResponseDraft({
+    targetRequest: { ...target, reason: 'Tersimpan.' },
+    draftResponses: {},
+  });
+  assert.equal(noDraft.draft.reason, 'Tersimpan.');
+  assert.equal(noDraft.sentDraftText, null);
+
+  assert.deepEqual(
+    resolveLiveResponseDraft({ targetRequest: null, draftResponses: responses }),
+    { draft: null, sentDraftText: null },
+  );
+});
+
+test('dua tautan konteks: wrap fallback, satu baris bila cukup, target 44 px', () => {
+  const css = readFileSync(new URL('../../resources/css/student-requests.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = css.match(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`));
+    return match ? match[1] : '';
+  };
+  const actions = rule('.sr-actions');
+  assert.match(actions, /flex-wrap:\s*wrap/);
+  assert.match(actions, /min-width:\s*0/);
+  const button = rule('.sr-actions .annotation-text-btn');
+  assert.match(button, /min-height:\s*44px/);
+  assert.match(button, /white-space:\s*normal/);
+  assert.match(button, /max-width:\s*100%/);
 });
 
 test('draf kartu yang dipakai saat mengirim dihapus walau beda dari teks tersimpan', () => {

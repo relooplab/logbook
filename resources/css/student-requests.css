@@ -221,24 +221,22 @@
 
 .sr-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1px;
+  gap: 2px 1px;
   min-width: 0;
 }
 
 .sr-actions .annotation-text-btn {
   min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 4px;
   font-size: 12px;
   line-height: 1.2;
-}
-
-@media (max-width: 359px) {
-  .sr-actions {
-    flex-wrap: wrap;
-    gap: 2px 4px;
-  }
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .sr-divider {

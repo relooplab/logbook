@@ -106,6 +106,27 @@ export function resolveResponseDraft(item, storedDraft = null) {
   return { reason };
 }
 
+/**
+ * Sumber draf kartu terkini saat tip/seleksi dibuka atau disimpan. Tip PDF
+ * dapat berasal dari elemen yang disimpan pustaka saat seleksi, jadi pemanggil
+ * membaca peta draf terbaru lewat fungsi ini alih-alih closure lama.
+ * `sentDraftText` adalah komit draf kartu yang dibandingkan saat cleanup.
+ */
+export function resolveLiveResponseDraft({ targetRequest = null, draftResponses = null } = {}) {
+  if (!targetRequest) return { draft: null, sentDraftText: null };
+  const key = targetRequest.requestId ?? targetRequest.id ?? null;
+  if (key === null || key === undefined || String(key).trim() === '') {
+    return { draft: null, sentDraftText: null };
+  }
+  const map = draftResponses && typeof draftResponses === 'object' ? draftResponses : {};
+  const hasCardDraft = Object.prototype.hasOwnProperty.call(map, key);
+  const draft = resolveResponseDraft(targetRequest, hasCardDraft ? map[key] : null);
+  return {
+    draft,
+    sentDraftText: hasCardDraft ? String(map[key]?.reason ?? '') : null,
+  };
+}
+
 /** Hapus draf lokal hanya bila isinya masih sama (setelah trim) dengan yang dikirim. */
 export function cleanupResponseDraft(draftResponses, requestId, sentText) {
   if (!draftResponses || typeof draftResponses !== 'object') return draftResponses;

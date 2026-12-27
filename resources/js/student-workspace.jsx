@@ -84,6 +84,7 @@ import {
   revisionItems,
   validateResponse,
   resolveResponseDraft,
+  resolveLiveResponseDraft,
   cleanupResponseDraft,
   cleanupSentResponseDraft,
   annotationContentText,
@@ -126,6 +127,7 @@ import {
   requestCountLabel,
   requestProgress,
   resolveActiveRequest,
+  restoredActiveRequestId,
 } from './student/requestCards.js';
 
 const CATEGORIES = ['Progres', 'Pertanyaan', 'Kendala'];
@@ -429,9 +431,31 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [conflictNote, setConflictNote] = useState(null);
   const [activeId, setActiveId] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
-  const [pendingRequest, setPendingRequest] = useState(null);
+  const pendingRequestRef = useRef(null);
+  const [pendingRequest, setPendingRequestState] = useState(null);
+  const setPendingRequest = useCallback((next) => {
+    const value = typeof next === 'function' ? next(pendingRequestRef.current) : next;
+    pendingRequestRef.current = value;
+    setPendingRequestState(value);
+  }, []);
   const [pendingRowId, setPendingRowId] = useState(null);
-  const [draftResponses, setDraftResponses] = useState({});
+  const draftResponsesRef = useRef({});
+  const [draftResponses, setDraftResponsesState] = useState({});
+  const setDraftResponses = useCallback((updater) => {
+    const prev = draftResponsesRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    draftResponsesRef.current = next;
+    setDraftResponsesState(next);
+  }, []);
+  const getSelectionInitialComment = useCallback(() => {
+    const target = pendingRequestRef.current;
+    if (!target) return '';
+    const live = resolveLiveResponseDraft({
+      targetRequest: target,
+      draftResponses: draftResponsesRef.current,
+    });
+    return String(live.draft?.reason ?? '');
+  }, []);
   const selectedRequest = useMemo(
     () => resolveActiveRequest({ items: requiredItems, chosenId: activeRequestId }),
     [requiredItems, activeRequestId],
@@ -502,6 +526,12 @@ function StudentWorkspaceApp({ initialConfig }) {
   const retrySlotRef = useRef(null);
   if (!retrySlotRef.current) retrySlotRef.current = createRetrySlot();
   const actionRefs = useRef({});
+  const createAnnotationRef = useRef(null);
+  const saveSelection = useCallback((selection, commentText) => {
+    const handler = createAnnotationRef.current;
+    if (typeof handler !== 'function') return Promise.resolve(false);
+    return handler(selection, commentText);
+  }, []);
 
   const canEdit = !!config?.canEdit;
   const urls = config?.viewer?.urls || {};
@@ -905,20 +935,31 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (reloadInFlightRef.current) return reloadInFlightRef.current;
     setReloading(true);
     const task = (async () => {
+      let ok = false;
+      let failureMessage = '';
       try {
         const latest = await refresh();
         if (!latest) {
-          setPanelError('Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.');
-          return false;
+          failureMessage = 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.';
+          setPanelError(failureMessage);
+        } else {
+          setPanelError(null);
+          setConflictNote(null);
+          dispatch({ type: 'SAVE_OK' });
+          ok = true;
         }
-        setPanelError(null);
-        setConflictNote(null);
-        dispatch({ type: 'SAVE_OK' });
-        return true;
+      } catch (e) {
+        failureMessage = 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.';
+        setPanelError(failureMessage);
       } finally {
         reloadInFlightRef.current = null;
         setReloading(false);
+        // Satu sumber hasil untuk tombol ruang PDF maupun langkah 4.
+        window.dispatchEvent(new CustomEvent('lb-workspace-reload-done', {
+          detail: { ok, message: ok ? '' : failureMessage },
+        }));
       }
+      return ok;
     })();
     reloadInFlightRef.current = task;
     return task;
@@ -1131,16 +1172,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   }, [handleConflict]);
 
   // Tombol "Muat ulang dari server" langkah 4 meminta React memuat data segar.
+  // Hasil (berhasil/gagal) diumumkan sekali oleh reloadFromServer.
   useEffect(() => {
-    const onReloadRequest = async () => {
-      const ok = await reloadFromServer();
-      window.dispatchEvent(new CustomEvent('lb-workspace-reload-done', {
-        detail: {
-          ok: !!ok,
-          message: ok ? '' : 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.',
-        },
-      }));
-    };
+    const onReloadRequest = () => { reloadFromServer(); };
     window.addEventListener('lb-workspace-reload-request', onReloadRequest);
     return () => window.removeEventListener('lb-workspace-reload-request', onReloadRequest);
   }, [reloadFromServer]);
@@ -1157,14 +1191,14 @@ function StudentWorkspaceApp({ initialConfig }) {
   useEffect(() => {
     if (!rememberKey) return;
     const stored = loadLastPoint(window.localStorage, rememberKey);
-    if (stored) {
-      if (mode === 'revision') {
-        const storedItem = requiredItemsRef.current
-          .find((item) => String(item.requestId) === String(stored));
-        if (!storedItem || storedItem.done !== true) setActiveRequestId(stored);
-      } else {
-        setActiveId(stored);
-      }
+    if (mode === 'revision') {
+      const restored = restoredActiveRequestId({
+        items: requiredItemsRef.current,
+        storedId: stored,
+      });
+      setActiveRequestId(restored);
+    } else if (stored) {
+      setActiveId(stored);
     }
   }, [rememberKey, mode]);
   const rememberPoint = useCallback((id) => {
@@ -1285,16 +1319,15 @@ function StudentWorkspaceApp({ initialConfig }) {
       sentDraftText = retry.sentDraftText ?? null;
     } else {
       text = String(commentText || '');
-      targetRequest = pendingRequest;
-      const draftKey = targetRequest ? targetRequest.requestId : null;
-      const hasCardDraft = targetRequest
-        && Object.prototype.hasOwnProperty.call(draftResponses, draftKey);
-      const draftResp = targetRequest
-        ? resolveResponseDraft(targetRequest, draftResponses[draftKey])
-        : null;
-      sentDraftText = hasCardDraft
-        ? String(draftResponses[draftKey]?.reason ?? '')
-        : null;
+      // Tip/seleksi bisa berasal dari closure lama elemen yang disimpan pustaka:
+      // baca target dan draf kartu terkini lewat ref saat simpan.
+      targetRequest = pendingRequestRef.current;
+      const liveDraft = resolveLiveResponseDraft({
+        targetRequest,
+        draftResponses: draftResponsesRef.current,
+      });
+      const draftResp = liveDraft.draft;
+      sentDraftText = liveDraft.sentDraftText;
       const resolved = annotationContentText({
         targetRequest,
         draft: draftResp,
@@ -1447,7 +1480,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     requestPanelTab('catatan');
     dispatch({ type: 'SAVE_OK' });
     return true;
-  }, [canEdit, pendingRequest, pendingRowId, draftResponses, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearSentResponseDraft]);
+  }, [canEdit, pendingRowId, category, entryId, versionPayload, requestJson, urls.storeComment, handleConflict, adoptVersions, rows, putRowsSafeResult, rememberPoint, refresh, clearRetry, rememberRetry, requestPanelTab, clearSentResponseDraft]);
 
   const saveCardText = useCallback(async (card, text) => {
     if (!card.id || !canEdit) return false;
@@ -1693,6 +1726,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     return false;
   }, [draftResponses, rows, requestJson, urls.updateComment, versionPayload, handleConflict, adoptVersions, putRowsSafeResult, rememberPoint, clearRetry, rememberRetry, refresh, activeId, clearResponseDraftIfUnchanged]);
 
+  createAnnotationRef.current = createAnnotation;
   actionRefs.current = {
     createAnnotation,
     saveCardText,
@@ -2156,7 +2190,8 @@ function StudentWorkspaceApp({ initialConfig }) {
                     }}
                     selectionTip={canEdit ? (
                       <SelectionTip
-                        onSave={createAnnotation}
+                        onSave={saveSelection}
+                        getInitialComment={getSelectionInitialComment}
                         initialComment={pendingRequest
                           ? resolveResponseDraft(pendingRequest, draftResponses[pendingRequest.requestId]).reason
                           : ''}

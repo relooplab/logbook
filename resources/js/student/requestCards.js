@@ -39,6 +39,20 @@ export function resolveActiveRequest({ items = [], chosenId = null } = {}) {
 }
 
 /**
+ * Pilihan kartu eksplisit dari penyimpanan lokal untuk akun/entri/versi ini.
+ * Dipulihkan bila kartu masih ada, termasuk kartu yang sudah lengkap; null
+ * bila tidak valid sehingga pemanggil memakai resolveActiveRequest (utamakan
+ * kartu belum lengkap).
+ */
+export function restoredActiveRequestId({ items = [], storedId = null } = {}) {
+  if (!nonEmpty(storedId)) return null;
+  const list = (Array.isArray(items) ? items : [])
+    .filter((entry) => entry && nonEmpty(entry.requestId));
+  const found = list.find((entry) => String(entry.requestId) === String(storedId));
+  return found ? found.requestId : null;
+}
+
+/**
  * Permintaan yang dipilih setelah satu permintaan berhasil disimpan:
  * permintaan berikutnya yang belum lengkap menurut urutan daftar (memutar
  * ke awal). Bila semua sudah lengkap, tetap di permintaan yang baru disimpan.

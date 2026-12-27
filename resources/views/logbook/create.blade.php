@@ -890,7 +890,6 @@
     window.addEventListener('lb-workspace-state', function (event) {
         var detail = event.detail || {};
         workspaceState = Object.assign({}, workspaceState || {}, detail);
-        if (detail.saveStatus && detail.saveStatus !== 'conflict') kirimConflict = false;
         renderReviewList();
         syncSummaryPanel();
     });
@@ -912,7 +911,10 @@
         var detail = event.detail || {};
         if (detail.ok) {
             kirimConflict = false;
-            kirimFeedback = null;
+            if (kirimFeedback && kirimFeedback.conflict) kirimFeedback = null;
+            if (workspaceState && workspaceState.saveStatus === 'conflict') {
+                workspaceState = Object.assign({}, workspaceState, { saveStatus: 'saved' });
+            }
             if (kirimConflictErrorEl) {
                 kirimConflictErrorEl.textContent = '';
                 kirimConflictErrorEl.classList.add('hidden');
@@ -992,7 +994,7 @@
                 if (first && first[0]) msg = first[0];
             }
             if (!msg) msg = 'Gagal mengirim (kode ' + out.status + '). Coba lagi.';
-            kirimFeedback = { message: msg };
+            kirimFeedback = { message: msg, conflict: out.status === 409 };
             if (out.status === 409) {
                 kirimConflict = true;
                 window.dispatchEvent(new CustomEvent('lb-workspace-reload'));
