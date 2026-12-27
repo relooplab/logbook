@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Institution;
+use App\Models\MahasiswaTa;
+use App\Models\SeminarSubmission;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Cache;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * Arah C "Periksa Dulu" pada halaman pengajuan seminar:
+ * form dua kolom + panel ringkasan hidup + bottom sheet ponsel.
+ */
+class SeminarSubmissionReviewTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private User $mhs;
+
+    private User $dosen;
+
+    private MahasiswaTa $ta;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+
+        foreach (['mahasiswa', 'dosen'] as $role) {
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        }
+
+        $this->mhs = User::create([
+            'name' => 'Mhs Review',
+            'email' => 'mhs-review-'.uniqid().'@t.test',
+            'password' => bcrypt('password'),
+            'nim' => 'NIM'.substr(md5(uniqid()), 0, 8),
+            'whatsapp' => '6281234567890',
+            'registration_status' => 'active',
+        ]);
+        $this->mhs->assignRole('mahasiswa');
+
+        $this->dosen = User::create([
+            'name' => 'Dosen Review',
+            'email' => 'dosen-review-'.uniqid().'@t.test',
+            'password' => bcrypt('password'),
+            'nidn' => 'NIDN'.substr(md5(uniqid()), 0, 10),
+            'registration_status' => 'active',
+        ]);
+        $this->dosen->assignRole('dosen');
+
+        $this->ta = MahasiswaTa::create([
+            'user_id' => $this->mhs->id,
+            'jenis' => MahasiswaTa::JENIS_TA,
+            'pembimbing_1_id' => $this->dosen->id,
+            'target_sesi' => 7,
+            'status_ta' => MahasiswaTa::STATUS_AKTIF,
+            'fase' => 'seminar_hasil',
+        ]);
+    }
+
+    public function test_create_menampilkan_kerangka_periksa_dulu_dan_semua_field_existing(): void
+    {
+        $response = $this->actingAs($this->mhs)->get(route('seminar-submission.create', $this->ta));
+
+        $response->assertOk()
+            ->assertSee('data-review-root', false)
+            ->assertSee('seminar-review', false)
+            ->assertSee('data-review-panel', false)
+            ->assertSee('data-review-sheet', false)
+            ->assertSee('data-review-open', false)
+            ->assertSee('data-review-close', false)
+            ->assertSee('data-review-status', false)
+            ->assertSee('data-review-submit', false)
+            ->assertSee('data-review-leave', false)
+            ->assertSee('Ringkasan pengajuan')
+            ->assertSee('Belum Dikirim')
+            ->assertSee('Info Mahasiswa')
+            ->assertSee('Kirim Pengajuan')
+            ->assertSee('Batal')
+            ->assertDontSee('Diteruskan kepada')
+            // field existing dengan name/id yang sama
+            ->assertSee('name="jenis" id="jenis"', false)
+            ->assertSee('name="tanggal" id="tanggal"', false)
+            ->assertSee('name="waktu" id="waktu"', false)
+            ->assertSee('name="lokasi" id="lokasi"', false)
+            ->assertSee('name="meeting_link" id="meeting_link"', false)
+            ->assertSee('name="undangan" id="undangan"', false)
+            ->assertSee('name="undangan_kepada[]"', false)
+            ->assertSee('name="materi_source"', false)
+            ->assertSee('name="materi_upload" id="materi_upload"', false)
+            ->assertSee('name="materi_workspace_id" id="materi_workspace_id"', false)
+            ->assertSee('name="dokumen_tambahan[]" id="dokumen_tambahan"', false)
+            ->assertSee('name="tautan[]"', false)
+            ->assertSee('name="catatan_keterangan" id="catatan_keterangan"', false);
+    }
+
+    public function test_ringkasan_awal_memakai_nilai_old_yang_tersimpan(): void
+    {
+        $jenis = SeminarSubmission::JENIS_SEMINAR_HASIL;
+        $labelJenis = SeminarSubmission::jenisOptionsFor($this->ta)[$jenis];
+
+        $response = $this->actingAs($this->mhs)
+            ->withSession([
+                '_old_input' => [
+                    'jenis' => $jenis,
+                    'tanggal' => '2027-01-14',
+                    'waktu' => '09:00',
+                    'lokasi' => 'Gedung A, Ruang Sidang 2',
+                    'catatan_keterangan' => 'Mohon disiapkan proyektor.',
+                    'undangan_kepada' => ['pembimbing_1'],
+                ],
+            ])
+            ->get(route('seminar-submission.create', $this->ta));
+
+        $response->assertOk()
+            ->assertSee('data-review-value="jenis"', false)
+            ->assertSee('data-review-value="jadwal"', false)
+            ->assertSee('data-review-value="undangan"', false)
+            ->assertSee('data-review-value="materi"', false)
+            ->assertSee('data-review-value="tambahan"', false)
+            ->assertSee('data-review-value="catatan"', false)
+            ->assertSee($labelJenis)
+            ->assertSee('14 Jan 2027')
+            ->assertSee('09.00 WIB')
+            ->assertSee('Gedung A, Ruang Sidang 2')
+            ->assertSee('Mohon disiapkan proyektor')
+            ->assertSee('1 penerima');
+    }
+
+    public function test_post_kosong_ditolak_dan_halaman_error_menampilkan_ringkasan_error(): void
+    {
+        $url = route('seminar-submission.create', $this->ta);
+
+        $response = $this->actingAs($this->mhs)->from($url)
+            ->post(route('seminar-submission.store', $this->ta), []);
+
+        $response->assertRedirect($url);
+        $response->assertSessionHasErrors(['tanggal', 'waktu', 'undangan', 'undangan_kepada']);
+
+        $this->assertSame(0, SeminarSubmission::where('mahasiswa_ta_id', $this->ta->id)->count());
+
+        $page = $this->actingAs($this->mhs)->get($url);
+
+        $page->assertOk()
+            ->assertSee('data-review-errors', false)
+            ->assertSee('role="alert"', false)
+            ->assertSee('Periksa kembali pengajuan Anda')
+            ->assertSee('data-review-error-link', false)
+            ->assertSee('aria-invalid="true"', false)
+            ->assertSee('aria-describedby="tanggal-error"', false)
+            ->assertSee('id="tanggal-error"', false);
+    }
+
+    public function test_form_mempertahankan_struktur_upload_tambahan_tautan_toggle_dan_catatan_penting(): void
+    {
+        Institution::query()->update(['seminar_hardcopy_note' => 'Bawa hardcopy saat jadwal seminar.']);
+        Cache::flush();
+
+        $response = $this->actingAs($this->mhs)->get(route('seminar-submission.create', $this->ta));
+
+        $response->assertOk()
+            ->assertSee('form-workspace-grid', false)
+            ->assertSee('id="seminar-form"', false)
+            ->assertSee('toggleMateriSource', false)
+            ->assertSee('data-upload="undangan"', false)
+            ->assertSee('data-upload="materi_upload"', false)
+            ->assertSee('data-multi-upload="dokumen_tambahan"', false)
+            ->assertSee('data-tautan-list', false)
+            ->assertSee('Catatan Penting')
+            ->assertSee('Bawa hardcopy saat jadwal seminar.');
+    }
+}

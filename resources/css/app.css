@@ -574,3 +574,544 @@ select.form-control { padding-right: 34px; }
         scrollbar-color: rgb(var(--text-secondary) / .35) transparent;
     }
 }
+
+/* ============================================================
+   Pengajuan Seminar — arah C "Periksa Dulu"
+   Terlingkup pada .seminar-review agar tidak mengubah halaman lain.
+   ============================================================ */
+.seminar-review {
+    --review-control-border: rgb(var(--text-secondary));
+    --review-placeholder: rgb(var(--text-secondary));
+    --review-primary-bg: rgb(var(--brand));
+    --review-primary-fg: #0b1420;
+    container-type: inline-size;
+    scroll-padding-bottom: 100px;
+}
+
+html:not(.dark) .seminar-review {
+    --review-primary-bg: #3b5aa0;
+    --review-primary-fg: #ffffff;
+}
+
+.seminar-review .seminar-review-required { white-space: nowrap; }
+
+.seminar-review :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+}
+
+/* Section datar bernomor dengan pemisah tipis, bukan tumpukan kartu berat. */
+.seminar-review .form-workspace-column > section.form-workspace-card {
+    background: transparent;
+    border: 0;
+    border-top: 1px solid rgb(var(--border));
+    border-radius: 0;
+    padding: 20px 0;
+    box-shadow: none;
+}
+
+.seminar-review .form-workspace-column > section[aria-labelledby="seminar-jenis-title"] {
+    border-top: 0;
+    padding-top: 4px;
+}
+
+.seminar-review .form-workspace-grid { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+/* Panel ringkasan desktop */
+.seminar-review [data-review-panel] { display: none; }
+
+@container (min-width: 1000px) {
+    .seminar-review .form-workspace-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+        gap: 28px;
+        padding-bottom: 0;
+    }
+
+    .seminar-review [data-review-panel] {
+        display: block;
+        position: sticky;
+        top: 80px;
+        align-self: start;
+        max-height: calc(100dvh - 100px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .seminar-review .seminar-review-mobilebar { display: none; }
+
+    .seminar-review [data-review-sheet] { display: none; }
+}
+
+/* Kontrol & batas aksesibel */
+.seminar-review .form-control {
+    border-color: var(--review-control-border);
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-primary));
+    font-size: 14px;
+}
+
+.seminar-review .form-control::placeholder,
+.seminar-review input::placeholder,
+.seminar-review textarea::placeholder {
+    color: var(--review-placeholder);
+    opacity: 1;
+}
+
+.seminar-review .form-control:hover:not(:disabled):not([readonly]) {
+    border-color: rgb(var(--brand));
+}
+
+.seminar-review .form-control:focus,
+.seminar-review .form-control:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 1px;
+    border-color: rgb(var(--brand));
+    box-shadow: 0 0 0 3px rgb(var(--brand) / .22);
+}
+
+.seminar-review .upload-field {
+    border: 1.5px dashed var(--review-control-border);
+    background: rgb(var(--bg-panel));
+}
+
+.seminar-review .upload-field:focus-within {
+    border-color: rgb(var(--brand));
+    outline: 2px solid rgb(var(--brand) / .55);
+    outline-offset: 2px;
+}
+
+.seminar-review .upload-field--filled {
+    border-style: solid;
+    border-color: var(--review-control-border);
+    background: rgb(var(--bg-surface));
+}
+
+.seminar-review .btn-primary {
+    background: var(--review-primary-bg);
+    color: var(--review-primary-fg);
+}
+
+.seminar-review .btn-primary:hover { opacity: .92; }
+.seminar-review .btn-primary:disabled { opacity: .65; cursor: progress; }
+
+.seminar-review .btn-ghost,
+.seminar-review .btn-secondary {
+    border-color: var(--review-control-border);
+}
+
+/* Pilihan sumber materi: radio asli terlihat + penanda check non-warna. */
+.seminar-review .seminar-review-choice {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+}
+
+.seminar-review .seminar-review-radio {
+    appearance: auto;
+    -webkit-appearance: radio;
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    margin-top: 18px;
+    accent-color: rgb(var(--brand));
+    flex: 0 0 auto;
+}
+
+.seminar-review .seminar-review-choice-card {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    border-color: var(--review-control-border);
+    background: rgb(var(--bg-surface));
+}
+
+.seminar-review .seminar-review-choice-check {
+    display: none;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    color: rgb(var(--brand));
+}
+
+.seminar-review .seminar-review-radio:checked + .seminar-review-choice-card {
+    border-color: rgb(var(--brand));
+    box-shadow: inset 0 0 0 1px rgb(var(--brand));
+    background: rgb(var(--brand) / .10);
+}
+
+.seminar-review .seminar-review-radio:checked + .seminar-review-choice-card .seminar-review-choice-check {
+    display: inline-flex;
+}
+
+/* Penerima surat: checkbox terlihat >= 18px dengan ikon centang. */
+.seminar-review .seminar-recipient {
+    border-color: var(--review-control-border);
+    background: rgb(var(--bg-surface));
+    min-height: 44px;
+}
+
+.seminar-review .seminar-recipient:hover { background: rgb(var(--bg-hover)); }
+
+.seminar-review .seminar-recipient:has(input:checked) {
+    border-color: rgb(var(--brand));
+    box-shadow: inset 0 0 0 1px rgb(var(--brand));
+}
+
+.seminar-review .seminar-recipient input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    margin-top: 1px;
+    border: 2px solid var(--review-control-border);
+    border-radius: 5px;
+    background: rgb(var(--bg-surface));
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.seminar-review .seminar-recipient input[type="checkbox"]::after {
+    content: "✓";
+    font-size: 14px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--review-primary-fg);
+    transform: scale(0);
+    transition: transform .12s ease;
+}
+
+.seminar-review .seminar-recipient input[type="checkbox"]:checked {
+    background: rgb(var(--brand));
+    border-color: rgb(var(--brand));
+}
+
+.seminar-review .seminar-recipient input[type="checkbox"]:checked::after { transform: scale(1); }
+
+.seminar-review .seminar-recipient input[type="checkbox"]:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+}
+
+/* Kotak ringkasan error validasi */
+.seminar-review-errors {
+    border: 1px solid rgb(var(--status-danger));
+    background: rgb(var(--status-danger) / .10);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 20px;
+    color: rgb(var(--text-primary));
+}
+
+.seminar-review-errors:focus {
+    outline: 2px solid rgb(var(--status-danger));
+    outline-offset: 2px;
+}
+
+.seminar-review-errors-title {
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    font-weight: 700;
+    color: rgb(var(--text-primary));
+}
+
+.seminar-review-errors-list {
+    margin-top: 8px;
+    list-style: disc;
+    padding-left: 1.25rem;
+    font-size: .875rem;
+    line-height: 1.5;
+}
+
+.seminar-review-errors-list a {
+    color: rgb(var(--status-danger));
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* Ringkasan pengajuan (panel desktop & isi sheet) */
+.seminar-review-summary {
+    background: rgb(var(--bg-surface));
+    border: 1px solid rgb(var(--border));
+    border-radius: var(--radius-card);
+    padding: 20px;
+    overflow-wrap: anywhere;
+}
+
+.seminar-review-summary-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.seminar-review-title {
+    font-family: var(--font-heading);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: rgb(var(--text-primary));
+}
+
+.seminar-review-subtitle {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: rgb(var(--text-secondary));
+}
+
+.seminar-review-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    color: rgb(var(--text-secondary));
+    flex: 0 0 auto;
+}
+
+.seminar-review-close:hover { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
+
+.seminar-review-status-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 12px 0;
+    border-top: 1px solid rgb(var(--border));
+    border-bottom: 1px solid rgb(var(--border));
+}
+
+.seminar-review-status-copy { min-width: 0; }
+
+.seminar-review-eyebrow {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgb(var(--text-secondary));
+}
+
+.seminar-review-status-badge {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgb(var(--text-primary));
+}
+
+.seminar-review-completeness {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: right;
+    color: rgb(var(--text-secondary));
+}
+
+.seminar-review-completeness[data-state="complete"] { color: rgb(var(--status-success)); }
+
+.seminar-review-rows { margin: 0; }
+
+.seminar-review-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgb(var(--border));
+}
+
+.seminar-review-row dt {
+    grid-column: 1;
+    font-size: 11px;
+    line-height: 1.4;
+    color: rgb(var(--text-secondary));
+}
+
+.seminar-review-row dd {
+    grid-column: 1;
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: rgb(var(--text-primary));
+    white-space: pre-line;
+}
+
+.seminar-review-jump {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgb(var(--brand));
+    text-decoration: none;
+}
+
+.seminar-review-jump:hover { background: rgb(var(--brand) / .10); }
+
+html:not(.dark) .seminar-review-jump { color: #3b5aa0; }
+
+.seminar-review-student {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgb(var(--border));
+    font-size: 12px;
+}
+
+.seminar-review-student summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: rgb(var(--text-primary));
+    border-radius: 8px;
+}
+
+.seminar-review-student-list {
+    margin-top: 10px;
+    display: grid;
+    gap: 8px;
+}
+
+.seminar-review-student-list dt { color: rgb(var(--text-secondary)); font-size: 11px; }
+.seminar-review-student-list dd { color: rgb(var(--text-primary)); font-weight: 500; overflow-wrap: anywhere; }
+
+.seminar-review-cta {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.seminar-review-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.seminar-review-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    font-weight: 600;
+    color: rgb(var(--text-secondary));
+}
+
+.seminar-review-cancel:hover { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
+
+/* Bottom sheet ponsel */
+.seminar-review-sheet {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: min(100%, 520px);
+    max-width: 100%;
+    max-height: min(90dvh, 760px);
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-primary));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 -14px 44px rgb(0 0 0 / .38);
+}
+
+.seminar-review-sheet::backdrop { background: rgb(0 0 0 / .58); }
+
+.seminar-review-summary--sheet {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 8px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.seminar-review-sheet-handle {
+    width: 44px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: rgb(var(--text-secondary) / .6);
+}
+
+/* Sticky bottom bar ponsel */
+.seminar-review .seminar-review-mobilebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-top: 1px solid var(--review-control-border);
+    border-radius: 0;
+    background: rgb(var(--bg-base) / .96);
+    backdrop-filter: blur(12px);
+}
+
+.seminar-review .seminar-review-mobilebar > * {
+    min-height: 44px;
+    padding: 8px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.seminar-review .seminar-review-mobilebar .btn-primary { margin-left: auto; padding-inline: 10px; }
+
+@media (min-width: 768px) {
+    .seminar-review .seminar-review-mobilebar { left: 15rem; }
+    html.sidebar-collapsed .seminar-review .seminar-review-mobilebar { left: 5rem; }
+}
+
+@container (max-width: 999px) {
+    .seminar-review .form-workspace-grid { gap: 16px; }
+}
+
+/* Cegah zoom otomatis iOS: kontrol >= 16px pada layar <= 767px. */
+@media (max-width: 767px) {
+    .seminar-review .form-control,
+    .seminar-review input[type="text"],
+    .seminar-review input[type="url"],
+    .seminar-review input[type="date"],
+    .seminar-review input[type="time"],
+    .seminar-review select,
+    .seminar-review textarea,
+    .seminar-review #tautan-list input {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seminar-review *,
+    .seminar-review *::before,
+    .seminar-review *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
