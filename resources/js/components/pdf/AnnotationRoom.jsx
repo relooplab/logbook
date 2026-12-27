@@ -247,6 +247,7 @@ export default function AnnotationRoom({
     : 'Panel catatan';
   const toggleTitle = tabButtonLabel ? toggleLabel : panelTitle;
   const toggleLabelMobile = !!tabButtonLabel && !!active?.buttonLabelOnMobile;
+  const panelLabelHidden = isMobile && !toggleLabelMobile;
   const shellRef = useRef(null);
   const toggleRef = useRef(null);
   const closeRef = useRef(null);
@@ -621,6 +622,7 @@ export default function AnnotationRoom({
               aria-controls="annotation-room-panel"
               data-tool="toggle-panel"
               className={`annotation-room__btn annotation-room__btn--outline annotation-room__panel-btn${panelOpen ? ' annotation-room__btn--on' : ''}${narrow ? '' : ' annotation-room__tip-host'}`}
+              title={panelLabelHidden ? toggleTitle : undefined}
               aria-label={toggleAriaLabel}
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
@@ -635,6 +637,7 @@ export default function AnnotationRoom({
                 disabled={!!primaryAction.disabled}
                 data-tool={primaryAction.tool || 'primary-action'}
                 className={`annotation-room__btn annotation-room__btn--primary ${primaryAction.className || ''}`}
+                title={narrow ? (primaryAction.title || primaryAction.label) : undefined}
                 aria-label={primaryAction.label}
               >
                 {primaryAction.icon || <Sparkles className="h-4 w-4" aria-hidden="true" />}

@@ -9,6 +9,44 @@ import {
 } from '../../resources/js/components/pdf/viewMenuModel.js';
 
 const review = readFileSync(new URL('../../resources/js/review-workspace.jsx', import.meta.url), 'utf8');
+const shell = readFileSync(new URL('../../resources/js/components/pdf/AnnotationRoom.jsx', import.meta.url), 'utf8');
+const roomCss = readFileSync(new URL('../../resources/css/annotation-room.css', import.meta.url), 'utf8');
+
+function cssRuleHas(css, selectorPattern, bodyPattern) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, selector, body]) => (
+    selector.split(',').some((part) => selectorPattern.test(part.trim()))
+    && bodyPattern.test(body)
+  ));
+}
+
+function themeTokens(css, selectorPattern) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, selector, body] of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selector.split(',').some((part) => selectorPattern.test(part.trim()))) continue;
+    const tokens = {};
+    for (const [, name, value] of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      tokens[name] = value.trim();
+    }
+    return tokens;
+  }
+  return {};
+}
+
+function contrast(rgbA, rgbB) {
+  const lum = (rgb) => {
+    const channels = rgb.trim().split(/\s+/).map(Number);
+    assert.equal(channels.length, 3, rgb);
+    const linear = channels.map((x) => {
+      const c = x / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const a = lum(rgbA);
+  const b = lum(rgbB);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 
 test('butir viewMenu desktop bertanda header; ponsel tanpa Dua halaman', () => {
   const desktop = viewMenuItems({
@@ -86,4 +124,26 @@ test('header dosen hanya summaryText; progressText tetap di panel keputusan dan 
   assert.doesNotMatch(headerActions, /progressText/);
   assert.match(review, /text-\[11px\] text-text-secondary">\{progressText\}/);
   assert.match(review, /data-review-summary-text[^>]*>\{summaryText\} · \{progressText\}/);
+});
+
+test('tombol utama dan panel sempit punya title native saat labelnya disembunyikan', () => {
+  assert.match(shell, /title=\{narrow \? \(primaryAction\.title \|\| primaryAction\.label\) : undefined\}/);
+  assert.match(shell, /const panelLabelHidden = isMobile && !toggleLabelMobile;/);
+  assert.match(shell, /title=\{panelLabelHidden \? toggleTitle : undefined\}/);
+  assert.match(shell, /aria-label=\{primaryAction\.label\}/);
+  assert.match(shell, /aria-label=\{toggleAriaLabel\}/);
+});
+
+test('pin nomor anotasi memakai token ruang dan berkontras >= 4,5 di tema terang/gelap', () => {
+  const brandBg = /background:\s*rgb\(var\(--brand\)\)/;
+  const onBrand = /color:\s*rgb\(var\(--room-on-brand\)\)/;
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.annotation-pin$/, brandBg), 'latar pin');
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.annotation-pin$/, onBrand), 'teks pin');
+  assert.ok(cssRuleHas(roomCss, /^\.annotation-room\s+\.annotation-pin--dom$/, onBrand), 'teks pin DOM');
+  for (const [nama, pattern] of [['terang', /^\.annotation-room$/], ['gelap', /^\.dark\s+\.annotation-room$/]]) {
+    const tokens = themeTokens(roomCss, pattern);
+    assert.ok(tokens['--brand'] && tokens['--room-on-brand'], nama);
+    const ratio = contrast(tokens['--brand'], tokens['--room-on-brand']);
+    assert.ok(ratio >= 4.5, `${nama}: ${ratio.toFixed(2)}`);
+  }
 });

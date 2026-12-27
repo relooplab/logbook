@@ -984,7 +984,8 @@ details:not([open]) > .annotation-card__menu { display: none; }
 
 /* Nomor penanda highlight di PDF */
 .annotation-room .page { position: relative; }
-.annotation-pin {
+.annotation-room .annotation-pin,
+.annotation-room .annotation-pin--dom {
     display: inline-grid;
     place-items: center;
     min-width: 20px;
@@ -992,19 +993,19 @@ details:not([open]) > .annotation-card__menu { display: none; }
     padding: 0 4px;
     border-radius: 999px;
     background: rgb(var(--brand));
-    color: #fff;
+    color: rgb(var(--room-on-brand));
     font-size: 11px;
     font-weight: 700;
     line-height: 1;
     box-shadow: 0 2px 6px rgb(0 0 0 / .25);
 }
-.annotation-pin--dom::before {
+.annotation-room .annotation-pin--dom::before {
     content: '';
     position: absolute;
     inset: -8px;
     border-radius: 50%;
 }
-.annotation-pin--dom {
+.annotation-room .annotation-pin--dom {
     position: absolute;
     z-index: 6;
     border: 2px solid rgb(var(--bg-surface));
