@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Minus, Plus, Search, Square, Type, X,
 } from 'lucide-react';
+import { useAnnotationRoom } from './AnnotationRoom.jsx';
 import { ZOOM_OPTIONS } from './zoom.js';
 import { nextZoomScale, resolveZoomCommit, zoomBlurPlan, zoomInputKeyAction, zoomLabel } from './annotationTools.js';
 
@@ -35,7 +36,10 @@ export default function PdfTools({
   leading = null,
   extra = null,
   compact = false,
+  compareMode = false,
 }) {
+  const { narrow } = useAnnotationRoom();
+  const iconOnlyCompare = !!compareMode && !narrow;
   const getUtilsRef = useRef(getUtils);
   getUtilsRef.current = getUtils;
   const utils = () => (typeof getUtilsRef.current === 'function' ? getUtilsRef.current() : null);
@@ -439,7 +443,7 @@ export default function PdfTools({
         <button
           type="button"
           role="radio"
-          className={`annotation-room__btn pdf-tools__mode-btn ${!areaMode ? 'annotation-room__btn--on' : ''}`}
+          className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${!areaMode ? 'annotation-room__btn--on' : ''}`}
           data-tool="mode-text"
           onClick={() => onAreaModeChange?.(false)}
           disabled={!canEdit || hasSelectableText === false}
@@ -447,14 +451,15 @@ export default function PdfTools({
           aria-checked={!areaMode}
           aria-keyshortcuts="t"
           aria-label="Teks"
-          title="Tandai teks · blok tulisan (T)"
+          title={iconOnlyCompare ? undefined : "Tandai teks · blok tulisan (T)"}
         >
           <Type className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Teks</span>
+          {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Teks</span> : null}
         </button>
         <button
           type="button"
           role="radio"
-          className={`annotation-room__btn pdf-tools__mode-btn ${areaMode ? 'annotation-room__btn--on' : ''}`}
+          className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${areaMode ? 'annotation-room__btn--on' : ''}`}
           data-tool="mode-area"
           onClick={() => onAreaModeChange?.(true)}
           disabled={!canEdit}
@@ -462,9 +467,10 @@ export default function PdfTools({
           aria-checked={areaMode}
           aria-keyshortcuts="a"
           aria-label="Area"
-          title="Tandai area · seret kotak (A)"
+          title={iconOnlyCompare ? undefined : "Tandai area · seret kotak (A)"}
         >
           <Square className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Area</span>
+          {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Area</span> : null}
         </button>
       </div>
 

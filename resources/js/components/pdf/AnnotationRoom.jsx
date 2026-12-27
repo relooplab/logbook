@@ -1,10 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Check, Download, FileText, Keyboard, ListTree, Maximize, Minimize, Moon, PanelRight, Search,
+  ArrowLeft, BookOpen, Check, Columns2, Download, FileText, Keyboard, ListTree, Maximize, Minimize, Moon, PanelRight, Search,
   Sparkles, Sun, X,
 } from 'lucide-react';
 import { applyBackgroundInert, focusScopeElement, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 import { SHORTCUT_ITEMS } from './shellModel.js';
+import { normalizeMenuSeparators, splitHeaderMenuItems } from './viewMenuModel.js';
 
 /**
  * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen, viewer
@@ -439,10 +440,60 @@ export default function AnnotationRoom({
   const compareAvailable = !!(compare && compare.available);
   const compareLabel = (compare && compare.label) || 'Bandingkan dengan versi lama';
   const downloadLabel = (download && download.label) || 'Unduh PDF bertanda';
-  const hasMenu = compareAvailable || (download && download.href) || menuItems.length > 0 || true;
+  const hasDownload = !!(download && download.href);
+  const hasMenu = true;
   const fileTitle = fileName || title || 'Dokumen PDF';
   const statusText = subtitle || title || '';
   const versionText = version || statusText;
+  const versionPill = !narrow && version && version !== statusText ? version : null;
+  const fullscreenLabel = fullscreen.full ? 'Keluar layar penuh' : 'Layar penuh';
+
+  // Butir viewMenu bertanda header:true dipindah ke header hanya di layar
+  // > 960 px; di layar sempit semuanya tetap di menu ⋯.
+  const { header: headerViewItems, menu: restMenuItems } = splitHeaderMenuItems(menuItems, { narrow });
+
+  const menuPreItems = [];
+  if (narrow) {
+    if (compareAvailable) {
+      menuPreItems.push({
+        key: 'compare',
+        role: 'menuitem',
+        tool: 'toggle-compare',
+        label: compareLabel,
+        pressed: !!compare.active,
+        on: !!compare.active,
+        onClick: compare?.onToggle,
+        icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+      });
+    }
+    if (hasDownload) {
+      menuPreItems.push({
+        key: 'download',
+        tool: 'download-burn',
+        href: download.href,
+        target: download.target || '_blank',
+        label: downloadLabel,
+        title: downloadLabel,
+        icon: <Download className="h-4 w-4" aria-hidden="true" />,
+      });
+    }
+    menuPreItems.push(...restMenuItems);
+    menuPreItems.push({
+      key: 'fullscreen',
+      role: 'menuitem',
+      tool: 'fullscreen',
+      label: fullscreenLabel,
+      pressed: !!fullscreen.full,
+      on: !!fullscreen.full,
+      onClick: fullscreen.toggle,
+      icon: fullscreen.full
+        ? <Minimize className="h-4 w-4" aria-hidden="true" />
+        : <Maximize className="h-4 w-4" aria-hidden="true" />,
+    });
+  } else {
+    menuPreItems.push(...restMenuItems);
+  }
+  const cleanMenuPreItems = normalizeMenuSeparators(menuPreItems);
 
   const runMenuItem = (item) => {
     if (item.disabled) return;
@@ -466,24 +517,101 @@ export default function AnnotationRoom({
             ref={backRef}
             type="button"
             onClick={onBack}
-            className="annotation-room__btn annotation-room__btn--ghost annotation-room__back"
+            className="annotation-room__btn annotation-room__btn--ghost annotation-room__back annotation-room__tip-host"
             data-tool="back"
             aria-label={backLabel}
-            title={backLabel}
           >
             {backIcon || <ArrowLeft className="h-4 w-4" aria-hidden="true" />}
             <span className="annotation-room__back-label">{backLabel}</span>
+            <span className="annotation-room__tip annotation-room__tip--start" data-room-tip>{backLabel}</span>
           </button>
           <span className="annotation-room__sep annotation-room__sep--top" aria-hidden="true" />
           <div className="annotation-room__title">
             <span className="annotation-room__title-text">
               <strong title={fileTitle}>{fileTitle}</strong>
-              {versionText ? <small className="annotation-room__title-version">{versionText}</small> : null}
-              {statusText ? <small className="annotation-room__title-status">{statusText}</small> : null}
+              {narrow ? (
+                <>
+                  {versionText ? <small className="annotation-room__title-version">{versionText}</small> : null}
+                  {statusText && statusText !== versionText ? <small className="annotation-room__title-status">{statusText}</small> : null}
+                </>
+              ) : (
+                statusText ? <small className="annotation-room__title-status">{statusText}</small> : null
+              )}
             </span>
           </div>
           <div className="annotation-room__header-actions">
-            {headerActions}
+            {headerActions ? <div className="annotation-room__header-extra">{headerActions}</div> : null}
+            {versionPill ? <span className="annotation-room__version">{versionPill}</span> : null}
+            {!narrow && compareAvailable ? (
+              <button
+                type="button"
+                onClick={() => compare?.onToggle?.()}
+                data-tool="toggle-compare"
+                aria-label={compareLabel}
+                aria-pressed={!!compare.active}
+                className={`annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host${compare.active ? ' annotation-room__btn--on' : ''}`}
+              >
+                <Columns2 className="h-4 w-4" aria-hidden="true" />
+                <span className="annotation-room__tip" data-room-tip>{compareLabel}</span>
+              </button>
+            ) : null}
+            {!narrow ? headerViewItems.map((item, idx) => {
+              const disabled = !!item.disabled;
+              const reason = item.title || 'Matikan mode banding dulu untuk memakai dua halaman';
+              const tip = disabled ? `${item.label} — ${reason}` : item.label;
+              const HeaderIcon = item.headerIcon || item.icon
+                || (item.tool === 'toggle-outline'
+                  ? <ListTree className="h-4 w-4" aria-hidden="true" />
+                  : item.tool === 'toggle-spread'
+                    ? <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    : null);
+              return (
+                <button
+                  key={item.key || item.tool || `header-${idx}`}
+                  type="button"
+                  data-tool={item.tool}
+                  aria-label={tip}
+                  aria-pressed={item.pressed != null ? !!item.pressed : undefined}
+                  aria-disabled={disabled ? 'true' : undefined}
+                  onClick={(event) => {
+                    if (disabled) { event.preventDefault(); return; }
+                    item.onClick?.();
+                  }}
+                  className={`annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host${item.on ? ' annotation-room__btn--on' : ''}${disabled ? ' annotation-room__icon-btn--disabled' : ''}`}
+                >
+                  {HeaderIcon}
+                  <span className="annotation-room__tip" data-room-tip>{tip}</span>
+                </button>
+              );
+            }) : null}
+            {!narrow && hasDownload ? (
+              <a
+                data-tool="download-burn"
+                href={download.href}
+                target={download.target || '_blank'}
+                rel="noopener"
+                aria-label={downloadLabel}
+                className="annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host"
+                onClick={() => { if (menuOpen) { setMenuOpen(false); } }}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span className="annotation-room__tip" data-room-tip>{downloadLabel}</span>
+              </a>
+            ) : null}
+            {!narrow ? (
+              <button
+                type="button"
+                onClick={fullscreen.toggle}
+                data-tool="fullscreen"
+                aria-label={fullscreenLabel}
+                aria-pressed={!!fullscreen.full}
+                className={`annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host${fullscreen.full ? ' annotation-room__btn--on' : ''}`}
+              >
+                {fullscreen.full ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
+                <span className="annotation-room__tip" data-room-tip>{fullscreenLabel}</span>
+              </button>
+            ) : null}
+            {!narrow ? <span className="annotation-room__sep annotation-room__sep--panel" aria-hidden="true" /> : null}
             <button
               ref={toggleRef}
               type="button"
@@ -492,13 +620,13 @@ export default function AnnotationRoom({
               aria-pressed={panelOpen}
               aria-controls="annotation-room-panel"
               data-tool="toggle-panel"
-              className={`annotation-room__btn annotation-room__btn--outline ${panelOpen ? 'annotation-room__btn--on' : ''}`}
-              title={toggleTitle}
+              className={`annotation-room__btn annotation-room__btn--outline annotation-room__panel-btn${panelOpen ? ' annotation-room__btn--on' : ''}${narrow ? '' : ' annotation-room__tip-host'}`}
               aria-label={toggleAriaLabel}
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
               <span className={`annotation-room__panel-btn-label${toggleLabelMobile ? ' annotation-room__panel-btn-label--mobile' : ''}`}>{toggleLabel}</span>
               {toggleCount != null && <span className="annotation-room__badge">{toggleCount}</span>}
+              {!narrow ? <span className="annotation-room__tip annotation-room__tip--end" data-room-tip>{toggleAriaLabel}</span> : null}
             </button>
             {primaryAction ? (
               <button
@@ -507,7 +635,6 @@ export default function AnnotationRoom({
                 disabled={!!primaryAction.disabled}
                 data-tool={primaryAction.tool || 'primary-action'}
                 className={`annotation-room__btn annotation-room__btn--primary ${primaryAction.className || ''}`}
-                title={primaryAction.title || primaryAction.label}
                 aria-label={primaryAction.label}
               >
                 {primaryAction.icon || <Sparkles className="h-4 w-4" aria-hidden="true" />}
@@ -524,49 +651,23 @@ export default function AnnotationRoom({
                   aria-expanded={menuOpen}
                   data-tool="menu-toggle"
                   aria-label="Menu lainnya"
-                  title="Menu lainnya"
-                  className="annotation-room__icon-btn annotation-room__icon-btn--ghost"
+                  className="annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host"
                 >
                   <span className="annotation-room__dots" aria-hidden="true">
                     <span /><span /><span />
                   </span>
+                  <span className="annotation-room__tip annotation-room__tip--end" data-room-tip>Menu lainnya</span>
                 </button>
                 {menuOpen ? (
                   <div ref={menuRef} className="annotation-room__menu" role="menu" aria-label="Menu lainnya" data-room-menu onKeyDown={onMenuKeyDown}>
-                    {compareAvailable ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-tool="toggle-compare"
-                        aria-pressed={!!compare.active}
-                        onClick={() => runMenuAction(compare.onToggle)}
-                        className={`annotation-room__menu-item${compare.active ? ' annotation-room__menu-item--on' : ''}`}
-                      >
-                        <FileText className="h-4 w-4" aria-hidden="true" />
-                        <span>{compareLabel}</span>
-                      </button>
-                    ) : null}
-                    {download && download.href ? (
-                      <a
-                        role="menuitem"
-                        data-tool="download-burn"
-                        href={download.href}
-                        target={download.target || '_blank'}
-                        rel="noopener"
-                        onClick={() => { setMenuOpen(false); restoreMenuFocus(); }}
-                        className="annotation-room__menu-item"
-                        title={downloadLabel}
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>{downloadLabel}</span>
-                      </a>
-                    ) : null}
-                    {menuItems.map((item, idx) => {
-                      if (item.type === 'separator') return <hr key={`sep-${idx}`} className="annotation-room__menu-sep" />;
+                    {cleanMenuPreItems.map((item, idx) => {
+                      if (item.type === 'separator') {
+                        return <hr key={`sep-${idx}`} className="annotation-room__menu-sep" />;
+                      }
                       if (item.href) {
                         return (
                           <a
-                            key={item.key || item.label}
+                            key={item.key || item.label || `menu-${idx}`}
                             role="menuitem"
                             data-tool={item.tool}
                             href={item.href}
@@ -580,12 +681,13 @@ export default function AnnotationRoom({
                           </a>
                         );
                       }
+                      const role = item.role || (item.pressed != null ? 'menuitemcheckbox' : 'menuitem');
                       return (
                         <button
-                          key={item.key || item.label}
+                          key={item.key || item.label || `menu-${idx}`}
                           type="button"
-                          role={item.pressed != null ? 'menuitemcheckbox' : 'menuitem'}
-                          aria-checked={item.pressed != null ? !!item.pressed : undefined}
+                          role={role}
+                          aria-checked={role === 'menuitemcheckbox' ? !!item.pressed : undefined}
                           aria-pressed={item.pressed != null ? !!item.pressed : undefined}
                           data-tool={item.tool}
                           disabled={!!item.disabled}
@@ -598,11 +700,7 @@ export default function AnnotationRoom({
                         </button>
                       );
                     })}
-                    {(compareAvailable || (download && download.href) || menuItems.length) ? <hr className="annotation-room__menu-sep" /> : null}
-                    <button type="button" role="menuitem" data-tool="fullscreen" onClick={() => runMenuAction(fullscreen.toggle)} className="annotation-room__menu-item">
-                      {fullscreen.full ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
-                      <span>{fullscreen.full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
-                    </button>
+                    {cleanMenuPreItems.length > 0 ? <hr className="annotation-room__menu-sep" /> : null}
                     <button type="button" role="menuitem" data-tool="theme" onClick={() => runMenuAction(theme.toggle)} className="annotation-room__menu-item">
                       {theme.light ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
                       <span>Tema {theme.light ? 'gelap' : 'terang'}</span>

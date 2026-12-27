@@ -14,6 +14,7 @@ import {
   Archive,
   Check,
   Download,
+  Lock,
   Save,
   Send,
   Trash2,
@@ -3356,6 +3357,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       canEdit={!showingOld}
       hasSelectableText
       searchDisabled={!activeUtils}
+      compareMode={comparePaneVisible}
       extra={(
         <>
           {compare.available && compareOpen && (
@@ -3398,8 +3400,12 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     <>
                       <button type="button" data-tool="lock-current"
                         onClick={() => sync.lockCurrent(pageA, pageB)}
-                        className="annotation-room__btn"
-                        title="Kunci pasangan halaman yang tampil">Kunci pasangan ini</button>
+                        className="annotation-room__btn pdf-tools__lock-btn annotation-room__tip-host"
+                        aria-label="Kunci pasangan ini">
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                        <span className="pdf-tools__lock-label">Kunci pasangan ini</span>
+                        <span className="annotation-room__tip" data-room-tip>Kunci pasangan ini</span>
+                      </button>
                       <input
                         value={lockInputA}
                         onChange={(e) => setLockInputA(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}

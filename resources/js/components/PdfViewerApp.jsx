@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Check, FileText, ListTree } from 'lucide-react';
+import { Check, FileText, ListTree, Lock } from 'lucide-react';
 
 import {
   PdfHighlighter,
@@ -1270,13 +1270,18 @@ function PdfViewerApp() {
       {pageLock ? (
         <>
           <span className="pdf-tools__total" data-lock-label title="Halaman terkunci">
-            Terkunci: {pageLock.aPage} ↔ {pageLock.bPage}{lockLoose ? ' • longgar' : ''}
+            Terkunci: {pageLock.aPage} ↔ {pageLock.bPage}{lockLoose ? ' · longgar' : ''}
           </span>
           <button type="button" onClick={unlockPair} data-tool="unlock-pair" className="annotation-room__btn">Buka</button>
         </>
       ) : (
         <>
-          <button type="button" onClick={() => compareOpen && lockCurrentPair()} data-tool="lock-current" className="annotation-room__btn">Kunci pasangan ini</button>
+          <button type="button" onClick={() => compareOpen && lockCurrentPair()} data-tool="lock-current"
+            className="annotation-room__btn pdf-tools__lock-btn annotation-room__tip-host" aria-label="Kunci pasangan ini">
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            <span className="pdf-tools__lock-label">Kunci pasangan ini</span>
+            <span className="annotation-room__tip" data-room-tip>Kunci pasangan ini</span>
+          </button>
           <input value={lockInputA} onChange={(e) => setLockInputA(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
             aria-label="Nomor halaman berkas baru" data-tool="pair-new" placeholder={`${pageA}`} inputMode="numeric" className="pdf-tools__num" />
           <input value={lockInputB} onChange={(e) => setLockInputB(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
@@ -1362,6 +1367,7 @@ function PdfViewerApp() {
           hasSelectableText={hasSelectableText !== false}
           searchDisabled={!!error}
           compact
+          compareMode={showCompare}
         />
       )}
       capsuleExtra={capsuleExtra}

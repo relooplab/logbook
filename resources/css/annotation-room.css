@@ -3,7 +3,24 @@
    mengubah halaman lain. Mengikuti token tema terang/gelap Logbook. */
 
 .annotation-room {
-    --room-stage: 232 232 229;
+    /* Token ruang anotasi (Academic Review) — menang atas rotasi .ctx-* */
+    --bg-base: 244 246 249;
+    --bg-surface: 255 255 255;
+    --bg-panel: 233 237 243;
+    --bg-hover: 222 228 237;
+    --border: 207 214 224;
+    --text-primary: 27 35 48;
+    --text-secondary: 86 96 116;
+    --brand: 36 83 168;
+    --brand-hover: 28 66 138;
+    --brand-light: 227 236 253;
+    --brand-fill: 36 83 168;
+    --brand-fill-hover: 28 66 138;
+    --status-info: 36 83 168;
+    --status-pending: 122 74 8;
+    --status-success: 20 105 74;
+    --room-on-brand: 255 255 255;
+    --room-stage: 226 231 238;
     --room-radius: 12px;
     position: fixed;
     inset: 0;
@@ -17,22 +34,43 @@
     isolation: isolate;
     font-family: var(--font-sans, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
 }
-.dark .annotation-room { --room-stage: 14 16 21; }
+.dark .annotation-room {
+    --bg-base: 17 19 24;
+    --bg-surface: 25 28 34;
+    --bg-panel: 34 38 46;
+    --bg-hover: 43 48 58;
+    --border: 48 54 64;
+    --text-primary: 241 243 245;
+    --text-secondary: 166 175 189;
+    --brand: 138 180 255;
+    --brand-hover: 165 198 255;
+    --brand-light: 32 47 76;
+    --brand-fill: 138 180 255;
+    --brand-fill-hover: 165 198 255;
+    --status-info: 138 180 255;
+    --status-pending: 242 198 109;
+    --status-success: 101 214 165;
+    --room-on-brand: 16 30 57;
+    --room-stage: 33 37 45;
+}
 
 .annotation-room--mahasiswa { --room-accent: var(--brand); }
 .annotation-room--dosen { --room-accent: var(--brand); }
 
-/* ---------- Bilah atas tunggal 56 px ---------- */
+/* ---------- Bilah atas tunggal 48 px ---------- */
 .annotation-room__header {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 56px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    height: 48px;
     padding: 0 12px;
     background: rgb(var(--bg-surface));
     border-bottom: 1px solid rgb(var(--border));
     flex: none;
     min-width: 0;
+    position: relative;
+    z-index: 30;
 }
 
 .annotation-room__btn,
@@ -67,6 +105,8 @@
     color: #0b1420;
     padding: 0 14px;
 }
+.annotation-room .annotation-room__btn--primary,
+.annotation-room .bg-brand { color: rgb(var(--room-on-brand)); }
 .annotation-room__btn--primary:hover:not(:disabled) { filter: brightness(1.06); background: rgb(var(--brand)); }
 
 .annotation-room__btn:hover:not(:disabled),
@@ -75,6 +115,8 @@
 .annotation-room__icon-btn--ghost:hover:not(:disabled) { color: rgb(var(--text-primary)); }
 .annotation-room__btn:disabled,
 .annotation-room__icon-btn:disabled { opacity: .42; cursor: default; }
+.annotation-room__icon-btn[aria-disabled="true"] { opacity: .42; cursor: default; }
+.annotation-room__icon-btn[aria-disabled="true"]:hover { background: transparent; }
 
 .annotation-room__btn--on,
 .annotation-room__icon-btn.annotation-room__btn--on {
@@ -97,40 +139,115 @@
     flex: none;
 }
 .annotation-room__sep--top { display: none; }
-.annotation-room__back-label { display: inline; }
+.annotation-room__back { width: 36px; padding: 0; }
+.annotation-room__back-label { display: none; }
+.annotation-room__panel-btn { padding: 0 8px; gap: 4px; }
+.annotation-room__panel-btn-label { display: none; }
+
+/* ---------- Label hover/fokus ikon header ---------- */
+.annotation-room__tip-host { position: relative; }
+.annotation-room__tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    width: max-content;
+    max-width: 220px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgb(var(--text-primary));
+    color: rgb(var(--bg-surface));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .12s ease, visibility .12s ease;
+}
+.annotation-room__tip--start { left: 0; transform: none; }
+.annotation-room__tip--end { left: auto; right: 0; transform: none; }
+.annotation-room__tip-host:focus-visible > .annotation-room__tip { opacity: 1; visibility: visible; }
+@media (hover: hover) {
+    .annotation-room__tip-host:hover > .annotation-room__tip { opacity: 1; visibility: visible; }
+}
+.annotation-room__capsule .annotation-room__tip { top: auto; bottom: calc(100% + 8px); }
 
 .annotation-room__title {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    overflow: hidden;
 }
 .annotation-room__title-text {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
+    flex: 1 1 auto;
     line-height: 1.25;
+    overflow: hidden;
 }
 .annotation-room__title-text strong,
 .annotation-room__title-text small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
 }
-.annotation-room__title-text strong { font-size: 14px; font-weight: 700; }
-.annotation-room__title-text small { font-size: 12px; color: rgb(var(--text-secondary)); }
+.annotation-room__title-text strong { font-size: 14px; font-weight: 700; flex: 0 1 auto; }
+.annotation-room__title-text small { font-size: 12.5px; color: rgb(var(--text-secondary)); flex: 0 100 auto; }
 .annotation-room__title-version { display: none; }
+
+.annotation-room__version {
+    display: inline-block;
+    flex: none;
+    max-width: 190px;
+    height: 28px;
+    padding: 0 9px;
+    line-height: 26px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 8px;
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-secondary));
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 .annotation-room__header-actions {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    flex: none;
+    gap: 6px;
+    flex: 0 1 auto;
     min-width: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: flex-end;
+}
+.annotation-room__header-actions > * { flex: none; }
+.annotation-room__header-extra {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+.annotation-room__header-extra > * { min-width: 0; }
+.annotation-room__header-extra > button { flex: none; }
+.annotation-room__header-extra .annotation-room__header-status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .annotation-room__badge {
@@ -239,7 +356,7 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
-    padding: 24px 24px 0;
+    padding: 14px 24px 0;
     background: rgb(var(--room-stage));
 }
 .annotation-room__stage-body {
@@ -273,19 +390,22 @@
     z-index: 20;
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    width: max-content;
     max-width: calc(100% - 24px);
-    padding: 2px;
+    min-height: 46px;
+    padding: 4px 6px;
     border-radius: 12px;
     background: rgb(var(--bg-surface));
     border: 1px solid rgb(var(--border));
     box-shadow: 0 10px 30px rgb(0 0 0 / .22);
-    overflow-x: auto;
-    overflow-y: visible;
+    overflow: visible;
     scrollbar-width: none;
 }
 .annotation-room__capsule::-webkit-scrollbar { display: none; }
-.annotation-room__capsule > .pdf-tools { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+.annotation-room__capsule > .pdf-tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; align-items: center; min-width: 0; max-width: 100%; }
 .annotation-room__capsule-group {
     display: inline-flex;
     align-items: center;
@@ -300,7 +420,7 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    width: 380px;
+    width: 360px;
     max-width: 100%;
     min-height: 0;
     background: rgb(var(--bg-surface));
@@ -756,7 +876,12 @@ details:not([open]) > .annotation-card__menu { display: none; }
 .pdf-tools .annotation-room__icon-btn { width: 36px; min-height: 36px; height: 36px; border-color: transparent; background: transparent; }
 .pdf-tools .annotation-room__icon-btn:hover:not(:disabled) { background: rgb(var(--bg-hover)); }
 .pdf-tools .annotation-room__btn { height: 36px; min-height: 36px; padding: 0 9px; border-radius: 9px; }
+.pdf-tools .pdf-tools__mode-btn--icon { width: 36px; padding: 0; }
+.pdf-tools__mode-btn--icon .pdf-tools__btn-label { display: none; }
+.annotation-room__capsule .pdf-tools__lock-btn { width: 36px; padding: 0; }
+.annotation-room__capsule .pdf-tools__lock-btn .pdf-tools__lock-label { display: none; }
 .pdf-tools__seg { gap: 2px; }
+.pdf-tools__group.pdf-compare-tools { flex-wrap: wrap; max-width: 100%; }
 .pdf-tools__search {
     display: inline-flex;
     align-items: center;
@@ -881,6 +1006,19 @@ details:not([open]) > .annotation-card__menu { display: none; }
 
 /* ---------- Ponsel / tablet: panel bottom sheet, kapsul bawah ---------- */
 @media (max-width: 960px) {
+    .annotation-room__back { width: auto; padding: 0 11px; }
+    .annotation-room__back-label { display: inline; }
+    .annotation-room__panel-btn-label { display: inline; }
+    .annotation-room__title-text {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+    }
+    .annotation-room__title-text strong,
+    .annotation-room__title-text small { flex: 0 1 auto; max-width: 100%; }
+    .annotation-room__capsule .pdf-tools__lock-btn { width: auto; padding: 0 9px; }
+    .annotation-room__capsule .pdf-tools__lock-btn .pdf-tools__lock-label { display: inline; }
+    .annotation-room__capsule .pdf-tools__lock-btn .annotation-room__tip { display: none; }
     .annotation-room__title-status,
     .annotation-room__header-status {
         position: absolute;
@@ -938,6 +1076,7 @@ details:not([open]) > .annotation-card__menu { display: none; }
         right: 8px;
         bottom: 12px;
         transform: none;
+        width: auto;
         max-width: none;
         height: auto;
         min-height: 48px;
@@ -1009,7 +1148,7 @@ details:not([open]) > .annotation-card__menu { display: none; }
 @media (max-width: 540px) {
     .annotation-room__title-text small { max-width: 150px; }
     .annotation-room__panel { max-height: 74%; }
-    .annotation-room__stage { padding: 12px 8px 0; }
+    .annotation-room__stage { padding: 14px 8px 0; }
 }
 @media (max-width: 370px) {
     .annotation-room__header { padding: 0 6px; gap: 4px; }

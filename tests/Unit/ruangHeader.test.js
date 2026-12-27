@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  normalizeMenuSeparators,
+  splitHeaderMenuItems,
+  viewMenuItems,
+} from '../../resources/js/components/pdf/viewMenuModel.js';
+
+test('butir viewMenu desktop bertanda header; ponsel tanpa Dua halaman', () => {
+  const desktop = viewMenuItems({
+    leftOpen: false,
+    onToggleOutline: () => {},
+    spreadOn: false,
+    onToggleSpread: () => {},
+    isMobile: false,
+  });
+  assert.deepEqual(desktop.map((item) => item.tool), ['toggle-outline', 'toggle-spread']);
+  assert.ok(desktop.every((item) => item.header === true));
+
+  const mobile = viewMenuItems({
+    leftOpen: false,
+    onToggleOutline: () => {},
+    spreadOn: false,
+    onToggleSpread: () => {},
+    isMobile: true,
+  });
+  assert.deepEqual(mobile.map((item) => item.tool), ['toggle-outline']);
+  assert.equal(mobile[0].header, true);
+});
+
+test('pemilahan header/menu: desktop memisahkan butir header, sempit semua ke menu', () => {
+  const items = [
+    { key: 'switch-draft', tool: 'switch-file-draft', label: 'Berkas utama (Draf)' },
+    { type: 'separator' },
+    { key: 'outline', tool: 'toggle-outline', label: 'Daftar isi & halaman', header: true, pressed: true },
+    { key: 'spread', tool: 'toggle-spread', label: 'Dua halaman', header: true, disabled: true },
+    { type: 'separator' },
+    { key: 'pull', tool: 'pull-annotations', label: 'Salin ke Jawaban' },
+    { type: 'separator' },
+  ];
+  const desktop = splitHeaderMenuItems(items, { narrow: false });
+  assert.deepEqual(desktop.header.map((item) => item.tool), ['toggle-outline', 'toggle-spread']);
+  assert.deepEqual(desktop.menu.map((item) => item.type || item.tool), [
+    'switch-file-draft',
+    'separator',
+    'pull-annotations',
+  ]);
+
+  const narrow = splitHeaderMenuItems(items, { narrow: true });
+  assert.deepEqual(narrow.header, []);
+  assert.deepEqual(narrow.menu.filter((item) => item.type !== 'separator').map((item) => item.tool), [
+    'switch-file-draft',
+    'toggle-outline',
+    'toggle-spread',
+    'pull-annotations',
+  ]);
+  assert.equal(narrow.menu[0].type, undefined);
+  assert.notEqual(narrow.menu[narrow.menu.length - 1].type, 'separator');
+});
+
+test('pemisah menu: tidak dobel, tidak di awal, tidak di akhir', () => {
+  const cleaned = normalizeMenuSeparators([
+    { type: 'separator' },
+    { tool: 'a' },
+    { type: 'separator' },
+    { type: 'separator' },
+    { tool: 'b' },
+    { type: 'separator' },
+  ]);
+  assert.deepEqual(cleaned.map((item) => item.type || item.tool), ['a', 'separator', 'b']);
+
+  assert.deepEqual(normalizeMenuSeparators([]), []);
+  assert.deepEqual(normalizeMenuSeparators([{ type: 'separator' }, { type: 'separator' }]), []);
+});
