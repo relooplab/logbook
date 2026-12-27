@@ -51,7 +51,7 @@
 
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --font-heading: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;}
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;}
 .dark {
   /* ----- Dark mode (tema utama) ----- */
   --bg-base: 20 22 28;         /* #14161c */

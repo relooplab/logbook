@@ -17,7 +17,7 @@ Teks lisensi copyleft/Apache yang wajib disertakan tersedia di folder [`licenses
 | Komponen | Pembuat | Lisensi | Disajikan dari | Sumber |
 | --- | --- | --- | --- | --- |
 | Plus Jakarta Sans | Tokotype | OFL-1.1 | Google Fonts | https://fonts.google.com/specimen/Plus+Jakarta+Sans |
-| IBM Plex Mono | IBM | OFL-1.1 | Google Fonts | https://github.com/IBM/plex |
+| Geist Mono | Vercel | OFL-1.1 | Google Fonts | https://vercel.com/font?type=mono |
 | Material Symbols (Outlined & Rounded) | Google | Apache-2.0 | Google Fonts | https://github.com/google/material-design-icons |
 | Pusher JS 7.2 | Pusher Ltd | MIT | js.pusher.com | https://github.com/pusher/pusher-js |
 
