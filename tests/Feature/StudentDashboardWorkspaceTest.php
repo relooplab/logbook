@@ -62,7 +62,7 @@ class StudentDashboardWorkspaceTest extends TestCase
         $response = $this->actingAs($this->student)->get(route('dashboard'));
         // Urutan: langkah berikutnya → tindakan & posisi → aktivitas & tim → statistik (dilipat).
         $response->assertOk()->assertSeeInOrder([
-            'id="next-step-heading"', 'Perlu Tindakan', 'Perjalanan', 'sesi disetujui', 'Aktivitas Terbaru', 'Tim Pembimbing',
+            'id="next-step-heading"', 'Perlu Tindakan', 'Perjalanan', 'sesi disetujui', 'Tim Pembimbing', 'Aktivitas Terbaru',
             '<details', 'Statistik Ringkas', 'Pencapaian', 'Aktivitas 12 Bulan',
         ], false)->assertSee('0 / 9 sesi disetujui')
             ->assertSee('Belum pernah bimbingan')

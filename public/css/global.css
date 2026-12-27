@@ -211,3 +211,51 @@ h1, h2, h3, .font-heading {
   font-weight: 600;
   flex-shrink: 0;
 }
+
+/* ============================================================
+   06 · Bento Akademik — dashboard mahasiswa
+   Token warna bento (menimpa token .ctx-mahasiswa yang diwarisi).
+   ============================================================ */
+html:not(.dark) .bento-mhs {
+  --brand: 46 83 151;
+  --brand-fill: 46 83 151;
+  --brand-hover: 38 70 130;
+  --brand-light: 232 239 255;
+  --status-success: 39 95 59;
+  --status-pending: 120 80 21;
+  --status-danger: 159 52 46;
+  --text-secondary: 78 88 106;
+  --tile-success: 229 244 232;
+  --tile-pending: 248 238 220;
+}
+.dark .bento-mhs {
+  --brand: 170 196 252;
+  --brand-fill: 170 196 252;
+  --brand-hover: 150 180 245;
+  --brand-light: 36 53 80;
+  --status-success: 165 217 175;
+  --status-pending: 242 196 131;
+  --status-danger: 255 170 161;
+  --text-secondary: 171 179 194;
+  --tile-success: 38 57 47;
+  --tile-pending: 57 47 39;
+}
+html:not(.dark) .bento-mhs .btn-primary { color: #fff; }
+.dark .bento-mhs .btn-primary { color: #14243e; }
+.bento-mhs .bento-tile-success { background-color: rgb(var(--tile-success)); }
+.bento-mhs .bento-tile-pending { background-color: rgb(var(--tile-pending)); }
+
+/* Kartu lipat ponsel: HTML server terbuka; JS menutup di bawah lg. */
+.bento-mhs .bento-collapse-chevron {
+  transition: transform .15s ease;
+}
+.bento-mhs .bento-collapse-toggle[aria-expanded="true"] .bento-collapse-chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bento-mhs .bento-collapse-chevron { transition: none; }
+}
+@media (min-width: 1024px) {
+  .bento-mhs .bento-collapse-body { display: block !important; }
+  .bento-mhs .bento-collapse-toggle { display: none !important; }
+}

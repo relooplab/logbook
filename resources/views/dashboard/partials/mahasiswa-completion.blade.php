@@ -5,11 +5,11 @@
     $f = $c->focus;
     $ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
     $toneClass = match ($c->finished ? 'finished' : $f['tone']) {
-        'finished' => 'border-status-success/45 from-status-success/[0.16]',
-        'danger' => 'border-status-danger/45 from-status-danger/[0.12]',
-        'pending' => 'border-status-pending/45 from-status-pending/[0.12]',
-        'success' => 'border-status-success/40 from-status-success/[0.12]',
-        default => 'border-brand/40 from-brand/[0.16]',
+        'finished' => 'border-status-success',
+        'danger' => 'border-status-danger',
+        'pending' => 'border-status-pending',
+        'success' => 'border-status-success',
+        default => 'border-brand',
     };
     $focusClass = match ($f['tone']) {
         'danger' => 'border-status-danger/40 bg-status-danger/[0.06]',
@@ -28,8 +28,8 @@
         'now' => 'border-brand bg-brand/10 text-brand ring-4 ring-brand/20',
         'wait' => 'border-status-pending bg-status-pending/10 text-status-pending',
         'action' => 'border-status-danger bg-status-danger/10 text-status-danger',
-        'goal' => 'border-dashed border-border bg-bg-surface text-text-secondary',
-        default => 'border-border bg-bg-surface text-text-secondary',
+        'goal' => 'border-dashed border-text-secondary/50 bg-bg-surface text-text-secondary',
+        default => 'border-text-secondary/50 bg-bg-surface text-text-secondary',
     };
     $dotIcon = fn (string $state, string $key) => match (true) {
         $state === 'done' && $key === 'selesai' => 'workspace_premium',
@@ -52,12 +52,12 @@
         ? $f['title']
         : ($c->sidangDone ? 'Satu tahap lagi: penyelesaian '.$ta->jenisLabel() : $sidangWord.', lalu penyelesaian '.$ta->jenisLabel());
 @endphp
-<section class="min-w-0 rounded-card border bg-bg-surface bg-gradient-to-br via-transparent to-transparent p-5 sm:p-6 {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}" data-completion="{{ $c->finished ? 'selesai' : $f['tone'] }}">
+<section class="min-w-0 rounded-card border bg-brand-light p-5 sm:p-6 {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}" data-completion="{{ $c->finished ? 'selesai' : $f['tone'] }}">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs font-bold uppercase tracking-wider {{ $c->finished ? 'text-status-success' : 'text-brand' }}">{{ $c->finished ? 'Selesai' : 'Menuju selesai · '.$done.' dari 4 langkah' }}</p>
         <span class="rounded-full border border-border bg-bg-panel px-2.5 py-0.5 text-xs font-semibold text-text-primary">{{ $ta->jenisLabel() }} · {{ $ta->faseLabel() }}</span>
     </div>
-    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-xl font-bold leading-tight text-text-primary sm:text-2xl">{{ $heading }}</h2>
+    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-extrabold leading-tight text-text-primary sm:text-2xl">{{ $heading }}</h2>
     @if ($c->finished)
         <p class="mt-2 max-w-3xl break-words text-sm text-text-secondary">{{ $f['desc'] }}</p>
         @if ($f['note'])
@@ -69,7 +69,7 @@
         @foreach ($c->steps as $i => $s)
             <li class="relative flex min-w-0 gap-3 pb-4 last:pb-0 sm:flex-col sm:gap-2 sm:pb-0 sm:pr-3" data-completion-step="{{ $s['key'] }}" data-state="{{ $s['state'] }}" @if (in_array($s['state'], ['now', 'action'], true)) aria-current="step" @endif>
                 @unless ($loop->last)
-                    <span class="absolute bottom-0 left-[15px] top-9 w-0.5 sm:bottom-auto sm:left-10 sm:right-1 sm:top-[15px] sm:h-0.5 sm:w-auto {{ in_array($s['state'], ['done', 'skip'], true) ? 'bg-status-success' : 'bg-border' }}" aria-hidden="true"></span>
+                    <span class="absolute bottom-0 left-[15px] top-9 w-0.5 sm:bottom-auto sm:left-10 sm:right-1 sm:top-[15px] sm:h-0.5 sm:w-auto {{ in_array($s['state'], ['done', 'skip'], true) ? 'bg-status-success' : 'bg-text-secondary/50' }}" aria-hidden="true"></span>
                 @endunless
                 <span class="relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $dotClass($s['state']) }}" aria-hidden="true">@if ($dotIcon($s['state'], $s['key']))<span class="material-symbols-outlined icon-sm">{{ $dotIcon($s['state'], $s['key']) }}</span>@else{{ $i + 1 }}@endif</span>
                 <div class="min-w-0">
@@ -87,7 +87,7 @@
                     <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}"><span class="material-symbols-outlined icon-sm" aria-hidden="true">download</span>{{ $f['primary'][0] }}</a>
                 @endif
                 @foreach ($f['links'] as [$label, $href])
-                    <a href="{{ $href }}" class="text-sm font-semibold text-brand hover:underline {{ $ring }}">{{ $label }}</a>
+                    <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 {{ $ring }}">{{ $label }}</a>
                 @endforeach
             </div>
         @endif
@@ -107,7 +107,7 @@
                         <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}">{{ $f['primary'][0] }}<span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a>
                     @endif
                     @foreach ($f['links'] as [$label, $href])
-                        <a href="{{ $href }}" class="text-sm font-semibold text-brand hover:underline {{ $ring }}">{{ $label }}</a>
+                        <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 {{ $ring }}">{{ $label }}</a>
                     @endforeach
                 </div>
             @endif

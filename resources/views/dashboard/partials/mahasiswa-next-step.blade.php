@@ -113,12 +113,13 @@
     }
 
     $toneClass = match ($tone) {
-        'danger' => 'border-status-danger/45 from-status-danger/[0.14]',
-        'pending' => 'border-status-pending/45 from-status-pending/[0.14]',
-        'success' => 'border-status-success/40 from-status-success/[0.14]',
-        'neutral' => 'border-border from-bg-panel',
-        default => 'border-brand/40 from-brand/[0.16]',
+        'danger' => 'border-status-danger',
+        'pending' => 'border-status-pending',
+        'success' => 'border-status-success',
+        'neutral' => 'border-border',
+        default => 'border-brand',
     };
+    $bgClass = 'bg-brand-light';
     $eyebrowClass = match ($tone) {
         'danger' => 'text-status-danger',
         'pending' => 'text-status-pending',
@@ -127,21 +128,21 @@
         default => 'text-brand',
     };
 @endphp
-<section class="min-w-0 rounded-card border bg-bg-surface bg-gradient-to-br via-transparent to-transparent p-5 sm:p-6 {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}">
+<section class="min-w-0 rounded-card border p-5 sm:p-6 {{ $bgClass }} {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs font-bold uppercase tracking-wider {{ $eyebrowClass }}">{{ $eyebrow }}</p>
         @if ($ta && ! $rejectedProgram)
             <span class="rounded-full border border-border bg-bg-panel px-2.5 py-0.5 text-xs font-semibold text-text-primary">{{ $ta->jenisLabel() }} · {{ $ta->faseLabel() }}</span>
         @endif
     </div>
-    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-xl font-bold leading-tight text-text-primary sm:text-2xl">{{ $title }}</h2>
+    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-extrabold leading-tight text-text-primary sm:text-2xl">{{ $title }}</h2>
     @if ($desc)
         <p class="mt-2 max-w-3xl break-words text-sm text-text-secondary">{{ $desc }}</p>
     @endif
     @if ($threads->count() > 1)
         <ul class="mt-3 space-y-1 text-sm">
             @foreach ($threads as $thread)
-                <li><a href="{{ route('logbook.show', $thread['root']) }}" class="font-medium text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $thread['root']->shortTitle() }}</a></li>
+                <li><a href="{{ route('logbook.show', $thread['root']) }}" class="inline-flex min-h-[44px] items-center font-medium text-brand hover:underline lg:min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $thread['root']->shortTitle() }}</a></li>
             @endforeach
         </ul>
     @endif
@@ -157,7 +158,7 @@
                 <a href="{{ $primary[1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{{ $primary[0] }}<span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a>
             @endif
             @foreach ($links as [$label, $href])
-                <a href="{{ $href }}" class="text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $label }}</a>
+                <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $label }}</a>
             @endforeach
         </div>
     @endif
