@@ -1,6 +1,7 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import 'react-pdf-highlighter-plus/style/style.css';
 import './student/staleCard.css';
+import '../css/student-requests.css';
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -117,6 +118,13 @@ import {
   legacyRequestAttribution,
   requestTabCount,
 } from './student/workspaceTabs.js';
+import {
+  requestCardStatus,
+  requestCommentSnippet,
+  requestCountLabel,
+  requestProgress,
+  resolveActiveRequest,
+} from './student/requestCards.js';
 
 const CATEGORIES = ['Progres', 'Pertanyaan', 'Kendala'];
 
@@ -417,12 +425,16 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [error, setError] = useState(null);
   const [panelError, setPanelError] = useState(null);
   const [conflictNote, setConflictNote] = useState(null);
-  const [pendingReload, setPendingReload] = useState(null);
   const [activeId, setActiveId] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const [pendingRequest, setPendingRequest] = useState(null);
   const [pendingRowId, setPendingRowId] = useState(null);
   const [draftResponses, setDraftResponses] = useState({});
+  const selectedRequest = useMemo(
+    () => resolveActiveRequest({ items: requiredItems, chosenId: activeRequestId }),
+    [requiredItems, activeRequestId],
+  );
+  const selectedRequestId = selectedRequest ? selectedRequest.requestId : null;
   const clearResponseDraftIfUnchanged = useCallback((requestId, sentText) => {
     setDraftResponses((prev) => cleanupResponseDraft(prev, requestId, sentText));
   }, []);
@@ -880,24 +892,19 @@ function StudentWorkspaceApp({ initialConfig }) {
   const handleConflict = useCallback(async (message, serverPayload) => {
     dispatch({ type: 'CONFLICT', server: serverPayload || { message } });
     setConflictNote(message || 'Data di server lebih baru. Muat ulang untuk melanjutkan.');
-    if (urls.workspaceData) {
-      try {
-        const res = await fetch(urls.workspaceData, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-        if (res.ok) setPendingReload(await res.json());
-      } catch (e) { /* abaikan */ }
-    }
-  }, [urls.workspaceData]);
+  }, []);
 
   const reloadFromServer = useCallback(async () => {
-    if (pendingReload) {
-      applyConfig(pendingReload);
-      setPendingReload(null);
-    } else {
-      await refresh();
+    const latest = await refresh();
+    if (!latest) {
+      setPanelError('Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.');
+      return false;
     }
+    setPanelError(null);
     setConflictNote(null);
     dispatch({ type: 'SAVE_OK' });
-  }, [pendingReload, applyConfig, refresh]);
+    return true;
+  }, [refresh]);
 
   // Balasan diskusi & status selesai/buka kembali pada anotasi (endpoint lama).
   const saveReply = useCallback(async (card, text, meta = null) => {
@@ -1105,6 +1112,21 @@ function StudentWorkspaceApp({ initialConfig }) {
     return () => window.removeEventListener('lb-workspace-reload', onReload);
   }, [handleConflict]);
 
+  // Tombol "Muat ulang dari server" langkah 4 meminta React memuat data segar.
+  useEffect(() => {
+    const onReloadRequest = async () => {
+      const ok = await reloadFromServer();
+      window.dispatchEvent(new CustomEvent('lb-workspace-reload-done', {
+        detail: {
+          ok: !!ok,
+          message: ok ? '' : 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.',
+        },
+      }));
+    };
+    window.addEventListener('lb-workspace-reload-request', onReloadRequest);
+    return () => window.removeEventListener('lb-workspace-reload-request', onReloadRequest);
+  }, [reloadFromServer]);
+
   // Ingat poin terakhir per akun+entri+versi.
   const version = entry?.file_version ?? 1;
   const { spreadOn, setSpreadOn } = useSpreadMode({
@@ -1125,6 +1147,11 @@ function StudentWorkspaceApp({ initialConfig }) {
   const rememberPoint = useCallback((id) => {
     if (rememberKey) saveLastPoint(window.localStorage, rememberKey, id);
   }, [rememberKey]);
+
+  const selectActiveRequest = useCallback((requestId) => {
+    setActiveRequestId(requestId);
+    rememberPoint(requestId);
+  }, [rememberPoint]);
 
   const scrollToAnnotation = useCallback((id) => {
     const ann = annotationsById[String(id)];
@@ -1661,19 +1688,19 @@ function StudentWorkspaceApp({ initialConfig }) {
         const list = mode === 'revision' ? requiredItems.map((i) => i.requestId) : flatCards.map((c) => c.id).filter(Boolean);
         if (!list.length) return;
         event.preventDefault();
-        const cur = mode === 'revision' ? activeRequestId : activeId;
+        const cur = mode === 'revision' ? selectedRequestId : activeId;
         const idx = list.findIndex((id) => String(id) === String(cur));
         const nextIdx = action === 'next-point'
           ? (idx < 0 ? 0 : (idx + 1) % list.length)
           : (idx <= 0 ? list.length - 1 : idx - 1);
         const nextId = list[nextIdx];
-        if (mode === 'revision') { setActiveRequestId(nextId); rememberPoint(nextId); }
+        if (mode === 'revision') selectActiveRequest(nextId);
         else scrollToAnnotation(nextId);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mode, requiredItems, flatCards, activeRequestId, activeId, scrollToAnnotation, rememberPoint, hasSelectableText]);
+  }, [mode, requiredItems, flatCards, selectedRequestId, activeId, scrollToAnnotation, selectActiveRequest, hasSelectableText]);
 
   const pinItems = useMemo(
     () => sidebarAnnotations
@@ -1782,149 +1809,186 @@ function StudentWorkspaceApp({ initialConfig }) {
     return doc?.viewer_url || null;
   };
 
+  const legacyDone = rows.some(isCardComplete);
+  const requestProgressState = requestProgress({
+    items: requiredItems,
+    legacy: !!legacyRequest,
+    legacyDone,
+  });
+  const requestCountText = requestCountLabel(requestProgressState);
+  const selectedSnippet = selectedRequest ? requestCommentSnippet(selectedRequest.text, 60) : '';
+  const multipleRequests = requiredItems.length > 1;
+  const showRequestFooter = mode === 'revision' && (requiredItems.length > 0 || !!legacyRequest);
+
   const requestPanel = (
-    <div className="space-y-3" id="workspace-request-list-panel" data-workspace-request-panel>
+    <div className="sr-requests" id="workspace-request-list-panel" data-workspace-request-panel>
       {mode === 'revision' ? (
-        <div id="workspace-request-list">
-          {requiredItems.length === 0 && legacyRequest && (
-            <div
-              data-workspace-legacy-request={String(legacyRequest.source_entry_id ?? '')}
-              className="mb-3 rounded-xl border border-border bg-bg-panel p-3"
-            >
-              <p className="whitespace-pre-wrap break-words text-sm font-medium text-text-primary">
-                {legacyRequest.text}
-              </p>
-              <p className="mt-1 text-[11px] text-text-secondary">
-                {legacyRequestAttribution(legacyRequest)}
-              </p>
-              {(legacyRequest.viewer_url || canEdit) && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {legacyRequest.viewer_url && (
+        <>
+          <div id="workspace-request-list" className="sr-requests__list">
+            {requiredItems.length === 0 && legacyRequest && (
+              <div
+                data-workspace-legacy-request={String(legacyRequest.source_entry_id ?? '')}
+                aria-current="true"
+                className="sr-card sr-legacy"
+              >
+                <p className="whitespace-pre-wrap break-words text-sm font-medium text-text-primary">
+                  {legacyRequest.text}
+                </p>
+                <p className="text-[11px] text-text-secondary">
+                  {legacyRequestAttribution(legacyRequest)}
+                </p>
+                {legacyRequest.viewer_url && (
+                  <div className="flex flex-wrap gap-1.5">
                     <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
                       className="annotation-text-btn min-h-11">
                       Buka PDF sebelumnya ↗
                     </a>
+                  </div>
+                )}
+              </div>
+            )}
+            {requiredItems.length === 0 && !legacyRequest && (
+              <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
+                Tidak ada permintaan wajib terstruktur. Bila dosen hanya mengirim pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi.
+              </p>
+            )}
+            {requiredItems.map((item) => {
+              const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
+              const active = String(selectedRequestId) === String(item.requestId);
+              const sourceUrl = sourceUrlFor(item);
+              const instruction = visibleInstruction(item);
+              const status = requestCardStatus(item);
+              return (
+                <div
+                  key={item.requestId}
+                  data-workspace-request={item.requestId}
+                  data-point-id={item.pointId ?? ''}
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => selectActiveRequest(item.requestId)}
+                  className={`sr-card${active ? ' sr-card--active annotation-card--sel' : ''}`}
+                >
+                  <div className="sr-status-row">
+                    <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
+                      {status.label}
+                    </span>
+                    {status.showNeedsAnnotation && (
+                      <span className="sr-status-note">Perlu anotasi</span>
+                    )}
+                  </div>
+                  <div className="sr-msg">
+                    <span className="sr-avatar" aria-hidden="true">D</span>
+                    <div className="sr-bubble">
+                      <div className="sr-bubble__head">
+                        <span className="sr-bubble__author">Dosen</span>
+                        <span className="sr-bubble__meta" title={requestContextLabel(item)}>
+                          {requestContextLabel(item)}
+                        </span>
+                      </div>
+                      <p className="sr-bubble__text">{item.text}</p>
+                    </div>
+                  </div>
+                  {instruction && (
+                    <div className="sr-msg sr-msg--reply">
+                      <span className="sr-avatar" aria-hidden="true">D</span>
+                      <div className="sr-bubble" data-workspace-instruction>
+                        <div className="sr-bubble__head">
+                          <span className="sr-bubble__author">Balasan dosen</span>
+                        </div>
+                        <p className="sr-bubble__text">{instruction}</p>
+                      </div>
+                    </div>
                   )}
-                  {canEdit && (
-                    <button type="button"
-                      onClick={() => {
-                        setPendingRequest(null);
-                        setPanelError(null);
-                        setAreaMode(true);
-                        if (isMobile) setPanelOpen(false);
-                      }}
-                      className="annotation-room__btn annotation-room__btn--primary min-h-11">
-                      Tandai di PDF baru
-                    </button>
+                  {!item.isGeneral && (
+                    <div className="sr-actions">
+                      <button type="button"
+                        onClick={(event) => {
+                          selectActiveRequest(item.requestId);
+                          openContext(item, event.currentTarget);
+                          if (isMobile) setPanelOpen(false);
+                        }}
+                        className="annotation-text-btn annotation-text-btn--pos min-h-11">
+                        Lihat konteks lama (hanya baca)
+                      </button>
+                      {item.source.source_link_valid && sourceUrl && (
+                        <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
+                          className="annotation-text-btn min-h-11">
+                          Buka di tab baru ↗
+                        </a>
+                      )}
+                    </div>
                   )}
+                  <hr className="sr-divider" />
+                  <div className="sr-response">
+                    <label className="sr-response__label" htmlFor={`reason-${item.requestId}`}>
+                      Tanggapan
+                    </label>
+                    <textarea
+                      id={`reason-${item.requestId}`}
+                      rows={2}
+                      value={draft.reason}
+                      maxLength={2000}
+                      onFocus={() => selectActiveRequest(item.requestId)}
+                      onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
+                      className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                      placeholder="Tulis tanggapan…"
+                    />
+                    {!item.annotationId && (
+                      <p className="sr-response__hint">Tandai lokasi pada PDF untuk menautkan tanggapan.</p>
+                    )}
+                    {item.annotationId && (
+                      <div className="sr-response__actions">
+                        <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
+                          className="annotation-text-btn min-h-11 disabled:opacity-50">
+                          <Save className="h-3.5 w-3.5" /> Simpan tanggapan
+                        </button>
+                        <button type="button" onClick={() => goToAnnotation(item.annotationId)}
+                          className="annotation-text-btn min-h-11">Lihat di PDF</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
+              );
+            })}
+          </div>
+          {showRequestFooter && (
+            <div className="sr-requests__footer" data-permintaan-kaki>
+              <p className={`sr-requests__count${requestProgressState.allDone ? ' sr-requests__count--done' : ''}`}>
+                {requestCountText}
+              </p>
+              {canEdit && (
+                <>
+                  {multipleRequests && selectedSnippet && (
+                    <p className="sr-requests__for" title={selectedSnippet}>
+                      Untuk: {selectedSnippet}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    data-tandai-baru
+                    aria-label={multipleRequests && selectedSnippet
+                      ? `Tandai di PDF baru untuk: ${selectedSnippet}`
+                      : 'Tandai di PDF baru'}
+                    onClick={() => {
+                      if (requiredItems.length > 0) {
+                        if (!selectedRequest) return;
+                        selectActiveRequest(selectedRequest.requestId);
+                        setPendingRequest(selectedRequest);
+                      } else {
+                        setPendingRequest(null);
+                      }
+                      setPanelError(null);
+                      setAreaMode(true);
+                      if (isMobile) setPanelOpen(false);
+                    }}
+                    className="sr-requests__cta min-h-11"
+                  >
+                    Tandai di PDF baru
+                  </button>
+                </>
               )}
             </div>
           )}
-          {requiredItems.length === 0 && !legacyRequest && (
-            <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
-              Tidak ada permintaan wajib terstruktur. Bila dosen hanya mengirim pesan revisi umum, tandai PDF baru dan tulis satu tanggapan beranotasi.
-            </p>
-          )}
-          {requiredItems.map((item) => {
-            const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
-            const active = String(activeRequestId) === String(item.requestId);
-            const sourceUrl = sourceUrlFor(item);
-            const instruction = visibleInstruction(item);
-            return (
-              <div
-                key={item.requestId}
-                data-workspace-request={item.requestId}
-                data-point-id={item.pointId ?? ''}
-                className={`mb-3 rounded-xl border border-border bg-bg-panel p-3 ${active ? 'annotation-card--sel' : ''}`}
-              >
-                <button type="button"
-                  onClick={(event) => {
-                    setActiveRequestId(item.requestId);
-                    rememberPoint(item.requestId);
-                    if (!item.isGeneral) openContext(item, event.currentTarget);
-                    if (isMobile) setPanelOpen(false);
-                  }}
-                  className="block min-h-11 w-full text-left">
-                  <p className="min-w-0 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{item.text}</p>
-                </button>
-                {instruction && (
-                  <div className="mt-2 max-w-[85%] rounded-xl rounded-tl-sm border border-border bg-bg-panel px-3 py-2" data-workspace-instruction>
-                    <p className="text-[11px] font-semibold text-text-secondary">Balasan dosen</p>
-                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{instruction}</p>
-                  </div>
-                )}
-                <p className="mt-1 text-[11px] text-text-secondary">
-                  {requestContextLabel(item)}
-                </p>
-                {!item.isGeneral && (
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    <button type="button"
-                      onClick={(event) => {
-                        setActiveRequestId(item.requestId);
-                        rememberPoint(item.requestId);
-                        openContext(item, event.currentTarget);
-                        if (isMobile) setPanelOpen(false);
-                      }}
-                      className="annotation-text-btn annotation-text-btn--pos min-h-11">
-                      Lihat konteks lama (hanya baca)
-                    </button>
-                    {item.source.source_link_valid && sourceUrl && (
-                      <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                        className="annotation-text-btn min-h-11">
-                        Buka di tab baru ↗
-                      </a>
-                    )}
-                  </div>
-                )}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {item.done ? (
-                    <span className="badge badge-success">Ditanggapi</span>
-                  ) : (
-                    <span className="badge badge-pending">Belum lengkap</span>
-                  )}
-                  {item.needsAnnotation && <span className="badge badge-pending">Perlu anotasi</span>}
-                </div>
-                <div className="mt-2 space-y-1.5">
-                  <label className="block text-xs text-text-secondary" htmlFor={`reason-${item.requestId}`}>
-                    Tanggapan
-                  </label>
-                  <textarea
-                    id={`reason-${item.requestId}`}
-                    rows={2}
-                    value={draft.reason}
-                    maxLength={2000}
-                    onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
-                    className="min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                    placeholder="Tulis tanggapan…"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button"
-                      onClick={() => {
-                        setPendingRequest(item);
-                        setPanelError(null);
-                        setAreaMode(true);
-                        if (isMobile) setPanelOpen(false);
-                      }}
-                      className="annotation-room__btn annotation-room__btn--primary min-h-11">
-                      Tandai di PDF baru
-                    </button>
-                    {item.annotationId && (
-                      <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
-                        className="annotation-text-btn min-h-11 disabled:opacity-50">
-                        <Save className="h-3.5 w-3.5" /> Simpan tanggapan
-                      </button>
-                    )}
-                    {item.annotationId && (
-                      <button type="button" onClick={() => goToAnnotation(item.annotationId)}
-                        className="annotation-text-btn min-h-11">Lihat di PDF</button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        </>
       ) : (
         <p className="rounded-lg border border-dashed border-border bg-bg-panel p-3 text-xs text-text-secondary">
           Belum ada permintaan perbaikan dari dosen untuk logbook baru. Tandai bagian PDF di tab Catatan.
@@ -2128,7 +2192,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       )}
       {pendingRequest && (
         <div className="rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-xs" role="status">
-          Menanggapi permintaan #{pendingRequest.requestId}: tandai bagian terkait di PDF baru, lalu tulis tanggapan pada tip.
+          Menanggapi permintaan: {requestCommentSnippet(pendingRequest.text, 60)} — tandai bagian terkait di PDF baru, lalu tulis tanggapan pada tip.
           <button type="button" onClick={() => setPendingRequest(null)} className="ml-2 font-semibold underline">Batal</button>
         </div>
       )}

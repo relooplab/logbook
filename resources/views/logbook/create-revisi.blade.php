@@ -539,6 +539,12 @@
                     </div>
                 </div>
 
+                <div id="kirim-konflik" data-kirim-konflik class="mb-3 hidden rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs" role="alert">
+                    <p>Data di tab lain lebih baru. Muat ulang dulu; isian Anda di halaman ini tetap dipakai saat Kirim.</p>
+                    <p data-muat-ulang-galat class="mt-1 hidden text-status-danger"></p>
+                    <button type="button" data-muat-ulang-server class="mt-2 inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50" style="background: rgb(var(--brand)); color: rgb(var(--room-on-brand, 11 20 32));">Muat ulang dari server</button>
+                </div>
+
                 <div class="form-actions">
                     <button type="button" class="wizard-prev btn-ghost min-h-11 px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
@@ -551,6 +557,9 @@
                         </button>
                     </div>
                 </div>
+                <p id="kirim-terkirim" data-kirim-terkirim class="mt-2 hidden text-right text-xs" role="status">
+                    <a data-lihat-terkirim class="font-semibold text-brand underline" rel="noopener"></a>
+                </p>
             </section>
         </div>
 
@@ -620,6 +629,58 @@
     var savingDraft = false;
     var autoPullOnLoad = @json(!empty($autoPullOnLoad));
     var workspaceState = @json($workspaceStateJs);
+    var kirimFeedback = null;
+    var kirimPending = false;
+    var kirimLocked = false;
+    var kirimConflict = false;
+    var reloadBusy = false;
+    var kirimConflictEl = document.querySelector('[data-kirim-konflik]');
+    var kirimConflictErrorEl = document.querySelector('[data-muat-ulang-galat]');
+    var muatUlangBtn = document.querySelector('[data-muat-ulang-server]');
+    var kirimTerkirimEl = document.querySelector('[data-kirim-terkirim]');
+    var lihatTerkirimLink = document.querySelector('a[data-lihat-terkirim]');
+
+    function safeSameOriginUrl(raw) {
+        if (typeof raw !== 'string') return null;
+        var trimmed = raw.trim();
+        if (!trimmed || trimmed.indexOf('//') === 0 || trimmed.indexOf('\\\\') === 0) return null;
+        try {
+            var parsed = new URL(trimmed, window.location.origin);
+            if (parsed.origin !== window.location.origin) return null;
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+            return trimmed.charAt(0) === '/' ? trimmed : parsed.href;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function setTerkirimLink(url) {
+        if (!kirimTerkirimEl || !lihatTerkirimLink) return;
+        if (!url) {
+            lihatTerkirimLink.removeAttribute('href');
+            lihatTerkirimLink.textContent = '';
+            kirimTerkirimEl.classList.add('hidden');
+            return;
+        }
+        lihatTerkirimLink.setAttribute('href', url);
+        lihatTerkirimLink.textContent = 'Lihat yang sudah terkirim';
+        kirimTerkirimEl.classList.remove('hidden');
+    }
+
+    function renderKirimConflict() {
+        var show = !!(kirimConflict || (workspaceState && workspaceState.saveStatus === 'conflict'));
+        if (kirimConflictEl) kirimConflictEl.classList.toggle('hidden', !show);
+        if (!show && kirimConflictErrorEl) {
+            kirimConflictErrorEl.textContent = '';
+            kirimConflictErrorEl.classList.add('hidden');
+        }
+        if (muatUlangBtn) {
+            muatUlangBtn.disabled = reloadBusy;
+            muatUlangBtn.textContent = reloadBusy ? 'Memuat…' : 'Muat ulang dari server';
+            if (reloadBusy) muatUlangBtn.setAttribute('aria-busy', 'true');
+            else muatUlangBtn.removeAttribute('aria-busy');
+        }
+    }
 
     function hasFile() {
         return !!(fileInputEl && fileInputEl.files && fileInputEl.files.length > 0);
@@ -842,57 +903,66 @@
             reasons.push({ section: 'draft', message: 'simpan atau batalkan perubahan yang belum tersimpan' });
         }
         reasons = reasons.concat(workspaceContentReasons());
+        var disabled = reasons.length > 0 || kirimPending || kirimLocked || kirimConflict;
         var kirim = document.getElementById('btn-kirim');
-        if (kirim) { kirim.disabled = reasons.length > 0; kirim.classList.toggle('opacity-60', reasons.length > 0); }
+        if (kirim) { kirim.disabled = disabled; kirim.classList.toggle('opacity-60', disabled); }
+        renderKirimConflict();
         var hint = document.getElementById('kirim-hint');
         if (!hint) return;
         hint.textContent = '';
-        if (!reasons.length) {
+        var feedbackText = kirimFeedback && kirimFeedback.message ? String(kirimFeedback.message) : '';
+        if (!reasons.length && !feedbackText) {
             hint.classList.add('hidden');
             hint.setAttribute('data-clickable', '0');
             hint.style.cursor = '';
             return;
         }
         hint.classList.remove('hidden');
-        hint.appendChild(document.createTextNode('Belum bisa dikirim — '));
-        var first = true;
-        reasons.forEach(function (reason) {
-            if (!first) hint.appendChild(document.createTextNode(' + '));
-            first = false;
-            var requestIds = Array.isArray(reason.requestIds) ? reason.requestIds : [];
-            var openRequestPanel = reason.section === 'requests' && requestIds.length === 0;
-            var gotoMissingRequest = reason.section === 'requests'
-                && requestIds.length > 0 && !!firstMissingRequestItem();
-            if (openRequestPanel || gotoMissingRequest) {
-                var requestBtn = document.createElement('button');
-                requestBtn.type = 'button';
-                requestBtn.setAttribute('data-goto-missing-request', '');
-                requestBtn.className = 'font-semibold underline';
-                requestBtn.textContent = reason.message;
-                requestBtn.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (openRequestPanel) goToRequestPanel();
-                    else goToFirstMissingRequest();
-                });
-                hint.appendChild(requestBtn);
-            } else if (reason.section === 'rows') {
-                var rowBtn = document.createElement('button');
-                rowBtn.type = 'button';
-                rowBtn.setAttribute('data-goto-missing-row', '');
-                rowBtn.className = 'font-semibold underline';
-                rowBtn.textContent = reason.message;
-                rowBtn.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    goToIncompleteRow();
-                });
-                hint.appendChild(rowBtn);
-            } else {
-                hint.appendChild(document.createTextNode(reason.message));
-            }
-        });
-        hint.appendChild(document.createTextNode('.'));
+        if (reasons.length) {
+            hint.appendChild(document.createTextNode('Belum bisa dikirim — '));
+            var first = true;
+            reasons.forEach(function (reason) {
+                if (!first) hint.appendChild(document.createTextNode(' + '));
+                first = false;
+                var requestIds = Array.isArray(reason.requestIds) ? reason.requestIds : [];
+                var openRequestPanel = reason.section === 'requests' && requestIds.length === 0;
+                var gotoMissingRequest = reason.section === 'requests'
+                    && requestIds.length > 0 && !!firstMissingRequestItem();
+                if (openRequestPanel || gotoMissingRequest) {
+                    var requestBtn = document.createElement('button');
+                    requestBtn.type = 'button';
+                    requestBtn.setAttribute('data-goto-missing-request', '');
+                    requestBtn.className = 'font-semibold underline';
+                    requestBtn.textContent = reason.message;
+                    requestBtn.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (openRequestPanel) goToRequestPanel();
+                        else goToFirstMissingRequest();
+                    });
+                    hint.appendChild(requestBtn);
+                } else if (reason.section === 'rows') {
+                    var rowBtn = document.createElement('button');
+                    rowBtn.type = 'button';
+                    rowBtn.setAttribute('data-goto-missing-row', '');
+                    rowBtn.className = 'font-semibold underline';
+                    rowBtn.textContent = reason.message;
+                    rowBtn.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        goToIncompleteRow();
+                    });
+                    hint.appendChild(rowBtn);
+                } else {
+                    hint.appendChild(document.createTextNode(reason.message));
+                }
+            });
+            hint.appendChild(document.createTextNode('.'));
+        }
+        if (feedbackText) {
+            if (reasons.length) hint.appendChild(document.createTextNode(' '));
+            hint.appendChild(document.createTextNode(feedbackText));
+        }
         var clickable = reasons.some(function (reason) {
             if (reason.section === 'rows') return true;
             if (reason.section !== 'requests') return false;
@@ -1067,8 +1137,37 @@
     window.addEventListener('lb-workspace-state', function (event) {
         var detail = event.detail || {};
         workspaceState = Object.assign({}, workspaceState || {}, detail);
+        if (detail.saveStatus && detail.saveStatus !== 'conflict') kirimConflict = false;
         renderReviewList();
         syncSummaryPanel();
+    });
+
+    if (muatUlangBtn) {
+        muatUlangBtn.addEventListener('click', function () {
+            if (reloadBusy) return;
+            reloadBusy = true;
+            if (kirimConflictErrorEl) {
+                kirimConflictErrorEl.textContent = '';
+                kirimConflictErrorEl.classList.add('hidden');
+            }
+            updateUploadGate();
+            window.dispatchEvent(new CustomEvent('lb-workspace-reload-request'));
+        });
+    }
+    window.addEventListener('lb-workspace-reload-done', function (event) {
+        reloadBusy = false;
+        var detail = event.detail || {};
+        if (detail.ok) {
+            kirimConflict = false;
+            if (kirimConflictErrorEl) {
+                kirimConflictErrorEl.textContent = '';
+                kirimConflictErrorEl.classList.add('hidden');
+            }
+        } else if (kirimConflictErrorEl) {
+            kirimConflictErrorEl.textContent = detail.message || 'Gagal memuat data terbaru. Periksa koneksi, lalu coba lagi.';
+            kirimConflictErrorEl.classList.remove('hidden');
+        }
+        updateUploadGate();
     });
 
     if (window.LbDraft) {
@@ -1088,6 +1187,7 @@
         updateUploadGate();
         var kirim = document.getElementById('btn-kirim');
         if (kirim && kirim.disabled) return;
+        if (kirimPending || kirimLocked) return;
         if (!confirmReplacementIfNeeded()) return;
         var entry = workspaceState.entry || {};
         var payload = {
@@ -1098,20 +1198,53 @@
         if (pesanInput) payload.progres_kendala = pesanInput.value;
         if (tanggalEl) payload.tanggal_pengiriman = tanggalEl.value;
         if (recipientSelect) payload.addressed_dosen_id = recipientSelect.value;
+        kirimPending = true;
+        kirimFeedback = null;
+        if (kirim) { kirim.disabled = true; kirim.classList.add('opacity-60'); }
+        updateUploadGate();
         fetch(@json($ws['viewer']['urls']['submit'] ?? ''), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value },
             credentials: 'same-origin',
             body: JSON.stringify(payload)
-        }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, status: res.status, d: d }; }); })
-          .then(function (out) {
-              if (out.ok) { window.location.href = @json($ws['viewer']['urls']['show'] ?? route('logbook.index')); return; }
-              var msg = (out.d && out.d.message) || 'Gagal mengirim.';
-              if (out.d && out.d.errors) { var first = Object.values(out.d.errors)[0]; if (first && first[0]) msg = first[0]; }
-              var hint = document.getElementById('kirim-hint');
-              if (hint) { hint.textContent = msg; hint.classList.remove('hidden'); }
-              if (out.status === 409) window.dispatchEvent(new CustomEvent('lb-workspace-reload'));
-          });
+        }).then(function (res) {
+            return res.text().then(function (text) {
+                var data = null;
+                if (text) {
+                    try { data = JSON.parse(text); } catch (e) { data = null; }
+                }
+                return { ok: res.ok, status: res.status, d: data };
+            });
+        }).then(function (out) {
+            if (out.ok) {
+                kirimLocked = true;
+                window.location.href = @json($ws['viewer']['urls']['show'] ?? route('logbook.index'));
+                return;
+            }
+            var d = out.d;
+            if (out.status === 409 && d && d.code === 'already_submitted') {
+                kirimLocked = true;
+                kirimFeedback = { message: d.message || 'Logbook ini sudah terkirim.' };
+                setTerkirimLink(safeSameOriginUrl(d.show_url));
+                return;
+            }
+            var msg = d && d.message ? d.message : '';
+            if (d && d.errors) {
+                var first = Object.values(d.errors)[0];
+                if (first && first[0]) msg = first[0];
+            }
+            if (!msg) msg = 'Gagal mengirim (kode ' + out.status + '). Coba lagi.';
+            kirimFeedback = { message: msg };
+            if (out.status === 409) {
+                kirimConflict = true;
+                window.dispatchEvent(new CustomEvent('lb-workspace-reload'));
+            }
+        }).catch(function () {
+            kirimFeedback = { message: 'Koneksi terputus. Isian Anda masih ada. Periksa koneksi, lalu tekan Kirim lagi.' };
+        }).finally(function () {
+            kirimPending = false;
+            updateUploadGate();
+        });
     });
 
     window.addEventListener('popstate', function () {
