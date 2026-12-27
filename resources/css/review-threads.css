@@ -30,7 +30,8 @@
     --rt-bg-hover: var(--bg-hover, 238 238 236);
     --rt-border: var(--border, 226 226 224);
     --rt-text-primary: var(--text-primary, 30 32 36);
-    --rt-text-secondary: var(--text-secondary, 107 114 128);
+    /* Nilai sekunder dikunci setara palet ruang agar kontras ≥ 4,5:1 di kartu aktif dan lencana netral. */
+    --rt-text-secondary: 86 96 116;
     --rt-brand: var(--brand, 36 83 168);
     --rt-status-success: var(--status-success, 20 105 74);
     --rt-status-danger: var(--status-danger, 193 93 79);
@@ -56,7 +57,7 @@
     --rt-bg-hover: var(--bg-hover, 38 42 53);
     --rt-border: var(--border, 47 51 63);
     --rt-text-primary: var(--text-primary, 242 243 245);
-    --rt-text-secondary: var(--text-secondary, 154 161 173);
+    --rt-text-secondary: 166 175 189;
     --rt-brand: var(--brand, 138 180 255);
     --rt-status-success: var(--status-success, 101 214 165);
     --rt-status-danger: var(--status-danger, 217 123 111);
@@ -209,7 +210,7 @@
     outline: none;
 }
 
-.review-threads__group-body > .review-threads__card:last-child {
+.review-threads__group:last-child .review-threads__group-body > .review-threads__card:last-child {
     border-bottom: 0;
 }
 
