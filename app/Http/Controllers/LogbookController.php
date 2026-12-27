@@ -3137,6 +3137,11 @@ class LogbookController extends Controller
                         ->max('sesi_ke') + 1;
                 }
 
+                $contentFields = $this->lbSubmitContentFields($request, $fresh, $ta);
+                foreach ($contentFields as $column => $value) {
+                    $fresh->setAttribute($column, $value);
+                }
+
                 $fresh->setRelation('mahasiswaTa', $ta);
                 $service->assertSubmissionGuard($fresh, [
                     'confirm_new' => $request->boolean('confirm_new_despite_revision'),
@@ -3158,6 +3163,9 @@ class LogbookController extends Controller
                     'riwayat_perbaikan' => $rows ?: null,
                     'content_version' => ((int) ($fresh->content_version ?? 1)) + 1,
                 ];
+                foreach ($contentFields as $column => $value) {
+                    $update[$column] = $value;
+                }
                 if ($opId !== null) {
                     $update['operation_id'] = $opId;
                     $update['operation_actor_id'] = $userId;
@@ -3199,6 +3207,81 @@ class LogbookController extends Controller
         }
 
         return back()->with('success', 'Entri dikirim ke dosen.');
+    }
+
+    /**
+     * Validasi field isi formulir opsional pada submit sesuai jenis entri.
+     * Field yang tidak dikirim tidak divalidasi dan tidak mengubah apa pun;
+     * field milik jenis entri lain diabaikan.
+     *
+     * @return array<string, mixed> kolom entri yang perlu diperbarui
+     */
+    private function lbSubmitContentFields(Request $request, LogbookEntry $entry, MahasiswaTa $ta): array
+    {
+        $rules = [];
+        $messages = [];
+        $allowedDosenIds = $ta->allDosenIds();
+        $isLogbook = $entry->jenis === LogbookEntry::JENIS_LOGBOOK;
+        $isRevisi = $entry->jenis === LogbookEntry::JENIS_REVISI;
+
+        if ($isLogbook || $isRevisi) {
+            if ($request->exists('progres_kendala')) {
+                $rules['progres_kendala'] = ['nullable', 'string', 'max:500'];
+                $messages['progres_kendala.max'] = $isLogbook
+                    ? 'Pesan untuk dosen maksimal 500 karakter.'
+                    : 'Pesan maks. 500 huruf.';
+            }
+            if ($request->exists('addressed_dosen_id')) {
+                $rules['addressed_dosen_id'] = ['nullable', \Illuminate\Validation\Rule::in($allowedDosenIds)];
+                $messages['addressed_dosen_id.in'] = 'Pilih pembimbing atau penguji programmu.';
+            }
+        }
+
+        if ($isLogbook) {
+            if ($request->exists('topik')) {
+                $rules['topik'] = ['required', 'string', 'max:255'];
+                $messages['topik.required'] = 'Isi topik.';
+            }
+            if ($request->exists('tanggal_bimbingan')) {
+                $rules['tanggal_bimbingan'] = ['required', 'date', 'before_or_equal:today'];
+                $messages['tanggal_bimbingan.required'] = 'Isi tanggal bimbingan.';
+                $messages['tanggal_bimbingan.before_or_equal'] = 'Tanggal jangan hari esok.';
+            }
+        } elseif ($isRevisi) {
+            if ($request->exists('tanggal_pengiriman')) {
+                $rules['tanggal_pengiriman'] = ['required', 'date', 'before_or_equal:today'];
+                $messages['tanggal_pengiriman.required'] = 'Isi tanggal kirim.';
+                $messages['tanggal_pengiriman.before_or_equal'] = 'Tanggal jangan hari esok.';
+            }
+        }
+
+        if ($rules === []) {
+            return [];
+        }
+
+        $data = validator($request->all(), $rules, $messages)->validate();
+        $fields = [];
+
+        if (($isLogbook || $isRevisi) && $request->exists('progres_kendala')) {
+            $value = $data['progres_kendala'] ?? null;
+            $fields['progres_kendala'] = $value === '' ? null : $value;
+        }
+        if ($isLogbook) {
+            if ($request->exists('topik')) {
+                $fields['topik'] = $data['topik'];
+            }
+            if ($request->exists('tanggal_bimbingan')) {
+                $fields['tanggal_bimbingan'] = $data['tanggal_bimbingan'];
+            }
+        } elseif ($isRevisi && $request->exists('tanggal_pengiriman')) {
+            $fields['tanggal_pengiriman'] = $data['tanggal_pengiriman'];
+        }
+        if (($isLogbook || $isRevisi) && $request->exists('addressed_dosen_id')
+            && filled($data['addressed_dosen_id'] ?? null)) {
+            $fields['dosen_id'] = (int) $data['addressed_dosen_id'];
+        }
+
+        return $fields;
     }
 
     // ------------------------------------------------------------ annotations
