@@ -48,6 +48,7 @@ class StudentLogbookDetailUiTest extends TestCase
             ->assertSee('Judul tugas akhir yang harus terlihat lengkap')
             ->assertSee('Draf tugas akhir.pdf')
             ->assertSee('Tanggal Bimbingan')
+            ->assertDontSee('Menunggu review')
             ->assertSee('href="'.route('logbook.index', ['program' => 'ta']).'" aria-current="page"', false)
             ->assertSee(route('logbook.create-revisi', ['parent_entry_id' => $entry->id, 'program' => 'ta']))
             ->assertDontSee('Balasan dosen yang belum terbit.');

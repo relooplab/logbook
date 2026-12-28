@@ -18,7 +18,7 @@
     $reviewStudent = $reviewProgram?->mahasiswa;
 @endphp
 <section class="card p-4 sm:p-5" aria-label="{{ $logbook->jenis === 'revisi' ? 'Ringkasan revisi' : 'Ringkasan logbook bimbingan' }}">
-    @php $menungguHari = $logbook->submitted_at ? max(0, (int) $logbook->submitted_at->diffInDays(now())) : null; @endphp
+    @php $menungguHari = ($logbook->status === 'submitted' && $logbook->submitted_at) ? max(0, (int) $logbook->submitted_at->diffInDays(now())) : null; @endphp
     <div class="revision-summary detail-workspace-card">
         <div class="min-w-0">
             <div class="flex items-center gap-2">
@@ -44,7 +44,7 @@
             <div><dt class="text-xs text-text-secondary">Topik</dt><dd class="font-medium mt-0.5">{{ $logbook->topik ?? ($logbook->jenis === 'revisi' ? 'Revisi' : '—') }}</dd>@unless($studentDetailUi)<dd class="mt-0.5 text-xs text-text-secondary">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd>@endunless</div>
             @if ($studentDetailUi)<div><dt class="text-xs text-text-secondary">Tanggal Bimbingan</dt><dd class="font-medium mt-0.5">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd></div>@endif
             <div><dt class="text-xs text-text-secondary">Penerima</dt><dd class="font-medium mt-0.5">{{ $reviewerLabel ?? '—' }}</dd></div>
-            @if ($menungguHari > 0)
+            @if ($menungguHari !== null && $menungguHari > 0)
                 <div><dt class="text-xs text-text-secondary">Menunggu review</dt><dd class="font-medium mt-0.5">{{ $menungguHari }} hari</dd></div>
             @endif
         </dl>

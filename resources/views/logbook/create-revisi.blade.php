@@ -180,11 +180,35 @@
                         @if ($selectedParent)
                             <div data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'
                                 class="mt-3 space-y-2 rounded-xl border border-border bg-bg-panel p-3">
-                                <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
-                                <p class="text-sm whitespace-pre-wrap">{{ $selectedParent->feedback_dosen ?: 'Tidak ada feedback teks.' }}</p>
-                                @foreach ($parentComments as $pc)
-                                    <p class="text-xs text-text-secondary">Hal. {{ $pc->page_number ?: '—' }}: {{ $pc->comment }}</p>
-                                @endforeach
+                                @if (!empty($parentRequests))
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="text-xs font-semibold text-text-secondary">Permintaan perbaikan</p>
+                                        <span class="text-xs text-text-secondary">{{ count($parentRequests) }} permintaan</span>
+                                    </div>
+                                    <ul class="space-y-2" data-parent-requests>
+                                        @foreach ($parentRequests as $preq)
+                                            <li class="rounded-lg border border-border bg-bg-surface p-2.5"
+                                                data-parent-request="{{ $preq['id'] ?? 'umum' }}">
+                                                <p class="text-[11px] text-text-secondary">
+                                                    {{ $preq['author_name'] ?? 'Dosen' }}
+                                                    · {{ !empty($preq['is_general']) ? 'Permintaan umum' : 'Hal. '.($preq['page_number'] ?? '—') }}
+                                                </p>
+                                                <p class="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{{ $preq['text'] ?? '' }}</p>
+                                                @if (!empty($preq['instruction']) && trim((string) $preq['instruction']) !== trim((string) ($preq['text'] ?? '')))
+                                                    <p class="mt-1 text-xs text-text-secondary">Instruksi: {{ $preq['instruction'] }}</p>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                    <a href="{{ route('logbook.pdf-viewer', $selectedParent) }}" target="_blank" rel="noopener noreferrer"
+                                        class="inline-flex min-h-11 items-center text-xs font-semibold text-brand hover:underline">Buka PDF sesi ini ↗</a>
+                                @else
+                                    <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
+                                    <p class="text-sm whitespace-pre-wrap">{{ $selectedParent->feedback_dosen ?: 'Tidak ada feedback teks.' }}</p>
+                                    @foreach ($parentComments as $pc)
+                                        <p class="text-xs text-text-secondary">Hal. {{ $pc->page_number ?: '—' }}: {{ $pc->comment }}</p>
+                                    @endforeach
+                                @endif
                             </div>
                         @endif
                         @if (! empty($activeRevision))

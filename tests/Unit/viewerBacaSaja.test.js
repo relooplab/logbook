@@ -138,6 +138,16 @@ test('tab awal mahasiswa mengikuti ada/tidaknya permintaan', () => {
   assert.equal(initialViewerPanelTab(), 'catatan');
 });
 
+test('viewer baca saja menampilkan status berkas dan pemulihan gagal muat', () => {
+  assert.match(viewer, /entryStatus, isDraftPdf/);
+  assert.match(viewer, /Berkas utama/);
+  assert.match(viewer, /Baca saja/);
+  assert.match(viewer, /Kembali ke detail entri/);
+  assert.match(viewer, /PDF tidak dapat dimuat\./);
+  assert.match(viewer, /Coba lagi/);
+  assert.match(viewer, /setPdfReloadKey\(\(key\) => key \+ 1\)/);
+});
+
 test('wiring viewer baca saja: tanpa tombol utama/alat tandai/banner, panel permintaan memakai data server', () => {
   assert.match(viewer, /readOnly\s*\?\s*null/);
   assert.match(viewer, /readOnly=\{readOnly\}/);

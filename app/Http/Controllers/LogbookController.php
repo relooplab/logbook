@@ -217,11 +217,17 @@ class LogbookController extends Controller
             : null;
 
         $parentComments = collect();
+        $parentRequests = [];
         if ($selectedParent) {
             $parentComments = $selectedParent->comments()
                 ->visibleTo($request->user())
                 ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
                 ->get();
+            // Permintaan yang sudah terbit untuk induk ini, dengan aturan
+            // proyeksi yang sama dengan viewer PDF mahasiswa. Ini hanya
+            // konteks baca; penilaian draf/internal tidak ikut.
+            $parentRequests = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)
+                ->configFor($selectedParent, $request->user())['requests'] ?? [];
         }
 
         // Pilihan penerima revisi: pembimbing 1/2 ATAU dosen penguji 1/2.
@@ -314,7 +320,7 @@ class LogbookController extends Controller
             ->values();
 
         return view('logbook.create-revisi', compact(
-            'ta', 'parents', 'selectedParentId', 'selectedParent', 'parentComments', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
+            'ta', 'parents', 'selectedParentId', 'selectedParent', 'parentComments', 'parentRequests', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
             'draft', 'defaultTanggal', 'defaultPesan', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad',
             'hasRevisionTarget', 'resumeDraft', 'deletableEntries', 'workflowLabel', 'combinedStatus', 'workspace'
         ));

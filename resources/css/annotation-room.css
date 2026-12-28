@@ -1162,6 +1162,19 @@ details:not([open]) > .annotation-card__menu { display: none; }
 @media (max-width: 370px) {
     .annotation-room__header { padding: 0 6px; gap: 4px; }
     .annotation-room__title-text small { max-width: 110px; }
+    .annotation-room__panel-head { padding-left: 8px; padding-right: 4px; gap: 2px; }
+    .annotation-room__tabs { overflow-x: visible; gap: 0; }
+    .annotation-room__tab {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 6px 4px 10px;
+        align-items: center;
+        text-align: left;
+        line-height: 1.2;
+        white-space: normal;
+    }
+    .annotation-room__tab > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    .annotation-room__tab-count { flex: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

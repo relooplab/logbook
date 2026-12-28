@@ -60,7 +60,7 @@ import {
  */
 
 const DATA = window.PDF_VIEWER_DATA || {};
-const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
+const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
 const canCompare = !!parentPdfUrl;
 const readOnly = DATA.readOnly === true;
 const repairRequests = normalizeRepairRequests(DATA.repairRequests);
@@ -470,6 +470,19 @@ function RepairRequestsPanel({ items, onOpen, resolveAction }) {
   );
 }
 
+function PdfLoadError({ onRetry, onBack, backLabel = 'Kembali' }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm" role="alert">
+      <p className="font-semibold text-status-danger">PDF tidak dapat dimuat.</p>
+      <p className="max-w-md text-text-secondary">Periksa koneksi lalu coba lagi. Bila berkas sedang diganti, tunggu beberapa saat.</p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" onClick={onRetry} className="annotation-room__btn annotation-room__btn--outline">Coba lagi</button>
+        {onBack ? <button type="button" onClick={onBack} className="annotation-room__btn">{backLabel}</button> : null}
+      </div>
+    </div>
+  );
+}
+
 function PdfViewerApp() {
   const [activeType, setActiveType] = useState(() => {
     try {
@@ -497,6 +510,7 @@ function PdfViewerApp() {
   const [areaMode, setAreaMode] = useState(false); // false = blok teks (default), true = seret area
   const [hasSelectableText, setHasSelectableText] = useState(null); // null = memeriksa, false = PDF pindaian
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [pdfReloadKey, setPdfReloadKey] = useState(0);
   const [scrolledId, setScrolledId] = useState(null);
   const [allResponded, setAllResponded] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -1332,6 +1346,14 @@ function PdfViewerApp() {
   useMarkerPins({ scopeSelector: '[data-viewer-main]', items: mainPinItems, onOpen: openAnnotation });
   useMarkerPins({ scopeSelector: compareOpen ? '[data-viewer-compare]' : null, items: parentPinItems, onOpen: scrollParentTo });
 
+  const role = canReview ? 'dosen' : 'mahasiswa';
+  const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
+    : (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook'));
+  const mainFileLabel = activeType === 'catatan'
+    ? 'Catatan perbaikan'
+    : (role === 'mahasiswa' && ['draft', 'revision_in_progress'].includes(entryStatus) ? 'Draf' : 'Berkas utama');
+  const subtitle = [mainFileLabel, title, readOnly ? 'Baca saja' : null].filter(Boolean).join(' · ');
+
   const mainPane = (
     <div className="relative flex min-h-0 flex-1 overflow-hidden" data-viewer-main>
       <div className="relative min-w-0 flex-1 flex flex-col">
@@ -1356,18 +1378,21 @@ function PdfViewerApp() {
         ) : null}
         {!error && pdfUrl && (
           <PdfLoader
-            key={activeType}
+            key={`${activeType}-${pdfReloadKey}`}
             document={pdfUrl}
             disableAutoFetch={false}
+            enableCache={pdfReloadKey === 0}
             beforeLoad={() => (
               <div className="flex items-center justify-center p-8 text-center text-sm text-text-secondary">
                 Memuat PDF…
               </div>
             )}
             errorMessage={() => (
-              <div className="flex items-center justify-center p-8 text-center text-sm text-status-danger">
-                Gagal memuat PDF. Pastikan file tersedia dan aset frontend ter-build (lihat README).
-              </div>
+              <PdfLoadError
+                onRetry={() => setPdfReloadKey((key) => key + 1)}
+                onBack={() => goBack()}
+                backLabel={backLabel}
+              />
             )}
           >
             {(pdfDocument) => (
@@ -1455,13 +1480,11 @@ function PdfViewerApp() {
     </div>
   ) : null;
 
-  const role = canReview ? 'dosen' : 'mahasiswa';
   const viewerRequests = role === 'mahasiswa' ? repairRequests : [];
   const finishLabel = readOnly
     ? null
     : (fromCreateRevisi ? (returnLabel || 'Kembali') : (role === 'dosen' ? null : 'Selesai menandai'));
   const primarySpec = resolvePrimaryAction({ role, finishLabel });
-  const backLabel = role === 'dosen' ? 'Kembali ke peninjauan' : (fromCreateRevisi ? 'Kembali' : 'Kembali ke logbook');
   const goBack = () => {
     if (readOnly) {
       if (returnUrl) window.location.href = returnUrl;
@@ -1629,7 +1652,7 @@ function PdfViewerApp() {
       variant={role}
       title={title}
       fileName={DATA.fileName || title || 'Dokumen PDF'}
-      subtitle={`${activeType === 'catatan' ? 'Catatan perbaikan' : 'Draf'} · ${title}`}
+      subtitle={subtitle}
       onBack={goBack}
       backLabel={backLabel}
       primaryAction={primary}

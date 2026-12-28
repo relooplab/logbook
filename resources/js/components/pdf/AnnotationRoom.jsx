@@ -240,15 +240,16 @@ export default function AnnotationRoom({
   const tabButtonLabel = narrow && typeof active?.buttonLabel === 'string' && active.buttonLabel.trim()
     ? active.buttonLabel.trim()
     : null;
-  const toggleLabel = tabButtonLabel || 'Catatan';
-  const toggleCount = tabButtonLabel ? (active?.count ?? null) : panelCount;
-  const toggleAriaLabel = tabButtonLabel
-    ? `Panel ${toggleLabel}${toggleCount != null ? ` ${toggleCount}` : ''}`
-    : 'Panel catatan';
-  const toggleTitle = tabButtonLabel ? toggleLabel : panelTitle;
+  const shortTabLabel = active?.id === 'second' && active?.label === 'Permintaan perbaikan' ? 'Permintaan' : null;
+  const toggleLabel = tabButtonLabel || shortTabLabel || active?.label || 'Catatan';
+  const toggleCount = active ? (active.count ?? null) : panelCount;
+  const toggleAriaLabel = `Panel ${active?.label || panelTitle}${toggleCount != null ? ` ${toggleCount}` : ''}`;
+  const toggleTitle = active?.label || toggleLabel;
   const toggleLabelMobile = !!tabButtonLabel && !!active?.buttonLabelOnMobile;
   const panelLabelHidden = isMobile && !toggleLabelMobile;
+  const panelSheetOpen = narrow && panelOpen;
   const shellRef = useRef(null);
+  const panelRef = useRef(null);
   const toggleRef = useRef(null);
   const closeRef = useRef(null);
   const backRef = useRef(null);
@@ -286,14 +287,22 @@ export default function AnnotationRoom({
   }, [hidden]);
 
   // Focus trap penuh: Tab/Shift+Tab berputar di dalam room (atau overlay).
+  // Saat bottom sheet ponsel terbuka, fokus dibatasi ke panel tersebut agar
+  // alat PDF yang tertutup tidak dapat dijangkau lewat papan ketik.
   useEffect(() => {
     if (hidden) return undefined;
+    const activeScope = (shell) => {
+      const overlay = shell.querySelector?.('[data-room-overlay]');
+      if (overlay) return focusScopeElement(shell);
+      if (panelSheetOpen && panelRef.current) return panelRef.current;
+      return focusScopeElement(shell);
+    };
     const onKeyDown = (event) => {
       if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const shell = shellRef.current;
       if (!shell) return;
-      const scope = focusScopeElement(shell);
+      const scope = activeScope(shell);
       if (!scope) return;
       const list = getFocusableElements(scope);
       if (!list.length) {
@@ -311,7 +320,7 @@ export default function AnnotationRoom({
     const onFocusIn = (event) => {
       const shell = shellRef.current;
       if (!shell) return;
-      const scope = focusScopeElement(shell);
+      const scope = activeScope(shell);
       if (!scope || scope.contains(event.target)) return;
       const list = getFocusableElements(scope);
       (list[0] || scope).focus?.({ preventScroll: true });
@@ -322,7 +331,7 @@ export default function AnnotationRoom({
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('focusin', onFocusIn, true);
     };
-  }, [hidden]);
+  }, [hidden, panelSheetOpen]);
 
   // Escape: tutup dialog/pencarian/panel. Overlay modal menangani Escape sendiri.
   useEffect(() => {
@@ -395,6 +404,24 @@ export default function AnnotationRoom({
     event.stopPropagation();
     items[next]?.focus?.({ preventScroll: true });
   }, []);
+
+  const onPanelTabKeyDown = useCallback((event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (!tabs.length) return;
+    const focusedIndex = tabs.findIndex((tab) => document.getElementById(`annotation-room-tab-${tab.id}`) === document.activeElement);
+    const current = focusedIndex >= 0 ? focusedIndex : Math.max(0, tabs.findIndex((tab) => tab.id === active?.id));
+    let next = current;
+    if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else next = tabs.length - 1;
+    event.preventDefault();
+    const nextId = tabs[next].id;
+    setActiveTab(nextId);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`annotation-room-tab-${nextId}`)?.focus?.({ preventScroll: true });
+    });
+  }, [tabs, active?.id]);
 
   // Pintasan ? membuka dialog pintasan (tidak saat mengetik).
   useEffect(() => {
@@ -722,7 +749,12 @@ export default function AnnotationRoom({
         {banners ? <div className="annotation-room__banners">{banners}</div> : null}
 
         <div className="annotation-room__main">
-          <div className="annotation-room__stage" data-room-stage>
+          <div
+            className="annotation-room__stage"
+            data-room-stage
+            inert={panelSheetOpen ? true : undefined}
+            aria-hidden={panelSheetOpen ? 'true' : undefined}
+          >
             <div className="annotation-room__stage-body">{children}</div>
             {toolbar ? (
               <div className="annotation-room__capsule" role="toolbar" aria-label="Alat PDF" data-room-capsule>
@@ -732,16 +764,19 @@ export default function AnnotationRoom({
             ) : null}
           </div>
           {panelOpen && (
-            <aside id="annotation-room-panel" className="annotation-room__panel" aria-label={panelTitle}>
+            <aside id="annotation-room-panel" ref={panelRef} className="annotation-room__panel" aria-label={panelTitle}>
               <div className="annotation-room__panel-head">
                 {isMobile ? <div className="annotation-room__grab" aria-hidden="true" /> : null}
-                <div className="annotation-room__tabs" role="tablist" aria-label="Panel catatan">
+                <div className="annotation-room__tabs" role="tablist" aria-label="Catatan dan permintaan" onKeyDown={onPanelTabKeyDown}>
                   {tabs.map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
+                      id={`annotation-room-tab-${tab.id}`}
                       role="tab"
                       aria-selected={active?.id === tab.id}
+                      aria-controls="annotation-room-panel-body"
+                      tabIndex={active?.id === tab.id ? 0 : -1}
                       data-panel-tab={tab.id}
                       onClick={() => setActiveTab(tab.id)}
                       className={`annotation-room__tab${active?.id === tab.id ? ' annotation-room__tab--on' : ''}`}
@@ -763,7 +798,13 @@ export default function AnnotationRoom({
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className={`annotation-room__panel-body${panelFlush ? ' annotation-room__panel-body--flush' : ''}`} role="tabpanel">
+              <div
+                id="annotation-room-panel-body"
+                className={`annotation-room__panel-body${panelFlush ? ' annotation-room__panel-body--flush' : ''}`}
+                role="tabpanel"
+                aria-labelledby={active ? `annotation-room-tab-${active.id}` : undefined}
+                tabIndex={0}
+              >
                 {active?.content}
               </div>
             </aside>
