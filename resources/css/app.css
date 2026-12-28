@@ -153,6 +153,24 @@ html:not(.dark) .landing-footer .text-status-pending { color: #7d5f16; }
     }
 }
 
+/* Detail entri mahasiswa: beri ruang lebih pada Jawaban, tanpa mengubah grid reviewer. */
+.detail-workspace-grid--student-revision {
+    grid-template-columns: minmax(0, 1fr);
+}
+.detail-workspace-grid--student-revision .detail-workspace-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+}
+.detail-workspace-grid--student-revision .revision-summary-fields > div:nth-child(3) {
+    grid-column: 1 / -1;
+}
+@container (min-width: 920px) {
+    .detail-workspace-grid--student-revision {
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    }
+}
+
 /* Workspace detail: metadata stays compact, narrative text gets the width. */
 .revision-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .revision-summary-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }

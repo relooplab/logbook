@@ -179,6 +179,12 @@
                 @php
                     $programs = \App\Support\ProgramContext::programs($user);
                     $currentProgram = \App\Support\ProgramContext::resolve($user, request());
+                    $detailProgram = request()->routeIs('logbook.show') && isset($logbook) ? $logbook->mahasiswaTa : null;
+                    if ($detailProgram?->isMember($user)) {
+                        $currentProgram = $detailProgram;
+                    } else {
+                        $detailProgram = null;
+                    }
                     $kp = $user->allPrograms()->where('jenis', 'kp')->first();
                     $hasTa = (bool) $user->mahasiswaTa;
                     $hasKp = (bool) $kp;
@@ -200,7 +206,7 @@
                     @php $multiplePrograms = $programs->count() > 1; @endphp
                     @foreach ($programs as $p)
                         @if ($multiplePrograms)
-                        <button type="button" data-program-group-toggle="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
+                        <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
                             class="{{ $groupLabel }} w-full flex items-center justify-between text-left hover:text-text-primary transition-colors">
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
@@ -238,13 +244,14 @@
                         @endif
                         <div id="program-group-{{ $p->jenis }}" data-program-group="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}">
                         @php
-                            $__routeProgram = request('program');
+                            $__routeProgram = $detailProgram?->jenis ?? request('program');
                             $__routeMt = request()->route('mahasiswaTa');
                             $__routeMtId = is_object($__routeMt) ? $__routeMt->id : $__routeMt;
                             $__onProgram = $__routeProgram ? $__routeProgram === $p->jenis : ($__routeMtId ? (int) $__routeMtId === $p->id : ($currentProgram && $currentProgram->id === $p->id));
                             $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
-                        <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.index') }}">
+                        @php $entryProgramActive = $detailProgram?->id === $p->id; @endphp
+                        <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" @if($entryProgramActive)aria-current="page"@endif class="{{ $navLink }} {{ $pActive($entryProgramActive ? 'logbook.show' : 'logbook.index') }}">
                             <span class="material-symbols-outlined icon-md">menu_book</span>
                             <span class="sidebar-label">Logbook</span>
                         </a>
@@ -765,7 +772,7 @@
             var chevron = document.querySelector('[data-program-chevron="' + key + '"]');
             if (!panel) return;
             var stored = localStorage.getItem('lbta-sidebar-group-' + key);
-            var open = stored !== null ? stored === '1' : btn.getAttribute('data-default-open') === '1';
+            var open = btn.hasAttribute('data-current-entry-program') || (stored !== null ? stored === '1' : btn.getAttribute('data-default-open') === '1');
             var apply = function (isOpen) {
                 panel.classList.toggle('hidden', !isOpen);
                 btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');

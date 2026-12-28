@@ -1,9 +1,12 @@
-@php $canManageActionItems = auth()->user()->can('manageActionItems', $logbook); @endphp
+@php
+    $canManageActionItems = auth()->user()->can('manageActionItems', $logbook);
+    $studentDetailUi = $studentDetailUi ?? false;
+@endphp
 @if ($canManageActionItems)
-    <section class="card p-5 space-y-3 detail-workspace-card" aria-label="Action items">
-        <div class="flex items-center justify-between gap-2"><h2 class="font-heading font-semibold text-text-primary">Yang Dikerjakan</h2><button type="button" id="action-item-add-toggle" class="px-3 py-2 rounded-xl border border-border text-sm hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-expanded="false" aria-controls="action-item-add-form">+ Tambah</button></div>
+    <section class="card p-5 space-y-3 detail-workspace-card" @if($studentDetailUi) data-student-revision-actions @endif aria-label="Yang Dikerjakan">
+        <div class="flex items-center justify-between gap-2"><h2 class="font-heading font-semibold text-text-primary">Yang Dikerjakan</h2><button type="button" id="action-item-add-toggle" class="{{ $studentDetailUi ? 'min-h-11 shrink-0 disabled:opacity-50' : '' }} px-3 py-2 rounded-xl border border-border text-sm hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-expanded="false" aria-controls="action-item-add-form">+ Tambah</button></div>
         <div id="action-items-list" class="space-y-3">
-            @forelse ($logbook->actionItems as $item)
+            @foreach ($logbook->actionItems as $item)
                 <div class="flex items-start gap-2 action-item-row" data-item-id="{{ $item->id }}">
                     @if (auth()->user()->can('update', $logbook))
                         <input type="checkbox" class="action-item-toggle rounded bg-bg-surface mt-1" aria-label="Tandai selesai: {{ $item->text }}" @checked($item->is_done)>
@@ -13,17 +16,23 @@
                     <span class="flex-1 min-w-0 text-sm {{ $item->is_done ? 'line-through text-text-secondary' : '' }}">{{ $item->text }}</span>
                     <button type="button" class="action-item-delete text-status-danger hover:underline text-xs shrink-0">Hapus</button>
                 </div>
-            @empty
-                <p class="text-sm text-text-secondary">Belum ada.</p>
-            @endempty
+            @endforeach
         </div>
+        <p id="action-items-empty" class="text-sm text-text-secondary {{ $logbook->actionItems->isEmpty() ? '' : 'hidden' }}">
+            @if($studentDetailUi)
+                <span class="block font-medium text-text-primary">Belum ada catatan pekerjaan</span>
+                <span class="mt-1 block">Tambahkan catatan perbaikan yang sudah Anda lakukan bila perlu.</span>
+            @else
+                Belum ada.
+            @endif
+        </p>
         <form id="action-item-add-form" class="hidden space-y-2">
             @csrf
-            <label for="action-item-text" class="sr-only">Tambah action item</label>
+            <label for="action-item-text" class="{{ $studentDetailUi ? 'block text-sm font-medium' : 'sr-only' }}">{{ $studentDetailUi ? 'Catatan pekerjaan' : 'Tambah action item' }}</label>
             <input id="action-item-text" type="text" name="text" placeholder="Tulis yang dikerjakan..." maxlength="500" required
                 class="w-full min-w-0 rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
             <p id="action-item-error" class="hidden text-status-danger text-xs" role="alert"></p>
-            <div class="flex gap-2"><button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Tambah</button><button type="button" id="action-item-add-cancel" class="px-4 py-2 rounded-xl bg-bg-hover text-sm hover:bg-border">Batal</button></div>
+            <div class="flex gap-2"><button type="submit" class="{{ $studentDetailUi ? 'min-h-11 border border-border text-brand hover:bg-bg-hover' : 'bg-brand text-[#0b1420] hover:opacity-90' }} px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50">{{ $studentDetailUi ? 'Simpan Catatan' : 'Tambah' }}</button><button type="button" id="action-item-add-cancel" class="{{ $studentDetailUi ? 'min-h-11' : '' }} px-4 py-2 rounded-xl bg-bg-hover text-sm font-medium hover:bg-border">Batal</button></div>
         </form>
     </section>
 @endif

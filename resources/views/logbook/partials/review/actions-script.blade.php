@@ -4,6 +4,13 @@
         var actionList = document.getElementById('action-items-list');
         if (!actionList) return;
         var actionAddForm = document.getElementById('action-item-add-form');
+        var actionEmpty = document.getElementById('action-items-empty');
+        var isStudentDetail = !!actionList.closest('[data-student-revision-actions]');
+        function syncActionEmpty() {
+            var hasItems = !!actionList.querySelector('.action-item-row');
+            var isAdding = actionAddForm && !actionAddForm.classList.contains('hidden');
+            actionEmpty?.classList.toggle('hidden', hasItems || (isStudentDetail && isAdding));
+        }
         var logbookId = {{ $logbook->id }};
         var ownerCanToggle = {{ auth()->user()->can('update', $logbook) ? 'true' : 'false' }};
 
@@ -64,9 +71,7 @@
                     headers: {'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json'},
                 }).then(r => { if (!r.ok) throw new Error('Gagal menghapus.'); return r.json(); }).then(() => {
                     row.remove();
-                    if (!actionList.querySelector('.action-item-row')) {
-                        actionList.innerHTML = '<p class="text-sm text-text-secondary">Belum ada.</p>';
-                    }
+                    syncActionEmpty();
                 }).catch(() => window.alert('Action item belum terhapus. Coba lagi.'));
             }
         });
@@ -76,6 +81,8 @@
         function setActionFormOpen(open) {
             actionAddForm.classList.toggle('hidden', !open);
             actionToggle.setAttribute('aria-expanded', String(open));
+            if (isStudentDetail) actionToggle.disabled = open;
+            syncActionEmpty();
             if (open) actionAddForm.querySelector('input[name="text"]').focus();
             else actionToggle.focus();
         }
@@ -96,12 +103,10 @@
                 body: JSON.stringify({text: val}),
             }).then(r => { if (!r.ok) throw new Error('Gagal menambah.'); return r.json(); }).then(item => {
                 input.value = '';
-                var empty = actionList.querySelector('p');
-                if (empty) empty.remove();
                 actionList.appendChild(actionItemRow(item, ownerCanToggle));
                 setActionFormOpen(false);
             }).catch(() => {
-                error.textContent = 'Action item belum tersimpan. Coba lagi.';
+                error.textContent = isStudentDetail ? 'Catatan belum tersimpan. Coba lagi.' : 'Action item belum tersimpan. Coba lagi.';
                 error.classList.remove('hidden');
             }).finally(() => { submitButton.disabled = false; });
         });
