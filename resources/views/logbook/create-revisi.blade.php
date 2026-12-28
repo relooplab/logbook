@@ -152,10 +152,22 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">1. Pilih Sesi yang Dijawab</h2>
-                        <p class="text-caption text-text-secondary">Revisi menjawab permintaan dosen pada satu entri — pilih entri yang dijawab, lalu tentukan penerima.</p>
+                        <p class="text-caption text-text-secondary">Baca permintaan dosen, lalu siapkan satu PDF revisi untuk semua butir.</p>
                     </div>
                 </div>
 
+                @if ($selectedParent && ! empty($parentRequests))
+                    <div class="mt-4" data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'>
+                        @include('logbook.partials.review.revision-request-card', [
+                            'requests' => $parentRequests,
+                            'pdfViewerUrl' => route('logbook.pdf-viewer', $selectedParent),
+                            'isWizard' => true,
+                            'contextLabel' => 'Untuk Sesi '.$selectedParent->sesi_ke.($selectedParent->topik ? ' · '.$selectedParent->topik : ''),
+                        ])
+                    </div>
+                @endif
+
+                <div class="mt-4 space-y-4">
                 <div class="form-field">
                     <label class="form-field-label" for="parent_entry_id">Entri yang dijawab</label>
                     <div class="form-field-body">
@@ -177,38 +189,14 @@
                         @error('parent_entry_id')
                             <p class="form-field-error">{{ $message }}</p>
                         @enderror
-                        @if ($selectedParent)
+                        @if ($selectedParent && empty($parentRequests))
                             <div data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'
                                 class="mt-3 space-y-2 rounded-xl border border-border bg-bg-panel p-3">
-                                @if (!empty($parentRequests))
-                                    <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="text-xs font-semibold text-text-secondary">Permintaan perbaikan</p>
-                                        <span class="text-xs text-text-secondary">{{ count($parentRequests) }} permintaan</span>
-                                    </div>
-                                    <ul class="space-y-2" data-parent-requests>
-                                        @foreach ($parentRequests as $preq)
-                                            <li class="rounded-lg border border-border bg-bg-surface p-2.5"
-                                                data-parent-request="{{ $preq['id'] ?? 'umum' }}">
-                                                <p class="text-[11px] text-text-secondary">
-                                                    {{ $preq['author_name'] ?? 'Dosen' }}
-                                                    · {{ !empty($preq['is_general']) ? 'Permintaan umum' : 'Hal. '.($preq['page_number'] ?? '—') }}
-                                                </p>
-                                                <p class="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{{ $preq['text'] ?? '' }}</p>
-                                                @if (!empty($preq['instruction']) && trim((string) $preq['instruction']) !== trim((string) ($preq['text'] ?? '')))
-                                                    <p class="mt-1 text-xs text-text-secondary">Instruksi: {{ $preq['instruction'] }}</p>
-                                                @endif
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                    <a href="{{ route('logbook.pdf-viewer', $selectedParent) }}" target="_blank" rel="noopener noreferrer"
-                                        class="inline-flex min-h-11 items-center text-xs font-semibold text-brand hover:underline">Buka PDF sesi ini ↗</a>
-                                @else
-                                    <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
-                                    <p class="text-sm whitespace-pre-wrap">{{ $selectedParent->feedback_dosen ?: 'Tidak ada feedback teks.' }}</p>
-                                    @foreach ($parentComments as $pc)
-                                        <p class="text-xs text-text-secondary">Hal. {{ $pc->page_number ?: '—' }}: {{ $pc->comment }}</p>
-                                    @endforeach
-                                @endif
+                                <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
+                                <p class="text-sm whitespace-pre-wrap">{{ $selectedParent->feedback_dosen ?: 'Tidak ada feedback teks.' }}</p>
+                                @foreach ($parentComments as $pc)
+                                    <p class="text-xs text-text-secondary">Hal. {{ $pc->page_number ?: '—' }}: {{ $pc->comment }}</p>
+                                @endforeach
                             </div>
                         @endif
                         @if (! empty($activeRevision))
@@ -245,6 +233,7 @@
                         @enderror
                     </div>
                 </div>
+                </div>
 
                 <div class="form-actions">
                     <div class="form-actions-end">
@@ -265,13 +254,30 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
-                        <p class="text-caption text-text-secondary">Unggah file jawaban, lalu tandai di PDF pada halaman yang sama.</p>
+                        <p class="text-caption text-text-secondary">Unggah satu file revisi untuk menanggapi semua permintaan dosen.</p>
                     </div>
                 </div>
 
+                @if ($selectedParent && $selectedParent->lampiran_path)
+                    <div class="mt-4 rounded-xl border border-border bg-bg-panel p-4" data-previous-file>
+                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Berkas sebelumnya</p>
+                        <div class="mt-2 flex flex-wrap items-center gap-3">
+                            <span class="material-symbols-outlined icon-md shrink-0 text-brand" aria-hidden="true">description</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="break-words text-sm font-medium text-text-primary">{{ $selectedParent->lampiran_original_name ?: 'Berkas sesi sebelumnya' }}</p>
+                                <p class="text-xs text-text-secondary">PDF lama · Sesi {{ $selectedParent->sesi_ke }}@if ($selectedParent->lampiran_size) · {{ number_format($selectedParent->lampiran_size / 1024, 0, ',', '.') }} KiB @endif</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <a href="{{ route('logbook.pdf-viewer', $selectedParent) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover">Buka PDF</a>
+                                <a href="{{ route('logbook.pdf', $selectedParent) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-brand hover:underline">Buka di browser</a>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 <div class="mt-4 space-y-5">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">File Revisi</p>
+                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Berkas revisi</p>
                         <div class="mt-3">
                             <div class="form-field">
                                 <label class="form-field-label" for="tanggal_pengiriman">Tanggal revisi</label>

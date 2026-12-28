@@ -416,6 +416,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   const [entry, setEntry] = useState(initialConfig?.entry || {});
   const [formData, setFormData] = useState(initialConfig?.form || {});
   const mode = config?.mode === 'revision' ? 'revision' : 'logbook';
+  const parentPdfUrl = config?.parentPdf || null;
   const requiredItems = useMemo(() => (mode === 'revision'
     ? revisionItems({ entry, summary, points })
     : []), [mode, entry, summary, points]);
@@ -433,6 +434,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   }), [mode, summary, points, rows, annotations, legacyRequest]);
   const defaultPanelTab = initialPanelTab({ mode, requiredItems, legacyRequest });
   const [roomWide, setRoomWide] = useState(readWideRoom);
+  const [compareOpen, setCompareOpen] = useState(() => !!parentPdfUrl && readWideRoom());
   const [save, dispatchRaw] = useReducer(saveReducer, undefined, createSaveState);
   const saveStateRef = useRef(save);
   const dispatch = useCallback((action) => {
@@ -1975,6 +1977,42 @@ function StudentWorkspaceApp({ initialConfig }) {
   const multipleRequests = requiredItems.length > 1;
   const showRequestFooter = mode === 'revision' && (requiredItems.length > 0 || !!legacyRequest);
 
+  const requestRail = mode === 'revision' && requiredItems.length > 0 ? (
+    <div className="flex min-h-0 flex-1 flex-col" data-workspace-request-rail>
+      <div className="border-b border-border p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Permintaan Wajib</p>
+        <p className="mt-1 text-sm font-semibold text-text-primary">{requestCountText}</p>
+        <p className="mt-1 text-xs text-text-secondary">Pilih butir, lalu tandai bagian terkait di PDF baru.</p>
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {requiredItems.map((item, index) => {
+          const active = String(selectedRequestId) === String(item.requestId);
+          const status = requestCardStatus(item);
+          return (
+            <button
+              key={`rail-${item.requestId}`}
+              type="button"
+              onClick={() => selectActiveRequest(item.requestId)}
+              aria-current={active ? 'true' : undefined}
+              data-workspace-request-nav={item.requestId}
+              className={`w-full rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${active ? 'border-brand/50 bg-brand/10' : 'border-border bg-bg-surface hover:bg-bg-hover'}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold tabular-nums text-status-pending">{String(index + 1).padStart(2, '0')}</span>
+                <span className={`sr-status sr-status--${status.tone}`}>{status.label}</span>
+              </div>
+              <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm font-medium leading-snug text-text-primary">{item.text}</p>
+              <p className="mt-1 truncate text-[11px] text-text-secondary">{requestContextLabel(item)}</p>
+            </button>
+          );
+        })}
+      </div>
+      <div className="border-t border-border p-3 text-[11px] text-text-secondary">
+        {canEdit ? 'Tanggapan dan tanda tersimpan otomatis di draf.' : 'Hanya baca.'}
+      </div>
+    </div>
+  ) : null;
+
   const requestPanel = (
     <div className="sr-requests" id="workspace-request-list-panel" data-workspace-request-panel>
       {mode === 'revision' ? (
@@ -2221,8 +2259,49 @@ function StudentWorkspaceApp({ initialConfig }) {
     content: tab.id === 'catatan' ? panel : requestPanel,
   }));
 
+  const revisionParentPane = (parentPdfUrl && compareOpen && roomWide) ? (
+    <div className="relative hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface xl:flex" data-compare-old-pane>
+      <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+        Berkas sebelumnya{config?.parentFileName ? ` · ${config.parentFileName}` : ''}
+      </p>
+      <div className="relative min-h-0 flex-1">
+        <PdfLoader
+          key={`parent-${config?.parentPdf || ''}`}
+          document={parentPdfUrl}
+          beforeLoad={() => (
+            <div className="flex items-center justify-center p-8 text-sm text-text-secondary">Memuat berkas sebelumnya…</div>
+          )}
+          errorMessage={() => (
+            <div className="flex items-center justify-center p-8 text-sm text-status-danger">Gagal memuat berkas sebelumnya.</div>
+          )}
+        >
+          {(parentDoc) => (
+            <PdfHighlighter
+              pdfDocument={parentDoc}
+              highlights={[]}
+              enableAreaSelection={() => false}
+              areaSelectionMode={false}
+              pdfScaleValue={scale}
+              utilsRef={() => {}}
+              style={{ height: '100%' }}
+            >
+              <HighlightBody annotationsById={{}} />
+            </PdfHighlighter>
+          )}
+        </PdfLoader>
+      </div>
+    </div>
+  ) : null;
+
   const pdfPane = (
-    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 gap-2">
+      {revisionParentPane}
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
+      {compareOpen && roomWide && parentPdfUrl ? (
+        <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+          Berkas revisi{config?.display?.fileName ? ` · ${config.display.fileName}` : ''}
+        </p>
+      ) : null}
       {!hasFile || !urls.pdf ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-sm text-text-secondary">
           PDF belum tersedia — unggah PDF di langkah 2 lalu buka ruang kerja ini.
@@ -2289,6 +2368,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           )}
         </PdfLoader>
       )}
+      </div>
     </div>
   );
 
@@ -2461,6 +2541,13 @@ function StudentWorkspaceApp({ initialConfig }) {
           panelTabRequest={panelTabRequest}
           panelOpen={panelOpen}
           onPanelOpenChange={setPanelOpen}
+          compare={parentPdfUrl ? {
+            available: true,
+            active: compareOpen && roomWide,
+            label: 'Bandingkan dengan versi lama',
+            onToggle: () => setCompareOpen((value) => !value),
+          } : null}
+          leftRail={requestRail}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
           menuItems={menuItems}
           shortcuts={shortcutsFor('mahasiswa')}

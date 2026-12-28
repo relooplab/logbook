@@ -348,6 +348,22 @@
 .annotation-banner--pending { border-color: rgb(var(--status-pending) / .4); background: rgb(var(--status-pending) / .1); }
 .annotation-banner--info { border-color: rgb(var(--brand) / .35); background: rgb(var(--brand) / .08); }
 
+/* ---------- Rail permintaan (ruang revisi) ---------- */
+.annotation-room__rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 280px;
+    min-height: 0;
+    overflow-y: auto;
+    background: rgb(var(--bg-surface));
+    border-right: 1px solid rgb(var(--border));
+    z-index: 4;
+}
+@media (max-width: 1279px) {
+    .annotation-room__rail { display: none; }
+}
+
 /* ---------- Area utama: PDF + panel kanan ---------- */
 .annotation-room__main {
     position: relative;

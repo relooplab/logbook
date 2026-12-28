@@ -43,10 +43,13 @@
     // komentar dosen + perbaikannya.
     $notesKomentarLabel = $notesReviewer ? 'Masukan Anda' : 'Komentar dosen';
     $notesPerbaikanLabel = $notesReviewer ? 'Perbaikan mahasiswa' : 'Perbaikan Anda';
-    $notesTitle = $notesReviewer ? 'Jawaban Mahasiswa' : 'Jawaban';
+    $compactNotes = $compactNotes ?? false;
+    $notesTitle = $notesReviewer ? 'Jawaban Mahasiswa' : ($compactNotes ? 'Catatan' : 'Jawaban');
     $notesDesc = $notesReviewer
         ? 'Transkrip masukan Anda dan perbaikan yang dilakukan mahasiswa.'
-        : 'Komentar dosen dan perbaikan yang sudah Anda lakukan.';
+        : ($compactNotes
+            ? 'Catatan perbaikan yang tersimpan dan tetap bisa dibaca.'
+            : 'Komentar dosen dan perbaikan yang sudah Anda lakukan.');
     // Balasan dosen per baris: hanya reviewer saat entri menunggu review
     // yang bisa menulis (AJAX); selain itu read-only.
     $canReplyRows = $notesReviewer && auth()->user()->can('review', $logbook);

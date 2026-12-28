@@ -17,4 +17,12 @@ test('teks balasan dosen yang berbeda tampil dengan baris baru dipertahankan', (
     'Baris satu\nBaris dua'
   );
   assert.equal(visibleInstruction({ text: '', instruction: 'Balasan dosen.' }), 'Balasan dosen.');
+  assert.equal(
+    visibleInstruction({ text: 'Perbaiki satuan debit.', instruction: 'Instruksi: Perbaiki satuan debit.' }),
+    '',
+  );
+  assert.equal(
+    visibleInstruction({ text: 'Perbaiki satuan debit.', instruction: 'Instruksi: Lengkapi juga sumber data.' }),
+    'Lengkapi juga sumber data.',
+  );
 });

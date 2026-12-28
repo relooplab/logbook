@@ -8,7 +8,7 @@
 @endphp
 @if ($logbook->lampiran_path || $logbook->catatan_perbaikan_path)
     <section class="card p-5 space-y-3 detail-workspace-card" aria-label="Dokumen">
-        <h2 class="font-heading font-semibold text-text-primary">Dokumen</h2>
+        <h2 class="font-heading font-semibold text-text-primary">{{ $studentDetailUi ? 'Dokumen asal' : 'Dokumen' }}</h2>
         @if ($studentDetailUi && $logbook->lampiran_path && filled($logbook->lampiran_original_name))
             <p class="flex items-start gap-2 text-sm font-medium text-text-primary"><span class="material-symbols-outlined icon-md shrink-0 text-brand" aria-hidden="true">description</span><span class="min-w-0 break-words">{{ $logbook->lampiran_original_name }}
             @if ($logbook->lampiran_size)<span class="block text-xs font-normal text-text-secondary">PDF · {{ number_format($logbook->lampiran_size / 1024, 0, ',', '.') }} KiB</span>@endif</span></p>

@@ -7,6 +7,8 @@
     $user = auth()->user();
     $program = $logbook->mahasiswaTa;
     $owner = $user->isMahasiswa() && $logbook->mahasiswaTa?->isMember($user);
+    $studentRequests = $studentRequests ?? [];
+    $hasStudentRequests = ! empty($studentRequests);
     $canSendRepair = $owner && ! $logbook->isLockedByActiveRevision()
         && ($logbook->status === 'revisi' || $logbook->needsFollowUpAnswer());
     $studentRevisionDetail = $owner && $logbook->jenis === 'logbook' && $logbook->status === 'revisi';
@@ -53,12 +55,15 @@
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h1 class="font-heading text-2xl font-bold text-text-primary sm:text-3xl">Sesi {{ $logbook->sesi_ke }}</h1>
+                <p class="w-full text-[11px] font-semibold uppercase tracking-[0.18em] text-text-secondary sm:w-auto">Logbook / {{ $program?->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }} / Sesi {{ $logbook->sesi_ke }}</p>
                 @include('partials.status-badge', ['status' => $logbook->status])
             </div>
-            <p class="text-sm text-text-secondary break-words">{{ $logbook->topik ?: 'Bimbingan' }} · {{ $program->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}</p>
+            <div class="space-y-1">
+                <h1 class="font-heading text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">{{ $logbook->topik ?: 'Perbaikan laporan '.($program?->isKp() ? 'Kerja Praktik' : 'Tugas Akhir') }}</h1>
+                <p class="text-sm text-text-secondary break-words">{{ $logbook->reviewDosen()?->name ?? $logbook->dosen?->name ?? 'Dosen' }}@if ($logbook->tanggal_tampil) · {{ $logbook->tanggal_tampil->translatedFormat('d M Y') }}@endif</p>
+            </div>
         </header>
-        @if ($canSendRepair)
+        @if ($canSendRepair && ! $hasStudentRequests)
             <section data-student-revision-banner aria-label="Tindak lanjut revisi" class="flex flex-col gap-4 rounded-2xl border border-status-pending/40 bg-status-pending/10 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
                 <div class="flex min-w-0 items-start gap-3">
                     <span class="material-symbols-outlined icon-md mt-0.5 shrink-0 text-text-primary" aria-hidden="true">assignment_late</span>
@@ -94,7 +99,17 @@
     <div class="space-y-4 min-w-0">
     <div class="space-y-5">
 
-        @include('logbook.partials.review.summary', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
+        @if ($studentRevisionDetail && $hasStudentRequests)
+            @include('logbook.partials.review.revision-request-card', [
+                'requests' => $studentRequests,
+                'pdfViewerUrl' => route('logbook.pdf-viewer', $logbook),
+                'bannerAttr' => true,
+                'showCta' => $canSendRepair,
+                'repairUrl' => $repairUrl,
+            ])
+        @else
+            @include('logbook.partials.review.summary', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
+        @endif
         @if (($otherPendingRevisions ?? collect())->isNotEmpty())
             @php $canReviewOther = auth()->user()->can('review', $logbook); @endphp
             <div class="rounded-xl border border-status-pending/40 bg-status-pending/10 p-4 text-sm" role="alert">
@@ -115,8 +130,11 @@
         @endif
         @include('logbook.partials.review.thread', ['logbook' => $logbook])
         @include('logbook.partials.review.feedback', ['logbook' => $logbook])
-        @include('logbook.partials.review.notes', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
+        @include('logbook.partials.review.notes', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail, 'compactNotes' => $studentRevisionDetail && $hasStudentRequests])
         @include('logbook.partials.review.context', ['logbook' => $logbook, 'useFeedbackButtons' => $canReview && $logbook->status === 'submitted' && empty($reviewWorkspace), 'lastFeedback' => $lastFeedback ?? null])
+        @if ($studentRevisionDetail && $hasStudentRequests)
+            @include('logbook.partials.review.summary', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
+        @endif
 
     </div>
     </div>

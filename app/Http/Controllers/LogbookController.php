@@ -742,7 +742,19 @@ class LogbookController extends Controller
             ));
         }
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken'));
+        // Permintaan terstruktur yang sudah terbit untuk pemilik entri saat
+        // status revisi. Dipakai kartu "Permintaan perbaikan" di detail agar
+        // mahasiswa membaca butir wajib sebelum membuka PDF.
+        $studentRequests = [];
+        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK
+            && $logbook->status === LogbookEntry::STATUS_REVISI
+            && $viewer->isMahasiswa()
+            && $logbook->mahasiswaTa?->isMember($viewer)) {
+            $studentRequests = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)
+                ->configFor($logbook, $viewer)['requests'] ?? [];
+        }
+
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentRequests'));
     }
 
     // ---------------------------------------------------------------- edit

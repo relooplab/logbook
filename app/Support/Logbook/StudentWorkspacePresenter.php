@@ -25,6 +25,7 @@ class StudentWorkspacePresenter
     {
         $entry = $entry->fresh() ?? $entry;
         $entry->loadMissing('mahasiswaTa', 'parentEntry');
+        $parentEntry = $entry->parentEntry;
 
         $projection = $this->rounds->projection($entry, $user);
         $mode = $entry->jenis === LogbookEntry::JENIS_REVISI || $entry->parent_entry_id
@@ -108,6 +109,12 @@ class StudentWorkspacePresenter
             'canEdit' => $canEdit,
             'isProgramOwner' => $isProgramOwner,
             'hasFile' => filled($entry->lampiran_path),
+            'parentPdf' => ($mode === 'revision' && $parentEntry && filled($parentEntry->lampiran_path))
+                ? route('logbook.pdf', ['logbook' => $parentEntry, 'v' => (int) ($parentEntry->file_version ?? 1)])
+                : null,
+            'parentFileName' => ($mode === 'revision' && $parentEntry)
+                ? ($parentEntry->lampiran_original_name ?: 'Berkas sebelumnya.pdf')
+                : null,
             'legacyRequest' => $legacyRequest,
             'display' => [
                 'fileName' => $entry->lampiran_original_name

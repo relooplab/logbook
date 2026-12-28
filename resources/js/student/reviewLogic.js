@@ -194,7 +194,11 @@ function responsePage(response) {
  * atau sama persis (setelah trim) dengan komentar awal tidak ditampilkan.
  */
 export function visibleInstruction(item) {
-  const trimmed = String(item?.instruction ?? '').trim();
+  let trimmed = String(item?.instruction ?? '').trim();
+  if (trimmed === '') return '';
+  if (/^Instruksi\s*:/i.test(trimmed)) {
+    trimmed = trimmed.replace(/^Instruksi\s*:\s*/i, '').trim();
+  }
   if (trimmed === '') return '';
   if (trimmed === String(item?.text ?? '').trim()) return '';
   return trimmed;

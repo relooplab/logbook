@@ -191,6 +191,7 @@ export default function AnnotationRoom({
   defaultPanelOpen = false,
   onPanelOpenChange,
   compare = null,
+  leftRail = null,
   download = null,
   menuItems = [],
   shortcuts = SHORTCUT_ITEMS,
@@ -749,6 +750,17 @@ export default function AnnotationRoom({
         {banners ? <div className="annotation-room__banners">{banners}</div> : null}
 
         <div className="annotation-room__main">
+          {leftRail ? (
+            <aside
+              className="annotation-room__rail"
+              aria-label="Daftar permintaan"
+              data-room-rail
+              inert={panelSheetOpen ? true : undefined}
+              aria-hidden={panelSheetOpen ? 'true' : undefined}
+            >
+              {leftRail}
+            </aside>
+          ) : null}
           <div
             className="annotation-room__stage"
             data-room-stage
