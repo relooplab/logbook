@@ -83,58 +83,55 @@ class PdfCommentResponseFlowTest extends TestCase
         return $c->fresh();
     }
 
-    public function test_mahasiswa_membalas_komentar_dosen_otomatis_addressed(): void
+    public function test_mahasiswa_membalas_komentar_dosen_ditolak_tanpa_perubahan(): void
     {
         $comment = $this->dosenComment();
 
         $this->actingAs($this->mahasiswa)
             ->postJson(route('pdf-comments.reply', $comment), ['reply' => 'Sudah saya perbaiki di halaman 2.'])
-            ->assertOk()
-            ->assertJson([
-                'ok' => true,
-                'resolution_status' => PdfComment::STATUS_ADDRESSED,
-            ]);
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Jawab lewat Kirim Perbaikan. Untuk bertanya, pakai Diskusikan entri ini.');
 
         $fresh = $comment->fresh();
-        $this->assertSame('Sudah saya perbaiki di halaman 2.', $fresh->reply);
-        $this->assertSame(PdfComment::STATUS_ADDRESSED, $fresh->resolution_status);
+        $this->assertNull($fresh->reply);
+        $this->assertSame(PdfComment::STATUS_OPEN, $fresh->resolution_status);
+        $this->assertSame(0, $comment->replies()->count());
     }
 
     public function test_dosen_penulis_komentar_dapat_notifikasi(): void
     {
         $comment = $this->dosenComment();
 
-        $this->actingAs($this->mahasiswa)
-            ->postJson(route('pdf-comments.reply', $comment), ['reply' => 'Selesai diperbaiki.'])
+        $this->actingAs($this->dosen)
+            ->postJson(route('pdf-comments.reply', $comment), ['reply' => 'Mohon lengkapi rujukannya.'])
             ->assertOk();
 
-        $this->assertSame(1, $this->dosen->fresh()->notifications()->count());
+        $this->assertSame(1, $this->mahasiswa->fresh()->notifications()->count());
     }
 
-    public function test_mahasiswa_dan_reviewer_dapat_berdiskusi_tanpa_menimpa_balasan_sebelumnya(): void
+    public function test_reviewer_dapat_membalas_berulang_tanpa_menimpa_balasan_sebelumnya(): void
     {
         $comment = $this->dosenComment();
-        $this->actingAs($this->mahasiswa)->postJson(route('pdf-comments.reply', $comment), [
-            'reply' => 'Penjelasan metode sudah saya tambahkan.',
-        ])->assertOk()->assertJsonCount(1, 'replies');
 
         $this->actingAs($this->dosen)->postJson(route('pdf-comments.reply', $comment), [
             'reply' => 'Mohon sertakan rujukannya juga.',
-        ])->assertOk()->assertJsonPath('resolution_status', PdfComment::STATUS_ADDRESSED)
-            ->assertJsonCount(2, 'replies');
+        ])->assertOk()->assertJsonCount(1, 'replies');
 
+        $this->actingAs($this->dosen)->postJson(route('pdf-comments.reply', $comment), [
+            'reply' => 'Tambahkan juga tabel perbandingan.',
+        ])->assertOk()->assertJsonCount(2, 'replies');
+
+        // Mahasiswa tetap tidak dapat menambah balasan PDF.
         $this->actingAs($this->mahasiswa)->postJson(route('pdf-comments.reply', $comment), [
             'reply' => 'Rujukan sudah saya tambahkan.',
-        ])->assertOk()->assertJsonCount(3, 'replies');
+        ])->assertForbidden();
 
         $messages = $comment->replies()->orderBy('id')->get();
-        $this->assertSame([$this->mahasiswa->id, $this->dosen->id, $this->mahasiswa->id], $messages->pluck('user_id')->all());
-        $this->assertSame(['Penjelasan metode sudah saya tambahkan.', 'Mohon sertakan rujukannya juga.', 'Rujukan sudah saya tambahkan.'], $messages->pluck('body')->all());
-        $this->assertSame('Penjelasan metode sudah saya tambahkan.', $comment->fresh()->reply);
+        $this->assertSame([$this->dosen->id, $this->dosen->id], $messages->pluck('user_id')->all());
+        $this->assertSame(['Mohon sertakan rujukannya juga.', 'Tambahkan juga tabel perbandingan.'], $messages->pluck('body')->all());
         $this->actingAs($this->dosen)->getJson(route('logbook.pdf.comments', ['logbook' => $this->entry, 'type' => PdfComment::FILE_TYPE_CATATAN]))
-            ->assertOk()->assertJsonPath('0.replies.1.body', 'Mohon sertakan rujukannya juga.')
-            ->assertJsonPath('0.replies.2.user_id', $this->mahasiswa->id);
-        $this->assertSame(PdfComment::STATUS_ADDRESSED, $comment->fresh()->resolution_status);
+            ->assertOk()->assertJsonPath('0.replies.1.body', 'Tambahkan juga tabel perbandingan.')
+            ->assertJsonPath('0.replies.1.user_id', $this->dosen->id);
     }
 
     public function test_balasan_legacy_tetap_ditampilkan_dan_balasan_baru_tidak_menggantinya(): void
@@ -170,7 +167,7 @@ class PdfCommentResponseFlowTest extends TestCase
         $longReply = trim(str_repeat('Penjelasan dan rujukan sudah dilengkapi. ', 35));
         $comment->update(['comment' => $longComment]);
 
-        $this->actingAs($this->mahasiswa)->postJson(route('pdf-comments.reply', $comment), ['reply' => $longReply])
+        $this->actingAs($this->dosen)->postJson(route('pdf-comments.reply', $comment), ['reply' => $longReply])
             ->assertOk()->assertJsonPath('replies.0.body', $longReply);
         $this->getJson(route('logbook.pdf.comments', ['logbook' => $this->entry, 'type' => PdfComment::FILE_TYPE_CATATAN]))
             ->assertOk()->assertJsonPath('0.payload.body.0.value', $longComment)

@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
+use App\Models\User;
+use App\Services\Logbook\PdfCommentPublicationService;
 use Carbon\Carbon;
 
 /**
@@ -78,8 +80,10 @@ class MahasiswaDashboardService
         return $streak;
     }
 
-    public function buildTimeline(?MahasiswaTa $ta, $entries): array
+    public function buildTimeline(?MahasiswaTa $ta, $entries, ?User $viewer = null): array
     {
+        $publication = app(PdfCommentPublicationService::class);
+        $canSeeAll = $publication->canSeeUnpublished($viewer);
         $items = [];
         $recentEntries = $entries->take(8);
 
@@ -119,7 +123,9 @@ class MahasiswaDashboardService
                 'url' => route('logbook.show', $e),
             ];
             // Tambah sub-item untuk komentar PDF pada entry tersebut.
-            $commentCount = $e->comments->count();
+            $commentCount = $e->comments
+                ->filter(fn ($comment) => $canSeeAll || $comment->getAttribute('published_at') !== null)
+                ->count();
             if ($commentCount > 0) {
                 $items[] = [
                     'date' => $e->created_at->translatedFormat('d M'),

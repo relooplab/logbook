@@ -8,6 +8,7 @@ use App\Models\PdfComment;
 use App\Models\User;
 use App\Policies\LogbookEntryPolicy;
 use App\Services\Logbook\LogbookEvidenceService;
+use App\Services\Logbook\PdfCommentPublicationService;
 
 /**
  * Aturan presentasi kartu Jawaban (partial review/notes):
@@ -29,11 +30,15 @@ class ReviewNotesPresenter
      * (komentar dosen, status, balasan, sumber, poin/permintaan) tetap tampil
      * walau mendapat anotasi_comment_id lewat "Tandai untuk baris ini".
      */
-    public function isStudentAnswerRow(array $row): bool
+    public function isStudentAnswerRow(array $row, ?User $viewer = null): bool
     {
         if (empty($row['anotasi_comment_id']) || (int) $row['anotasi_comment_id'] <= 0) {
             return false;
         }
+        if (func_num_args() < 2) {
+            $viewer = auth()->user();
+        }
+        $row = app(PdfCommentPublicationService::class)->sanitizeRow($row, $viewer);
         if (trim((string) ($row['komentar_dosen'] ?? '')) !== '') {
             return false;
         }
@@ -70,7 +75,34 @@ class ReviewNotesPresenter
      */
     public function reviewComments(LogbookEntry $logbook, array $rows, ?User $viewer = null): array
     {
-        $viewer ??= auth()->user();
+        if (func_num_args() < 3) {
+            $viewer = auth()->user();
+        }
+        $publication = app(PdfCommentPublicationService::class);
+        $rows = $publication->rowsForViewer($rows, $viewer);
+        $hiddenSourceIds = [];
+        if (! $publication->canSeeUnpublished($viewer)) {
+            $sourceIds = [];
+            foreach ($rows as $row) {
+                $sourceId = is_array($row) ? (int) ($row['komentar_comment_id'] ?? 0) : 0;
+                if ($sourceId > 0) {
+                    $sourceIds[$sourceId] = true;
+                }
+            }
+            if ($sourceIds !== []) {
+                $published = PdfComment::whereIn('id', array_keys($sourceIds))
+                    ->whereNotNull('published_at')
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                foreach (array_keys($sourceIds) as $sourceId) {
+                    if (! in_array((int) $sourceId, $published, true)) {
+                        $hiddenSourceIds[(int) $sourceId] = true;
+                    }
+                }
+            }
+        }
+
         $programId = (int) $logbook->mahasiswa_ta_id;
         $result = [];
         $pending = [];
@@ -83,6 +115,10 @@ class ReviewNotesPresenter
                 continue;
             }
             $legacy = (string) ($row['komentar_dosen'] ?? '');
+            $sourceId = (int) ($row['komentar_comment_id'] ?? 0);
+            if ($sourceId > 0 && isset($hiddenSourceIds[$sourceId])) {
+                $legacy = '';
+            }
             if (trim($legacy) !== '') {
                 $result[$key] = $legacy;
                 continue;
@@ -204,8 +240,12 @@ class ReviewNotesPresenter
      * @param  array<int|string,mixed>  $rows
      * @return array<int|string,array{text:string,published_at:mixed}>
      */
-    public function latestInstructions(LogbookEntry $logbook, array $rows): array
+    public function latestInstructions(LogbookEntry $logbook, array $rows, ?User $viewer = null): array
     {
+        if (func_num_args() < 3) {
+            $viewer = auth()->user();
+        }
+        $rows = app(PdfCommentPublicationService::class)->rowsForViewer($rows, $viewer);
         $programId = (int) $logbook->mahasiswa_ta_id;
         $entryId = (int) $logbook->id;
         $rowPoints = [];
@@ -241,6 +281,8 @@ class ReviewNotesPresenter
         $requests = LogbookReviewRequest::where('logbook_entry_id', $entryId)
             ->where('mahasiswa_ta_id', $programId)
             ->whereIn('point_id', array_values(array_unique($rowPoints)))
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now())
             ->orderByDesc('id')
             ->get();
         $latestByPoint = [];
@@ -284,15 +326,22 @@ class ReviewNotesPresenter
      * (komentar_comment_id) yang sah menurut aturan server; tanpa fallback
      * anotasi mahasiswa atau kecocokan teks.
      */
-    public function sourceComment(LogbookEntry $logbook, array $row): ?PdfComment
+    public function sourceComment(LogbookEntry $logbook, array $row, ?User $viewer = null): ?PdfComment
     {
         $commentId = ! empty($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : 0;
         if ($commentId <= 0) {
             return null;
         }
 
+        if (func_num_args() < 3) {
+            $viewer = auth()->user();
+        }
+        $publication = app(PdfCommentPublicationService::class);
         $found = PdfComment::with('user')->find($commentId);
         if (! $found || ! $found->user?->isDosen()) {
+            return null;
+        }
+        if (! $publication->canSeeComment($found, $viewer)) {
             return null;
         }
 
@@ -306,6 +355,9 @@ class ReviewNotesPresenter
 
         if ($request && $request->source_comment_id) {
             if ((int) $request->source_comment_id !== $commentId) {
+                return null;
+            }
+            if (! $publication->canSeeUnpublished($viewer) && $request->published_at === null) {
                 return null;
             }
             $sourceEntryId = $request->source_entry_id ? (int) $request->source_entry_id : (int) $request->logbook_entry_id;
@@ -324,6 +376,6 @@ class ReviewNotesPresenter
             return $found;
         }
 
-        return $this->evidence->isSourceCommentValid($found, $logbook) ? $found : null;
+        return $this->evidence->isSourceCommentValid($found, $logbook, ! $publication->canSeeUnpublished($viewer)) ? $found : null;
     }
 }

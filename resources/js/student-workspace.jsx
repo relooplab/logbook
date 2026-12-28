@@ -856,7 +856,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
     [canEdit, userId, isProgramOwner],
   );
-  const canReplyNotes = canEdit && isProgramOwner;
   const unrespondedCount = useMemo(
     () => sidebarAnnotations.filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply && !(a.replies?.length)).length,
     [sidebarAnnotations],
@@ -2183,8 +2182,8 @@ function StudentWorkspaceApp({ initialConfig }) {
           annotations={sidebarAnnotations}
           scrolledId={activeId}
           canReview={false}
-          canReply={canReplyNotes}
-          canDiscuss={canReplyNotes}
+          canReply={false}
+          canDiscuss={false}
           currentUserId={userId}
           unrespondedCount={unrespondedCount}
           onOpen={(a) => { if (a?.id !== null && a?.id !== undefined) goToAnnotation(a.id); }}

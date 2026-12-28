@@ -4,10 +4,18 @@
     // $useFeedbackButtons (bool), $lastFeedback (?string) opsional.
     $useFeedbackButtons = $useFeedbackButtons ?? false;
     $lastFeedback = $lastFeedback ?? null;
-    $chain = $logbook->visibleAncestorChain(auth()->user());
+    $contextViewer = auth()->user();
+    $visibleCommentsFor = fn ($collection) => collect($collection ?? [])->filter(
+        fn ($comment) => $comment->isVisibleTo($contextViewer)
+    )->values();
+    $chain = $logbook->visibleAncestorChain($contextViewer);
     $directParent = $chain[0] ?? null;
     $olderAncestors = array_slice($chain, 1);
-    $directComments = $directParent?->comments ?? collect();
+    $directComments = $visibleCommentsFor($directParent?->comments ?? collect());
+    $olderAncestors = array_map(function ($ancestor) use ($visibleCommentsFor) {
+        $ancestor->setRelation('comments', $visibleCommentsFor($ancestor->comments ?? collect()));
+        return $ancestor;
+    }, $olderAncestors);
     // Label sadar-aktor: tiap anotasi menyebut penulisnya (dosen/mahasiswa).
     $resolutionLabels = ['open' => 'Baru', 'addressed' => 'Dibalas', 'resolved' => 'Ditinjau'];
     $commentAuthor = fn ($c) => $c->user ? ($c->user->name.($c->user->isDosen() ? ' · dosen' : ' · mahasiswa')) : '—';

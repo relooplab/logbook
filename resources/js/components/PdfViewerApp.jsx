@@ -11,10 +11,16 @@ import {
 import SelectionTip from './pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './pdf/LockedAreaHighlight.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
+import AnnotationConversation from './pdf/AnnotationConversation.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
+import {
+  initialViewerPanelTab,
+  normalizeRepairRequests,
+  repairRequestScrollPlan,
+} from './pdf/readOnlyModel.js';
 import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortcutsFor } from './pdf/shellModel.js';
 import { useMarkerPins } from './pdf/useMarkerPins.js';
 import useNoteDrafts from './pdf/useNoteDrafts.js';
@@ -56,6 +62,8 @@ import {
 const DATA = window.PDF_VIEWER_DATA || {};
 const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
 const canCompare = !!parentPdfUrl;
+const readOnly = DATA.readOnly === true;
+const repairRequests = normalizeRepairRequests(DATA.repairRequests);
 
 const parseIdFromHash = () => {
   const m = (document.location.hash || '').match(/^#highlight-(.+)$/);
@@ -75,6 +83,42 @@ function pageTopScroll(viewer, page) {
     return null;
   }
 }
+
+// Gulir viewer ke halaman + lokasi (y1) target permintaan. false bila viewer belum siap.
+function scrollViewerToTarget(utils, target) {
+  if (!utils || !target || target.page == null) return false;
+  const viewer = utils.getViewer?.();
+  if (!viewer || !viewer.pagesCount || !viewer.container) return false;
+  const top = pageTopScroll(viewer, target.page);
+  if (top !== null) {
+    let offset = 0;
+    if (target.location) {
+      try {
+        const div = viewer.getPageView?.(target.page - 1)?.div;
+        const height = div?.getBoundingClientRect?.().height || 0;
+        if (height > 0) {
+          offset = Math.max(0, Math.min(1, target.location.y1)) * height;
+        }
+      } catch (e) { /* abaikan */ }
+    }
+    const container = viewer.container;
+    const max = Math.max(0, container.scrollHeight - container.clientHeight);
+    const dest = Math.max(0, Math.min(max, top + offset - 48));
+    try {
+      if (typeof container.scrollTo === 'function') container.scrollTo({ top: dest, behavior: 'smooth' });
+      else container.scrollTop = dest;
+    } catch (e) {
+      container.scrollTop = dest;
+    }
+    return true;
+  }
+  try {
+    utils.goToPage?.(target.page);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 const resetHash = () => {
   if (document.location.hash) document.location.hash = '';
 };
@@ -82,14 +126,89 @@ const resetHash = () => {
 // ---------------------------------------------------------------------------
 // Container render tiap highlight. Toolbar aksi kampus menempel lewat slot
 // extraButtons/extraPanel bawaan lib (pola example-app).
-// Mode readOnly (panel berkas sebelumnya): sorotan polos tanpa toolbar,
-// klik (bukan saat memblok teks) menggulir ke anotasi tersebut.
+// Mode readOnly (panel berkas sebelumnya & viewer mahasiswa baca saja):
+// sorotan polos tanpa toolbar aksi; klik (bukan saat memblok teks) membuka
+// panel baca komentar + riwayat balasan dan/atau menggulir ke anotasi.
 // ---------------------------------------------------------------------------
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, onOpenOld, markers = {} }) {
+function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin, onOpenOld }) {
+  const [open, setOpen] = useState(false);
+  const tip = meta?.comment || highlight.content?.text || '';
+  const activate = () => {
+    try {
+      if (window.getSelection && !window.getSelection().isCollapsed) return;
+    } catch (e) { /* abaikan */ }
+    if (onOpenOld) onOpenOld(highlight);
+    if (meta) setOpen((v) => !v);
+  };
+  const panel = open && meta ? (
+    <div
+      className="min-w-64 max-w-[85vw] max-h-[min(70vh,36rem)] overflow-y-auto rounded-md border border-border bg-bg-surface p-3 text-left shadow-lg"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-text-primary">
+          {meta.user || (meta.isDosen ? 'Dosen' : 'Mahasiswa')} · Hal. {meta.page}
+        </span>
+      </div>
+      <p className="text-sm mb-2 break-words [overflow-wrap:anywhere] whitespace-pre-wrap">
+        {meta.comment || highlight.content?.text || ''}
+      </p>
+      <AnnotationConversation annotation={meta} />
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-md bg-bg-panel px-2.5 py-1 text-xs"
+        >
+          Tutup
+        </button>
+      </div>
+    </div>
+  ) : null;
+  const extraButtons = pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : undefined;
+  if (highlight.type === 'text') {
+    return (
+      <div onClick={activate} title={tip}>
+        <TextHighlight
+          highlight={highlight}
+          isScrolledTo={isScrolledTo}
+          highlightColor={color}
+          extraButtons={extraButtons}
+          extraPanel={panel}
+        />
+      </div>
+    );
+  }
+  return (
+    <div onClick={activate} title={tip}>
+      <LockedAreaHighlight
+        highlight={highlight}
+        isScrolledTo={isScrolledTo}
+        highlightColor={color}
+        extraButtons={extraButtons}
+        extraPanel={panel}
+      />
+    </div>
+  );
+}
+
+function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, readPanel = false, onOpenOld, markers = {} }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
   const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
   const color = statusColor(meta?.resolutionStatus);
+  if (readOnly && readPanel) {
+    return (
+      <ReadOnlyHighlightContainer
+        highlight={highlight}
+        meta={meta}
+        isScrolledTo={isScrolledTo}
+        color={color}
+        pin={pin}
+        onOpenOld={onOpenOld}
+      />
+    );
+  }
   if (readOnly) {
     const tip = meta?.comment || highlight.content?.text || '';
     const open = () => {
@@ -188,6 +307,7 @@ function HighlighterView({
   isMobile,
   utilsRef,
   readOnly,
+  readPanel = false,
   onOpenHighlight,
   markers = {},
 }) {
@@ -262,10 +382,89 @@ function HighlighterView({
             onSkipNext={actions.skipNext}
             hasNext={hasNext}
             readOnly={readOnly}
+            readPanel={readPanel}
             onOpenOld={onOpenHighlight}
             markers={markers}
           />
         </PdfHighlighter>
+      </div>
+    </div>
+  );
+}
+
+function authorInitials(name) {
+  const parts = String(name || 'Dosen').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'D';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function RepairRequestsPanel({ items, onOpen, resolveAction }) {
+  return (
+    <div className="annotation-sidebar" data-repair-requests>
+      <div className="annotation-sidebar__list">
+        <div className="annotation-sidebar__cards">
+          {items.map((item, index) => {
+            const action = resolveAction ? resolveAction(item) : { mode: 'none', message: null };
+            const clickable = action.mode === 'main' || action.mode === 'compare';
+            const locationHint = action.mode === 'unavailable'
+              ? action.message
+              : clickable
+                ? `Klik untuk melihat lokasi di ${action.mode === 'compare' ? 'berkas sebelumnya' : 'PDF'}.`
+                : null;
+            const content = (
+              <>
+                <div className="annotation-card__head">
+                  <span className="annotation-avatar annotation-avatar--d" aria-hidden="true">
+                    {authorInitials(item.author_name)}
+                  </span>
+                  <span className="annotation-card__author">{item.author_name || 'Dosen'}</span>
+                  <span className="annotation-card__meta">
+                    {item.page_number != null ? `· Hal. ${item.page_number}` : '· Permintaan umum'}
+                  </span>
+                </div>
+                <div className="annotation-card__body">
+                  <p className="annotation-card__text">
+                    {String(item.text || '').trim() || 'Permintaan tanpa teks.'}
+                  </p>
+                  {item.instruction ? (
+                    <p className="annotation-card__hint">Instruksi: {item.instruction}</p>
+                  ) : null}
+                  {item.student_note ? (
+                    <p className="annotation-card__quote">Catatan mahasiswa: {item.student_note}</p>
+                  ) : null}
+                  {locationHint ? (
+                    <p className="annotation-card__hint">{locationHint}</p>
+                  ) : null}
+                </div>
+              </>
+            );
+            if (!clickable) {
+              return (
+                <div
+                  key={item.id ?? `request-${index}`}
+                  className="annotation-card"
+                  data-repair-request={item.id ?? index}
+                  style={{ cursor: 'default' }}
+                >
+                  {content}
+                </div>
+              );
+            }
+            return (
+              <button
+                key={item.id ?? `request-${index}`}
+                type="button"
+                onClick={() => onOpen(item)}
+                className="annotation-card annotation-card--button"
+                data-repair-request={item.id ?? index}
+                aria-label={`Lihat permintaan ${item.author_name || 'Dosen'} di halaman ${item.page_number ?? ''}`}
+              >
+                {content}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -398,6 +597,7 @@ function PdfViewerApp() {
   const utilsRef = useRef(null);
   const positionsRef = useRef({ draft: null, catatan: null });
   const pendingRestoreRef = useRef(null);
+  const pendingRequestScrollRef = useRef(null);
   const showCompare = compareOpen && canCompare && !isMobile;
   // Mode dua halaman (desktop saja, saling lepas dengan mode banding).
   const { spreadOn, setSpreadOn } = useSpreadMode({
@@ -421,10 +621,16 @@ function PdfViewerApp() {
     setZoomInput(typeof next === 'number' ? `${Math.round(next * 100)}%` : 'Pas');
   }
 
-  function switchFile(type) {
+  function switchFile(type, requestTarget = null) {
     if (type === activeType) return;
     positionsRef.current[activeType] = capturePdfPosition(utilsRef.current?.getViewer()) || positionsRef.current[activeType];
-    pendingRestoreRef.current = positionsRef.current[type] ? { type, position: positionsRef.current[type] } : null;
+    if (requestTarget) {
+      pendingRestoreRef.current = null;
+      pendingRequestScrollRef.current = { type, target: requestTarget };
+    } else {
+      pendingRequestScrollRef.current = null;
+      pendingRestoreRef.current = positionsRef.current[type] ? { type, position: positionsRef.current[type] } : null;
+    }
     setActiveType(type);
   }
 
@@ -437,6 +643,20 @@ function PdfViewerApp() {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (pendingRestoreRef.current !== pending) return;
       if (restorePdfPosition(viewer, pending.position)) pendingRestoreRef.current = null;
+    }));
+  }, [activeType]);
+
+  const flushPendingRequestScroll = useCallback(() => {
+    const pending = pendingRequestScrollRef.current;
+    if (!pending || pending.type !== activeType) return;
+    const viewer = utilsRef.current?.getViewer();
+    if (!viewer || !viewer.pagesCount) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (pendingRequestScrollRef.current !== pending) return;
+      if (activeTypeRef.current !== pending.type) return;
+      if (scrollViewerToTarget(utilsRef.current, pending.target)) {
+        pendingRequestScrollRef.current = null;
+      }
     }));
   }, [activeType]);
 
@@ -473,6 +693,7 @@ function PdfViewerApp() {
   }, [sidebarOpen]);
 
   useEffect(() => {
+    if (readOnly) return undefined;
     const onModeShortcut = (event) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
@@ -487,7 +708,7 @@ function PdfViewerApp() {
     };
     document.addEventListener('keydown', onModeShortcut);
     return () => document.removeEventListener('keydown', onModeShortcut);
-  }, [hasSelectableText]);
+  }, [hasSelectableText, readOnly]);
 
   // (Mode dua halaman dimatikan — satu halaman penuh agar fokus & stabil di mobile.)
 
@@ -514,7 +735,10 @@ function PdfViewerApp() {
     const bus = utils?.getEventBus();
     if (!bus) return;
     setSearchReady(true);
-    const restoreFirstPage = () => restorePending(1);
+    const restoreFirstPage = () => {
+      restorePending(1);
+      flushPendingRequestScroll();
+    };
     bus.on('pagesinit', restoreFirstPage);
     if (utils.getViewer()?.pagesCount) restoreFirstPage();
     const onCount = (e) => {
@@ -535,7 +759,7 @@ function PdfViewerApp() {
       bus.off('pagesinit', restoreFirstPage);
       utils.clearSearch();
     };
-  }, [restorePending]);
+  }, [restorePending, flushPendingRequestScroll]);
 
   // ---------------------------------------------------------------- muat anotasi
   const reloadComments = useCallback(async (type) => {
@@ -774,8 +998,8 @@ function PdfViewerApp() {
 
   // PDF pindaian tak punya teks yang bisa diblok -> paksa mode Area; selain itu tetap mode Teks.
   useEffect(() => {
-    if (hasSelectableText === false) setAreaMode(true);
-  }, [hasSelectableText]);
+    if (!readOnly && hasSelectableText === false) setAreaMode(true);
+  }, [hasSelectableText, readOnly]);
 
   const handleTextDetect = useCallback((v) => setHasSelectableText(v), []);
 
@@ -804,6 +1028,7 @@ function PdfViewerApp() {
 
   const openAnnotation = useCallback((a) => {
     pendingRestoreRef.current = null;
+    pendingRequestScrollRef.current = null;
     const next = `#highlight-${a.id}`;
     if (document.location.hash === next) {
       setScrolledId(String(a.id));
@@ -814,12 +1039,37 @@ function PdfViewerApp() {
     if (isMobile) setSidebarOpen(false);
   }, [scrollToAnnotation, isMobile]);
 
+  const requestScrollPlan = useCallback((item) => repairRequestScrollPlan(item, {
+    entryId,
+    parentEntryId,
+    compareOpen,
+    activeType,
+    hasMainFile: !!draftUrl,
+  }), [entryId, parentEntryId, compareOpen, activeType]);
+
+  const scrollToRepairRequest = useCallback((item) => {
+    const plan = requestScrollPlan(item);
+    if (plan.mode === 'compare') {
+      scrollViewerToTarget(parentUtilsRef.current, plan.target);
+      return;
+    }
+    if (plan.mode !== 'main') return;
+    if (isMobile) setSidebarOpen(false);
+    if (plan.switchToMain) {
+      switchFile('draft', plan.target);
+      return;
+    }
+    if (!scrollViewerToTarget(utilsRef.current, plan.target)) {
+      pendingRequestScrollRef.current = { type: 'draft', target: plan.target };
+    }
+  }, [requestScrollPlan, isMobile]);
+
   // ---------------------------------------------------------------- antrean tanggapan
-  const unrespondedDosen = useMemo(() => (canReply
+  const unrespondedDosen = useMemo(() => (canReply && !readOnly
     ? annotations
         .filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply)
         .sort((x, y) => (x.page - y.page) || (y.y1 - x.y1) || (x.x1 - x.x1))
-    : []), [annotations, canReply]);
+    : []), [annotations, canReply, readOnly]);
 
   function nextUnresponded(excludeId) {
     return annotations
@@ -829,6 +1079,7 @@ function PdfViewerApp() {
 
   // ---------------------------------------------------------------- simpan (dari SelectionTip)
   async function saveAnnotation(selection, commentText) {
+    if (readOnly) return false;
     if (!selection || !selection.position) return false;
     const comment = (commentText || '').trim() || 'Tandai area';
     const corrected = correctAreaSelection(selection, utilsRef.current?.getViewer());
@@ -861,6 +1112,7 @@ function PdfViewerApp() {
 
   // ---------------------------------------------------------------- reply / resolve / hapus
   async function saveReply(id, reply) {
+    if (readOnly) return false;
     if (!replyUrl || !String(reply || '').trim()) return false;
     return enqueueMutation(async () => {
       try {
@@ -897,6 +1149,7 @@ function PdfViewerApp() {
   }
 
   async function toggleResolve(id) {
+    if (readOnly) return false;
     return enqueueMutation(async () => {
       try {
         const res = await fetch(resolveUrl.replace('{id}', id), {
@@ -923,6 +1176,7 @@ function PdfViewerApp() {
   }
 
   async function removeAnnotation(id) {
+    if (readOnly) return false;
     return enqueueMutation(async () => {
       try {
         const res = await fetch(deleteUrl.replace('{id}', id), {
@@ -952,6 +1206,7 @@ function PdfViewerApp() {
   }
 
   async function saveEdit(id, comment) {
+    if (readOnly) return false;
     const text = String(comment || '').trim();
     if (!updateUrl || !text) return false;
     return enqueueMutation(async () => {
@@ -994,6 +1249,7 @@ function PdfViewerApp() {
   }
 
   async function pullToTable() {
+    if (readOnly) return;
     if (!pullAnnotationsUrl || pulling) return;
     setPulling(true);
     setPullMessage(null);
@@ -1134,6 +1390,9 @@ function PdfViewerApp() {
                 onLeftOpenChange={setLeftOpen}
                 isMobile={isMobile}
                 utilsRef={utilsRef}
+                readOnly={readOnly}
+                readPanel={readOnly}
+                onOpenHighlight={openAnnotation}
                 markers={markers}
               />
             )}
@@ -1168,6 +1427,7 @@ function PdfViewerApp() {
           {(parentDoc) => (
             <HighlighterView
               readOnly
+              readPanel={false}
               pdfDocument={parentDoc}
               highlights={compareAnn ? parentHighlights : []}
               annotationsById={parentById}
@@ -1196,10 +1456,17 @@ function PdfViewerApp() {
   ) : null;
 
   const role = canReview ? 'dosen' : 'mahasiswa';
-  const finishLabel = fromCreateRevisi ? (returnLabel || 'Kembali') : (role === 'dosen' ? null : 'Selesai menandai');
+  const viewerRequests = role === 'mahasiswa' ? repairRequests : [];
+  const finishLabel = readOnly
+    ? null
+    : (fromCreateRevisi ? (returnLabel || 'Kembali') : (role === 'dosen' ? null : 'Selesai menandai'));
   const primarySpec = resolvePrimaryAction({ role, finishLabel });
   const backLabel = role === 'dosen' ? 'Kembali ke peninjauan' : (fromCreateRevisi ? 'Kembali' : 'Kembali ke logbook');
   const goBack = () => {
+    if (readOnly) {
+      if (returnUrl) window.location.href = returnUrl;
+      return;
+    }
     if (fromCreateRevisi) goBackFromWizard();
     else if (returnUrl) window.location.href = returnUrl;
   };
@@ -1209,7 +1476,11 @@ function PdfViewerApp() {
     onClick: goBack,
   } : null;
 
-  const tabs = shellTabs(role, { catatanCount: annotations.length, secondCount: 0 }).map((tab) => ({
+  const defaultPanelTab = initialViewerPanelTab({ requests: viewerRequests, role });
+  const tabs = shellTabs(role, {
+    catatanCount: annotations.length,
+    secondCount: viewerRequests.length,
+  }).map((tab) => ({
     ...tab,
     content: tab.id === 'catatan' ? (
       <AnnotationSidebar
@@ -1226,12 +1497,25 @@ function PdfViewerApp() {
         onDelete={removeAnnotation}
         onEdit={saveEdit}
         noteDrafts={noteDrafts}
+        readOnly={readOnly}
+      />
+    ) : canReview ? (
+      <div className="annotation-empty">
+        <div className="annotation-empty__icon"><FileText className="h-5 w-5" aria-hidden="true" /></div>
+        <b>Poin peninjauan</b>
+        <p>Buka Ruang Kerja Peninjauan untuk menilai poin per poin.</p>
+      </div>
+    ) : viewerRequests.length > 0 ? (
+      <RepairRequestsPanel
+        items={viewerRequests}
+        onOpen={scrollToRepairRequest}
+        resolveAction={requestScrollPlan}
       />
     ) : (
       <div className="annotation-empty">
         <div className="annotation-empty__icon"><FileText className="h-5 w-5" aria-hidden="true" /></div>
-        <b>{canReview ? 'Poin peninjauan' : 'Permintaan perbaikan'}</b>
-        <p>{canReview ? 'Buka Ruang Kerja Peninjauan untuk menilai poin per poin.' : 'Tidak ada permintaan perbaikan pada dokumen ini.'}</p>
+        <b>Permintaan perbaikan</b>
+        <p>Tidak ada permintaan perbaikan pada dokumen ini.</p>
       </div>
     ),
   }));
@@ -1259,7 +1543,7 @@ function PdfViewerApp() {
     spreadDisabled: showCompare,
     spreadDisabledTitle: 'Matikan mode banding dulu untuk memakai dua halaman',
   }));
-  if (canPullAnnotations) {
+  if (canPullAnnotations && !readOnly) {
     menuItems.push({
       key: 'pull', label: pulling ? 'Menyalin…' : ('Salin ke Jawaban' + (pullCount > 0 ? ' (' + pullCount + ')' : '')),
       tool: 'pull-annotations', onClick: pullToTable, disabled: pulling,
@@ -1310,7 +1594,7 @@ function PdfViewerApp() {
 
   const banners = (
     <>
-      {canReply && allResponded && (
+      {!readOnly && canReply && allResponded && (
         <div className="annotation-banner annotation-banner--success">
           <p className="text-sm">
             <span className="font-semibold">Semua komentar dosen telah Anda tanggapi. </span>
@@ -1331,7 +1615,7 @@ function PdfViewerApp() {
           )}
         </div>
       )}
-      {hasSelectableText === false && !error && (
+      {!readOnly && hasSelectableText === false && !error && (
         <div className="annotation-banner annotation-banner--pending" role="status">
           <span className="font-semibold">PDF ini tampaknya hasil pindaian (gambar)</span>
           <span className="text-text-secondary"> — teks tidak dapat diblok. Mode Area sudah diaktifkan otomatis; seret kotak pada halaman untuk menandai.</span>
@@ -1353,7 +1637,7 @@ function PdfViewerApp() {
       panelTitle="Catatan"
       panelCount={annotations.length}
       panelTabs={tabs}
-      defaultPanelTab="catatan"
+      defaultPanelTab={defaultPanelTab}
       panelFlush
       panelOpen={sidebarOpen}
       onPanelOpenChange={setSidebarOpen}
@@ -1365,7 +1649,7 @@ function PdfViewerApp() {
       } : null}
       download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
       menuItems={menuItems}
-      shortcuts={shortcutsFor('viewer')}
+      shortcuts={shortcutsFor('viewer', { readOnly })}
       toolbar={(
         <PdfTools
           getUtils={() => utilsRef.current}
@@ -1376,9 +1660,10 @@ function PdfViewerApp() {
           numPages={numPages}
           scale={scale}
           onScaleChange={(value) => setScale(value)}
-          areaMode={areaMode}
-          onAreaModeChange={setAreaMode}
-          canEdit
+          areaMode={readOnly ? false : areaMode}
+          onAreaModeChange={readOnly ? undefined : setAreaMode}
+          canEdit={!readOnly}
+          showMarkingTools={!readOnly}
           hasSelectableText={hasSelectableText !== false}
           searchDisabled={!!error}
           compact

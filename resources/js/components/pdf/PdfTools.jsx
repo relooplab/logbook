@@ -31,6 +31,7 @@ export default function PdfTools({
   areaMode = false,
   onAreaModeChange,
   canEdit = true,
+  showMarkingTools = true,
   hasSelectableText = true,
   searchDisabled = false,
   leading = null,
@@ -188,7 +189,7 @@ export default function PdfTools({
 
   // Pintasan T / A (tidak aktif saat mengetik).
   useEffect(() => {
-    if (!canEdit) return undefined;
+    if (!canEdit || !showMarkingTools) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       if (isTypingTarget(event.target)) return;
@@ -204,7 +205,7 @@ export default function PdfTools({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [canEdit, hasSelectableText, onAreaModeChange]);
+  }, [canEdit, showMarkingTools, hasSelectableText, onAreaModeChange]);
 
   const goTo = useCallback((value) => {
     const u = utils();
@@ -437,42 +438,46 @@ export default function PdfTools({
         </button>
       </div>
 
-      <span className="annotation-room__sep" aria-hidden="true" />
+      {showMarkingTools && (
+        <>
+          <span className="annotation-room__sep" aria-hidden="true" />
 
-      <div className="pdf-tools__group pdf-tools__seg" role="radiogroup" aria-label="Mode anotasi">
-        <button
-          type="button"
-          role="radio"
-          className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${!areaMode ? 'annotation-room__btn--on' : ''}`}
-          data-tool="mode-text"
-          onClick={() => onAreaModeChange?.(false)}
-          disabled={!canEdit || hasSelectableText === false}
-          aria-pressed={!areaMode}
-          aria-checked={!areaMode}
-          aria-keyshortcuts="t"
-          aria-label="Teks"
-          title={iconOnlyCompare ? undefined : "Tandai teks · blok tulisan (T)"}
-        >
-          <Type className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Teks</span>
-          {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Teks</span> : null}
-        </button>
-        <button
-          type="button"
-          role="radio"
-          className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${areaMode ? 'annotation-room__btn--on' : ''}`}
-          data-tool="mode-area"
-          onClick={() => onAreaModeChange?.(true)}
-          disabled={!canEdit}
-          aria-pressed={areaMode}
-          aria-checked={areaMode}
-          aria-keyshortcuts="a"
-          aria-label="Area"
-          title={iconOnlyCompare ? undefined : "Tandai area · seret kotak (A)"}
-        >
-          <Square className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Area</span>
-          {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Area</span> : null}
-        </button>
-      </div>
+          <div className="pdf-tools__group pdf-tools__seg" role="radiogroup" aria-label="Mode anotasi">
+            <button
+              type="button"
+              role="radio"
+              className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${!areaMode ? 'annotation-room__btn--on' : ''}`}
+              data-tool="mode-text"
+              onClick={() => onAreaModeChange?.(false)}
+              disabled={!canEdit || hasSelectableText === false}
+              aria-pressed={!areaMode}
+              aria-checked={!areaMode}
+              aria-keyshortcuts="t"
+              aria-label="Teks"
+              title={iconOnlyCompare ? undefined : "Tandai teks · blok tulisan (T)"}
+            >
+              <Type className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Teks</span>
+              {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Teks</span> : null}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              className={`annotation-room__btn pdf-tools__mode-btn${iconOnlyCompare ? ' pdf-tools__mode-btn--icon annotation-room__tip-host' : ''} ${areaMode ? 'annotation-room__btn--on' : ''}`}
+              data-tool="mode-area"
+              onClick={() => onAreaModeChange?.(true)}
+              disabled={!canEdit}
+              aria-pressed={areaMode}
+              aria-checked={areaMode}
+              aria-keyshortcuts="a"
+              aria-label="Area"
+              title={iconOnlyCompare ? undefined : "Tandai area · seret kotak (A)"}
+            >
+              <Square className="h-4 w-4" aria-hidden="true" /><span className="pdf-tools__btn-label">Area</span>
+              {iconOnlyCompare ? <span className="annotation-room__tip" data-room-tip>Area</span> : null}
+            </button>
+          </div>
+        </>
+      )}
 
       {!searchDisabled && (
         <div className="pdf-tools__search" role="search">

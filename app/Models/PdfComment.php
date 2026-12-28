@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Services\Logbook\PdfCommentPublicationService;
 
 class PdfComment extends Model
 {
@@ -37,6 +38,7 @@ class PdfComment extends Model
         'file_version',
         'operation_id',
         'operation_hash',
+        'published_at',
     ];
 
     protected function casts(): array
@@ -49,7 +51,41 @@ class PdfComment extends Model
             'is_resolved' => 'boolean',
             'payload' => 'array',
             'file_version' => 'integer',
+            'published_at' => 'datetime',
         ];
+    }
+
+
+    protected static function booted(): void
+    {
+        static::creating(function (PdfComment $comment) {
+            // Nilai eksplisit dari pemanggil/tes (termasuk null) selalu dihormati.
+            if (array_key_exists('published_at', $comment->getAttributes())) {
+                return;
+            }
+            $comment->published_at = app(PdfCommentPublicationService::class)->publishedAtForNewComment(
+                $comment->user_id ? (int) $comment->user_id : null,
+                $comment->logbook_entry_id ? (int) $comment->logbook_entry_id : null
+            );
+        });
+    }
+
+    public function scopeVisibleTo($query, User $viewer)
+    {
+        if ($viewer->isDosen() || $viewer->isAdmin()) {
+            return $query;
+        }
+
+        return $query->whereNotNull('published_at');
+    }
+
+    public function isVisibleTo(User $viewer): bool
+    {
+        if ($viewer->isDosen() || $viewer->isAdmin()) {
+            return true;
+        }
+
+        return $this->published_at !== null;
     }
 
     public function isOpen(): bool
@@ -115,15 +151,23 @@ class PdfComment extends Model
         return $this->hasMany(PdfCommentReply::class)->orderBy('id');
     }
 
-    public function repliesForViewer(): array
+    public function repliesForViewer(?User $viewer = null): array
     {
-        $replies = $this->replies->map(fn (PdfCommentReply $reply) => [
+        $viewer ??= auth()->user();
+        if ($viewer && ! $this->isVisibleTo($viewer)) {
+            return [];
+        }
+        $visible = $this->replies->filter(fn (PdfCommentReply $reply) => $viewer
+            ? $reply->isVisibleTo($viewer)
+            : $reply->getAttribute('published_at') !== null);
+
+        $replies = $visible->map(fn (PdfCommentReply $reply) => [
             'id' => $reply->id,
             'user_id' => $reply->user_id,
             'user' => $reply->user?->name,
             'body' => $reply->body,
             'created_at' => $reply->created_at,
-        ])->all();
+        ])->values()->all();
 
         // Data lama yang ditulis setelah migrasi (atau belum dibackfill) tetap terbaca.
         $owner = $this->entry?->mahasiswaTa?->user_id;

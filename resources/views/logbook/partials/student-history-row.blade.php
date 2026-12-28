@@ -68,8 +68,10 @@
                 </span>
             @endif
             @php
-                $lastReplyAt = collect($entry->riwayat_perbaikan ?? [])
-                    ->map(fn ($r) => $r['dosen_reply_at'] ?? null)->filter()
+                $historyRows = app(\App\Services\Logbook\PdfCommentPublicationService::class)
+                    ->rowsForViewer($entry->riwayat_perbaikan ?? [], $viewer);
+                $lastReplyAt = collect($historyRows)
+                    ->map(fn ($r) => is_array($r) ? ($r['dosen_reply_at'] ?? null) : null)->filter()
                     ->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->sort()->last();
             @endphp
             @if ($lastReplyAt)

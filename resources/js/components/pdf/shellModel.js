@@ -53,7 +53,11 @@ export const SHORTCUT_ITEMS = [
 ];
 
 /** Daftar pintasan yang benar-benar berfungsi untuk konteks ruang tersebut. */
-export function shortcutsFor(context) {
+export function shortcutsFor(context, { readOnly = false } = {}) {
   const allowed = context === 'mahasiswa' || context === 'dosen' ? context : 'viewer';
-  return SHORTCUT_ITEMS.filter((item) => !item.contexts || item.contexts.includes(allowed));
+  const hiddenWhenReadOnly = new Set(['mode-text', 'mode-area', 'save-enter', 'newline']);
+  return SHORTCUT_ITEMS.filter((item) => (
+    (!item.contexts || item.contexts.includes(allowed))
+    && (!readOnly || !hiddenWhenReadOnly.has(item.key))
+  ));
 }

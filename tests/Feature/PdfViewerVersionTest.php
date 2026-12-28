@@ -137,14 +137,10 @@ class PdfViewerVersionTest extends TestCase
             'file_version' => (int) $draft->file_version,
         ]);
 
-        $reply = $this->actingAs($this->mhs)->postJson(route('pdf-comments.reply', $commentId), [
+        // Mahasiswa tidak lagi membalas di PDF.
+        $this->actingAs($this->mhs)->postJson(route('pdf-comments.reply', $commentId), [
             'reply' => 'Tanggapan versi.',
-        ])->assertOk();
-        $draft->refresh();
-        $reply->assertJson([
-            'content_version' => (int) $draft->content_version,
-            'file_version' => (int) $draft->file_version,
-        ]);
+        ])->assertForbidden();
 
         $resolve = $this->actingAs($this->mhs)->postJson(route('pdf-comments.resolve', $commentId))->assertOk();
         $draft->refresh();

@@ -353,7 +353,8 @@ class LogbookEntry extends Model
                 $q->whereIn('status', $activeChildStatuses);
             })
             ->whereHas('comments', function ($q) {
-                $q->where('resolution_status', \App\Models\PdfComment::STATUS_OPEN)
+                $q->whereNotNull('published_at')
+                    ->where('resolution_status', \App\Models\PdfComment::STATUS_OPEN)
                     ->whereHas('user', fn ($u) => $u->role('dosen'));
             })
             ->orderByDesc('reviewed_at')
@@ -369,6 +370,7 @@ class LogbookEntry extends Model
     public function hasOpenDosenFeedback(): bool
     {
         return $this->comments()
+            ->whereNotNull('published_at')
             ->where('resolution_status', \App\Models\PdfComment::STATUS_OPEN)
             ->whereHas('user', fn ($q) => $q->role('dosen'))
             ->exists();

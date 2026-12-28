@@ -36,10 +36,20 @@ test('pintasan per konteks hanya memuat yang berfungsi di ruang tersebut', () =>
   assert.ok(!dosenKeys.includes('J / K'));
 });
 
+test('pintasan viewer baca saja: tanpa mode tandai dan simpan komentar, pencarian tetap ada', () => {
+  const keys = shortcutsFor('viewer', { readOnly: true }).map((item) => item.keys);
+  for (const hidden of ['T', 'A', 'Enter', 'Shift+Enter']) {
+    assert.ok(!keys.includes(hidden), `${hidden} tidak ditampilkan saat baca saja`);
+  }
+  for (const common of ['Ctrl+F', 'Esc', '?']) {
+    assert.ok(keys.includes(common), `${common} tetap tersedia`);
+  }
+});
+
 test('wiring: daftar pintasan per konteks diteruskan sebagai prop ke AnnotationRoom', () => {
   assert.match(room, /shortcuts\s*=\s*SHORTCUT_ITEMS/);
   assert.match(room, /items=\{shortcuts\}/);
-  assert.match(viewer, /shortcuts=\{shortcutsFor\('viewer'\)\}/);
+  assert.match(viewer, /shortcuts=\{shortcutsFor\('viewer', \{ readOnly \}\)\}/);
   assert.match(student, /shortcuts=\{shortcutsFor\('mahasiswa'\)\}/);
   assert.match(review, /shortcuts=\{shortcutsFor\('dosen'\)\}/);
 });

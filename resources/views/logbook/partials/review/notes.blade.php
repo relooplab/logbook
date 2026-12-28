@@ -4,14 +4,16 @@
     $notesOwner = $notesUser->isMahasiswa() && $logbook->mahasiswaTa?->isMember($notesUser);
     $notesIsRevision = $logbook->jenis === 'revisi';
     $notesReviewer = $notesUser->isDosen();
-    $revisionRows = collect($logbook->riwayat_perbaikan ?? []);
+    $notesPublication = app(\App\Services\Logbook\PdfCommentPublicationService::class);
+    $revisionRows = collect($logbook->riwayat_perbaikan ?? [])
+        ->map(fn ($row) => is_array($row) ? $notesPublication->sanitizeRow($row, $notesUser) : $row);
     // Per baris: jawaban modern milik mahasiswa pada logbook progres tidak
     // ditampilkan sebagai tabel komentar dosen; kartu lama (termasuk yang
     // mendapat anotasi_comment_id lewat "Tandai untuk baris ini") + balasan
     // tetap tampil. Reviewer selalu melihat semua baris.
     $notesPresenter = app(\App\Support\Logbook\ReviewNotesPresenter::class);
-    $notesComments = $notesPresenter->reviewComments($logbook, $revisionRows->all(), null);
-    $notesInstructions = $notesReviewer ? [] : $notesPresenter->latestInstructions($logbook, $revisionRows->all());
+    $notesComments = $notesPresenter->reviewComments($logbook, $revisionRows->all(), $notesUser);
+    $notesInstructions = $notesReviewer ? [] : $notesPresenter->latestInstructions($logbook, $revisionRows->all(), $notesUser);
     $notesRowsForViewer = $revisionRows
         ->map(fn ($row, $index) => ['index' => $index, 'row' => $row])
         ->filter(function ($item) use ($notesIsRevision, $notesReviewer, $notesPresenter) {
@@ -107,7 +109,7 @@
                     $r = is_array($notesRowItem['row']) ? $notesRowItem['row'] : [];
                     $rowIndex = $notesRowItem['index'];
                     $revisionStatus = \App\Models\LogbookEntry::perbaikanStatus($r);
-                    $rowSrc = $notesPresenter->sourceComment($logbook, $r);
+                    $rowSrc = $notesPresenter->sourceComment($logbook, $r, $notesUser);
                     $rowInstruction = $notesReviewer ? null : ($notesInstructions[$rowIndex] ?? null);
                 @endphp
                 <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $rowIndex }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">

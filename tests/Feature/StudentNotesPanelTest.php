@@ -153,9 +153,11 @@ class StudentNotesPanelTest extends TestCase
             ->postJson(route('pdf-comments.resolve', $dosenNote))
             ->assertOk();
         $this->assertSame(PdfComment::STATUS_ADDRESSED, $dosenNote->fresh()->resolution_status);
+        // Mahasiswa menjawab lewat Kirim Perbaikan, bukan balasan PDF.
         $this->actingAs($this->owner)
             ->postJson(route('pdf-comments.reply', $dosenNote), ['reply' => 'Balasan pemilik.'])
-            ->assertOk();
+            ->assertForbidden();
+        $this->assertSame(0, $dosenNote->replies()->count());
 
         // Catatan resolved tidak dapat dibuka kembali oleh mahasiswa.
         $resolvedNote = $this->addComment($entry, $this->dosen, 'Catatan sudah ditinjau.', PdfComment::STATUS_RESOLVED);

@@ -33,13 +33,17 @@ class StudentWorkspacePresenter
         $canEdit = $user->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null;
         $isProgramOwner = $entry->mahasiswaTa !== null
             && (int) $entry->mahasiswaTa->user_id === (int) $user->id;
-        $rows = $this->evidence->publicRows($entry);
+        $rows = $this->evidence->publicRows($entry, null, $user);
         $currentVersion = $this->evidence->currentFileVersion($entry);
 
         $memberIds = $this->evidence->memberIds($entry);
         $commentQuery = $entry->comments()
+            ->visibleTo($user)
             ->fileType(PdfComment::FILE_TYPE_DRAFT)
-            ->with('user', 'replies.user');
+            ->with([
+                'user',
+                'replies' => fn ($q) => $q->visibleTo($user)->with('user'),
+            ]);
         $commentQuery = $this->evidence->filterCommentsForVersion($commentQuery, $entry, $currentVersion, PdfComment::FILE_TYPE_DRAFT);
         $comments = $commentQuery->orderBy('id')->get()
             ->filter(fn (PdfComment $c) => in_array((int) $c->user_id, $memberIds, true)
@@ -53,7 +57,7 @@ class StudentWorkspacePresenter
             }
         }
 
-        $annotations = $comments->map(function (PdfComment $c) use ($rowsByAnnotation) {
+        $annotations = $comments->map(function (PdfComment $c) use ($rowsByAnnotation, $user) {
             $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
             $payload = $this->evidence->viewerPayload($c);
             if (is_array($payload) && isset($payload['body'][0]) && is_array($payload['body'][0])) {
@@ -73,7 +77,7 @@ class StudentWorkspacePresenter
                 'payload' => $payload,
                 'resolution_status' => $status,
                 'reply' => (string) ($c->reply ?? ''),
-                'replies' => method_exists($c, 'repliesForViewer') ? $c->repliesForViewer() : [],
+                'replies' => method_exists($c, 'repliesForViewer') ? $c->repliesForViewer($user) : [],
                 'is_dosen' => (bool) ($c->user?->isDosen() ?? false),
                 'created_at' => $c->created_at?->toIso8601String(),
                 'row' => $rowsByAnnotation[(int) $c->id] ?? null,

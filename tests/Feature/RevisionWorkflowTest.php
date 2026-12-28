@@ -1800,6 +1800,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'page_number' => 1,
             'comment' => 'Perjelas bagian ini.',
             'resolution_status' => PdfComment::STATUS_OPEN,
+            'published_at' => now(),
         ]);
 
         $this->assertTrue($answer->fresh()->needsFollowUpAnswer());
@@ -1893,11 +1894,17 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'comment' => 'Jelaskan sumber data pada halaman ini.',
             'resolution_status' => PdfComment::STATUS_OPEN,
             'is_resolved' => false,
+            // Komentar lama yang sudah terbit tetap bisa dibuka/dijawab.
+            'published_at' => now(),
         ]);
 
         $this->actingAs($this->mhs)
             ->postJson(route('pdf-comments.resolve', $comment))
-            ->assertJsonPath('resolution_status', PdfComment::STATUS_ADDRESSED);
+            ->assertForbidden();
+        $this->assertSame(PdfComment::STATUS_OPEN, $comment->fresh()->resolution_status);
+
+        // Status "addressed" datang dari Kirim Perbaikan, bukan dari viewer.
+        $comment->update(['resolution_status' => PdfComment::STATUS_ADDRESSED]);
 
         $this->actingAs($this->dosen)
             ->postJson(route('pdf-comments.resolve', $comment))

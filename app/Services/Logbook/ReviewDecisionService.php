@@ -122,6 +122,7 @@ class ReviewDecisionService
 
                 $this->transition->reconcileApprovedChain($fresh);
                 $this->resolveCommentsOnApproval($fresh);
+                $this->publishThreadDrafts($fresh);
                 $this->deleteOwnDraft($fresh, $actor);
 
                 return $this->outcome(self::RESULT_OK, $fresh, 200, 'Entri disetujui.', [
@@ -135,6 +136,7 @@ class ReviewDecisionService
         }
 
         if (($outcome['result'] ?? null) === self::RESULT_OK) {
+            $this->refreshStoredNotes();
             $this->afterApproved($outcome['entry'], $actor, $options);
         }
 
@@ -201,6 +203,7 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_REVISI,
                     'feedback_snapshot' => $feedback,
                 ]);
+                $this->publishThreadDrafts($fresh);
                 $this->deleteOwnDraft($fresh, $actor);
 
                 return $this->outcome(self::RESULT_OK, $fresh, 200, 'Entri dikembalikan untuk revisi.', [
@@ -216,6 +219,7 @@ class ReviewDecisionService
 
         if (($outcome['result'] ?? null) === self::RESULT_OK) {
             $fresh = $outcome['entry'];
+            $this->refreshStoredNotes();
             $notice = filled($fresh->feedback_dosen)
                 ? 'Entri Anda diminta revisi: '.$fresh->feedback_dosen
                 : 'Entri Anda diminta revisi. Lihat daftar permintaan.';
@@ -275,6 +279,7 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_ARCHIVE,
                     'feedback_snapshot' => $reason,
                 ]);
+                $this->publishThreadDrafts($fresh);
                 $this->deleteOwnDraft($fresh, $actor);
 
                 Audit::log($auditLabel, [
@@ -293,6 +298,7 @@ class ReviewDecisionService
 
         if (($outcome['result'] ?? null) === self::RESULT_OK) {
             $fresh = $outcome['entry'];
+            $this->refreshStoredNotes();
             $this->bestEffort(fn () => EntryStatusChanged::dispatch($fresh, 'Entri Anda diarsipkan oleh dosen.'));
             $fresh->notifyParties(
                 'Entri '.($fresh->jenis === LogbookEntry::JENIS_REVISI ? 'revisi' : 'logbook sesi '.$fresh->sesi_ke)
@@ -408,6 +414,7 @@ class ReviewDecisionService
                     'decision' => LogbookReviewDecision::DECISION_REVISI,
                     'feedback_snapshot' => $feedback,
                 ]);
+                $this->publishThreadDrafts($freshRevisi);
 
                 return $this->outcome(self::RESULT_OK, $freshRevisi, 200, 'Entri dibuka kembali dan dikembalikan untuk revisi.', [
                     'entry' => $freshRevisi,
@@ -420,6 +427,7 @@ class ReviewDecisionService
 
         if (($outcome['result'] ?? null) === self::RESULT_OK) {
             $fresh = $outcome['entry'];
+            $this->refreshStoredNotes();
             $this->bestEffort(fn () => EntryStatusChanged::dispatch($fresh, 'Entri yang sudah disetujui diminta revisi kembali: '.$feedback));
             $fresh->notifyParties(
                 'Entri yang sudah disetujui diminta revisi kembali: '.$feedback,
@@ -600,6 +608,7 @@ class ReviewDecisionService
                 ->get()
                 ->each(function (PdfComment $comment) {
                     $comment->setResolutionStatus(PdfComment::STATUS_RESOLVED);
+                    $comment->timestamps = false;
                     $comment->save();
                 });
         }
@@ -632,6 +641,21 @@ class ReviewDecisionService
             ]);
         }
         $draft->delete();
+    }
+
+    /** @var array<int,int> Entri yang balasan per barisnya terbit pada keputusan berjalan. */
+    private array $publishedRowEntryIds = [];
+
+    private function publishThreadDrafts(LogbookEntry $entry): void
+    {
+        $this->publishedRowEntryIds = app(PdfCommentPublicationService::class)->publishThread($entry);
+    }
+
+    private function refreshStoredNotes(): void
+    {
+        $entryIds = $this->publishedRowEntryIds;
+        $this->publishedRowEntryIds = [];
+        app(PdfCommentPublicationService::class)->regenerateStoredNotes($entryIds);
     }
 
     private function bestEffort(callable $fn): void

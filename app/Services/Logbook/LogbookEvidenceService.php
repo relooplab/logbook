@@ -4,6 +4,7 @@ namespace App\Services\Logbook;
 
 use App\Models\LogbookEntry;
 use App\Models\PdfComment;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -70,10 +71,13 @@ class LogbookEvidenceService
             && $this->versionMatches($comment->file_version, $entry);
     }
 
-    public function isSourceCommentValid(PdfComment $comment, LogbookEntry $entry): bool
+    public function isSourceCommentValid(PdfComment $comment, LogbookEntry $entry, bool $requirePublished = false): bool
     {
         $author = $comment->user;
         if (! $author || ! $author->isDosen() || $comment->file_type !== PdfComment::FILE_TYPE_DRAFT) {
+            return false;
+        }
+        if ($requirePublished && $comment->getAttribute('published_at') === null) {
             return false;
         }
 
@@ -645,7 +649,7 @@ class LogbookEvidenceService
                     }
                     unset($row['komentar_comment_id']);
                     $sourceId = null;
-                } elseif ($this->isSourceCommentValid($sourceCandidate, $entry)) {
+                } elseif ($this->isSourceCommentValid($sourceCandidate, $entry, true)) {
                     $row['komentar_comment_id'] = (int) $sourceCandidate->id;
                 } else {
                     $this->fail(LogbookEntry::INVALID_SOURCE_MESSAGE);
@@ -733,7 +737,7 @@ class LogbookEvidenceService
                 unset($row['status']);
             }
 
-            foreach (['dosen_reply', 'dosen_reply_at', 'dosen_reply_ack', 'dosen_reply_ack_at'] as $key) {
+            foreach (['dosen_reply', 'dosen_reply_at', 'dosen_reply_ack', 'dosen_reply_ack_at', PdfCommentPublicationService::DRAFT_REPLY_KEY] as $key) {
                 if ($old && ! empty($old[$key])) {
                     $row[$key] = $old[$key];
                 } else {
@@ -1129,8 +1133,12 @@ class LogbookEvidenceService
 
     // ------------------------------------------------------------ public projection
 
-    public function publicRow(array &$row, ?LogbookEntry $entry = null, ?PdfComment $annotation = null, bool $preloaded = false): array
+    public function publicRow(array &$row, ?LogbookEntry $entry = null, ?PdfComment $annotation = null, bool $preloaded = false, ?User $viewer = null): array
     {
+        $viewer = $viewer ?? auth()->user();
+        $publication = app(PdfCommentPublicationService::class);
+        $canSeeAll = $publication->canSeeUnpublished($viewer);
+
         $annotationId = isset($row['anotasi_comment_id']) && (int) $row['anotasi_comment_id'] > 0
             ? (int) $row['anotasi_comment_id'] : null;
         $sourceId = isset($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] > 0
@@ -1184,20 +1192,35 @@ class LogbookEvidenceService
             }
         }
 
+        $rowSourceId = isset($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] > 0
+            ? (int) $row['komentar_comment_id'] : null;
+        $hideSource = false;
+        if ($rowSourceId !== null && ! $canSeeAll) {
+            $sourceComment = $annotation && (int) $annotation->id === $rowSourceId ? $annotation : null;
+            if ($sourceComment === null) {
+                $sourceComment = PdfComment::find($rowSourceId);
+            }
+            $hideSource = $sourceComment !== null && ! $publication->canSeeComment($sourceComment, $viewer);
+        }
+
+        if ($annotationText !== null && $annotation && ! $publication->canSeeComment($annotation, $viewer)) {
+            $annotationText = null;
+        }
+
         $rowText = (string) ($row['perbaikan'] ?? '');
         $konflik = $annotationText !== null && $rowText !== $annotationText;
 
-        return [
+        $public = [
             'row_id' => $row['row_id'] ?? null,
             'point_id' => isset($row['point_id']) && (int) $row['point_id'] > 0 ? (int) $row['point_id'] : null,
             'review_request_id' => isset($row['review_request_id']) && (int) $row['review_request_id'] > 0 ? (int) $row['review_request_id'] : null,
             'anotasi_comment_id' => $annotationId,
-            'komentar_comment_id' => $legacyFallback
+            'komentar_comment_id' => ($legacyFallback || $hideSource)
                 ? null
                 : (isset($row['komentar_comment_id']) ? (int) $row['komentar_comment_id'] : null),
             'perbaikan' => $rowText,
             'anotasi_text' => $annotationText,
-            'komentar_dosen' => (string) ($row['komentar_dosen'] ?? ''),
+            'komentar_dosen' => $hideSource ? '' : (string) ($row['komentar_dosen'] ?? ''),
             'halaman' => $row['halaman'] ?? null,
             'status' => LogbookEntry::perbaikanStatus($row),
             'kategori' => $row['kategori'] ?? null,
@@ -1205,15 +1228,21 @@ class LogbookEvidenceService
             'tautan_valid' => $tautanStatus === 'sah',
             'tautan_status' => $tautanStatus,
             'konflik_teks' => $konflik,
-            'dosen_reply' => $row['dosen_reply'] ?? null,
-            'dosen_reply_at' => $row['dosen_reply_at'] ?? null,
-            'dosen_reply_ack' => $row['dosen_reply_ack'] ?? null,
-            'dosen_reply_ack_at' => $row['dosen_reply_ack_at'] ?? null,
         ];
+
+        if ($canSeeAll || ! $publication->rowHasDraftReply($row)) {
+            $public['dosen_reply'] = $row['dosen_reply'] ?? null;
+            $public['dosen_reply_at'] = $row['dosen_reply_at'] ?? null;
+            $public['dosen_reply_ack'] = $row['dosen_reply_ack'] ?? null;
+            $public['dosen_reply_ack_at'] = $row['dosen_reply_ack_at'] ?? null;
+        }
+
+        return $public;
     }
 
-    public function publicRows(LogbookEntry $entry, ?array $rows = null): array
+    public function publicRows(LogbookEntry $entry, ?array $rows = null, ?User $viewer = null): array
     {
+        $viewer = $viewer ?? auth()->user();
         $rows ??= $entry->riwayat_perbaikan ?? [];
         $rows = array_values(array_filter($rows, 'is_array'));
         $ids = [];
@@ -1228,7 +1257,7 @@ class LogbookEvidenceService
             ? PdfComment::with('user')->whereIn('id', array_values(array_unique($ids)))->get()->keyBy('id')
             : collect();
 
-        return array_values(array_map(function ($row) use ($entry, $comments) {
+        return array_values(array_map(function ($row) use ($entry, $comments, $viewer) {
             $annotationId = isset($row['anotasi_comment_id']) && (int) $row['anotasi_comment_id'] > 0
                 ? (int) $row['anotasi_comment_id'] : null;
             $sourceId = isset($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] > 0
@@ -1237,7 +1266,7 @@ class LogbookEvidenceService
                 ? $comments->get($annotationId)
                 : ($sourceId !== null ? $comments->get($sourceId) : null);
 
-            return $this->publicRow($row, $entry, $ann, true);
+            return $this->publicRow($row, $entry, $ann, true, $viewer);
         }, $rows));
     }
 
