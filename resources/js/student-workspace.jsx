@@ -5,7 +5,6 @@ import '../css/student-requests.css';
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createPortal } from 'react-dom';
 import {
   PdfHighlighter,
   PdfLoader,
@@ -205,45 +204,19 @@ function HighlightBody({ annotationsById, onOpen }) {
 }
 
 /**
- * Highlight blok komentar dosen pada berkas lama: tanpa kartu, komentar
- * muncul sebagai tooltip saat blok dihover (atau difokuskan keyboard).
+ * Highlight blok komentar dosen pada berkas lama. Tooltip komentar dikelola
+ * oleh pane (hover/fokus pada blok atau penanda nomor), bukan kartu daftar.
  */
 function ParentRequestHighlightBody({ annotationsById }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[String(highlight.id)];
   const color = statusColor(meta?.resolutionStatus);
-  const [tip, setTip] = useState(null);
-  const showTip = (event) => {
-    const x = Number.isFinite(event?.clientX) ? event.clientX : 16;
-    const y = Number.isFinite(event?.clientY) ? event.clientY : 16;
-    setTip({
-      left: Math.min(Math.max(8, x + 14), Math.max(8, window.innerWidth - 300)),
-      top: Math.min(Math.max(8, y + 14), Math.max(8, window.innerHeight - 140)),
-    });
-  };
-  const hideTip = () => setTip(null);
   const body = highlight.type === 'text'
     ? <TextHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
     : <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />;
   return (
-    <div onMouseEnter={showTip} onMouseLeave={hideTip} onFocus={showTip} onBlur={hideTip}>
+    <div data-parent-comment-id={String(highlight.id)}>
       {body}
-      {tip && meta ? createPortal(
-        <div
-          role="tooltip"
-          data-parent-comment-tooltip
-          className="pointer-events-none fixed z-[120] w-72 max-w-[80vw] rounded-lg border border-border bg-bg-surface px-3 py-2 text-left shadow-xl"
-          style={{ left: tip.left, top: tip.top }}
-        >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
-            Komentar dosen · Hal. {meta.page}
-          </p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">
-            {meta.comment || highlight.content?.text || ''}
-          </p>
-        </div>,
-        document.body,
-      ) : null}
     </div>
   );
 }
@@ -579,6 +552,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   const noteDraftsRef = useRef(noteDrafts);
   noteDraftsRef.current = noteDrafts;
   const [contextItem, setContextItem] = useState(null);
+  const [parentTip, setParentTip] = useState(null);
   const contextReturnRef = useRef(null);
   const openContext = useCallback((item, opener) => {
     contextReturnRef.current = opener || null;
@@ -928,6 +902,89 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
     return map;
   }, [parentAnnotations]);
+  const parentPinItems = useMemo(() => parentAnnotations.map((annotation) => {
+    const pos = annotation.highlight?.position || {};
+    const rect = pos.boundingRect || pos.rects?.[0] || {};
+    const norm = (value, fallback) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? n / 100 : fallback;
+    };
+    return {
+      id: annotation.id,
+      page: annotation.page ?? rect.pageNumber ?? pos.pageNumber ?? null,
+      x1: norm(rect.x1, 0),
+      y1: norm(rect.y1, 0),
+      x2: norm(rect.x2, 1),
+      y2: norm(rect.y2, 1),
+    };
+  }), [parentAnnotations]);
+  const parentNumbers = useMemo(() => markerNumbers(parentPinItems), [parentPinItems]);
+  const resolveParentTipTarget = useCallback((node) => {
+    if (!node || typeof node.closest !== 'function') return null;
+    const pin = node.closest('.annotation-pin--dom');
+    if (pin) {
+      const id = pin.dataset.markerFor || '';
+      if (parentById[id]) return { id, anchor: pin };
+    }
+    const holder = node.closest('[data-parent-comment-id]');
+    if (!holder) return null;
+    const id = holder.getAttribute('data-parent-comment-id') || '';
+    if (!parentById[id]) return null;
+    const anchor = node.closest('.AreaHighlight__part, .TextHighlight')
+      || holder.querySelector('.AreaHighlight__part, .TextHighlight')
+      || holder;
+    return { id, anchor };
+  }, [parentById]);
+  const showParentTipFrom = useCallback((node) => {
+    const resolved = resolveParentTipTarget(node);
+    if (!resolved) {
+      setParentTip(null);
+      return;
+    }
+    const rect = resolved.anchor?.getBoundingClientRect?.();
+    if (!rect || (rect.width === 0 && rect.height === 0)) return;
+    const pane = node.closest?.('[data-compare-old-pane]');
+    const paneRect = pane?.getBoundingClientRect?.();
+    const edge = 8;
+    const paneLeft = paneRect ? paneRect.left + edge : edge;
+    const paneRight = paneRect ? paneRect.right - edge : window.innerWidth - edge;
+    const width = Math.min(288, Math.max(180, Math.min(window.innerWidth - 16, paneRight - paneLeft)));
+    let left = rect.left;
+    if (left + width > paneRight) left = paneRight - width;
+    if (left < paneLeft) left = paneLeft;
+    const placeAbove = rect.top > window.innerHeight * 0.55;
+    const next = placeAbove
+      ? { id: resolved.id, left, maxWidth: width, bottom: Math.max(8, window.innerHeight - rect.top + 6) }
+      : { id: resolved.id, left, maxWidth: width, top: Math.max(8, rect.bottom + 6) };
+    setParentTip((prev) => (
+      prev
+      && prev.id === next.id
+      && Math.abs(prev.left - next.left) < 1
+      && prev.maxWidth === next.maxWidth
+      && prev.top === next.top
+      && prev.bottom === next.bottom
+        ? prev
+        : next
+    ));
+  }, [resolveParentTipTarget]);
+  const hideParentTipFrom = useCallback((node, related) => {
+    const from = resolveParentTipTarget(node);
+    if (!from) return;
+    const to = resolveParentTipTarget(related);
+    if (to && to.id === from.id) return;
+    setParentTip(null);
+  }, [resolveParentTipTarget]);
+  const openParentPin = useCallback((item) => {
+    const id = String(item?.id ?? '');
+    const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
+    const holder = document.querySelector(`[data-compare-old-pane] [data-parent-comment-id="${safeId}"]`);
+    holder?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, []);
+  const parentPinAriaLabel = useCallback((item, number) => {
+    const meta = parentById[String(item.id)];
+    const text = String(meta?.comment || '').replace(/\s+/g, ' ').trim();
+    return `Komentar dosen nomor ${number}${text ? `: ${text}` : ''}`;
+  }, [parentById]);
   const isProgramOwner = config?.isProgramOwner ?? canEdit;
   const permissions = useMemo(
     () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
@@ -1949,6 +2006,13 @@ function StudentWorkspaceApp({ initialConfig }) {
   );
   const openPin = useCallback((item) => goToAnnotation(item.id), [goToAnnotation]);
   useMarkerPins({ scopeSelector: '[data-room-stage] [data-room-main-pane]', items: pinItems, onOpen: openPin });
+  useMarkerPins({
+    scopeSelector: '[data-room-stage] [data-compare-old-pane]',
+    items: parentPinItems,
+    onOpen: openParentPin,
+    ariaLabelFor: parentPinAriaLabel,
+    focusable: true,
+  });
 
   if (!config) return null;
 
@@ -2340,7 +2404,14 @@ function StudentWorkspaceApp({ initialConfig }) {
   }));
 
   const revisionParentPane = (parentPdfUrl && compareOpen && roomWide) ? (
-    <div className="relative hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface xl:flex" data-compare-old-pane>
+    <div
+      className="relative hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface xl:flex"
+      data-compare-old-pane
+      onMouseOver={(event) => showParentTipFrom(event.target)}
+      onMouseOut={(event) => hideParentTipFrom(event.target, event.relatedTarget)}
+      onFocus={(event) => showParentTipFrom(event.target)}
+      onBlur={(event) => hideParentTipFrom(event.target, event.relatedTarget)}
+    >
       <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
         Berkas sebelumnya{config?.parentFileName ? ` · ${config.parentFileName}` : ''}
       </p>
@@ -2374,9 +2445,30 @@ function StudentWorkspaceApp({ initialConfig }) {
     </div>
   ) : null;
 
+  const parentTooltipMeta = parentTip ? parentById[parentTip.id] : null;
+  const parentTooltip = parentTip && parentTooltipMeta ? (
+    <div
+      role="tooltip"
+      data-parent-comment-tooltip
+      className="parent-comment-tooltip"
+      style={{ left: parentTip.left, top: parentTip.top, bottom: parentTip.bottom, maxWidth: parentTip.maxWidth }}
+    >
+      <div className="parent-comment-tooltip__head">
+        {parentNumbers[parentTip.id] != null ? (
+          <span className="parent-comment-tooltip__num" aria-hidden="true">{parentNumbers[parentTip.id]}</span>
+        ) : null}
+        <span className="parent-comment-tooltip__eyebrow">
+          Komentar dosen{parentTooltipMeta.page ? ` · Hal. ${parentTooltipMeta.page}` : ''}
+        </span>
+      </div>
+      <p className="parent-comment-tooltip__text">{parentTooltipMeta.comment || ''}</p>
+    </div>
+  ) : null;
+
   const pdfPane = (
     <div className="flex h-full min-h-0 min-w-0 flex-1 gap-6">
       {revisionParentPane}
+      {parentTooltip}
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface" data-room-main-pane>
       {compareOpen && roomWide && parentPdfUrl ? (
         <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
