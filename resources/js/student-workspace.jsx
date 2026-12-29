@@ -2215,17 +2215,17 @@ function StudentWorkspaceApp({ initialConfig }) {
                   className={`sr-card${active ? ' sr-card--active annotation-card--sel' : ''}`}
                 >
                   <div className="sr-status-row">
-                    {commentNumber != null && (
-                      <span className="sr-comment-num" data-comment-number={commentNumber}>
-                        <span aria-hidden="true">{commentNumber}</span>
-                        <span className="sr-only">Nomor komentar {commentNumber}</span>
-                      </span>
-                    )}
                     <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
                       {status.label}
                     </span>
                     {status.showNeedsAnnotation && (
                       <span className="sr-status-note">Perlu anotasi</span>
+                    )}
+                    {commentNumber != null && (
+                      <span className="sr-comment-num" data-comment-number={commentNumber}>
+                        <span aria-hidden="true">{commentNumber}</span>
+                        <span className="sr-only">Nomor komentar {commentNumber}</span>
+                      </span>
                     )}
                   </div>
                   <div className="sr-msg">
