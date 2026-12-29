@@ -32,7 +32,7 @@
         </div>
         <button type="button" class="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm"
             data-upload-pick="{{ $input }}">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> Pilih File
+            @if (!$dropzone)<span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span>@endif Pilih File
         </button>
     </div>
 

@@ -591,6 +591,11 @@ function StudentWorkspaceApp({ initialConfig }) {
     setPanelOpen(initialPanelOpen({ mode, requiredItems, legacyRequest, wide: roomWide }));
     setRoomOpen(true);
   }, [mode, requiredItems, legacyRequest, roomWide]);
+  useEffect(() => {
+    const onOpenRoom = () => openRoom();
+    window.addEventListener('lb-workspace-open-room', onOpenRoom);
+    return () => window.removeEventListener('lb-workspace-open-room', onOpenRoom);
+  }, [openRoom]);
   const versionPayload = useCallback(() => entryVersions.versions(), [entryVersions]);
   const adoptVersions = useCallback((payload) => {
     const next = entryVersions.adopt(payload);
@@ -2383,38 +2388,33 @@ function StudentWorkspaceApp({ initialConfig }) {
 
   // Saat ruang ditutup, daftar tanggapan tetap tampil dan formulir asal utuh.
   const closedCard = (
-    <div className="min-w-0 rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-2">
-          {listView.isEmpty ? (
-            <>
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="min-w-0 break-words text-sm font-semibold text-text-primary">{listView.heading}</h3>
-                <span className="text-xs text-text-secondary">{listView.countText}</span>
-              </div>
-              <p className="min-w-0 break-words text-sm text-text-secondary">{listView.emptyMessage}</p>
-            </>
-          ) : (
-            <div className="min-w-0 break-words" dangerouslySetInnerHTML={{ __html: listView.html }} />
-          )}
-          <p className={`text-xs ${saveTone}`} data-save-status={save.status}>{saveText}</p>
+    <div className="min-w-0 space-y-3" data-room-closed>
+      {listView.isEmpty ? (
+        <div className="min-w-0 rounded-xl border border-border bg-bg-surface p-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <h3 className="min-w-0 break-words text-xs font-semibold uppercase tracking-widest text-text-secondary">{listView.heading}</h3>
+          </div>
+          <p className="mt-2 min-w-0 break-words text-sm text-text-secondary">{listView.emptyMessage}</p>
+          <p className={`mt-2 text-xs ${saveTone}`} data-save-status={save.status}>{saveText}</p>
         </div>
-        <button
-          ref={reopenRef}
-          type="button"
-          onClick={openRoom}
-          className="inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          Buka Ruang Anotasi
-        </button>
-      </div>
+      ) : (
+        <>
+          <div className="min-w-0 rounded-xl border border-border bg-bg-surface p-4" data-room-closed-list>
+            <h3 className="min-w-0 break-words text-xs font-semibold uppercase tracking-widest text-text-secondary">{listView.heading}</h3>
+            <div className="mt-3 min-w-0 break-words" dangerouslySetInnerHTML={{ __html: listView.bodyHtml || listView.html }} />
+          </div>
+        </>
+      )}
     </div>
   );
 
   const closeRoom = () => {
     setRoomOpen(false);
     setPanelTabRequest(null);
-    window.requestAnimationFrame(() => reopenRef.current?.focus?.({ preventScroll: true }));
+    window.requestAnimationFrame(() => {
+      const button = document.getElementById('workspace-open-room-btn');
+      if (button) button.focus({ preventScroll: true });
+    });
   };
 
   const panelTitle = mode === 'revision' ? 'Jawaban' : 'Tandaan';

@@ -233,16 +233,19 @@ export function buildResponseList({
       rowByRequest.get(String(item.requestId)) || null,
       pageById,
     )).join('');
-    let html = `<section class="min-w-0 space-y-2" data-list-section="requests">`
-      + sectionHeader('Permintaan dosen', countText)
-      + `<ul class="space-y-2">${requestItems}</ul>`
-      + '</section>';
+    const requestListHtml = `<ul class="space-y-2">${requestItems}</ul>`;
+    let additionalHtml = '';
     if (additional.length > 0) {
-      html += `<section class="min-w-0 space-y-2" data-list-section="additional">`
-        + sectionHeader('Catatan tambahan', '')
+      additionalHtml = `<section class="min-w-0 space-y-2" data-list-section="additional">`
+        + sectionHeader('Catatan tambahan')
         + `<ul class="space-y-2">${additional.map((row) => renderReplyItem(row, pageById, { prefix: false })).join('')}</ul>`
         + '</section>';
     }
+    const bodyHtml = requestListHtml + additionalHtml;
+    const html = `<section class="min-w-0 space-y-2" data-list-section="requests">`
+      + sectionHeader('Permintaan dosen')
+      + bodyHtml
+      + '</section>';
     return {
       mode: 'revision',
       heading: 'Permintaan dosen',
@@ -250,6 +253,7 @@ export function buildResponseList({
       isEmpty: false,
       emptyMessage: '',
       html,
+      bodyHtml,
       requests: items,
       legacy: null,
       notes: [],
@@ -260,9 +264,10 @@ export function buildResponseList({
   if (showLegacy) {
     const answered = rowList.some(isRowComplete) ? 1 : 0;
     const countText = `${answered} dari 1 ditanggapi`;
+    const bodyHtml = renderLegacyBlock(legacyRequest, rowList, pageById);
     const html = `<section class="min-w-0 space-y-2" data-list-section="legacy">`
-      + sectionHeader('Permintaan dosen', countText)
-      + renderLegacyBlock(legacyRequest, rowList, pageById)
+      + sectionHeader('Permintaan dosen')
+      + bodyHtml
       + '</section>';
     return {
       mode: 'revision',
@@ -271,6 +276,7 @@ export function buildResponseList({
       isEmpty: false,
       emptyMessage: '',
       html,
+      bodyHtml,
       requests: [],
       legacy: { ...legacyRequest, attribution: legacyRequestAttribution(legacyRequest), responses: rowList },
       notes: [],

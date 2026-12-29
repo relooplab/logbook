@@ -405,7 +405,7 @@ select.form-control { padding-right: 34px; }
 .upload-drop-hint { opacity: .9; }
 
 .upload-field--dropzone {
-    min-height: 164px;
+    min-height: 133px;
     display: flex;
     align-items: center;
     justify-content: center;
