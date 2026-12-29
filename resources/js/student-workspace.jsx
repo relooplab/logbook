@@ -120,6 +120,7 @@ import {
 } from './student/shortcuts.js';
 import { createEntryVersions } from './student/entryVersions.js';
 import { sourceContext } from './student/sourceContext.js';
+import { buildParentRequestBlocks } from './student/parentRequests.js';
 import {
   applyPullResponse,
   canPullAnnotations,
@@ -132,7 +133,6 @@ import {
   requestTabCount,
 } from './student/workspaceTabs.js';
 import {
-  nextRequestAfterSave,
   requestCardStatus,
   requestCommentSnippet,
   requestCountLabel,
@@ -532,6 +532,9 @@ function StudentWorkspaceApp({ initialConfig }) {
   const noteDraftsRef = useRef(noteDrafts);
   noteDraftsRef.current = noteDrafts;
   const [contextItem, setContextItem] = useState(null);
+  const parentUtilsRef = useRef(null);
+  const parentPendingScrollRef = useRef(null);
+  const [parentActiveId, setParentActiveId] = useState(null);
   const contextReturnRef = useRef(null);
   const openContext = useCallback((item, opener) => {
     contextReturnRef.current = opener || null;
@@ -865,6 +868,51 @@ function StudentWorkspaceApp({ initialConfig }) {
     () => sidebarAnnotations.filter((a) => a && a.highlight).map((a) => a.highlight),
     [sidebarAnnotations],
   );
+  const parentBlocks = useMemo(() => buildParentRequestBlocks(requiredItems), [requiredItems]);
+  const parentAnnotations = useMemo(
+    () => parentBlocks.map((block) => block.annotation).filter(Boolean),
+    [parentBlocks],
+  );
+  const parentHighlights = useMemo(
+    () => parentAnnotations.map((annotation) => annotation.highlight),
+    [parentAnnotations],
+  );
+  const parentById = useMemo(() => {
+    const map = {};
+    parentAnnotations.forEach((annotation) => {
+      map[String(annotation.id)] = annotation;
+    });
+    return map;
+  }, [parentAnnotations]);
+  const onParentUtils = useCallback((utils) => {
+    parentUtilsRef.current = utils || null;
+    const pending = parentPendingScrollRef.current;
+    if (utils && pending) {
+      parentPendingScrollRef.current = null;
+      try { utils.scrollToHighlight?.(pending.highlight); } catch (e) { /* abaikan */ }
+    }
+  }, []);
+  const scrollParentToAnnotation = useCallback((annotation) => {
+    if (!annotation) return;
+    setParentActiveId(annotation.requestId ?? null);
+    if (parentUtilsRef.current) {
+      try { parentUtilsRef.current.scrollToHighlight?.(annotation.highlight); } catch (e) { /* abaikan */ }
+      return;
+    }
+    parentPendingScrollRef.current = annotation;
+  }, []);
+  const scrollToParentBlock = useCallback((block) => {
+    if (!block) return;
+    setParentActiveId(block.requestId ?? null);
+    if (block.annotation) {
+      scrollParentToAnnotation(block.annotation);
+      return;
+    }
+    const page = Number(block.item?.source?.page_number ?? 0);
+    if (page > 0) {
+      try { parentUtilsRef.current?.goToPage?.(page); } catch (e) { /* abaikan */ }
+    }
+  }, [scrollParentToAnnotation]);
   const isProgramOwner = config?.isProgramOwner ?? canEdit;
   const permissions = useMemo(
     () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
@@ -1419,18 +1467,6 @@ function StudentWorkspaceApp({ initialConfig }) {
         presetOpId: presetOpId ?? null,
       };
     }
-    const selectNextAfterSave = (latest) => {
-      const items = latest && Array.isArray(latest.points)
-        ? revisionItems({
-          entry: latest.entry || {},
-          summary: latest.summary || {},
-          points: latest.points || [],
-        })
-        : requiredItemsRef.current;
-      const nextId = nextRequestAfterSave({ items, savedId: targetRequest.requestId });
-      setActiveRequestId(nextId);
-      rememberPoint(nextId);
-    };
     let attempt = retry ? selection : null;
     clearRetry();
     dispatch({ type: 'EDIT' });
@@ -1543,8 +1579,14 @@ function StudentWorkspaceApp({ initialConfig }) {
           clearRetry();
           setPanelError(null);
           clearConsumedPendingTargets(targetIdentity);
-          selectNextAfterSave(latest);
           clearSentResponseDraft(targetRequest.requestId, sentDraftText);
+          setActiveRequestId(targetRequest.requestId);
+          rememberPoint(targetRequest.requestId);
+          setDraftResponses((prev) => ({
+            ...prev,
+            [targetRequest.requestId]: { reason: String(reason ?? '') },
+          }));
+          setOpenResponses((prev) => ({ ...prev, [targetRequest.requestId]: true }));
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
@@ -2274,6 +2316,47 @@ function StudentWorkspaceApp({ initialConfig }) {
       <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
         Berkas sebelumnya{config?.parentFileName ? ` · ${config.parentFileName}` : ''}
       </p>
+      {parentBlocks.length > 0 && (
+        <div className="border-b border-border bg-bg-panel/60 px-2 py-2" data-parent-comment-blocks>
+          <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+            Komentar dosen yang perlu diperbaiki
+          </p>
+          <div className="max-h-52 space-y-2 overflow-y-auto px-1" data-parent-comment-list>
+            {parentBlocks.map((block) => {
+              const item = block.item || {};
+              const status = requestCardStatus(item);
+              const active = String(parentActiveId ?? '') === String(block.requestId ?? '');
+              return (
+                <button
+                  key={`old-block-${block.requestId}`}
+                  type="button"
+                  data-parent-comment-block={block.requestId}
+                  onClick={() => scrollToParentBlock(block)}
+                  aria-pressed={active ? 'true' : undefined}
+                  aria-label={`Lihat komentar dosen di PDF: ${item.text || 'permintaan perbaikan'}`}
+                  className={`block w-full rounded-lg border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${active ? 'border-brand bg-bg-surface' : 'border-border bg-bg-panel hover:border-brand/60'}`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
+                      {status.label}
+                    </span>
+                    <span className="ml-auto min-w-0 truncate text-[11px] text-text-secondary">
+                      {requestContextLabel(item)}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-start gap-2">
+                    <span className="sr-avatar" aria-hidden="true">D</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-text-primary">Dosen</p>
+                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{item.text}</p>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         <PdfLoader
           key={`parent-${config?.parentPdf || ''}`}
@@ -2288,14 +2371,18 @@ function StudentWorkspaceApp({ initialConfig }) {
           {(parentDoc) => (
             <PdfHighlighter
               pdfDocument={parentDoc}
-              highlights={[]}
+              highlights={parentHighlights}
+              annotationsById={parentById}
               enableAreaSelection={() => false}
               areaSelectionMode={false}
               pdfScaleValue={scale}
-              utilsRef={() => {}}
+              utilsRef={onParentUtils}
               style={{ height: '100%' }}
             >
-              <HighlightBody annotationsById={{}} />
+              <HighlightBody
+                annotationsById={parentById}
+                onOpen={(id) => scrollParentToAnnotation(parentById[String(id)])}
+              />
             </PdfHighlighter>
           )}
         </PdfLoader>
