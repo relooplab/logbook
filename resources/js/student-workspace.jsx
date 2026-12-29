@@ -919,6 +919,16 @@ function StudentWorkspaceApp({ initialConfig }) {
     };
   }), [parentAnnotations]);
   const parentNumbers = useMemo(() => markerNumbers(parentPinItems), [parentPinItems]);
+  const parentNumberByRequest = useMemo(() => {
+    const map = {};
+    parentBlocks.forEach((block) => {
+      if (!block || block.requestId == null) return;
+      const key = String(block.annotation?.id ?? `old-request-${block.requestId}`);
+      const number = parentNumbers[key];
+      if (number != null) map[String(block.requestId)] = number;
+    });
+    return map;
+  }, [parentBlocks, parentNumbers]);
   const resolveParentTipTarget = useCallback((node) => {
     if (!node || typeof node.closest !== 'function') return null;
     const pin = node.closest('.annotation-pin--dom');
@@ -2194,6 +2204,7 @@ function StudentWorkspaceApp({ initialConfig }) {
               const sourceUrl = sourceUrlFor(item);
               const instruction = visibleInstruction(item);
               const status = requestCardStatus(item);
+              const commentNumber = parentNumberByRequest[String(item.requestId)] ?? null;
               return (
                 <div
                   key={item.requestId}
@@ -2204,6 +2215,12 @@ function StudentWorkspaceApp({ initialConfig }) {
                   className={`sr-card${active ? ' sr-card--active annotation-card--sel' : ''}`}
                 >
                   <div className="sr-status-row">
+                    {commentNumber != null && (
+                      <span className="sr-comment-num" data-comment-number={commentNumber}>
+                        <span aria-hidden="true">{commentNumber}</span>
+                        <span className="sr-only">Nomor komentar {commentNumber}</span>
+                      </span>
+                    )}
                     <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
                       {status.label}
                     </span>

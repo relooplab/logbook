@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const workspace = readFileSync(fileURLToPath(new URL('../../resources/js/student-workspace.jsx', import.meta.url)), 'utf8');
 const roomCss = readFileSync(fileURLToPath(new URL('../../resources/css/annotation-room.css', import.meta.url)), 'utf8');
+const requestsCss = readFileSync(fileURLToPath(new URL('../../resources/css/student-requests.css', import.meta.url)), 'utf8');
 
 test('kolom kiri tidak lagi memakai kartu daftar, komentar muncul lewat tooltip hover', () => {
   assert.equal(workspace.includes('data-parent-comment-block'), false);
@@ -22,4 +23,10 @@ test('blok komentar lama memakai penanda nomor dan tooltip tembus pandang', () =
   assert.equal(workspace.includes('ariaLabelFor: parentPinAriaLabel'), true);
   assert.equal(workspace.includes('parent-comment-tooltip__num'), true);
   assert.match(roomCss, /\.parent-comment-tooltip[\s\S]*?background: rgb\(var\(--bg-surface\) \/ \.72\);/);
+});
+
+test('kartu permintaan kanan memakai nomor komentar yang sama dengan blok lama', () => {
+  assert.equal(workspace.includes('parentNumberByRequest'), true);
+  assert.equal(workspace.includes('data-comment-number={commentNumber}'), true);
+  assert.match(requestsCss, /\.sr-comment-num \{[\s\S]*?font-variant-numeric: tabular-nums;/);
 });

@@ -118,6 +118,24 @@
   min-width: 0;
 }
 
+/* Nomor komentar di kartu kanan = nomor penanda blok di Berkas sebelumnya. */
+.sr-comment-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(var(--brand));
+  color: rgb(var(--room-on-brand, 255 255 255));
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .sr-status {
   font-size: 12px;
   font-weight: 700;
