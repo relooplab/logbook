@@ -1287,7 +1287,12 @@ details:not([open]) > .annotation-card__menu { display: none; }
 
 /* ---------- Header pane perbandingan ---------- */
 .compare-pane-head {
-    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 1px 6px 1px 12px;
     border-bottom: 1px solid rgb(var(--border));
     font-size: 11px;
     font-weight: 600;
@@ -1295,12 +1300,19 @@ details:not([open]) > .annotation-card__menu { display: none; }
     letter-spacing: .14em;
     text-transform: uppercase;
 }
+.compare-pane-head__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .compare-pane-head--old {
     background: rgb(var(--bg-panel));
     border-bottom-color: rgb(var(--border));
     color: rgb(var(--text-secondary));
 }
 .compare-pane-head--new {
+    padding-right: 12px;
     background: rgb(var(--brand-light));
     border-bottom-color: rgb(var(--brand) / .35);
     color: rgb(var(--brand));

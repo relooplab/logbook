@@ -42,3 +42,12 @@ test('header Berkas sebelumnya dan Berkas revisi dibedakan warnanya', () => {
   assert.match(roomCss, /\.compare-pane-head--old \{[\s\S]*?background: rgb\(var\(--bg-panel\)\);/);
   assert.match(roomCss, /\.compare-pane-head--new \{[\s\S]*?background: rgb\(var\(--brand-light\)\);/);
 });
+
+test('header Berkas sebelumnya punya tombol tutup di kanan yang menutup pane banding', () => {
+  assert.equal(workspace.includes('data-tool="close-compare-old"'), true);
+  assert.equal(workspace.includes('aria-label="Tutup berkas sebelumnya"'), true);
+  assert.equal(workspace.includes('className="compare-pane-head__label"'), true);
+  assert.match(workspace, /const closeComparePane = useCallback\(\(\) => \{[\s\S]*?setCompareOpen\(false\);[\s\S]*?setParentTip\(null\);[\s\S]*?\[\]\);/);
+  assert.match(roomCss, /\.compare-pane-head \{[\s\S]*?display: flex;[\s\S]*?justify-content: space-between;/);
+  assert.match(roomCss, /\.compare-pane-head__label \{[\s\S]*?text-overflow: ellipsis;/);
+});
