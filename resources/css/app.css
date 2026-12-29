@@ -242,6 +242,7 @@ html:not(.dark) .landing-footer .text-status-pending { color: #7d5f16; }
 
 @container (min-width: 1000px) {
     .form-workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 24px; }
+    .form-workspace-grid.form-workspace-grid--single { grid-template-columns: minmax(0, 1fr); }
 
     .form-workspace-panel {
         position: sticky;
@@ -402,6 +403,19 @@ select.form-control { padding-right: 34px; }
 .upload-field--filled { border-style: solid; border-color: rgb(var(--border)); background: rgb(var(--bg-surface)); }
 .upload-field--invalid { border-color: rgb(var(--status-danger) / .6); }
 .upload-drop-hint { opacity: .9; }
+
+.upload-field--dropzone {
+    min-height: 164px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+.upload-field--dropzone [data-upload-empty] { width: 100%; justify-content: center; }
+.upload-field--dropzone [data-upload-empty] .icon-chip,
+.upload-field--dropzone [data-upload-empty] .upload-row-text { display: none; }
+.upload-field--dropzone [data-upload-selected] { width: 100%; }
+.upload-field--dropzone .upload-row.hidden { display: none; }
 
 .upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .upload-row > .upload-row-text { flex: 1 1 200px; min-width: 0; }

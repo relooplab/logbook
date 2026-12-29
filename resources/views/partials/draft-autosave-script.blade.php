@@ -12,7 +12,9 @@
             init: function (opts) {
                 var form = opts && opts.form;
                 if (!form) return null;
-                var button = opts.button || null;
+                var buttons = opts.buttons
+                    ? Array.prototype.slice.call(opts.buttons)
+                    : (opts.button ? [opts.button] : []);
                 var statusEl = opts.statusEl || null;
                 var entryInput = opts.entryInput || null;
                 var intervalMs = opts.intervalMs || 120000;
@@ -62,7 +64,7 @@
 
                     var tokenEl = form.querySelector('input[name="_token"]');
                     saving = true;
-                    if (button) button.classList.add('opacity-60');
+                    buttons.forEach(function (b) { b.classList.add('opacity-60'); });
 
                     return fetch(url, {
                         method: 'POST',
@@ -95,7 +97,7 @@
                         return false;
                     }).finally(function () {
                         saving = false;
-                        if (button) button.classList.remove('opacity-60');
+                        buttons.forEach(function (b) { b.classList.remove('opacity-60'); });
                     });
                 }
 
@@ -107,12 +109,12 @@
                     }, intervalMs);
                 }
 
-                if (button) {
+                buttons.forEach(function (button) {
                     button.addEventListener('click', function (e) {
                         e.preventDefault();
                         saveNow();
                     });
-                }
+                });
 
                 // Kirim final: hentikan autosave (draf localStorage dibuang handler existing).
                 form.addEventListener('submit', function () {

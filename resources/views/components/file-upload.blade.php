@@ -12,9 +12,10 @@
     'types' => ['pdf'],
     'required' => false,
     'icon' => 'cloud_upload',
+    'dropzone' => false,
 ])
 
-<div class="upload-field" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
+<div class="upload-field{{ $dropzone ? ' upload-field--dropzone' : '' }}" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
     <input type="file" name="{{ $input }}" id="{{ $input }}" accept="{{ $accept }}" class="sr-only"
         data-upload-input @required($required) aria-describedby="{{ $input }}-file-hint">
 

@@ -413,7 +413,7 @@ Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perb
 1. Klik **Kirim Perbaikan** di sidebar, atau tombol **Kirim Perbaikan** pada kartu **Langkah Berikutnya** (**Perlu Dijawab**) / banner peringatan di halaman Tambah Logbook. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
 2. **Langkah 1 · Pilih Sesi yang Dijawab**:
    - Pilih **entri yang dijawab** (wajib sebelum kirim; draf boleh disimpan dulu tanpa induk) dan **Kirim kepada (penerima perbaikan)** — pembimbing atau penguji.
-   - Panel **Ringkasan Revisi** menampilkan permintaan wajib putaran itu; setelah dijawab, ringkasannya seperti **"2 dari 2 ditanggapi"** (revisi tanpa permintaan: **"n tanggapan"**).
+   - Wizard revisi memakai satu kolom penuh tanpa panel **Ringkasan Revisi**; ringkasan permintaan wajib putaran aktif tampil di Langkah 1 dan Langkah 4. Setelah dijawab, ringkasannya seperti **"2 dari 2 ditanggapi"** (revisi tanpa permintaan: **"n tanggapan"**).
 
 ![Perbaikan langkah 1: pilih sesi](../public/images/petunjuk/m05-perbaikan-langkah1.webp)
 

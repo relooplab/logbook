@@ -77,7 +77,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
         $revisi = $this->actingAs($this->mhs)->get(route('revisi.create'));
         $revisi->assertOk()
-            ->assertSee('Ringkasan Revisi')
+            ->assertDontSee('Ringkasan Revisi')
+            ->assertSee('Simpan Draf', false)
             ->assertDontSee('Hanya di perangkat ini', false)
             ->assertDontSee('data-autosave-mini="lb-revisi"', false)
             ->assertSee('data-step-status="4"', false);
