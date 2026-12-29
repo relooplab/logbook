@@ -55,7 +55,6 @@
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p class="w-full text-[11px] font-semibold uppercase tracking-[0.18em] text-text-secondary sm:w-auto">Logbook / {{ $program?->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }} / Sesi {{ $logbook->sesi_ke }}</p>
                 @include('partials.status-badge', ['status' => $logbook->status])
             </div>
             <div class="space-y-1">
@@ -132,9 +131,6 @@
         @include('logbook.partials.review.feedback', ['logbook' => $logbook])
         @include('logbook.partials.review.notes', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail, 'compactNotes' => $studentRevisionDetail && $hasStudentRequests])
         @include('logbook.partials.review.context', ['logbook' => $logbook, 'useFeedbackButtons' => $canReview && $logbook->status === 'submitted' && empty($reviewWorkspace), 'lastFeedback' => $lastFeedback ?? null])
-        @if ($studentRevisionDetail && $hasStudentRequests)
-            @include('logbook.partials.review.summary', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
-        @endif
 
     </div>
     </div>
