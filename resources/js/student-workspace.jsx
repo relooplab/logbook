@@ -135,6 +135,7 @@ import {
 } from './student/workspaceTabs.js';
 import {
   nextRequestAfterSave,
+  finishButtonState,
   requestCardStatus,
   requestCommentSnippet,
   requestCountLabel,
@@ -2429,7 +2430,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       onFocus={(event) => showParentTipFrom(event.target)}
       onBlur={(event) => hideParentTipFrom(event.target, event.relatedTarget)}
     >
-      <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+      <p className="compare-pane-head compare-pane-head--old">
         Berkas sebelumnya{config?.parentFileName ? ` · ${config.parentFileName}` : ''}
       </p>
       <div className="relative min-h-0 flex-1">
@@ -2488,7 +2489,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       {parentTooltip}
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface" data-room-main-pane>
       {compareOpen && roomWide && parentPdfUrl ? (
-        <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+        <p className="compare-pane-head compare-pane-head--new">
           Berkas revisi{config?.display?.fileName ? ` · ${config.display.fileName}` : ''}
         </p>
       ) : null}
@@ -2681,6 +2682,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   const primarySpec = resolvePrimaryAction({ role: 'mahasiswa', finishLabel: 'Selesai menandai' });
   const primaryAction = primarySpec ? {
     ...primarySpec,
+    state: finishButtonState(requestProgressState),
     icon: <CheckCheck className="h-4 w-4" aria-hidden="true" />,
     onClick: closeRoom,
   } : null;

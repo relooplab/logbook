@@ -6,6 +6,16 @@ import {
 import { applyBackgroundInert, focusScopeElement, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 import { SHORTCUT_ITEMS } from './shellModel.js';
 import { normalizeMenuSeparators, splitHeaderMenuItems } from './viewMenuModel.js';
+import {
+  PANEL_WIDTH_DEFAULT,
+  PANEL_WIDTH_MAX,
+  PANEL_WIDTH_MIN,
+  clampPanelWidth,
+  maxPanelWidthFor,
+  readPanelWidth,
+  resizePanelByKey,
+  savePanelWidth,
+} from './panelWidth.js';
 
 /**
  * Shell ruang anotasi PDF layar penuh bersama (mahasiswa & dosen, viewer
@@ -200,6 +210,9 @@ export default function AnnotationRoom({
   hidden = false,
 }) {
   const [internalOpen, setInternalOpen] = useState(defaultPanelOpen);
+  const [panelWidth, setPanelWidth] = useState(() => readPanelWidth());
+  const [resizingPanel, setResizingPanel] = useState(false);
+  const resizeDragRef = useRef(null);
   const panelOpen = controlledOpen != null ? controlledOpen : internalOpen;
   const setPanelOpen = useCallback((next) => {
     if (controlledOpen == null) setInternalOpen(next);
@@ -257,6 +270,80 @@ export default function AnnotationRoom({
   const menuRef = useRef(null);
   const menuBtnRef = useRef(null);
   const wasOpenRef = useRef(panelOpen);
+  const measurePanelMaxWidth = useCallback(() => {
+    const shell = shellRef.current;
+    const main = shell?.querySelector?.('.annotation-room__main');
+    const rail = shell?.querySelector?.('.annotation-room__rail');
+    const railWidth = rail && rail.getClientRects().length ? rail.getBoundingClientRect().width : 0;
+    const containerWidth = main?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1440);
+    return maxPanelWidthFor(containerWidth, railWidth);
+  }, []);
+  const panelMaxWidth = narrow ? PANEL_WIDTH_MAX : measurePanelMaxWidth();
+  const startPanelResize = useCallback((event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    resizeDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: panelWidth };
+    setResizingPanel(true);
+  }, [panelWidth]);
+  const movePanelResize = useCallback((event) => {
+    const drag = resizeDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    setPanelWidth(clampPanelWidth(drag.startWidth + (drag.startX - event.clientX), measurePanelMaxWidth()));
+  }, [measurePanelMaxWidth]);
+  const endPanelResize = useCallback((event) => {
+    const drag = resizeDragRef.current;
+    if (!drag || (event && drag.pointerId != null && event.pointerId !== drag.pointerId)) return;
+    resizeDragRef.current = null;
+    setResizingPanel(false);
+    if (event?.currentTarget?.releasePointerCapture && drag.pointerId != null) {
+      try { event.currentTarget.releasePointerCapture(drag.pointerId); } catch (e) { /* abaikan */ }
+    }
+  }, []);
+  const cancelPanelResize = useCallback(() => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    setResizingPanel(false);
+  }, []);
+  const handlePanelResizeKeyDown = useCallback((event) => {
+    const next = resizePanelByKey(event.key, panelWidth, {
+      shiftKey: event.shiftKey,
+      maxWidth: measurePanelMaxWidth(),
+    });
+    if (next == null) return;
+    event.preventDefault();
+    setPanelWidth(next);
+  }, [panelWidth, measurePanelMaxWidth]);
+  const resetPanelWidth = useCallback(() => {
+    setPanelWidth(clampPanelWidth(PANEL_WIDTH_DEFAULT, measurePanelMaxWidth()));
+  }, [measurePanelMaxWidth]);
+  useEffect(() => {
+    if (narrow) return undefined;
+    const sync = () => setPanelWidth((width) => clampPanelWidth(width, measurePanelMaxWidth()));
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, [narrow, measurePanelMaxWidth]);
+  useEffect(() => {
+    if (resizingPanel) return;
+    savePanelWidth(panelWidth);
+  }, [panelWidth, resizingPanel]);
+  useEffect(() => {
+    if (!resizingPanel) return undefined;
+    const previousCursor = document.body.style.cursor;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    return () => {
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousSelect;
+    };
+  }, [resizingPanel]);
+  useEffect(() => {
+    if (panelOpen || !resizingPanel) return;
+    resizeDragRef.current = null;
+    setResizingPanel(false);
+  }, [panelOpen, resizingPanel]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const theme = useTheme();
@@ -664,6 +751,7 @@ export default function AnnotationRoom({
                 onClick={primaryAction.onClick}
                 disabled={!!primaryAction.disabled}
                 data-tool={primaryAction.tool || 'primary-action'}
+                data-finish-state={primaryAction.state || undefined}
                 className={`annotation-room__btn annotation-room__btn--primary ${primaryAction.className || ''}`}
                 title={narrow ? (primaryAction.title || primaryAction.label) : undefined}
                 aria-label={primaryAction.label}
@@ -775,8 +863,32 @@ export default function AnnotationRoom({
               </div>
             ) : null}
           </div>
+          {panelOpen && !narrow ? (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ubah lebar panel samping"
+              aria-controls="annotation-room-panel"
+              aria-valuemin={PANEL_WIDTH_MIN}
+              aria-valuemax={panelMaxWidth}
+              aria-valuenow={Math.round(panelWidth)}
+              aria-valuetext={`${Math.round(panelWidth)} piksel`}
+              tabIndex={0}
+              data-room-resizer
+              data-dragging={resizingPanel ? 'true' : undefined}
+              className="annotation-room__resizer"
+              onPointerDown={startPanelResize}
+              onPointerMove={movePanelResize}
+              onPointerUp={endPanelResize}
+              onPointerCancel={endPanelResize}
+              onLostPointerCapture={cancelPanelResize}
+              onDoubleClick={resetPanelWidth}
+              onKeyDown={handlePanelResizeKeyDown}
+              title="Tarik untuk mengubah lebar panel. Klik ganda untuk ukuran awal."
+            />
+          ) : null}
           {panelOpen && (
-            <aside id="annotation-room-panel" ref={panelRef} className="annotation-room__panel" aria-label={panelTitle}>
+            <aside id="annotation-room-panel" ref={panelRef} className="annotation-room__panel" aria-label={panelTitle} style={narrow ? undefined : { width: `${Math.round(panelWidth)}px` }}>
               <div className="annotation-room__panel-head">
                 {isMobile ? <div className="annotation-room__grab" aria-hidden="true" /> : null}
                 <div className="annotation-room__tabs" role="tablist" aria-label="Catatan dan permintaan" onKeyDown={onPanelTabKeyDown}>

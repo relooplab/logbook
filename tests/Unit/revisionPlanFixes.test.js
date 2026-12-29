@@ -35,3 +35,10 @@ test('kapsul alat PDF memakai latar tembus pandang 75%', () => {
   assert.match(roomCss, /\.annotation-room__capsule \{[\s\S]*?background: rgb\(var\(--bg-surface\) \/ \.75\);/);
   assert.equal(roomCss.includes('.annotation-room__capsule .pdf-tools__zoom-select'), true);
 });
+
+test('header Berkas sebelumnya dan Berkas revisi dibedakan warnanya', () => {
+  assert.equal(workspace.includes('compare-pane-head--old'), true);
+  assert.equal(workspace.includes('compare-pane-head--new'), true);
+  assert.match(roomCss, /\.compare-pane-head--old \{[\s\S]*?background: rgb\(var\(--bg-panel\)\);/);
+  assert.match(roomCss, /\.compare-pane-head--new \{[\s\S]*?background: rgb\(var\(--brand-light\)\);/);
+});
