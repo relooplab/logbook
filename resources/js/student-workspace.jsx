@@ -5,6 +5,7 @@ import '../css/student-requests.css';
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import {
   PdfHighlighter,
   PdfLoader,
@@ -111,6 +112,7 @@ import {
   isCardComplete,
   rowPayloads,
   markResolveConflict,
+  replaceRequestRow,
 } from './student/cardSync.js';
 import {
   lastPointKey,
@@ -133,6 +135,7 @@ import {
   requestTabCount,
 } from './student/workspaceTabs.js';
 import {
+  nextRequestAfterSave,
   requestCardStatus,
   requestCommentSnippet,
   requestCountLabel,
@@ -197,6 +200,50 @@ function HighlightBody({ annotationsById, onOpen }) {
   return (
     <div onClick={open}>
       <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
+    </div>
+  );
+}
+
+/**
+ * Highlight blok komentar dosen pada berkas lama: tanpa kartu, komentar
+ * muncul sebagai tooltip saat blok dihover (atau difokuskan keyboard).
+ */
+function ParentRequestHighlightBody({ annotationsById }) {
+  const { highlight, isScrolledTo } = useHighlightContainerContext();
+  const meta = annotationsById[String(highlight.id)];
+  const color = statusColor(meta?.resolutionStatus);
+  const [tip, setTip] = useState(null);
+  const showTip = (event) => {
+    const x = Number.isFinite(event?.clientX) ? event.clientX : 16;
+    const y = Number.isFinite(event?.clientY) ? event.clientY : 16;
+    setTip({
+      left: Math.min(Math.max(8, x + 14), Math.max(8, window.innerWidth - 300)),
+      top: Math.min(Math.max(8, y + 14), Math.max(8, window.innerHeight - 140)),
+    });
+  };
+  const hideTip = () => setTip(null);
+  const body = highlight.type === 'text'
+    ? <TextHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
+    : <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />;
+  return (
+    <div onMouseEnter={showTip} onMouseLeave={hideTip} onFocus={showTip} onBlur={hideTip}>
+      {body}
+      {tip && meta ? createPortal(
+        <div
+          role="tooltip"
+          data-parent-comment-tooltip
+          className="pointer-events-none fixed z-[120] w-72 max-w-[80vw] rounded-lg border border-border bg-bg-surface px-3 py-2 text-left shadow-xl"
+          style={{ left: tip.left, top: tip.top }}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
+            Komentar dosen · Hal. {meta.page}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">
+            {meta.comment || highlight.content?.text || ''}
+          </p>
+        </div>,
+        document.body,
+      ) : null}
     </div>
   );
 }
@@ -532,9 +579,6 @@ function StudentWorkspaceApp({ initialConfig }) {
   const noteDraftsRef = useRef(noteDrafts);
   noteDraftsRef.current = noteDrafts;
   const [contextItem, setContextItem] = useState(null);
-  const parentUtilsRef = useRef(null);
-  const parentPendingScrollRef = useRef(null);
-  const [parentActiveId, setParentActiveId] = useState(null);
   const contextReturnRef = useRef(null);
   const openContext = useCallback((item, opener) => {
     contextReturnRef.current = opener || null;
@@ -884,35 +928,6 @@ function StudentWorkspaceApp({ initialConfig }) {
     });
     return map;
   }, [parentAnnotations]);
-  const onParentUtils = useCallback((utils) => {
-    parentUtilsRef.current = utils || null;
-    const pending = parentPendingScrollRef.current;
-    if (utils && pending) {
-      parentPendingScrollRef.current = null;
-      try { utils.scrollToHighlight?.(pending.highlight); } catch (e) { /* abaikan */ }
-    }
-  }, []);
-  const scrollParentToAnnotation = useCallback((annotation) => {
-    if (!annotation) return;
-    setParentActiveId(annotation.requestId ?? null);
-    if (parentUtilsRef.current) {
-      try { parentUtilsRef.current.scrollToHighlight?.(annotation.highlight); } catch (e) { /* abaikan */ }
-      return;
-    }
-    parentPendingScrollRef.current = annotation;
-  }, []);
-  const scrollToParentBlock = useCallback((block) => {
-    if (!block) return;
-    setParentActiveId(block.requestId ?? null);
-    if (block.annotation) {
-      scrollParentToAnnotation(block.annotation);
-      return;
-    }
-    const page = Number(block.item?.source?.page_number ?? 0);
-    if (page > 0) {
-      try { parentUtilsRef.current?.goToPage?.(page); } catch (e) { /* abaikan */ }
-    }
-  }, [scrollParentToAnnotation]);
   const isProgramOwner = config?.isProgramOwner ?? canEdit;
   const permissions = useMemo(
     () => studentNotePermissions({ canEdit, userId, isProgramOwner }),
@@ -1468,6 +1483,18 @@ function StudentWorkspaceApp({ initialConfig }) {
       };
     }
     let attempt = retry ? selection : null;
+    const advanceAfterSave = (latest) => {
+      const items = latest && Array.isArray(latest.points)
+        ? revisionItems({
+          entry: latest.entry || {},
+          summary: latest.summary || {},
+          points: latest.points || [],
+        })
+        : requiredItemsRef.current;
+      const nextId = nextRequestAfterSave({ items, savedId: targetRequest.requestId });
+      setActiveRequestId(nextId);
+      rememberPoint(nextId);
+    };
     clearRetry();
     dispatch({ type: 'EDIT' });
     dispatch({ type: 'SAVE_START' });
@@ -1567,26 +1594,27 @@ function StudentWorkspaceApp({ initialConfig }) {
       // Ikat baris otomatis ke point/request dan simpan tanggapan.
       const savedRow = data.row || (data.id ? { anotasi_comment_id: data.id, perbaikan: reason } : null);
       if (savedRow) {
-        const baseRows = workingRows.filter((r) => String(r.row_id || '') !== String(savedRow.row_id || '__none__'));
         const linked = {
           ...savedRow,
           perbaikan: reason,
           point_id: targetRequest.pointId,
           review_request_id: targetRequest.requestId,
         };
-        const nextRows = [...baseRows, linked];
+        const nextRows = replaceRequestRow(workingRows, linked, {
+          requestId: targetRequest.requestId,
+          pointId: targetRequest.pointId,
+        });
         const finishRequestSave = (latest) => {
           clearRetry();
           setPanelError(null);
           clearConsumedPendingTargets(targetIdentity);
           clearSentResponseDraft(targetRequest.requestId, sentDraftText);
-          setActiveRequestId(targetRequest.requestId);
-          rememberPoint(targetRequest.requestId);
           setDraftResponses((prev) => ({
             ...prev,
             [targetRequest.requestId]: { reason: String(reason ?? '') },
           }));
           setOpenResponses((prev) => ({ ...prev, [targetRequest.requestId]: true }));
+          advanceAfterSave(latest);
           requestPanelTab('second');
           dispatch({ type: 'SAVE_OK' });
           return true;
@@ -1920,7 +1948,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     [sidebarAnnotations],
   );
   const openPin = useCallback((item) => goToAnnotation(item.id), [goToAnnotation]);
-  useMarkerPins({ scopeSelector: '[data-room-stage]', items: pinItems, onOpen: openPin });
+  useMarkerPins({ scopeSelector: '[data-room-stage] [data-room-main-pane]', items: pinItems, onOpen: openPin });
 
   if (!config) return null;
 
@@ -2204,7 +2232,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                           value={draft.reason}
                           maxLength={2000}
                           readOnly={!canEdit}
-                          autoFocus
+                          autoFocus={String(selectedRequestId) === String(item.requestId)}
                           onFocus={() => selectActiveRequest(item.requestId)}
                           onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
                           className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
@@ -2316,47 +2344,6 @@ function StudentWorkspaceApp({ initialConfig }) {
       <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
         Berkas sebelumnya{config?.parentFileName ? ` · ${config.parentFileName}` : ''}
       </p>
-      {parentBlocks.length > 0 && (
-        <div className="border-b border-border bg-bg-panel/60 px-2 py-2" data-parent-comment-blocks>
-          <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
-            Komentar dosen yang perlu diperbaiki
-          </p>
-          <div className="max-h-52 space-y-2 overflow-y-auto px-1" data-parent-comment-list>
-            {parentBlocks.map((block) => {
-              const item = block.item || {};
-              const status = requestCardStatus(item);
-              const active = String(parentActiveId ?? '') === String(block.requestId ?? '');
-              return (
-                <button
-                  key={`old-block-${block.requestId}`}
-                  type="button"
-                  data-parent-comment-block={block.requestId}
-                  onClick={() => scrollToParentBlock(block)}
-                  aria-pressed={active ? 'true' : undefined}
-                  aria-label={`Lihat komentar dosen di PDF: ${item.text || 'permintaan perbaikan'}`}
-                  className={`block w-full rounded-lg border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${active ? 'border-brand bg-bg-surface' : 'border-border bg-bg-panel hover:border-brand/60'}`}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
-                      {status.label}
-                    </span>
-                    <span className="ml-auto min-w-0 truncate text-[11px] text-text-secondary">
-                      {requestContextLabel(item)}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-start gap-2">
-                    <span className="sr-avatar" aria-hidden="true">D</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-text-primary">Dosen</p>
-                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{item.text}</p>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
       <div className="relative min-h-0 flex-1">
         <PdfLoader
           key={`parent-${config?.parentPdf || ''}`}
@@ -2376,13 +2363,10 @@ function StudentWorkspaceApp({ initialConfig }) {
               enableAreaSelection={() => false}
               areaSelectionMode={false}
               pdfScaleValue={scale}
-              utilsRef={onParentUtils}
+              utilsRef={() => {}}
               style={{ height: '100%' }}
             >
-              <HighlightBody
-                annotationsById={parentById}
-                onOpen={(id) => scrollParentToAnnotation(parentById[String(id)])}
-              />
+              <ParentRequestHighlightBody annotationsById={parentById} />
             </PdfHighlighter>
           )}
         </PdfLoader>
@@ -2393,7 +2377,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   const pdfPane = (
     <div className="flex h-full min-h-0 min-w-0 flex-1 gap-6">
       {revisionParentPane}
-      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface" data-room-main-pane>
       {compareOpen && roomWide && parentPdfUrl ? (
         <p className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
           Berkas revisi{config?.display?.fileName ? ` · ${config.display.fileName}` : ''}

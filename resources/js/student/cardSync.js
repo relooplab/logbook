@@ -122,6 +122,30 @@ export function rowPayloads(rows = []) {
 }
 
 /**
+ * Ganti baris milik satu permintaan/poin tanpa menyisakan duplikat.
+ * Saat menandai ulang permintaan yang sudah dijawab, baris lama untuk
+ * review_request_id atau point_id yang sama harus dibuang lebih dulu.
+ */
+export function replaceRequestRow(rows = [], linkedRow = {}, target = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const requestId = target?.requestId ?? null;
+  const pointId = target?.pointId ?? null;
+  const newRowId = linkedRow?.row_id ? String(linkedRow.row_id) : null;
+  return [
+    ...list.filter((row) => {
+      if (!row || typeof row !== 'object') return false;
+      if (newRowId && String(row.row_id ?? '') === newRowId) return false;
+      if (requestId !== null && requestId !== undefined && requestId !== ''
+        && String(row.review_request_id ?? '') === String(requestId)) return false;
+      if (pointId !== null && pointId !== undefined && pointId !== ''
+        && String(row.point_id ?? '') === String(pointId)) return false;
+      return true;
+    }),
+    linkedRow,
+  ];
+}
+
+/**
  * Tandai pilihan resolusi hanya pada baris target; sisa resolve_conflict
  * pada baris lain dibuang agar tidak terkirim salah sasaran.
  */
