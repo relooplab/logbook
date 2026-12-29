@@ -394,8 +394,14 @@ select.form-control { padding-right: 34px; }
 }
 
 .upload-field:focus-within { border-color: rgb(var(--brand) / .55); }
+.upload-field--dragover {
+    border-color: rgb(var(--brand));
+    background: rgb(var(--brand) / .08);
+    box-shadow: 0 0 0 3px rgb(var(--brand) / .16);
+}
 .upload-field--filled { border-style: solid; border-color: rgb(var(--border)); background: rgb(var(--bg-surface)); }
 .upload-field--invalid { border-color: rgb(var(--status-danger) / .6); }
+.upload-drop-hint { opacity: .9; }
 
 .upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .upload-row > .upload-row-text { flex: 1 1 200px; min-width: 0; }

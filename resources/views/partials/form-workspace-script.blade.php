@@ -112,9 +112,49 @@
             }
         });
 
+        function bindUploadDrop(root, input) {
+            if (!root || !input || root.dataset.uploadDropBound === '1') return;
+            root.dataset.uploadDropBound = '1';
+
+            ['dragenter', 'dragover'].forEach(function (evt) {
+                root.addEventListener(evt, function (event) {
+                    if (!event.dataTransfer) return;
+                    var types = Array.prototype.slice.call(event.dataTransfer.types || []);
+                    if (types.indexOf('Files') === -1) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = 'copy';
+                    root.classList.add('upload-field--dragover');
+                });
+            });
+
+            root.addEventListener('dragleave', function (event) {
+                if (event.relatedTarget && root.contains(event.relatedTarget)) return;
+                root.classList.remove('upload-field--dragover');
+            });
+
+            root.addEventListener('drop', function (event) {
+                if (!event.dataTransfer) return;
+                event.preventDefault();
+                event.stopPropagation();
+                root.classList.remove('upload-field--dragover');
+                var files = event.dataTransfer.files;
+                if (!files || !files.length) return;
+                try {
+                    var transfer = new DataTransfer();
+                    transfer.items.add(files[0]);
+                    input.files = transfer.files;
+                } catch (e) {
+                    return;
+                }
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        }
+
         function bindUploadInputs() {
             document.querySelectorAll('input[type="file"][data-upload-input]').forEach(function (input) {
                 input.addEventListener('change', function () { refreshUpload(input.id); });
+                bindUploadDrop(containerFor(input.id), input);
                 refreshUpload(input.id);
             });
         }

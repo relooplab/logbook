@@ -13,10 +13,13 @@ import {
 } from 'react-pdf-highlighter-plus';
 import {
   CheckCheck,
+  ChevronDown,
   Copy,
   Download,
   FileText,
   ListTree,
+  MapPin,
+  MessageSquare,
   RefreshCw,
   RotateCcw,
   Save,
@@ -466,6 +469,10 @@ function StudentWorkspaceApp({ initialConfig }) {
     const next = typeof updater === 'function' ? updater(prev) : updater;
     draftResponsesRef.current = next;
     setDraftResponsesState(next);
+  }, []);
+  const [openResponses, setOpenResponses] = useState({});
+  const toggleResponseOpen = useCallback((requestId) => {
+    setOpenResponses((prev) => ({ ...prev, [requestId]: !prev[requestId] }));
   }, []);
   const getSelectionInitialComment = useCallback(() => {
     const target = pendingRequestRef.current;
@@ -1973,45 +1980,20 @@ function StudentWorkspaceApp({ initialConfig }) {
     legacyDone,
   });
   const requestCountText = requestCountLabel(requestProgressState);
-  const selectedSnippet = selectedRequest ? requestCommentSnippet(selectedRequest.text, 60) : '';
-  const multipleRequests = requiredItems.length > 1;
   const showRequestFooter = mode === 'revision' && (requiredItems.length > 0 || !!legacyRequest);
 
-  const requestRail = mode === 'revision' && requiredItems.length > 0 ? (
-    <div className="flex min-h-0 flex-1 flex-col" data-workspace-request-rail>
-      <div className="border-b border-border p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary">Permintaan Wajib</p>
-        <p className="mt-1 text-sm font-semibold text-text-primary">{requestCountText}</p>
-        <p className="mt-1 text-xs text-text-secondary">Pilih butir, lalu tandai bagian terkait di PDF baru.</p>
-      </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-        {requiredItems.map((item, index) => {
-          const active = String(selectedRequestId) === String(item.requestId);
-          const status = requestCardStatus(item);
-          return (
-            <button
-              key={`rail-${item.requestId}`}
-              type="button"
-              onClick={() => selectActiveRequest(item.requestId)}
-              aria-current={active ? 'true' : undefined}
-              data-workspace-request-nav={item.requestId}
-              className={`w-full rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${active ? 'border-brand/50 bg-brand/10' : 'border-border bg-bg-surface hover:bg-bg-hover'}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold tabular-nums text-status-pending">{String(index + 1).padStart(2, '0')}</span>
-                <span className={`sr-status sr-status--${status.tone}`}>{status.label}</span>
-              </div>
-              <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm font-medium leading-snug text-text-primary">{item.text}</p>
-              <p className="mt-1 truncate text-[11px] text-text-secondary">{requestContextLabel(item)}</p>
-            </button>
-          );
-        })}
-      </div>
-      <div className="border-t border-border p-3 text-[11px] text-text-secondary">
-        {canEdit ? 'Tanggapan dan tanda tersimpan otomatis di draf.' : 'Hanya baca.'}
-      </div>
-    </div>
-  ) : null;
+  const startMarkingForRequest = (item) => {
+    if (!canEdit || !item) return;
+    selectActiveRequest(item.requestId);
+    const pendingRow = pendingRowTargetRef.current;
+    if (pendingRow && String(pendingRow.requestId ?? '') !== String(item.requestId)) {
+      pendingRowTargetRef.current = null;
+    }
+    setPendingRequest(item);
+    setPanelError(null);
+    setAreaMode(true);
+    if (isMobile) setPanelOpen(false);
+  };
 
   const requestPanel = (
     <div className="sr-requests" id="workspace-request-list-panel" data-workspace-request-panel>
@@ -2048,6 +2030,7 @@ function StudentWorkspaceApp({ initialConfig }) {
             {requiredItems.map((item) => {
               const draft = resolveResponseDraft(item, draftResponses[item.requestId]);
               const active = String(selectedRequestId) === String(item.requestId);
+              const expanded = !!openResponses[item.requestId];
               const sourceUrl = sourceUrlFor(item);
               const instruction = visibleInstruction(item);
               const status = requestCardStatus(item);
@@ -2112,30 +2095,66 @@ function StudentWorkspaceApp({ initialConfig }) {
                   )}
                   <hr className="sr-divider" />
                   <div className="sr-response">
-                    <label className="sr-response__label" htmlFor={`reason-${item.requestId}`}>
-                      Tanggapan
-                    </label>
-                    <textarea
-                      id={`reason-${item.requestId}`}
-                      rows={2}
-                      value={draft.reason}
-                      maxLength={2000}
-                      onFocus={() => selectActiveRequest(item.requestId)}
-                      onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
-                      className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                      placeholder="Tulis tanggapan…"
-                    />
-                    {!item.annotationId && (
-                      <p className="sr-response__hint">Tandai lokasi pada PDF untuk menautkan tanggapan.</p>
-                    )}
-                    {item.annotationId && (
-                      <div className="sr-response__actions">
-                        <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
-                          className="annotation-text-btn min-h-11 disabled:opacity-50">
-                          <Save className="h-3.5 w-3.5" /> Simpan tanggapan
-                        </button>
-                        <button type="button" onClick={() => goToAnnotation(item.annotationId)}
-                          className="annotation-text-btn min-h-11">Lihat di PDF</button>
+                    <div className="sr-action-row">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          startMarkingForRequest(item);
+                        }}
+                        disabled={!canEdit || anyBusy}
+                        aria-pressed={pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? 'true' : undefined}
+                        className={`sr-action-btn min-h-11 sr-action-btn--mark${pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? ' is-active' : ''}`}
+                      >
+                        <MapPin className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <span>Tandai di PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectActiveRequest(item.requestId);
+                          toggleResponseOpen(item.requestId);
+                        }}
+                        aria-expanded={expanded ? 'true' : 'false'}
+                        aria-controls={`response-panel-${item.requestId}`}
+                        className="sr-action-btn min-h-11 sr-action-btn--response"
+                      >
+                        <MessageSquare className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <span>Tanggapan</span>
+                        <ChevronDown className="sr-action-btn__chevron h-[14px] w-[14px]" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {expanded && (
+                      <div id={`response-panel-${item.requestId}`} className="sr-response__panel">
+                        <label className="sr-only" htmlFor={`reason-${item.requestId}`}>
+                          Tanggapan
+                        </label>
+                        <textarea
+                          id={`reason-${item.requestId}`}
+                          rows={2}
+                          value={draft.reason}
+                          maxLength={2000}
+                          readOnly={!canEdit}
+                          autoFocus
+                          onFocus={() => selectActiveRequest(item.requestId)}
+                          onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
+                          className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                          placeholder="Tulis tanggapan…"
+                        />
+                        {!item.annotationId && (
+                          <p className="sr-response__hint">Tulis tanggapan, atau tandai lokasi di PDF.</p>
+                        )}
+                        {item.annotationId && (
+                          <div className="sr-response__actions">
+                            <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
+                              className="annotation-text-btn min-h-11 disabled:opacity-50">
+                              <Save className="h-3.5 w-3.5" /> Simpan tanggapan
+                            </button>
+                            <button type="button" onClick={() => goToAnnotation(item.annotationId)}
+                              className="annotation-text-btn min-h-11">Lihat di PDF</button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2148,41 +2167,6 @@ function StudentWorkspaceApp({ initialConfig }) {
               <p className={`sr-requests__count${requestProgressState.allDone ? ' sr-requests__count--done' : ''}`}>
                 {requestCountText}
               </p>
-              {canEdit && (
-                <>
-                  {multipleRequests && selectedSnippet && (
-                    <p className="sr-requests__for" title={selectedSnippet}>
-                      Untuk: {selectedSnippet}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    data-tandai-baru
-                    aria-label={multipleRequests && selectedSnippet
-                      ? `Tandai di PDF baru untuk: ${selectedSnippet}`
-                      : 'Tandai di PDF baru'}
-                    onClick={() => {
-                      if (requiredItems.length > 0) {
-                        if (!selectedRequest) return;
-                        selectActiveRequest(selectedRequest.requestId);
-                        const pendingRow = pendingRowTargetRef.current;
-                        if (pendingRow && String(pendingRow.requestId ?? '') !== String(selectedRequest.requestId)) {
-                          pendingRowTargetRef.current = null;
-                        }
-                        setPendingRequest(selectedRequest);
-                      } else {
-                        setPendingRequest(null);
-                      }
-                      setPanelError(null);
-                      setAreaMode(true);
-                      if (isMobile) setPanelOpen(false);
-                    }}
-                    className="sr-requests__cta min-h-11"
-                  >
-                    Tandai di PDF baru
-                  </button>
-                </>
-              )}
             </div>
           )}
         </>
@@ -2294,7 +2278,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   ) : null;
 
   const pdfPane = (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 gap-2">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 gap-6">
       {revisionParentPane}
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-bg-surface">
       {compareOpen && roomWide && parentPdfUrl ? (
@@ -2547,7 +2531,6 @@ function StudentWorkspaceApp({ initialConfig }) {
             label: 'Bandingkan dengan versi lama',
             onToggle: () => setCompareOpen((value) => !value),
           } : null}
-          leftRail={requestRail}
           download={urls.burn ? { href: String(urls.burn).replace('__TYPE__', 'draft'), label: 'Unduh PDF bertanda' } : null}
           menuItems={menuItems}
           shortcuts={shortcutsFor('mahasiswa')}

@@ -29,7 +29,7 @@
   flex: none;
   gap: 6px;
   min-width: 0;
-  padding: 10px 12px 12px;
+  padding: 22px 12px;
   border-top: 1px solid rgb(var(--border));
   background: rgb(var(--bg-surface));
 }
@@ -248,8 +248,82 @@
 .sr-response {
   display: flex;
   flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.sr-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.sr-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.sr-action-btn:focus-visible {
+  outline: 2px solid rgb(var(--brand));
+  outline-offset: 2px;
+}
+
+.sr-action-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.sr-action-btn--mark {
+  border-color: rgb(var(--brand) / .45);
+  background: rgb(var(--brand) / .10);
+  color: rgb(var(--brand));
+}
+
+.sr-action-btn--mark:hover:not(:disabled),
+.sr-action-btn--mark.is-active {
+  background: rgb(var(--brand) / .16);
+}
+
+.sr-action-btn--response {
+  border-color: rgb(var(--border));
+  background: rgb(var(--bg-surface));
+  color: rgb(var(--text-primary));
+}
+
+.sr-action-btn--response:hover {
+  background: rgb(var(--bg-hover));
+}
+
+.sr-action-btn__chevron {
+  flex: none;
+  color: rgb(var(--text-secondary));
+  transition: transform .15s ease;
+}
+
+.sr-action-btn--response[aria-expanded="true"] .sr-action-btn__chevron {
+  transform: rotate(180deg);
+}
+
+.sr-response__panel {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   min-width: 0;
+  margin-top: 8px;
 }
 
 .sr-response__label {

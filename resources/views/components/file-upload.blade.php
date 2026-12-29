@@ -26,6 +26,7 @@
             <p class="text-sm font-medium text-text-primary">{{ $title }}</p>
             <p class="text-caption text-text-secondary" id="{{ $input }}-file-hint">
                 {{ $hint }}@if ($required) <span aria-hidden="true">•</span> Wajib diunggah @endif
+                <span class="upload-drop-hint">· Tarik &amp; lepas berkas ke sini</span>
             </p>
         </div>
         <button type="button" class="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm"
