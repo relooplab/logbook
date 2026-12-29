@@ -30,3 +30,8 @@ test('kartu permintaan kanan memakai nomor komentar yang sama dengan blok lama',
   assert.equal(workspace.includes('data-comment-number={commentNumber}'), true);
   assert.match(requestsCss, /\.sr-comment-num \{[\s\S]*?margin-inline-start: auto;[\s\S]*?font-variant-numeric: tabular-nums;/);
 });
+
+test('kapsul alat PDF memakai latar tembus pandang 75%', () => {
+  assert.match(roomCss, /\.annotation-room__capsule \{[\s\S]*?background: rgb\(var\(--bg-surface\) \/ \.75\);/);
+  assert.equal(roomCss.includes('.annotation-room__capsule .pdf-tools__zoom-select'), true);
+});

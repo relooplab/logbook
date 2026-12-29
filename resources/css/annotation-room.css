@@ -422,11 +422,18 @@
     min-height: 46px;
     padding: 4px 6px;
     border-radius: 12px;
-    background: rgb(var(--bg-surface));
+    background: rgb(var(--bg-surface) / .75);
     border: 1px solid rgb(var(--border));
     box-shadow: 0 10px 30px rgb(0 0 0 / .22);
     overflow: visible;
     scrollbar-width: none;
+}
+/* Teks sekunder di kapsul tetap >= 4.5:1 di atas latar 75% (halaman putih). */
+.annotation-room__capsule .pdf-tools__total,
+.annotation-room__capsule .pdf-tools__zoom-select,
+.annotation-room__capsule .pdf-tools__count,
+.annotation-room__capsule .pdf-tools__search-input::placeholder {
+    color: color-mix(in srgb, rgb(var(--text-secondary)) 60%, rgb(var(--text-primary)));
 }
 .annotation-room__capsule::-webkit-scrollbar { display: none; }
 .annotation-room__capsule > .pdf-tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; align-items: center; min-width: 0; max-width: 100%; }
