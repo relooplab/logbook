@@ -1995,6 +1995,14 @@ function StudentWorkspaceApp({ initialConfig }) {
     if (isMobile) setPanelOpen(false);
   };
 
+  const startMarkingLegacy = () => {
+    if (!canEdit) return;
+    setPendingRequest(null);
+    setPanelError(null);
+    setAreaMode(true);
+    if (isMobile) setPanelOpen(false);
+  };
+
   const requestPanel = (
     <div className="sr-requests" id="workspace-request-list-panel" data-workspace-request-panel>
       {mode === 'revision' ? (
@@ -2012,12 +2020,25 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <p className="text-[11px] text-text-secondary">
                   {legacyRequestAttribution(legacyRequest)}
                 </p>
-                {legacyRequest.viewer_url && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
-                      className="annotation-text-btn min-h-11">
-                      Buka PDF sebelumnya ↗
-                    </a>
+                {(legacyRequest.viewer_url || canEdit) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {legacyRequest.viewer_url && (
+                      <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
+                        className="annotation-text-btn min-h-11">
+                        Buka PDF sebelumnya ↗
+                      </a>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={startMarkingLegacy}
+                        disabled={anyBusy}
+                        className="sr-action-btn min-h-11 sr-action-btn--mark sr-legacy__mark"
+                      >
+                        <MapPin className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <span>Tandai di PDF</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

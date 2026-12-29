@@ -298,6 +298,10 @@
   background: rgb(var(--brand) / .16);
 }
 
+.sr-legacy__mark {
+  width: 150px;
+}
+
 .sr-action-btn--response {
   border-color: rgb(var(--border));
   background: rgb(var(--bg-surface));
