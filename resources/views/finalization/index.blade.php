@@ -1,10 +1,10 @@
 @extends('layouts.app')
 
-@section('title', 'Finalisasi '.$mahasiswaTa->jenisLabel())
+@section('title', 'Finalisasi '.$mahasiswaTa->jenisLabelLengkap())
 
 @section('content')
 @php
-    $jenisLabel = $mahasiswaTa->jenisLabel();
+    $jenisLabel = $mahasiswaTa->jenisLabelLengkap();
     $isKp = $mahasiswaTa->isKp();
     $items = $finalization->items();
     $approvedCount = collect($items)->filter(fn ($item) => $finalization->{$item.'_status'} === \App\Models\ThesisFinalization::STATUS_APPROVED)->count();

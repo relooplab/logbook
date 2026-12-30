@@ -235,7 +235,7 @@ class StudentDashboardNextStepTest extends TestCase
         $html = $this->dashboard();
 
         $this->assertStringContainsString('data-next-step="seminar"', $html);
-        $this->assertStringContainsString('Finalisasi TA', $html);
+        $this->assertStringContainsString('Finalisasi Tugas Akhir', $html);
         $this->assertStringContainsString('href="'.e(route('finalization.index', $ta)).'"', $html);
     }
 
@@ -244,13 +244,13 @@ class StudentDashboardNextStepTest extends TestCase
         $ta = $this->program(['fase' => 'seminar_hasil']);
         $html = $this->dashboard();
 
-        $this->assertStringNotContainsString('Finalisasi TA', $html);
+        $this->assertStringNotContainsString('Finalisasi Tugas Akhir', $html);
         $this->assertStringNotContainsString(e(route('finalization.index', $ta)), $html);
 
         $ta->update(['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']);
         $html = $this->dashboard();
 
-        $this->assertStringNotContainsString('Finalisasi TA', $html);
+        $this->assertStringNotContainsString('Finalisasi Tugas Akhir', $html);
         $this->assertStringNotContainsString(e(route('finalization.index', $ta)), $html);
     }
 }

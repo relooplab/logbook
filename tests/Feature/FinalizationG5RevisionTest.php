@@ -265,7 +265,7 @@ class FinalizationG5RevisionTest extends TestCase
         $this->assertStringNotContainsString('data-next-step="completion"', $html);
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringNotContainsString(route('finalization.index', $ta), $sidebar);
-        $this->assertStringNotContainsString('Finalisasi TA', $sidebar);
+        $this->assertStringNotContainsString('Finalisasi Tugas Akhir', $sidebar);
     }
 
     public function test_f2_program_selesai_manual_tanpa_bahan_unlock_menandai_revisi_dan_dapat_kirim_ulang(): void

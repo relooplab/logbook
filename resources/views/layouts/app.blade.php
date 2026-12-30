@@ -274,7 +274,7 @@
                             @endphp
                             <a href="{{ route('finalization.index', $p) }}" class="{{ $navLink }} {{ $pActive('finalization.index') }}">
                                 <span class="material-symbols-outlined icon-md">task_alt</span>
-                                <span class="sidebar-label">Finalisasi {{ $p->jenisLabel() }}</span>
+                                <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
                                 @if ($__finalizationRejected > 0)
                                     <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $__finalizationRejected }}</span>
                                 @endif

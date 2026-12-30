@@ -145,6 +145,21 @@ class ProgramNamingService
     }
 
     /**
+     * Label panjang jenis program untuk judul halaman (mis. "Finalisasi Tugas Akhir"),
+     * tetap menghormati konfigurasi prodi/departemen bila ada.
+     */
+    public function jenisLabelLengkap(MahasiswaTa $ta): string
+    {
+        $config = $this->resolveConfig($ta);
+
+        if ($config && $config->program_label) {
+            return $config->program_label;
+        }
+
+        return $ta->isKp() ? 'Kerja Praktik' : 'Tugas Akhir';
+    }
+
+    /**
      * Label fase untuk jenis program tertentu (tanpa instance MahasiswaTa).
      * Dipakai di form pendaftaran/approval yang belum punya MahasiswaTa.
      */

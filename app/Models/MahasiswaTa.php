@@ -197,6 +197,11 @@ class MahasiswaTa extends Model
         return app(\App\Services\ProgramNamingService::class)->jenisLabel($this);
     }
 
+    public function jenisLabelLengkap(): string
+    {
+        return app(\App\Services\ProgramNamingService::class)->jenisLabelLengkap($this);
+    }
+
     public function faseLabel(): string
     {
         return app(\App\Services\ProgramNamingService::class)->faseLabel($this);

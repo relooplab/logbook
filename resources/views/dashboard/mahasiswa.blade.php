@@ -46,7 +46,7 @@
                 $hasOther ? ['Lihat '.$seminarLatest->jenisLabel(), route('seminar-submission.show', $seminarLatest)] : null,
                 // Kelengkapan akhir setelah sidang: halaman finalisasi tidak punya
                 // tautan di menu, jadi tampilkan di kartu langkah saat fase sidang.
-                $ta->isTa() && $ta->fase === 'sidang' ? ['Finalisasi TA', route('finalization.index', $ta)] : null,
+                $ta->isTa() && $ta->fase === 'sidang' ? ['Finalisasi Tugas Akhir', route('finalization.index', $ta)] : null,
             ])),
             'hint' => $ta->isTa(),
         ];

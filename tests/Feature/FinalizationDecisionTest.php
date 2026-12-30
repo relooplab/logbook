@@ -785,7 +785,7 @@ class FinalizationDecisionTest extends TestCase
         $this->assertStringContainsString(route('finalization.index', $ta), $html);
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringContainsString('href="'.route('finalization.index', $ta).'"', $sidebar);
-        $this->assertStringContainsString('Finalisasi TA', $sidebar);
+        $this->assertStringContainsString('Finalisasi Tugas Akhir', $sidebar);
         $this->actingAs($mhs)->get(route('finalization.index', $ta))->assertOk();
 
         $this->actingAs($mhs)->post(route('finalization.store', $ta), [
@@ -801,7 +801,7 @@ class FinalizationDecisionTest extends TestCase
         $this->assertStringContainsString(route('finalization.index', $ta), $html);
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringContainsString('href="'.route('finalization.index', $ta).'"', $sidebar);
-        $this->assertStringContainsString('Finalisasi TA', $sidebar);
+        $this->assertStringContainsString('Finalisasi Tugas Akhir', $sidebar);
     }
 
     public function test_reject_biasa_pra_sidang_tidak_memicu_tahap_penyelesaian_atau_menu(): void
@@ -824,7 +824,7 @@ class FinalizationDecisionTest extends TestCase
         $this->assertStringNotContainsString('data-next-step="completion"', $html);
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringNotContainsString(route('finalization.index', $ta), $sidebar);
-        $this->assertStringNotContainsString('Finalisasi TA', $sidebar);
+        $this->assertStringNotContainsString('Finalisasi Tugas Akhir', $sidebar);
 
         // Fase sidang tanpa bahan + reject biasa juga bukan tahap penyelesaian.
         $ta2 = $this->program(['pembimbing_1_id' => $p1->id], 'sidang', 'ta', 'aktif', $this->user('mahasiswa', 'Mhs Pra 2'));

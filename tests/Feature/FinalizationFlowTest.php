@@ -410,7 +410,7 @@ class FinalizationFlowTest extends TestCase
 
         $html = $this->actingAs($ta->mahasiswa)->get(route('finalization.index', $ta))->assertOk()->getContent();
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
-        $this->assertStringNotContainsString('Finalisasi TA', $sidebar);
+        $this->assertStringNotContainsString('Finalisasi Tugas Akhir', $sidebar);
 
         $this->submission($ta);
         $ta->finalization()->updateOrCreate([], ['abstrak' => 'Isi', 'abstrak_status' => 'rejected']);
@@ -418,8 +418,8 @@ class FinalizationFlowTest extends TestCase
         $html = $this->actingAs($ta->mahasiswa)->get(route('finalization.index', $ta))->assertOk()->getContent();
         $sidebar = Str::between($html, '<aside id="sidebar"', '</aside>');
         $this->assertStringContainsString('href="'.route('finalization.index', $ta).'"', $sidebar);
-        $this->assertStringContainsString('Finalisasi TA', $sidebar);
-        $this->assertMatchesRegularExpression('/'.preg_quote(route('finalization.index', $ta), '/').'".*?Finalisasi TA.*?>\s*1\s*</s', $sidebar);
+        $this->assertStringContainsString('Finalisasi Tugas Akhir', $sidebar);
+        $this->assertMatchesRegularExpression('/'.preg_quote(route('finalization.index', $ta), '/').'".*?Finalisasi Tugas Akhir.*?>\s*1\s*</s', $sidebar);
     }
 
     public function test_badge_dosen_sesuai_jumlah_item_menunggu(): void
