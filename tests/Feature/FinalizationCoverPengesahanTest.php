@@ -71,8 +71,8 @@ class FinalizationCoverPengesahanTest extends TestCase
     {
         $html = $this->page($this->program());
 
-        $this->assertStringContainsString('0 dari 4 berkas disetujui', $html);
-        $this->assertStringContainsString('Cover &amp; lembar pengesahan (PDF)', $html);
+        $this->assertStringContainsString('0 dari 4 disetujui', $html);
+        $this->assertStringContainsString('Cover &amp; lembar pengesahan', $html);
         $this->assertStringNotContainsString('name="pengesahan"', $html);
         $this->assertSame(4, substr_count($html, 'data-final-help'));
         foreach (['abstrak', 'keyword', 'cover', 'full_file'] as $item) {
@@ -131,7 +131,7 @@ class FinalizationCoverPengesahanTest extends TestCase
         FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'pengesahan', 'pembimbing_id' => $this->dosen->id, 'status' => 'pending']);
 
         $html = $this->page($ta);
-        $this->assertStringContainsString('4 dari 5 berkas disetujui', $html);
+        $this->assertStringContainsString('4 dari 5 disetujui', $html);
         $this->assertStringNotContainsString('Cover &amp; lembar pengesahan', $html);
         $this->assertSame('Cover', $f->itemLabel('cover'));
         $this->assertSame(['pengesahan'], $f->fresh()->itemsAwaiting($this->dosen));
@@ -160,7 +160,7 @@ class FinalizationCoverPengesahanTest extends TestCase
     {
         $html = $this->page($this->program(['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']));
 
-        $this->assertStringContainsString('0 dari 1 berkas disetujui', $html);
+        $this->assertStringContainsString('0 dari 1 disetujui', $html);
         $this->assertStringContainsString('Laporan KP final', $html);
         $this->assertStringNotContainsString('name="cover"', $html);
     }
@@ -223,8 +223,10 @@ class FinalizationCoverPengesahanTest extends TestCase
     {
         $ta = $this->program();
         $html = $this->page($ta);
-        $this->assertStringContainsString('Pilih Cover &amp; lembar pengesahan (PDF, maks. 15 MB)', $html);
-        $this->assertStringContainsString('Pilih File lengkap (PDF, maks. 75 MB)', $html);
+        $this->assertStringContainsString('Cover &amp; lembar pengesahan', $html);
+        $this->assertStringContainsString('Naskah lengkap', $html);
+        $this->assertStringContainsString('PDF · Maks. 15 MB', $html);
+        $this->assertStringContainsString('PDF · Maks. 75 MB', $html);
 
         $kirim = fn (string $item, int $kb) => $this->actingAs($this->student)->post(route('finalization.store', $ta), [
             'aksi' => 'draft', $item => UploadedFile::fake()->create($item.'.pdf', $kb, 'application/pdf'),
