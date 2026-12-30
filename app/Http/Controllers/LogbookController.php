@@ -22,6 +22,7 @@ use App\Services\Logbook\OperationFingerprint;
 use App\Services\Logbook\RevisionChain;
 use App\Services\LogbookReviewTransition;
 use App\Services\StorageUsageService;
+use App\Support\Logbook\ViewerReturnTo;
 use App\Support\ProgramContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -1648,11 +1649,15 @@ class LogbookController extends Controller
         $isDraftPdf = ! $logbook->lampiran_path || str_ends_with(strtolower($draftName), '.pdf');
         $isCatatanPdf = ! $logbook->catatan_perbaikan_path || str_ends_with(strtolower($catatanName), '.pdf');
 
+        // Konteks kembali eksplisit dari halaman non-detail (wizard/edit).
+        // return_to tervalidasi menang atas fallback from= lama.
+        $viewerReturn = ViewerReturnTo::resolve($request);
+
         // Konteks kembali ke wizard create-revisi (?from=create-revisi):
         // fallback tab-sama harus mendarat lagi di wizard langkah 3 dengan
         // autopull, bukan di halaman edit (konteks wizard hilang).
-        $fromCreateRevisi = $request->query('from') === 'create-revisi' && $request->user()->can('update', $logbook);
-        $fromCreateLogbook = $request->query('from') === 'create-logbook' && $request->user()->can('update', $logbook);
+        $fromCreateRevisi = ! $viewerReturn && $request->query('from') === 'create-revisi' && $request->user()->can('update', $logbook);
+        $fromCreateLogbook = ! $viewerReturn && $request->query('from') === 'create-logbook' && $request->user()->can('update', $logbook);
         $wizardParentId = null;
         $wizardDraftId = null;
         $wizardReturnUrl = null;
@@ -1701,7 +1706,7 @@ class LogbookController extends Controller
             }
         }
 
-        return view('logbook.pdf-viewer', compact('logbook', 'isDraftPdf', 'isCatatanPdf', 'wizardParentId', 'wizardDraftId', 'wizardReturnUrl', 'parentPdfUrl', 'parentCommentsUrl', 'parentTitle', 'parentEntryId'));
+        return view('logbook.pdf-viewer', compact('logbook', 'isDraftPdf', 'isCatatanPdf', 'viewerReturn', 'wizardParentId', 'wizardDraftId', 'wizardReturnUrl', 'parentPdfUrl', 'parentCommentsUrl', 'parentTitle', 'parentEntryId'));
     }
 
     /**
@@ -1745,8 +1750,12 @@ class LogbookController extends Controller
         $returnUrl = null;
         $returnLabel = null;
         $wizard = null;
+        $viewerReturn = ViewerReturnTo::resolve($request);
 
-        if ($request->boolean('quick_review') && $canReview) {
+        if ($viewerReturn) {
+            $returnUrl = $viewerReturn['url'];
+            $returnLabel = $viewerReturn['label'];
+        } elseif ($request->boolean('quick_review') && $canReview) {
             $returnUrl = route('quick-review.index', ['item' => $logbook->id]);
             $returnLabel = 'Kembali ke peninjauan';
         } elseif ($request->query('from') === 'create-revisi' && $user->can('update', $logbook)) {

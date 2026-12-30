@@ -330,7 +330,7 @@
                     <button type="button" class="wizard-prev btn-ghost px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
                         @if ($draft)
-                            <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
+                            <a href="{{ route('logbook.pdf-viewer', ['logbook' => $draft, 'from' => 'create-logbook']) }}" target="_blank" rel="noopener noreferrer"
                                 class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
                         @endif
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">

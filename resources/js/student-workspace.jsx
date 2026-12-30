@@ -74,6 +74,7 @@ import {
   detachRowAnnotationLink,
   rowIdForRequestTarget,
 } from './student/relinkRow.js';
+import { withReturnTo } from './student/viewerReturn.js';
 import {
   buildPayloadFromSelection,
   statusColor,
@@ -2119,9 +2120,10 @@ function StudentWorkspaceApp({ initialConfig }) {
     </section>
   ) : null;
 
+  const currentHref = () => (typeof window !== 'undefined' ? window.location.href : '');
   const sourceUrlFor = (item) => {
     const doc = (config.documents || []).find((d) => Number(d.entry_id) === Number(item.source?.source_entry_id));
-    return doc?.viewer_url || null;
+    return withReturnTo(doc?.viewer_url || null, currentHref());
   };
 
   const legacyDone = rows.some(isCardComplete);
@@ -2174,7 +2176,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                 {(legacyRequest.viewer_url || canEdit) && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {legacyRequest.viewer_url && (
-                      <a href={legacyRequest.viewer_url} target="_blank" rel="noopener noreferrer"
+                      <a href={withReturnTo(legacyRequest.viewer_url, currentHref())} target="_blank" rel="noopener noreferrer"
                         className="annotation-text-btn min-h-11">
                         Buka PDF sebelumnya ↗
                       </a>

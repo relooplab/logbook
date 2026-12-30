@@ -160,7 +160,10 @@
                     <div class="mt-4" data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'>
                         @include('logbook.partials.review.revision-request-card', [
                             'requests' => $parentRequests,
-                            'pdfViewerUrl' => route('logbook.pdf-viewer', $selectedParent),
+                            'pdfViewerUrl' => route('logbook.pdf-viewer', [
+                                'logbook' => $selectedParent,
+                                'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request()),
+                            ]),
                             'isWizard' => true,
                             'contextLabel' => 'Untuk Sesi '.$selectedParent->sesi_ke.($selectedParent->topik ? ' · '.$selectedParent->topik : ''),
                         ])
@@ -270,7 +273,7 @@
                                         <p class="text-xs text-text-secondary">PDF lama · Sesi {{ $selectedParent->sesi_ke }}@if ($selectedParent->lampiran_size) · {{ number_format($selectedParent->lampiran_size / 1024, 0, ',', '.') }} KiB @endif</p>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <a href="{{ route('logbook.pdf-viewer', $selectedParent) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover">Buka PDF</a>
+                                        <a href="{{ route('logbook.pdf-viewer', ['logbook' => $selectedParent, 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request())]) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover">Buka PDF</a>
                                         <a href="{{ route('logbook.pdf', $selectedParent) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-brand hover:underline">Buka di browser</a>
                                     </div>
                                 </div>

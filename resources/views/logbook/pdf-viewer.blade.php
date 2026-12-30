@@ -4,7 +4,10 @@
 @endsection @section("scripts")
 <script>
     @php
-        $fromWizard = in_array(request()->query('from'), ['create-revisi', 'create-logbook']) && auth()->user()->can('update', $logbook);
+        $viewerReturn = $viewerReturn ?? \App\Support\Logbook\ViewerReturnTo::resolve(request());
+        $returnToUrl = $viewerReturn['url'] ?? null;
+        $returnToLabel = $viewerReturn['label'] ?? null;
+        $fromWizard = ! $viewerReturn && in_array(request()->query('from'), ['create-revisi', 'create-logbook']) && auth()->user()->can('update', $logbook);
         $canReplyPdf = auth()->user()->isDosen() && auth()->user()->can('isReviewer', $logbook);
         $studentPdfViewer = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)->configFor($logbook, auth()->user());
     @endphp
@@ -66,7 +69,9 @@
         entryKind: @json($logbook->jenis),
         isDraftPdf: @json($isDraftPdf ?? true),
         isCatatanPdf: @json($isCatatanPdf ?? true),
-        returnUrl: @if(request()->boolean('quick_review') && auth()->user()->can('review', $logbook))
+        returnUrl: @if($returnToUrl)
+            @json($returnToUrl)
+        @elseif(request()->boolean('quick_review') && auth()->user()->can('review', $logbook))
             @json(route('quick-review.index', ['item' => $logbook->id]))
         @elseif(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
             @json($wizardReturnUrl ?? route('logbook.create-revisi'))
@@ -75,13 +80,16 @@
         @else
             @json(route('logbook.show', $logbook))
         @endif ,
-        returnLabel: @if(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
+        returnLabel: @if($returnToLabel)
+            @json($returnToLabel)
+        @elseif(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
             @json('Kembali & Lengkapi')
         @elseif(request()->query('from') === 'create-logbook' && auth()->user()->can('update', $logbook))
             @json('Kembali & Salin')
         @else
             @json('Kembali & lengkapi')
         @endif ,
+        backLabel: @json($returnToLabel),
         fromCreateRevisi: @json($fromWizard),
         wizardParentId: @json($wizardParentId ?? null),
         wizardDraftId: @json($wizardDraftId ?? null),

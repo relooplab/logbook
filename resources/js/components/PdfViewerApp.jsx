@@ -60,7 +60,7 @@ import {
  */
 
 const DATA = window.PDF_VIEWER_DATA || {};
-const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
+const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, backLabel: viewerReturnBackLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
 const canCompare = !!parentPdfUrl;
 const readOnly = DATA.readOnly === true;
 const repairRequests = normalizeRepairRequests(DATA.repairRequests);
@@ -1348,7 +1348,7 @@ function PdfViewerApp() {
 
   const role = canReview ? 'dosen' : 'mahasiswa';
   const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
-    : (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook'));
+    : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
   const mainFileLabel = activeType === 'catatan'
     ? 'Catatan perbaikan'
     : (role === 'mahasiswa' && ['draft', 'revision_in_progress'].includes(entryStatus) ? 'Draf' : 'Berkas utama');

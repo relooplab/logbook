@@ -1417,6 +1417,33 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertSee($showUrl, false);
     }
 
+    private function viewerField(string $html, string $field): mixed
+    {
+        $pattern = '/\b'.preg_quote($field, '/').':\s*("(?:[^"\\\\]|\\\\.)*"|true|false|null)/';
+        $this->assertSame(1, preg_match($pattern, $html, $matches), $field);
+
+        return json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function test_viewer_honors_explicit_internal_return_to_and_rejects_external(): void
+    {
+        $origin = '/logbook/create-revisi?draft_id=64&program=ta&step=1';
+        $response = $this->actingAs($this->mhs)->get(route('logbook.pdf-viewer', [
+            'logbook' => $this->entrySubmitted->id,
+            'return_to' => $origin,
+        ]))->assertOk();
+        $html = $response->getContent();
+        $this->assertSame(url($origin), $this->viewerField($html, 'returnUrl'));
+        $this->assertSame('Kembali ke Kirim Perbaikan', $this->viewerField($html, 'backLabel'));
+        $this->assertFalse($this->viewerField($html, 'fromCreateRevisi'));
+
+        $external = $this->actingAs($this->mhs)->get(route('logbook.pdf-viewer', [
+            'logbook' => $this->entrySubmitted->id,
+            'return_to' => 'https://evil.example/logbook/create-revisi',
+        ]))->assertOk();
+        $this->assertSame(route('logbook.show', $this->entrySubmitted), $this->viewerField($external->getContent(), 'returnUrl'));
+    }
+
     public function test_create_revisi_supports_step_and_autopull_deep_link(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
