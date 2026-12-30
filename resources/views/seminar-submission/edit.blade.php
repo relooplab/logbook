@@ -19,7 +19,7 @@
         <x-slot:actions>
             <a href="{{ route('seminar-submission.show', $submission) }}"
                 class="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
-                <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span> Kembali
+                <x-icon name="arrow-left" class="icon-sm" /> Kembali
             </a>
         </x-slot:actions>
     </x-page-header>
@@ -34,7 +34,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-jadwal-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">calendar_month</span>
+                        <x-icon name="calendar" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 id="seminar-jadwal-title" class="font-heading font-semibold text-text-primary">1. Jadwal Seminar</h2>
@@ -78,7 +78,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-undangan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">mail</span>
+                        <x-icon name="mail" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex-1">
                         <h2 id="seminar-undangan-title" class="font-heading font-semibold text-text-primary">2. Surat Undangan <span class="text-status-danger" aria-hidden="true">*</span></h2>
@@ -89,7 +89,7 @@
                 <div class="mt-5 rounded-xl border border-border bg-bg-panel p-4">
                     <p class="text-xs text-text-secondary">File saat ini:</p>
                     <p class="mt-1 flex min-w-0 items-center gap-2 text-sm font-medium text-text-primary">
-                        <span class="material-symbols-outlined icon-sm shrink-0 text-brand" aria-hidden="true">description</span>
+                        <x-icon name="file-text" class="icon-sm shrink-0 text-brand" />
                         <span class="min-w-0 truncate">{{ $submission->undangan_original_name }}</span>
                     </p>
                 </div>
@@ -124,7 +124,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-materi-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">picture_as_pdf</span>
+                        <x-icon name="file-text" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex-1">
                         <h2 id="seminar-materi-title" class="font-heading font-semibold text-text-primary">3. Dokumen Materi {{ $submission->jenisLabel() }} <span class="text-status-danger" aria-hidden="true">*</span></h2>
@@ -136,7 +136,7 @@
                     <div class="mt-5 rounded-xl border border-border bg-bg-panel p-4">
                         <p class="text-xs text-text-secondary">File saat ini:</p>
                         <p class="mt-1 flex min-w-0 items-center gap-2 text-sm font-medium text-text-primary">
-                            <span class="material-symbols-outlined icon-sm shrink-0 text-brand" aria-hidden="true">description</span>
+                            <x-icon name="file-text" class="icon-sm shrink-0 text-brand" />
                             <span class="min-w-0 truncate">{{ $submission->materi_original_name }}</span>
                         </p>
                         <p class="mt-1 text-xs text-text-secondary">{{ $submission->materiFromWorkspace() ? 'Dari workspace' : 'Upload baru' }}</p>
@@ -148,7 +148,7 @@
                         <input type="radio" name="materi_source" value="upload" class="peer sr-only" @checked(!$fromWorkspace) onchange="toggleMateriSource()">
                         <span class="block h-full rounded-xl border border-border bg-bg-panel p-4 transition peer-checked:border-brand peer-checked:bg-brand/5 peer-checked:ring-1 peer-checked:ring-brand/40 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
                             <span class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-                                <span class="material-symbols-outlined icon-sm text-brand" aria-hidden="true">upload_file</span> Upload file baru
+                                <x-icon name="file-up" class="icon-sm text-brand" /> Upload file baru
                             </span>
                             <span class="mt-1 block text-xs text-text-secondary">Pilih file dari perangkat Anda.</span>
                         </span>
@@ -157,7 +157,7 @@
                         <input type="radio" name="materi_source" value="workspace" class="peer sr-only" @checked($fromWorkspace) onchange="toggleMateriSource()">
                         <span class="block h-full rounded-xl border border-border bg-bg-panel p-4 transition peer-checked:border-brand peer-checked:bg-brand/5 peer-checked:ring-1 peer-checked:ring-brand/40 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
                             <span class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-                                <span class="material-symbols-outlined icon-sm text-brand" aria-hidden="true">folder_shared</span> Ambil dari Workspace
+                                <x-icon name="folder-symlink" class="icon-sm text-brand" /> Ambil dari Workspace
                             </span>
                             <span class="mt-1 block text-xs text-text-secondary">Gunakan file yang sudah tersimpan.</span>
                         </span>
@@ -196,7 +196,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-tambahan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">attach_file</span>
+                        <x-icon name="paperclip" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex flex-wrap items-center gap-2">
                         <h2 id="seminar-tambahan-title" class="font-heading font-semibold text-text-primary">4. Dokumen Tambahan</h2>
@@ -211,7 +211,7 @@
                             @foreach ($existingFiles as $doc)
                                 <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2.5 transition hover:border-status-danger/40">
                                     <input type="checkbox" name="hapus_dokumen[]" value="{{ $doc->id }}" class="shrink-0 accent-brand">
-                                    <span class="material-symbols-outlined icon-sm shrink-0 text-brand" aria-hidden="true">description</span>
+                                    <x-icon name="file-text" class="icon-sm shrink-0 text-brand" />
                                     <span class="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{{ $doc->original_name }}</span>
                                 </label>
                             @endforeach
@@ -245,7 +245,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-catatan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">notes</span>
+                        <x-icon name="notepad-text" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex flex-wrap items-center gap-2">
                         <h2 id="seminar-catatan-title" class="font-heading font-semibold text-text-primary">5. Catatan Keterangan</h2>
@@ -267,7 +267,7 @@
                 <a href="{{ route('seminar-submission.show', $submission) }}" class="btn-ghost px-4 py-2 text-sm font-medium">Batal</a>
                 <button type="submit" class="btn-primary ml-auto inline-flex items-center gap-2 px-5 py-2 text-sm font-medium">
                     Simpan Perubahan
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">save</span>
+                    <x-icon name="save" class="icon-sm" />
                 </button>
             </div>
         </div>

@@ -34,10 +34,10 @@
 
     <div class="rounded-xl border-2 border-dashed border-border bg-bg-panel px-4 py-4 text-center transition cursor-pointer hover:border-brand/40"
         data-multi-drop role="button" tabindex="0" aria-label="Pilih file tambahan">
-        <p class="flex items-center justify-center gap-2 text-sm font-medium text-text-primary" aria-hidden="true"><span class="material-symbols-outlined icon-md text-text-secondary">cloud_upload</span> Klik untuk memilih atau seret file ke sini</p>
+        <p class="flex items-center justify-center gap-2 text-sm font-medium text-text-primary" aria-hidden="true"><x-icon name="cloud-upload" class="icon-md text-text-secondary" /> Klik untuk memilih atau seret file ke sini</p>
         <p class="mt-1 text-xs text-text-secondary">{{ $typesLabel }} · Maks {{ $maxFiles }} file · Total maks {{ $maxTotalMb }} MB</p>
         <span class="btn-secondary mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span> Tambah File
+            <x-icon name="plus" class="icon-sm" /> Tambah File
         </span>
     </div>
 
@@ -91,11 +91,11 @@
             Array.from(dt.files).forEach(function (file, index) {
                 var row = document.createElement('li');
                 row.className = 'flex min-w-0 items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2';
-                row.innerHTML = '<span class="material-symbols-outlined icon-md shrink-0 text-brand" aria-hidden="true">description</span>'
+                row.innerHTML = '<x-icon name="file-text" class="icon-md shrink-0 text-brand" />'
                     + '<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium text-text-primary"></span>'
                     + '<span class="block text-xs text-text-secondary"></span></span>'
                     + '<button type="button" class="btn-ghost shrink-0 px-2 py-1 text-xs" aria-label="Hapus file">'
-                    + '<span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span></button>';
+                    + '<x-icon name="x" class="icon-sm" /></button>';
                 row.querySelector('.text-sm').textContent = file.name;
                 row.querySelector('.text-xs').textContent = formatBytes(file.size);
                 row.querySelector('button').addEventListener('click', function () {

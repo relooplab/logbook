@@ -11,7 +11,7 @@
 
     @if ($universities->isEmpty())
         <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">account_balance</span>
+            <x-icon name="landmark" class="icon-lg mb-2 text-text-secondary/50" />
             <p>Belum ada data direktori organisasi. Tambahkan universitas/fakultas/departemen/prodi dulu.</p>
         </div>
     @else

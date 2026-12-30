@@ -18,7 +18,7 @@
         <button type="button" class="bento-collapse-toggle inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-end gap-1 rounded-control px-1 text-right text-xs text-text-secondary hover:bg-bg-hover lg:hidden {{ $focusRing }}" aria-expanded="true" aria-controls="team-body" data-bento-toggle>
             <span class="sr-only">Tim Pembimbing: </span>
             <span class="min-w-0 truncate">{{ $teamSummary }}</span>
-            <span class="material-symbols-outlined icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" aria-hidden="true">expand_more</span>
+            <x-icon name="chevron-down" class="icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" />
         </button>
     </div>
     <div id="team-body" class="bento-collapse-body mt-3 min-w-0">
@@ -35,7 +35,7 @@
                         <span class="text-xs text-text-secondary">{{ $label }}</span>
                     </div>
                     @if ($lecturer && $canChat)
-                        <a href="{{ route('chat.start', ['user' => $lecturer->id, 'ta' => $ta->id]) }}" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-secondary hover:bg-bg-hover hover:text-brand lg:h-9 lg:w-9 {{ $focusRing }}" aria-label="Chat dengan {{ $lecturer->name }}" title="Chat"><span class="material-symbols-outlined icon-sm" aria-hidden="true">chat</span></a>
+                        <a href="{{ route('chat.start', ['user' => $lecturer->id, 'ta' => $ta->id]) }}" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-secondary hover:bg-bg-hover hover:text-brand lg:h-9 lg:w-9 {{ $focusRing }}" aria-label="Chat dengan {{ $lecturer->name }}" title="Chat"><x-icon name="message-square" class="icon-sm" /></a>
                     @endif
                 </li>
             @endforeach

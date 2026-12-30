@@ -150,12 +150,12 @@
         <p class="mt-2 max-w-3xl text-xs text-text-secondary">Bisa juga mengajukan jenis lain (mis. <strong>Sidang</strong>) bila sudah siap lebih awal — pilih di bagian “Jenis Bahan” pada formulir.</p>
     @endif
     @if ($note)
-        <p class="mt-3 flex max-w-3xl items-start gap-2 rounded-control border border-status-pending/35 bg-status-pending/10 px-3 py-2 text-xs text-text-primary"><span class="material-symbols-outlined icon-sm text-status-pending" aria-hidden="true">schedule</span><span>{{ $note }}</span></p>
+        <p class="mt-3 flex max-w-3xl items-start gap-2 rounded-control border border-status-pending/35 bg-status-pending/10 px-3 py-2 text-xs text-text-primary"><x-icon name="clock" class="icon-sm text-status-pending" /><span>{{ $note }}</span></p>
     @endif
     @if ($primary || $links)
         <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
             @if ($primary)
-                <a href="{{ $primary[1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{{ $primary[0] }}<span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a>
+                <a href="{{ $primary[1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{{ $primary[0] }}<x-icon name="arrow-right" class="icon-sm" /></a>
             @endif
             @foreach ($links as [$label, $href])
                 <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $label }}</a>

@@ -10,7 +10,7 @@
         <button type="button" class="bento-collapse-toggle inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-end gap-1 rounded-control px-1 text-right text-xs text-text-secondary hover:bg-bg-hover lg:hidden {{ $focusRing }}" aria-expanded="true" aria-controls="agenda-body" data-bento-toggle>
             <span class="sr-only">Agenda Terdekat: </span>
             <span class="min-w-0 truncate">{{ $agendaSummary }}</span>
-            <span class="material-symbols-outlined icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" aria-hidden="true">expand_more</span>
+            <x-icon name="chevron-down" class="icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" />
         </button>
     </div>
     <div id="agenda-body" class="bento-collapse-body mt-3 min-w-0">

@@ -67,9 +67,9 @@
     }
 
     $steps = [
-        1 => ['Pilih Sesi', 'forum', 'Pilih sesi yang dijawab'],
-        2 => ['Upload File', 'upload_file', 'Unggah file revisi'],
-        3 => ['Tanggapi Permintaan', 'build', 'Tanggapi permintaan di PDF'],
+        1 => ['Pilih Sesi', 'messages-square', 'Pilih sesi yang dijawab'],
+        2 => ['Upload File', 'file-up', 'Unggah file revisi'],
+        3 => ['Tanggapi Permintaan', 'wrench', 'Tanggapi permintaan di PDF'],
         4 => ['Kirim', 'send', 'Cek lalu kirim'],
     ];
     $initialStep = $errorStep;
@@ -82,7 +82,7 @@
         <x-slot:actions>
             <a href="{{ route('logbook.index', array_filter(['program' => $ta?->jenis])) }}"
                 class="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
-                <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span> Kembali
+                <x-icon name="arrow-left" class="icon-sm" /> Kembali
             </a>
         </x-slot:actions>
     </x-page-header>
@@ -105,7 +105,7 @@
 
     @if (!($hasRevisionTarget ?? true))
         <div class="card mx-auto max-w-xl p-8 text-center sm:p-10">
-            <span class="material-symbols-outlined icon-lg text-status-success" aria-hidden="true">check_circle</span>
+            <x-icon name="circle-check" class="icon-lg text-status-success" />
             <h2 class="mt-3 font-heading text-xl font-bold text-text-primary">Tidak ada yang perlu direvisi</h2>
             <p class="mt-2 text-sm text-text-secondary">Semua sesi sudah beres. Bila dosen minta revisi nanti, halaman ini bisa dipakai menjawab.</p>
             <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -148,7 +148,7 @@
             <section class="card form-workspace-card wizard-panel p-6" data-panel="1">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">forum</span>
+                        <x-icon name="messages-square" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">1. Pilih Sesi yang Dijawab</h2>
@@ -227,7 +227,7 @@
                         <p id="step1-hint" class="hidden w-full text-right text-xs text-status-danger" role="alert" aria-live="polite">Pilih sesi dan penerima untuk lanjut.</p>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -237,7 +237,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="2">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">upload_file</span>
+                        <x-icon name="file-up" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
@@ -265,7 +265,7 @@
                                 <div class="form-field-body">
                                     @if ($draftLampiran)
                                         <div class="mb-3 flex items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2">
-                                            <span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">description</span>
+                                            <x-icon name="file-text" class="icon-md text-brand" />
                                             <div class="min-w-0 flex-1">
                                                 <p class="truncate text-sm font-medium text-text-primary">{{ $draftLampiran['name'] }}</p>
                                                 <p class="text-xs text-text-secondary">Sudah diunggah — biarkan bila tidak diganti.</p>
@@ -298,7 +298,7 @@
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
                             data-draft-url="{{ route('logbook.store-revisi-draft') }}">
                             <span data-lanjut-label>Lanjut menandai</span>
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -308,7 +308,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="3" id="workspace-panel">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">build</span>
+                        <x-icon name="wrench" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">3. Tanggapi Permintaan</h2>
@@ -474,7 +474,7 @@
                         @endif
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -484,7 +484,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="4">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">fact_check</span>
+                        <x-icon name="list-checks" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">4. Review Ringkasan</h2>
@@ -553,7 +553,7 @@
                         <button type="submit" name="submit" value="1" id="btn-kirim"
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50" aria-describedby="kirim-hint">
                             <span data-kirim-label>Kirim ke Dosen</span>
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">send</span>
+                            <x-icon name="send" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -563,29 +563,29 @@
             </section>
         </div>
 
-        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Revisi', 'panelDesc' => 'Ringkasan informasi revisi Anda.', 'panelIcon' => 'summarize', 'ariaLabel' => 'Ringkasan revisi', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Revisi Sedang Dikerjakan'])
+        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Revisi', 'panelDesc' => 'Ringkasan informasi revisi Anda.', 'panelIcon' => 'file-text', 'ariaLabel' => 'Ringkasan revisi', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Revisi Sedang Dikerjakan'])
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">forum</span> Sesi</span>
+                <span class="summary-key"><x-icon name="messages-square" class="icon-sm" /> Sesi</span>
                 <span class="summary-value" data-revisi-parent>Belum dipilih</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">send</span> Penerima</span>
+                <span class="summary-key"><x-icon name="send" class="icon-sm" /> Penerima</span>
                 <span class="summary-value" data-revisi-penerima>—</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">build</span> Jawaban</span>
+                <span class="summary-key"><x-icon name="wrench" class="icon-sm" /> Jawaban</span>
                 <span class="summary-value" data-revisi-kartu>{{ $summaryLine ?: '0 tanggapan' }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> File Revisi</span>
+                <span class="summary-key"><x-icon name="paperclip" class="icon-sm" /> File Revisi</span>
                 <span class="summary-value" data-revisi-file>{{ $draftLampiran['name'] ?? 'Belum diunggah' }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">event</span> Tanggal Revisi</span>
+                <span class="summary-key"><x-icon name="calendar" class="icon-sm" /> Tanggal Revisi</span>
                 <span class="summary-value" data-revisi-tanggal>—</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">flag</span> Status</span>
+                <span class="summary-key"><x-icon name="flag" class="icon-sm" /> Status</span>
                 <span class="summary-value">
                     @if ($draft)
                         @include('partials.status-badge', ['status' => $draft->status, 'entry' => $draft])
@@ -1103,7 +1103,7 @@
         var btn = document.getElementById('lanjut-anotasi');
         var label = btn ? btn.querySelector('[data-lanjut-label]') : null;
         if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-        if (label) label.innerHTML = '<span class="material-symbols-outlined icon-sm" aria-hidden="true">progress_activity</span> Menyimpan…';
+        if (label) label.innerHTML = '<x-icon name="loader-circle" class="icon-sm" /> Menyimpan…';
         var fd = new FormData(form);
         fd.set('operation_id', 'lb-revisi-draft-' + (draftEntryId || 'new') + '-' + (parentSelect ? parentSelect.value : ''));
         fetch(btn.dataset.draftUrl, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })

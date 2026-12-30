@@ -27,8 +27,8 @@
         <div class="flex items-center gap-2 shrink-0">
             @include('partials.status-badge', ['status' => $thread['latestEntry']->status, 'entry' => $thread['latestEntry']])
             <span class="text-xs text-text-secondary whitespace-nowrap hidden sm:inline">{{ $thread['feedbackCount'] }} feedback · {{ $thread['revisionCount'] }} revisi</span>
-            <span class="material-symbols-outlined icon-md text-text-secondary transition-transform" data-thread-chevron
-                @if (! $thread['expanded']) style="transform: rotate(-90deg)" @endif>expand_more</span>
+            <x-icon name="chevron-down" class="icon-md text-text-secondary transition-transform" data-thread-chevron
+                @if (! $thread['expanded']) style="transform: rotate(-90deg)" @endif />
         </div>
     </button>
     <p class="px-4 pb-3 -mt-2 text-xs text-text-secondary sm:hidden">{{ $thread['feedbackCount'] }} feedback · {{ $thread['revisionCount'] }} revisi</p>
@@ -247,7 +247,7 @@
             @if ($thread['action'])
                 <a href="{{ $thread['action']['url'] }}"
                     class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-                    <span class="material-symbols-outlined icon-sm text-accent-orange">edit_note</span> {{ $thread['action']['label'] }}
+                    <x-icon name="notebook-pen" class="icon-sm text-accent-orange" /> {{ $thread['action']['label'] }}
                 </a>
             @elseif ($thread['actionInfo'])
                 <span class="text-sm text-text-secondary">{{ $thread['actionInfo'] }}</span>

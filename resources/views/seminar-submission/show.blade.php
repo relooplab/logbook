@@ -53,17 +53,17 @@
             <section class="card p-5 sm:p-6" aria-labelledby="seminar-schedule-title">
                 <div class="flex flex-wrap items-start justify-between gap-3 mb-5"><div><h2 id="seminar-schedule-title" class="font-heading font-semibold text-lg text-text-primary">Jadwal {{ $submission->jenisLabel() }}</h2><p class="text-sm text-text-secondary mt-1">Informasi jadwal dan tempat pelaksanaan.</p></div><span class="badge badge-info">{{ $submission->statusLabel() }}</span></div>
                 <div class="seminar-schedule-grid text-sm">
-                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">calendar_month</span><p class="text-xs text-text-secondary mt-2">Tanggal</p><p class="font-semibold text-text-primary mt-1">{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }}</p><p class="text-xs text-text-secondary">{{ $submission->tanggal?->locale('id')->translatedFormat('l') }}</p></div>
-                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">schedule</span><p class="text-xs text-text-secondary mt-2">Waktu</p><p class="font-semibold text-text-primary mt-1">{{ $submission->waktu?->format('H:i') ?? '—' }} WIB</p></div>
-                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0 detail-workspace-card"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">location_on</span><p class="text-xs text-text-secondary mt-2">Lokasi</p><p class="font-semibold text-text-primary mt-1">{{ $locationText !== '' ? $locationText : ($meetingLink ? 'Pertemuan daring' : '—') }}</p></div>
-                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><span class="material-symbols-outlined text-status-info icon-md" aria-hidden="true">videocam</span><p class="text-xs text-text-secondary mt-2">Video Conference</p><p class="font-semibold text-text-primary mt-1">{{ $meetingLink ? 'Tersedia' : 'Tidak tersedia' }}</p></div>
+                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><x-icon name="calendar" class="text-status-info icon-md" /><p class="text-xs text-text-secondary mt-2">Tanggal</p><p class="font-semibold text-text-primary mt-1">{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }}</p><p class="text-xs text-text-secondary">{{ $submission->tanggal?->locale('id')->translatedFormat('l') }}</p></div>
+                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><x-icon name="clock" class="text-status-info icon-md" /><p class="text-xs text-text-secondary mt-2">Waktu</p><p class="font-semibold text-text-primary mt-1">{{ $submission->waktu?->format('H:i') ?? '—' }} WIB</p></div>
+                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0 detail-workspace-card"><x-icon name="map-pin" class="text-status-info icon-md" /><p class="text-xs text-text-secondary mt-2">Lokasi</p><p class="font-semibold text-text-primary mt-1">{{ $locationText !== '' ? $locationText : ($meetingLink ? 'Pertemuan daring' : '—') }}</p></div>
+                    <div class="rounded-xl bg-bg-panel border border-border p-4 min-w-0"><x-icon name="video" class="text-status-info icon-md" /><p class="text-xs text-text-secondary mt-2">Video Conference</p><p class="font-semibold text-text-primary mt-1">{{ $meetingLink ? 'Tersedia' : 'Tidak tersedia' }}</p></div>
                 </div>
                 @if ($meetingLink)
                     <div class="mt-4 rounded-xl border border-border bg-bg-panel p-4 flex flex-wrap items-center justify-between gap-3 min-w-0">
                         <div class="min-w-0"><p class="text-xs text-text-secondary">Link pertemuan</p><p class="text-sm text-status-info truncate" title="{{ $meetingLink }}">{{ $meetingLink }}</p></div>
                         <div class="flex flex-wrap gap-2">
                             <a href="{{ $meetingLink }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 detail-workspace-card">
-                                <span class="material-symbols-outlined icon-sm">open_in_new</span> Buka Tautan
+                                <x-icon name="external-link" class="icon-sm" /> Buka Tautan
                             </a>
                         </div>
                     </div>
@@ -74,7 +74,7 @@
                 <h2 id="seminar-documents-title" class="font-heading font-semibold text-text-primary">Dokumen</h2>
                 <article class="rounded-xl bg-bg-panel border border-border p-4 detail-workspace-card seminar-document-row">
                     <div class="flex items-start gap-3 min-w-0">
-                        <span class="material-symbols-outlined text-accent-blue">description</span>
+                        <x-icon name="file-text" class="text-accent-blue" />
                         <div class="min-w-0">
                             <h3 class="text-sm font-semibold text-text-primary">Surat Undangan</h3>
                             <p class="text-sm text-text-primary mt-1 truncate" title="{{ $submission->undangan_original_name ?: 'Dokumen undangan' }}">{{ $submission->undangan_original_name ?: 'Dokumen undangan' }}</p>
@@ -91,7 +91,7 @@
                 @if ($submission->materi_path)
                     <article class="rounded-xl bg-bg-panel border border-border p-4 detail-workspace-card seminar-document-row">
                         <div class="flex items-start gap-3 min-w-0">
-                            <span class="material-symbols-outlined text-accent-orange">picture_as_pdf</span>
+                            <x-icon name="file-text" class="text-accent-orange" />
                             <div class="min-w-0">
                                 <h3 class="text-sm font-semibold text-text-primary">Dokumen Materi</h3>
                                 <p class="text-sm text-text-primary mt-1 truncate" title="{{ $submission->materi_original_name ?: 'Dokumen materi' }}">{{ $submission->materi_original_name ?: 'Dokumen materi' }}</p>
@@ -120,7 +120,7 @@
                     @foreach ($dokumenFiles as $doc)
                         <article class="rounded-xl bg-bg-panel border border-border p-4 detail-workspace-card seminar-document-row">
                             <div class="flex items-start gap-3 min-w-0">
-                                <span class="material-symbols-outlined text-accent-teal">description</span>
+                                <x-icon name="file-text" class="text-accent-teal" />
                                 <div class="min-w-0">
                                     <p class="text-sm text-text-primary mt-1 truncate" title="{{ $doc->original_name }}">{{ $doc->original_name }}</p>
                                 </div>
@@ -133,7 +133,7 @@
                     @foreach ($dokumenLinks as $doc)
                         <article class="rounded-xl bg-bg-panel border border-border p-4 detail-workspace-card seminar-document-row">
                             <div class="flex items-start gap-3 min-w-0">
-                                <span class="material-symbols-outlined text-accent-blue">link</span>
+                                <x-icon name="link" class="text-accent-blue" />
                                 <div class="min-w-0">
                                     <a href="{{ $doc->url }}" target="_blank" rel="noopener noreferrer" class="text-sm text-brand hover:underline break-all">{{ $doc->url }}</a>
                                 </div>
@@ -150,7 +150,7 @@
                         @if ($isDosen && $submission->mahasiswaTa)
                             <a href="{{ route('chat.start', ['user' => $submission->mahasiswaTa->user_id, 'ta' => $submission->mahasiswa_ta_id, 'seminar' => $submission->id, 'quote' => 'catatan']) }}"
                                 class="px-3 py-1.5 rounded-xl bg-bg-hover text-text-primary text-xs font-medium hover:bg-border inline-flex items-center gap-1.5">
-                                <span class="material-symbols-outlined icon-sm">chat</span> Balas via Chat
+                                <x-icon name="message-square" class="icon-sm" /> Balas via Chat
                             </a>
                         @endif
                     </div>

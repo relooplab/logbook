@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-bold">Riwayat Sidang ({{ $sidangs->count() }})</h1>
         <div class="flex flex-wrap gap-2"> <a href="{{ route("dashboard.dosen.sidang-list.export") }}"
-                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><span class="material-symbols-outlined icon-sm align-text-bottom">download</span> Export PDF</a>
+                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><x-icon name="download" class="icon-sm align-text-bottom" /> Export PDF</a>
             <a href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm">← Dashboard</a> </div>
     </div>
 

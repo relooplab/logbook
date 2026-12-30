@@ -3,7 +3,7 @@
     if (auth()->user()?->isMahasiswa()) {
         $actionLinks = '
         <a href="' . route('logbook.create', array_filter(['program' => request('program')])) . '" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-            <span class="material-symbols-outlined icon-sm text-accent-orange">add</span> Buat Sesi
+            <x-icon name="plus" class="icon-sm text-accent-orange" /> Buat Sesi
         </a>
         <a href="' . route('logbook.create-revisi', array_filter(['program' => request('program')])) . '" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Jawab Revisi</a>';
     } @endphp
@@ -88,7 +88,7 @@
 
     @if ($entries->isEmpty())
         <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">inbox</span>
+            <x-icon name="inbox" class="icon-lg mb-2 text-text-secondary/50" />
             <p>Belum ada entri yang cocok.</p>
         </div>
     @else

@@ -16,8 +16,8 @@
     ];
     $statusChip = [
         'acc' => ['landing-chip-ok', 'check', \App\Models\LogbookEntry::STATUS_LABELS['approved']],
-        'revisi' => ['landing-chip-warn', 'edit_note', \App\Models\LogbookEntry::STATUS_LABELS['revisi']],
-        'menunggu' => ['landing-chip-info', 'schedule', \App\Models\LogbookEntry::STATUS_LABELS['submitted']],
+        'revisi' => ['landing-chip-warn', 'notebook-pen', \App\Models\LogbookEntry::STATUS_LABELS['revisi']],
+        'menunggu' => ['landing-chip-info', 'clock', \App\Models\LogbookEntry::STATUS_LABELS['submitted']],
     ];
 @endphp
 
@@ -55,12 +55,12 @@
                     @else
                         <a href="{{ route('register') }}" class="landing-button landing-button-primary landing-button-large">Buat akun gratis <span aria-hidden="true">↗</span></a>
                     @endauth
-                    <a href="#alur" class="landing-button landing-button-ghost landing-button-large"><span class="material-symbols-outlined icon-md" aria-hidden="true">play_circle</span> Lihat cara kerjanya</a>
+                    <a href="#alur" class="landing-button landing-button-ghost landing-button-large"><x-icon name="circle-play" class="icon-md" /> Lihat cara kerjanya</a>
                 </div>
                 <ul class="landing-roles" aria-label="Pengguna">
-                    <li><span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>Mahasiswa</li>
-                    <li><span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>Dosen pembimbing &amp; penguji</li>
-                    <li><span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>Pengelola program</li>
+                    <li><x-icon name="circle-check" class="icon-sm" />Mahasiswa</li>
+                    <li><x-icon name="circle-check" class="icon-sm" />Dosen pembimbing &amp; penguji</li>
+                    <li><x-icon name="circle-check" class="icon-sm" />Pengelola program</li>
                 </ul>
             </div>
 
@@ -94,7 +94,7 @@
                                             <span class="landing-hand landing-hand-red">perbaiki!</span>
                                         @endif
                                     </span>
-                                    <span class="is-digi"><span class="landing-chip {{ $statusChip[$state][0] }}"><span class="material-symbols-outlined">{{ $statusChip[$state][1] }}</span>{{ $statusChip[$state][2] }}</span></span>
+                                    <span class="is-digi"><span class="landing-chip {{ $statusChip[$state][0] }}"><x-icon :name="$statusChip[$state][1]" />{{ $statusChip[$state][2] }}</span></span>
                                 </span>
                             </div>
                         @endforeach
@@ -107,7 +107,7 @@
                         <button type="button" aria-pressed="true" data-face="paper">Di kertas</button>
                         <button type="button" aria-pressed="false" data-face="digital">Di {{ $appName }}</button>
                     </div>
-                    <button type="button" class="landing-icon-button" data-sheet-replay aria-label="Putar ulang animasi kartu"><span class="material-symbols-outlined icon-md" aria-hidden="true">replay</span></button>
+                    <button type="button" class="landing-icon-button" data-sheet-replay aria-label="Putar ulang animasi kartu"><x-icon name="rotate-ccw" class="icon-md" /></button>
                 </div>
                 <figcaption class="landing-figcaption">Ilustrasi dengan data contoh: kartu bimbingan kertas menjadi entri {{ $appName }}.</figcaption>
             </figure>
@@ -124,17 +124,17 @@
             </div>
             <div class="landing-mess-stage" data-mess>
                 <div class="landing-mess-top">
-                    <p class="landing-mess-title"><span class="is-before"><span class="material-symbols-outlined icon-md" aria-hidden="true">scatter_plot</span>Sebelumnya</span><span class="is-after"><span class="material-symbols-outlined icon-md" aria-hidden="true">hub</span>Di {{ $appName }}</span></p>
-                    <button type="button" class="landing-icon-button" data-mess-replay aria-label="Ulangi animasi sebelum dan sesudah"><span class="material-symbols-outlined icon-md" aria-hidden="true">replay</span></button>
+                    <p class="landing-mess-title"><span class="is-before"><x-icon name="scatter-chart" class="icon-md" />Sebelumnya</span><span class="is-after"><x-icon name="network" class="icon-md" />Di {{ $appName }}</span></p>
+                    <button type="button" class="landing-icon-button" data-mess-replay aria-label="Ulangi animasi sebelum dan sesudah"><x-icon name="rotate-ccw" class="icon-md" /></button>
                 </div>
                 <ul class="landing-scraps">
                     @foreach ([
-                        ['menu_book', 'Catatan di buku', 'Halaman mana yang dibahas minggu lalu?', 'Entri logbook per sesi', 'Tanggal, topik, dan keputusan dosen', 'TERCATAT', 'landing-chip-ok', '-16px', '8px', '-3.5deg'],
-                        ['chat', 'Revisi di grup chat', 'Tertimbun di antara ratusan pesan', 'Komentar di dokumen', 'Tepat di halaman dan kalimatnya', 'TERHUBUNG', 'landing-chip-info', '28px', '-4px', '2.5deg'],
+                        ['book-open', 'Catatan di buku', 'Halaman mana yang dibahas minggu lalu?', 'Entri logbook per sesi', 'Tanggal, topik, dan keputusan dosen', 'TERCATAT', 'landing-chip-ok', '-16px', '8px', '-3.5deg'],
+                        ['message-square', 'Revisi di grup chat', 'Tertimbun di antara ratusan pesan', 'Komentar di dokumen', 'Tepat di halaman dan kalimatnya', 'TERHUBUNG', 'landing-chip-info', '28px', '-4px', '2.5deg'],
                         ['folder', 'Berkas di folder berbeda', 'draft_final_revisi3_FIX.docx', 'Revisi & status review', 'Versi dan keputusan dalam satu riwayat', 'TERPANTAU', 'landing-chip-warn', '-6px', '10px', '-1.5deg'],
                     ] as $i => [$icon, $before, $beforeNote, $after, $afterNote, $badge, $tone, $x, $y, $r])
                         <li class="landing-scrap" style="--i:{{ $i }};--x:{{ $x }};--y:{{ $y }};--r:{{ $r }}">
-                            <span class="landing-scrap-icon"><span class="material-symbols-outlined" aria-hidden="true">{{ $icon }}</span></span>
+                            <span class="landing-scrap-icon"><x-icon :name="$icon" /></span>
                             <span class="landing-scrap-text">
                                 <span class="is-before"><b>{{ $before }}</b><small @class(['landing-mono' => $i === 2])>{{ $beforeNote }}</small></span>
                                 <span class="is-after"><b>{{ $after }}</b><small>{{ $afterNote }}</small></span>
@@ -163,10 +163,10 @@
                     <p class="landing-kicker">Logbook · Sesi 4</p>
                     <p class="landing-review-topic">Bab III Metodologi Penelitian</p>
                     <p class="landing-review-chips">
-                        <span class="landing-chip landing-chip-info is-on" data-state="0"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
-                        <span class="landing-chip landing-chip-warn" data-state="1"><span class="material-symbols-outlined" aria-hidden="true">edit_note</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['revisi'] }}</span>
-                        <span class="landing-chip landing-chip-info" data-state="2"><span class="material-symbols-outlined" aria-hidden="true">send</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
-                        <span class="landing-chip landing-chip-ok" data-state="3"><span class="material-symbols-outlined" aria-hidden="true">check</span>{{ \App\Models\LogbookEntry::STATUS_LABELS['approved'] }}</span>
+                        <span class="landing-chip landing-chip-info is-on" data-state="0"><x-icon name="clock" />{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
+                        <span class="landing-chip landing-chip-warn" data-state="1"><x-icon name="notebook-pen" />{{ \App\Models\LogbookEntry::STATUS_LABELS['revisi'] }}</span>
+                        <span class="landing-chip landing-chip-info" data-state="2"><x-icon name="send" />{{ \App\Models\LogbookEntry::STATUS_LABELS['submitted'] }}</span>
+                        <span class="landing-chip landing-chip-ok" data-state="3"><x-icon name="check" />{{ \App\Models\LogbookEntry::STATUS_LABELS['approved'] }}</span>
                     </p>
                     <div class="landing-progress"><span data-review-count>3 dari 7 sesi</span><span class="landing-progress-bar"><i data-review-bar style="--w:.43"></i></span></div>
                 </div>
@@ -180,7 +180,7 @@
                     <p class="landing-page-no">14</p>
                 </div>
                 <div class="landing-comments">
-                    <div class="landing-comment landing-comment-1"><div class="landing-comment-who"><span class="landing-avatar landing-avatar-gold" aria-hidden="true">AP</span><span><b>Dr. Andi Pratama</b> · hal. 14</span></div><p>Perjelas alasan pemilihan metode purposive dan dasar penentuan 12 titik.</p><span class="landing-comment-done"><span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>Selesai</span></div>
+                    <div class="landing-comment landing-comment-1"><div class="landing-comment-who"><span class="landing-avatar landing-avatar-gold" aria-hidden="true">AP</span><span><b>Dr. Andi Pratama</b> · hal. 14</span></div><p>Perjelas alasan pemilihan metode purposive dan dasar penentuan 12 titik.</p><span class="landing-comment-done"><x-icon name="circle-check" class="icon-sm" />Selesai</span></div>
                     <div class="landing-comment landing-comment-2"><div class="landing-comment-who"><span class="landing-avatar" aria-hidden="true">PA</span><span><b>Putri</b> · membalas</span></div><p>Sudah saya tambahkan di subbab 3.2, Pak.</p></div>
                 </div>
             </div>
@@ -188,7 +188,7 @@
                 <span class="landing-review-step" data-review-step="1"><span>1</span>Dosen menandai</span>
                 <span class="landing-review-step" data-review-step="2"><span>2</span>Mahasiswa merevisi</span>
                 <span class="landing-review-step" data-review-step="3"><span>3</span>Dosen menyetujui</span>
-                <button type="button" class="landing-icon-button" data-review-pause aria-pressed="false" aria-label="Jeda animasi review"><span class="material-symbols-outlined icon-md" aria-hidden="true">pause</span></button>
+                <button type="button" class="landing-icon-button" data-review-pause aria-pressed="false" aria-label="Jeda animasi review"><x-icon name="pause" class="icon-md" data-pause-icon="pause" /><x-icon name="play" class="icon-md hidden" data-pause-icon="play" /></button>
             </div>
             <p class="landing-note text-center">Ilustrasi dengan data contoh: satu siklus review di {{ $appName }}.</p>
         </div>
@@ -209,15 +209,15 @@
                     <div><h3>Langkah berikutnya, untuk mahasiswa</h3><p>Dashboard mahasiswa menampilkan satu hal terpenting yang perlu dikerjakan sekarang.</p></div>
                     <div class="landing-next" data-pop aria-hidden="true">
                         <p class="landing-kicker">Langkah berikutnya</p><b>Jawab revisi Bab II</b><small>Dr. Andi meminta perbaikan pada sesi 3.</small><br>
-                        <span class="landing-mini-btn"><span class="material-symbols-outlined icon-sm">send</span>Kirim Perbaikan</span>
+                        <span class="landing-mini-btn"><x-icon name="send" class="icon-sm" />Kirim Perbaikan</span>
                     </div>
                 </article>
                 <article class="landing-feature" data-reveal style="--i:1">
                     <div><h3>Kotak masuk, untuk dosen</h3><p>Persetujuan, review, bahan seminar, dan nilai sidang dalam satu daftar, yang terlama lebih dulu.</p></div>
                     <ul class="landing-mini" aria-hidden="true">
-                        <li class="landing-mini-row" data-pop style="--j:0"><span class="landing-mini-icon landing-tone-red"><span class="material-symbols-outlined">how_to_reg</span></span><span><b>Permintaan bimbingan: Nadia</b><small>TA · Pembimbing 1</small></span><small class="font-semibold">Batas besok</small></li>
-                        <li class="landing-mini-row" data-pop style="--j:1"><span class="landing-mini-icon landing-tone-blue"><span class="material-symbols-outlined">rate_review</span></span><span><b>Logbook sesi 4 · Putri</b><small>2 jam yang lalu</small></span><small>Review</small></li>
-                        <li class="landing-mini-row" data-pop style="--j:2"><span class="landing-mini-icon landing-tone-gold"><span class="material-symbols-outlined">grading</span></span><span><b>Isi nilai Seminar Proposal</b><small>Fajar · 10 Des</small></span><small>Isi nilai</small></li>
+                        <li class="landing-mini-row" data-pop style="--j:0"><span class="landing-mini-icon landing-tone-red"><x-icon name="user-check" /></span><span><b>Permintaan bimbingan: Nadia</b><small>TA · Pembimbing 1</small></span><small class="font-semibold">Batas besok</small></li>
+                        <li class="landing-mini-row" data-pop style="--j:1"><span class="landing-mini-icon landing-tone-blue"><x-icon name="message-square-text" /></span><span><b>Logbook sesi 4 · Putri</b><small>2 jam yang lalu</small></span><small>Review</small></li>
+                        <li class="landing-mini-row" data-pop style="--j:2"><span class="landing-mini-icon landing-tone-gold"><x-icon name="clipboard-check" /></span><span><b>Isi nilai Seminar Proposal</b><small>Fajar · 10 Des</small></span><small>Isi nilai</small></li>
                     </ul>
                 </article>
                 <article class="landing-feature landing-feature-big" data-reveal style="--i:0">
@@ -237,8 +237,8 @@
                 <article class="landing-feature landing-feature-compact" style="grid-column: 1 / -1" data-reveal>
                     <div><h3>Workspace dan rekap PDF</h3><p>Berkas bersama per program, dan rekap bimbingan yang bisa diunduh kapan saja.</p></div>
                     <ul class="landing-mini grid gap-x-6 sm:grid-cols-2" aria-hidden="true">
-                        <li class="landing-mini-row" data-pop style="--j:0"><span class="landing-mini-icon landing-tone-blue"><span class="material-symbols-outlined">picture_as_pdf</span></span><span><b>Proposal_Putri_v3.pdf</b><small>Workspace · 2,4 MB</small></span></li>
-                        <li class="landing-mini-row sm:!border-t-0" data-pop style="--j:1"><span class="landing-mini-icon landing-tone-green"><span class="material-symbols-outlined">download</span></span><span><b>Rekap bimbingan.pdf</b><small>7 sesi · siap diunduh</small></span></li>
+                        <li class="landing-mini-row" data-pop style="--j:0"><span class="landing-mini-icon landing-tone-blue"><x-icon name="file-text" /></span><span><b>Proposal_Putri_v3.pdf</b><small>Workspace · 2,4 MB</small></span></li>
+                        <li class="landing-mini-row sm:!border-t-0" data-pop style="--j:1"><span class="landing-mini-icon landing-tone-green"><x-icon name="download" /></span><span><b>Rekap bimbingan.pdf</b><small>7 sesi · siap diunduh</small></span></li>
                     </ul>
                 </article>
             </div>
@@ -258,19 +258,19 @@
                 </div>
                 <div class="landing-role-panels">
                     <ul id="peran-mahasiswa-list" class="landing-role-list" data-role-panel="mahasiswa" aria-label="Untuk mahasiswa">
-                        <li><span class="material-symbols-outlined" aria-hidden="true">edit_note</span><span><b>Catat bimbingan &amp; kirim revisi</b><small>Satu entri per sesi, lengkap dengan berkasnya.</small></span></li>
-                        <li><span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span><span><b>Lihat umpan balik di dokumen</b><small>Komentar dosen tepat di halaman yang dimaksud.</small></span></li>
-                        <li><span class="material-symbols-outlined" aria-hidden="true">event_available</span><span><b>Ajukan seminar &amp; sidang</b><small>Kirim bahan dan jadwal dari dashboard.</small></span></li>
+                        <li><x-icon name="notebook-pen" /><span><b>Catat bimbingan &amp; kirim revisi</b><small>Satu entri per sesi, lengkap dengan berkasnya.</small></span></li>
+                        <li><x-icon name="file-text" /><span><b>Lihat umpan balik di dokumen</b><small>Komentar dosen tepat di halaman yang dimaksud.</small></span></li>
+                        <li><x-icon name="calendar-check" /><span><b>Ajukan seminar &amp; sidang</b><small>Kirim bahan dan jadwal dari dashboard.</small></span></li>
                     </ul>
                     <ul id="peran-dosen-list" class="landing-role-list" data-role-panel="dosen" aria-label="Untuk dosen">
-                        <li><span class="material-symbols-outlined" aria-hidden="true">inbox</span><span><b>Kotak masuk yang terurut</b><small>Yang terlama dan yang punya batas waktu lebih dulu.</small></span></li>
-                        <li><span class="material-symbols-outlined" aria-hidden="true">bolt</span><span><b>Quick Review &amp; anotasi PDF</b><small>Putuskan entri berurutan tanpa berpindah halaman.</small></span></li>
-                        <li><span class="material-symbols-outlined" aria-hidden="true">groups</span><span><b>Pantau ritme mahasiswa</b><small>Siapa yang lama tidak bimbingan, dan di fase mana.</small></span></li>
+                        <li><x-icon name="inbox" /><span><b>Kotak masuk yang terurut</b><small>Yang terlama dan yang punya batas waktu lebih dulu.</small></span></li>
+                        <li><x-icon name="zap" /><span><b>Quick Review &amp; anotasi PDF</b><small>Putuskan entri berurutan tanpa berpindah halaman.</small></span></li>
+                        <li><x-icon name="users-round" /><span><b>Pantau ritme mahasiswa</b><small>Siapa yang lama tidak bimbingan, dan di fase mana.</small></span></li>
                     </ul>
                 </div>
                 <div class="landing-modes">
-                    <p class="landing-mode"><span class="material-symbols-outlined icon-md" aria-hidden="true">person</span><span><b>Personal</b> · Dosen mengelola mahasiswa bimbingannya sendiri.</span></p>
-                    <p class="landing-mode"><span class="material-symbols-outlined icon-md" aria-hidden="true">domain</span><span><b>Institusi</b> · Tim akademik bekerja bersama dengan akses &amp; penyimpanan institusi.</span></p>
+                    <p class="landing-mode"><x-icon name="user" class="icon-md" /><span><b>Personal</b> · Dosen mengelola mahasiswa bimbingannya sendiri.</span></p>
+                    <p class="landing-mode"><x-icon name="building" class="icon-md" /><span><b>Institusi</b> · Tim akademik bekerja bersama dengan akses &amp; penyimpanan institusi.</span></p>
                 </div>
             </div>
             <div class="landing-role-panels" data-reveal style="--i:1" aria-hidden="true">
@@ -278,19 +278,19 @@
                     <p class="landing-dash-hello">Halo, Putri</p><p class="landing-dash-sub">TA · Seminar Proposal · 3 dari 7 sesi disetujui</p>
                     <div class="landing-next"><p class="landing-kicker">Langkah berikutnya</p><b>Kirim bahan Seminar Proposal</b><small>Jadwal 21 Des · dosen membaca bahan sebelum seminar.</small><br><span class="landing-mini-btn">Kirim bahan seminar</span></div>
                     <ul class="landing-mini">
-                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-green"><span class="material-symbols-outlined">check</span></span><span><b>Sesi 3 disetujui</b><small>Dr. Andi · kemarin</small></span></li>
-                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-gold"><span class="material-symbols-outlined">campaign</span></span><span><b>Pengumuman: jadwal seminar Desember</b><small>Program studi</small></span></li>
+                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-green"><x-icon name="check" /></span><span><b>Sesi 3 disetujui</b><small>Dr. Andi · kemarin</small></span></li>
+                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-gold"><x-icon name="megaphone" /></span><span><b>Pengumuman: jadwal seminar Desember</b><small>Program studi</small></span></li>
                     </ul>
                 </div>
                 <div id="peran-dosen-dash" class="landing-dash" data-role-panel="dosen">
                     <p class="landing-dash-hello">Halo, Dr. Andi Pratama</p><p class="landing-dash-sub">4 mahasiswa aktif · 2 agenda dalam 30 hari</p>
                     <ul class="landing-mini">
                         <li class="landing-kicker pb-1">Kotak masuk · 5 hal</li>
-                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-red"><span class="material-symbols-outlined">how_to_reg</span></span><span><b>Permintaan bimbingan: Nadia</b><small>Batas besok</small></span></li>
-                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-blue"><span class="material-symbols-outlined">rate_review</span></span><span><b>Jawaban revisi · Putri</b><small>18 jam yang lalu</small></span></li>
-                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-gold"><span class="material-symbols-outlined">grading</span></span><span><b>Isi nilai Seminar Proposal</b><small>Fajar · 10 Des</small></span></li>
+                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-red"><x-icon name="user-check" /></span><span><b>Permintaan bimbingan: Nadia</b><small>Batas besok</small></span></li>
+                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-blue"><x-icon name="message-square-text" /></span><span><b>Jawaban revisi · Putri</b><small>18 jam yang lalu</small></span></li>
+                        <li class="landing-mini-row"><span class="landing-mini-icon landing-tone-gold"><x-icon name="clipboard-check" /></span><span><b>Isi nilai Seminar Proposal</b><small>Fajar · 10 Des</small></span></li>
                     </ul>
-                    <span class="landing-mini-btn"><span class="material-symbols-outlined icon-sm">bolt</span>Mulai Quick Review</span>
+                    <span class="landing-mini-btn"><x-icon name="zap" class="icon-sm" />Mulai Quick Review</span>
                 </div>
             </div>
         </div>
@@ -306,7 +306,7 @@
             </div>
             <div class="landing-faq" data-reveal style="--i:1">
                 @foreach ($faqs as [$question, $answer])
-                    <details><summary>{{ $question }}<span class="material-symbols-outlined icon-md" aria-hidden="true">add</span></summary><p>{{ $answer }}</p></details>
+                    <details><summary>{{ $question }}<x-icon name="plus" class="icon-md" /></summary><p>{{ $answer }}</p></details>
                 @endforeach
             </div>
         </div>

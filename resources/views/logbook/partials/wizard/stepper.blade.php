@@ -10,7 +10,7 @@
                     @if ($num === 1) aria-current="step" @endif>
                     <span class="stepper-marker" aria-hidden="true">
                         <span class="stepper-number">{{ $num }}</span>
-                        <span class="stepper-check material-symbols-outlined icon-sm">check</span>
+                        <x-icon name="check" class="stepper-check icon-sm" />
                     </span>
                     <span class="stepper-text">
                         <span class="stepper-label">{{ $num }}. {{ $label }}</span>

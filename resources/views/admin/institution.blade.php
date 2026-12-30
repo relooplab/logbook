@@ -91,7 +91,7 @@
         <p class="text-sm text-text-secondary mb-3">Pengaturan verifikasi email (wajib / tidak wajib) dan konfigurasi SMTP dipindahkan ke <strong>panel System Admin &rarr; Pengaturan</strong>. Pengaturan SMTP hanya tampil di sana saat verifikasi email diaktifkan.</p>
         <a href="{{ route('admin.system.settings') }}"
             class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm font-medium">
-            <span class="material-symbols-outlined icon-sm">settings</span>
+            <x-icon name="settings" class="icon-sm" />
             Buka Pengaturan Autentikasi
         </a>
     </div>

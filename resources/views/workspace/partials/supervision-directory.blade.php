@@ -10,7 +10,7 @@
 <section class="card min-w-0 p-4 sm:p-6" aria-labelledby="supervision-workspaces-heading">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand" aria-hidden="true"><span class="material-symbols-outlined icon-md">groups</span></span>
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand" aria-hidden="true"><x-icon name="users-round" class="icon-md" /></span>
             <div class="min-w-0">
                 <h2 id="supervision-workspaces-heading" class="font-heading font-semibold text-text-primary">Workspace Bimbingan</h2>
                 <p class="text-xs text-text-secondary sm:text-sm">Daftar mahasiswa yang Anda bimbing atau uji dalam tugas akhir dan kerja praktik.</p>
@@ -26,7 +26,7 @@
             @if ($directoryFilters['student_view'] !== 'daftar')<input type="hidden" name="student_view" value="{{ $directoryFilters['student_view'] }}">@endif
             <label for="student-workspace-search" class="sr-only">Cari mahasiswa, NIM, atau judul</label>
             <input id="student-workspace-search" name="student_search" type="search" maxlength="100" value="{{ $directoryFilters['student_search'] }}" placeholder="Cari mahasiswa, NIM, atau judul..." class="min-w-0 flex-1 rounded-control border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand/40">
-            <button type="submit" class="btn-ghost inline-flex h-9 w-9 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-label="Cari workspace mahasiswa"><span class="material-symbols-outlined icon-sm" aria-hidden="true">search</span></button>
+            <button type="submit" class="btn-ghost inline-flex h-9 w-9 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-label="Cari workspace mahasiswa"><x-icon name="search" class="icon-sm" /></button>
         </form>
         <nav class="flex flex-wrap items-center gap-1" aria-label="Filter program">
             @foreach (['' => 'Semua', 'ta' => 'TA', 'kp' => 'KP'] as $key => $label)
@@ -40,15 +40,15 @@
         </nav>
         <nav class="flex items-center gap-1 sm:ml-auto" aria-label="Tampilan workspace">
             <span class="mr-1 text-xs text-text-secondary">Tampilan:</span>
-            @foreach (['daftar' => ['Daftar', 'view_list'], 'grid' => ['Grid', 'grid_view']] as $key => [$label, $icon])
-                <a href="{{ $directoryUrl(['student_view' => $key]) }}" @if ($directoryFilters['student_view'] === $key) aria-current="page" @endif class="inline-flex items-center gap-1 rounded-control border px-2.5 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand {{ $directoryFilters['student_view'] === $key ? 'border-brand bg-brand-light text-brand' : 'border-border bg-bg-panel text-text-secondary hover:bg-bg-hover' }}"><span class="material-symbols-outlined icon-sm" aria-hidden="true">{{ $icon }}</span>{{ $label }}</a>
+            @foreach (['daftar' => ['Daftar', 'list'], 'grid' => ['Grid', 'layout-grid']] as $key => [$label, $icon])
+                <a href="{{ $directoryUrl(['student_view' => $key]) }}" @if ($directoryFilters['student_view'] === $key) aria-current="page" @endif class="inline-flex items-center gap-1 rounded-control border px-2.5 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand {{ $directoryFilters['student_view'] === $key ? 'border-brand bg-brand-light text-brand' : 'border-border bg-bg-panel text-text-secondary hover:bg-bg-hover' }}"><x-icon :name="$icon" class="icon-sm" />{{ $label }}</a>
             @endforeach
         </nav>
     </div>
 
     @if ($tas->isEmpty())
         <div class="rounded-control border border-border bg-bg-panel px-4 py-9 text-center text-sm text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2" aria-hidden="true">folder_off</span>
+            <x-icon name="folder-x" class="icon-lg mb-2" />
             <p>{{ $directoryTotal === 0 ? 'Belum ada workspace bimbingan yang tersedia.' : 'Tidak ada workspace mahasiswa yang cocok dengan pencarian atau filter.' }}</p>
             @if ($filtered)<a href="{{ route('workspace.role') }}" class="mt-3 inline-flex rounded-control px-3 py-2 font-semibold text-brand hover:bg-brand-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Reset Filter</a>@endif
         </div>
@@ -67,7 +67,7 @@
                     ]);
                 @endphp
                 <article class="min-w-0 rounded-control border border-border bg-bg-panel p-3 transition-colors hover:border-brand/40 hover:bg-bg-hover {{ $directoryFilters['student_view'] === 'grid' ? 'flex flex-col gap-2' : 'sm:flex sm:items-center sm:gap-3' }}">
-                    <span class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand sm:inline-flex" aria-hidden="true"><span class="material-symbols-outlined icon-md">folder</span></span>
+                    <span class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand sm:inline-flex" aria-hidden="true"><x-icon name="folder" class="icon-md" /></span>
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h3 class="max-w-full min-w-0 truncate text-sm font-semibold text-text-primary" title="{{ $student?->name }}">{{ $student?->name ?? '—' }}</h3>
@@ -81,7 +81,7 @@
                         <p class="mt-1 min-w-0 truncate text-xs text-text-secondary" title="{{ $workspaceTitle }}">{{ $workspaceTitle }}</p>
                     </div>
                     <div class="mt-2 flex shrink-0 items-center justify-between gap-3 sm:mt-0 {{ $directoryFilters['student_view'] === 'grid' ? 'w-full' : 'sm:gap-4' }}">
-                        <span class="inline-flex items-center gap-1 whitespace-nowrap text-xs tabular-nums text-text-secondary"><span class="material-symbols-outlined icon-sm" aria-hidden="true">description</span>{{ $ta->workspace_files_count }} file</span>
+                        <span class="inline-flex items-center gap-1 whitespace-nowrap text-xs tabular-nums text-text-secondary"><x-icon name="file-text" class="icon-sm" />{{ $ta->workspace_files_count }} file</span>
                         <a href="{{ route('workspace.index', $ta) }}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-control border border-brand/30 bg-bg-surface px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" aria-label="Buka workspace {{ $student?->name ?? 'mahasiswa' }} ({{ $ta->jenisLabel() }})">Buka <span aria-hidden="true">→</span></a>
                     </div>
                 </article>

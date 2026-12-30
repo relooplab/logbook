@@ -33,7 +33,7 @@
                 </div>
                 <div class="mt-4 text-sm"><span class="block text-xs text-text-secondary">NIM</span><span class="font-mono break-all">{{ $user->nim ?: 'Belum diisi' }}</span></div>
                 <label for="profile-photo" class="btn-ghost mt-5 inline-flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">photo_camera</span> Ubah Foto
+                    <x-icon name="camera" class="icon-sm" /> Ubah Foto
                     <input id="profile-photo" name="photo" type="file" accept="image/*" form="mahasiswa-profile-form" class="sr-only" aria-describedby="photo-hint">
                 </label>
                 <p id="photo-hint" class="mt-2 text-xs text-text-secondary">Gambar maksimal 5 MB. Simpan profil untuk mengunggah.</p>
@@ -45,12 +45,12 @@
                 <h3 id="student-affiliation-title" class="font-heading text-sm font-semibold">Afiliasi Akademik</h3>
                 <p class="mt-1 text-xs text-text-secondary">Lengkapi hingga program studi sebelum memilih dosen.</p>
                 <ul class="mt-4 space-y-3 text-sm text-text-secondary">
-                    @foreach ([['account_balance', $affiliation?->name, 'Perguruan Tinggi'], ['apartment', $faculty?->name, 'Fakultas'], ['domain', $department?->name, 'Departemen'], ['school', $prodi?->name, 'Program Studi']] as [$icon, $value, $label])
-                        <li class="flex min-w-0 items-start gap-2"><span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">{{ $icon }}</span><span class="min-w-0 break-words"><span class="sr-only">{{ $label }}: </span>{{ $value ?: 'Belum ditetapkan' }}</span></li>
+                    @foreach ([['landmark', $affiliation?->name, 'Perguruan Tinggi'], ['building-2', $faculty?->name, 'Fakultas'], ['building', $department?->name, 'Departemen'], ['graduation-cap', $prodi?->name, 'Program Studi']] as [$icon, $value, $label])
+                        <li class="flex min-w-0 items-start gap-2"><x-icon :name="$icon" class="icon-sm mt-0.5 shrink-0 text-brand" /><span class="min-w-0 break-words"><span class="sr-only">{{ $label }}: </span>{{ $value ?: 'Belum ditetapkan' }}</span></li>
                     @endforeach
                 </ul>
                 <button type="button" id="affiliation-toggle" aria-controls="kartu-afiliasi" aria-expanded="{{ $affiliationHasErrors ? 'true' : 'false' }}" class="btn-ghost mt-5 flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">edit</span> Kelola Afiliasi
+                    <x-icon name="pencil" class="icon-sm" /> Kelola Afiliasi
                 </button>
                 <div id="kartu-afiliasi" class="mt-4 border-t border-border pt-4 {{ $affiliationHasErrors ? '' : 'hidden' }}">
                     <form method="POST" action="{{ route('profile.affiliation-mahasiswa.update') }}" class="space-y-3">
@@ -148,7 +148,7 @@
     </div>
 
     <section class="card min-w-0 p-5 sm:p-6" aria-labelledby="student-security-title">
-        <h2 id="student-security-title" class="flex items-center gap-2 font-heading font-semibold"><span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">shield</span> Keamanan Akun</h2>
+        <h2 id="student-security-title" class="flex items-center gap-2 font-heading font-semibold"><x-icon name="shield" class="icon-md text-brand" /> Keamanan Akun</h2>
         <p class="mt-1 text-sm text-text-secondary">Ubah kata sandi untuk menjaga keamanan akun Anda.</p>
         <form method="POST" action="{{ route('profile.password') }}" class="mt-5 space-y-4">
             @csrf @method('PUT')

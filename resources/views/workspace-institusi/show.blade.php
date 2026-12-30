@@ -65,7 +65,7 @@
                     <tr class="border-b border-border">
                         <td class="py-3 px-4">
                             <div class="flex items-center gap-2">
-                                <span class="material-symbols-outlined icon-md text-brand">description</span>
+                                <x-icon name="file-text" class="icon-md text-brand" />
                                 <div>
                                     <p class="font-medium break-all">{{ $f->original_name }} @include('partials.file-risk-badge', ['file' => $f])</p>
                                     @if ($f->description)<p class="text-xs text-text-secondary">{{ $f->description }}</p>@endif

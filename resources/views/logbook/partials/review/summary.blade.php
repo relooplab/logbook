@@ -66,12 +66,12 @@
     <div class="px-4 py-3 rounded-xl bg-bg-panel border border-border text-sm flex flex-wrap items-center gap-2 mt-4">
         @if ($logbook->review_opened_at)
             <span class="inline-flex items-center gap-1.5 text-status-success font-medium">
-                <span class="material-symbols-outlined icon-sm text-status-info">visibility</span> Sudah dilihat dosen
+                <x-icon name="eye" class="icon-sm text-status-info" /> Sudah dilihat dosen
             </span>
             <span class="text-xs text-text-secondary">dibuka {{ $logbook->review_opened_at->diffForHumans() }}</span>
         @else
             <span class="inline-flex items-center gap-1.5 text-text-secondary font-medium">
-                <span class="material-symbols-outlined icon-sm text-status-info">visibility_off</span> Belum dilihat dosen
+                <x-icon name="eye-off" class="icon-sm text-status-info" /> Belum dilihat dosen
             </span>
         @endif
     </div>

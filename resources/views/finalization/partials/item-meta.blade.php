@@ -87,7 +87,7 @@
 @if ($state === 'submitted' && ! $archived)
     <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="submit" form="tarik-{{ $item }}" class="btn-ghost inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold {{ $focusRing }}" data-final-withdraw>
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">undo</span>
+            <x-icon name="undo-2" class="icon-sm" />
             Tarik kiriman
         </button>
         <p class="min-w-0 flex-1 text-xs text-text-secondary">Ada yang salah? Tarik untuk memperbaikinya, selama belum diputuskan dosen.</p>

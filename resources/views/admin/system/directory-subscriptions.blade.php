@@ -12,7 +12,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('admin.system.directory') }}"
                 class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm font-medium transition-colors">
-                <span class="material-symbols-outlined icon-md">account_tree</span>
+                <x-icon name="list-tree" class="icon-md" />
                 Kelola Struktur Direktori
             </a>
         </div>

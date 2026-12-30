@@ -2,7 +2,7 @@
     <div class="p-4 rounded-card bg-bg-panel border border-border @if(isset($accentCtx)){{ $accentCtx }}@endif">
         <div class="flex items-center justify-between mb-2">
             <span class="icon-chip w-8 h-8">
-                <span class="material-symbols-outlined icon-sm text-accent-orange">bolt</span>
+                <x-icon name="zap" class="icon-sm text-accent-orange" />
             </span>
         </div>
         <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['streak'] }}<span class="text-sm font-medium text-text-secondary"> minggu</span></div>
@@ -11,7 +11,7 @@
     <div class="p-4 rounded-card bg-bg-panel border border-border">
         <div class="flex items-center justify-between mb-2">
             <span class="icon-chip w-8 h-8">
-                <span class="material-symbols-outlined icon-sm text-accent-blue">bar_chart</span>
+                <x-icon name="chart-column-increasing" class="icon-sm text-accent-blue" />
             </span>
         </div>
         <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['ratioRevisi'] }}<span class="text-sm font-medium text-text-secondary">%</span></div>
@@ -20,7 +20,7 @@
     <div class="p-4 rounded-card bg-bg-panel border border-border">
         <div class="flex items-center justify-between mb-2">
             <span class="icon-chip w-8 h-8">
-                <span class="material-symbols-outlined icon-sm text-status-pending">schedule</span>
+                <x-icon name="clock" class="icon-sm text-status-pending" />
             </span>
         </div>
         <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgWait'] ?? '—' }}</div>
@@ -29,7 +29,7 @@
     <div class="p-4 rounded-card bg-bg-panel border border-border">
         <div class="flex items-center justify-between mb-2">
             <span class="icon-chip w-8 h-8">
-                <span class="material-symbols-outlined icon-sm text-accent-teal">forum</span>
+                <x-icon name="messages-square" class="icon-sm text-accent-teal" />
             </span>
         </div>
         <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgResponse'] ?? '—' }}</div>

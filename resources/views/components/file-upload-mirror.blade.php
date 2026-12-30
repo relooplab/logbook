@@ -29,7 +29,7 @@
     @if ($actions)
         <button type="button" class="btn-secondary inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-sm"
             data-upload-pick="{{ $input }}">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">upload</span> Pilih File
+            <x-icon name="upload" class="icon-sm" /> Pilih File
         </button>
     @endif
 </div>

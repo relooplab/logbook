@@ -32,11 +32,11 @@
         default => 'border-text-secondary/50 bg-bg-surface text-text-secondary',
     };
     $dotIcon = fn (string $state, string $key) => match (true) {
-        $state === 'done' && $key === 'selesai' => 'workspace_premium',
+        $state === 'done' && $key === 'selesai' => 'award',
         $state === 'done' => 'check',
-        $state === 'wait' => 'hourglass_top',
-        $state === 'action' => 'priority_high',
-        $state === 'skip' => 'remove',
+        $state === 'wait' => 'hourglass',
+        $state === 'action' => 'circle-alert',
+        $state === 'skip' => 'minus',
         $key === 'selesai' => 'flag',
         default => null,
     };
@@ -71,7 +71,7 @@
                 @unless ($loop->last)
                     <span class="absolute bottom-0 left-[15px] top-9 w-0.5 sm:bottom-auto sm:left-10 sm:right-1 sm:top-[15px] sm:h-0.5 sm:w-auto {{ in_array($s['state'], ['done', 'skip'], true) ? 'bg-status-success' : 'bg-text-secondary/50' }}" aria-hidden="true"></span>
                 @endunless
-                <span class="relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $dotClass($s['state']) }}" aria-hidden="true">@if ($dotIcon($s['state'], $s['key']))<span class="material-symbols-outlined icon-sm">{{ $dotIcon($s['state'], $s['key']) }}</span>@else{{ $i + 1 }}@endif</span>
+                <span class="relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $dotClass($s['state']) }}" aria-hidden="true">@if ($dotIcon($s['state'], $s['key']))<x-icon :name="$dotIcon($s['state'], $s['key'])" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
                 <div class="min-w-0">
                     <p class="text-sm font-semibold leading-snug {{ $labelClass($s['state']) }}">{{ $s['label'] }}<span class="sr-only"> ({{ \App\Support\TaCompletion::STATE_LABELS[$s['state']] ?? $s['state'] }})</span></p>
                     <p class="mt-0.5 break-words text-xs leading-snug text-text-secondary">{{ $s['meta'] }}</p>
@@ -84,7 +84,7 @@
         @if ($f['primary'] || $f['links'])
             <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
                 @if ($f['primary'])
-                    <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}"><span class="material-symbols-outlined icon-sm" aria-hidden="true">download</span>{{ $f['primary'][0] }}</a>
+                    <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}"><x-icon name="download" class="icon-sm" />{{ $f['primary'][0] }}</a>
                 @endif
                 @foreach ($f['links'] as [$label, $href])
                     <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 {{ $ring }}">{{ $label }}</a>
@@ -99,12 +99,12 @@
                 <p class="mt-1.5 max-w-3xl break-words text-sm text-text-secondary">{{ $f['desc'] }}</p>
             @endif
             @if ($f['note'])
-                <p class="mt-3 flex max-w-3xl items-start gap-2 rounded-control border border-status-pending/35 bg-status-pending/10 px-3 py-2 text-xs text-text-primary"><span class="material-symbols-outlined icon-sm text-status-pending" aria-hidden="true">schedule</span><span>{{ $f['note'] }}</span></p>
+                <p class="mt-3 flex max-w-3xl items-start gap-2 rounded-control border border-status-pending/35 bg-status-pending/10 px-3 py-2 text-xs text-text-primary"><x-icon name="clock" class="icon-sm text-status-pending" /><span>{{ $f['note'] }}</span></p>
             @endif
             @if ($f['primary'] || $f['links'])
                 <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
                     @if ($f['primary'])
-                        <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}">{{ $f['primary'][0] }}<span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a>
+                        <a href="{{ $f['primary'][1] }}" class="btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold sm:w-auto {{ $ring }}">{{ $f['primary'][0] }}<x-icon name="arrow-right" class="icon-sm" /></a>
                     @endif
                     @foreach ($f['links'] as [$label, $href])
                         <a href="{{ $href }}" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand hover:underline lg:min-h-0 {{ $ring }}">{{ $label }}</a>

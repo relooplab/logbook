@@ -17,16 +17,16 @@
         <button type="button" data-group-info-toggle
             class="w-full flex items-center justify-between gap-3 text-left cursor-pointer group">
             <span class="flex items-center gap-2 font-heading font-semibold text-text-primary">
-                <span class="material-symbols-outlined icon-md text-brand">info</span>
+                <x-icon name="info" class="icon-md text-brand" />
                 Tentang Fitur Grup Dosen
             </span>
-            <span data-group-info-icon class="material-symbols-outlined text-text-secondary">expand_more</span>
+            <x-icon name="chevron-down" class="text-text-secondary" data-group-info-icon />
         </button>
         <div data-group-info-body class="hidden mt-4">
             <div class="grid sm:grid-cols-2 gap-4 text-sm">
                 <div class="rounded-xl border border-border bg-bg-panel p-4">
                     <h3 class="font-semibold text-text-primary mb-2 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined icon-sm text-status-success">check_circle</span> Yang bisa dilakukan
+                        <x-icon name="circle-check" class="icon-sm text-status-success" /> Yang bisa dilakukan
                     </h3>
                     <ul class="space-y-1.5 text-text-secondary list-disc pl-4">
                         <li>Membuat grup dosen di universitas yang sama (level universitas / fakultas / departemen / prodi).</li>
@@ -36,7 +36,7 @@
                 </div>
                 <div class="rounded-xl border border-border bg-bg-panel p-4">
                     <h3 class="font-semibold text-text-primary mb-2 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined icon-sm text-status-danger">cancel</span> Yang tidak bisa
+                        <x-icon name="circle-x" class="icon-sm text-status-danger" /> Yang tidak bisa
                     </h3>
                     <ul class="space-y-1.5 text-text-secondary list-disc pl-4">
                         <li>Grup hanya untuk dosen — mahasiswa tidak dapat menjadi anggota.</li>
@@ -235,7 +235,7 @@
         btn.addEventListener('click', function () {
             var open = !body.classList.contains('hidden');
             body.classList.toggle('hidden', open);
-            if (icon) icon.textContent = open ? 'expand_more' : 'expand_less';
+            if (icon) icon.classList.toggle('rotate-180', !open);
         });
     })();
 </script>

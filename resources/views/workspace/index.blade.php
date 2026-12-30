@@ -16,7 +16,7 @@
     </x-page-header>
     {{-- Info: dapat dilihat dosen --}}
     <div class="flex items-start gap-3 rounded-xl border border-brand/20 bg-brand/5 px-4 py-3 text-sm text-text-secondary">
-        <span class="material-symbols-outlined icon-md text-brand flex-shrink-0">visibility</span>
+        <x-icon name="eye" class="icon-md text-brand flex-shrink-0" />
         <p>Workspace ini dapat <span class="font-medium text-text-primary">dilihat oleh dosen pembimbing</span> Anda ({{ $mahasiswaTa->pembimbing1?->name ?? '—' }}{{ $mahasiswaTa->pembimbing2 ? ', ' . $mahasiswaTa->pembimbing2->name : '' }}). Dosen dapat melihat, mengunggah, dan mengunduh file di sini sebagai bahan bimbingan.</p>
     </div>
 
@@ -57,7 +57,7 @@
                 </div>
                 <div id="drop-zone"
                     class="border-2 border-dashed border-border rounded-xl p-8 text-center cursor-pointer hover:border-brand/30 transition">
-                    <p><span class="material-symbols-outlined" style="font-size:48px">folder_open</span></p>
+                    <p><x-icon name="folder-open" style="font-size:48px" /></p>
                     <p class="text-sm mt-2">Tarik & lepas file di sini, atau <span class="text-brand font-medium">klik untuk memilih</span></p>
                     <p class="text-xs text-text-secondary mt-1">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
                     <input type="file" name="files[]" id="file-input" multiple class="hidden">
@@ -80,7 +80,7 @@
     {{-- Daftar file --}}
     @if ($allFiles->isEmpty())
         <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">folder_off</span>
+            <x-icon name="folder-x" class="icon-lg mb-2 text-text-secondary/50" />
             <p>Belum ada file di workspace.</p>
         </div>
     @else
@@ -113,7 +113,7 @@
                                     @endif
                                     @if ($isArsip)
                                         <p class="text-xs text-accent-orange mt-0.5">
-                                            <span class="material-symbols-outlined" style="font-size:13px;vertical-align:-2px">archive</span>
+                                            <x-icon name="archive" style="font-size:13px;vertical-align:-2px" />
                                             Arsip{{ $file->archive_note ? ' — '.$file->archive_note : '' }}
                                         </p>
                                     @endif
@@ -124,22 +124,22 @@
                                     @if ($file->canPreview())
                                         <a href="{{ route("workspace.preview", $file) }}" target="_blank"
                                             title="Preview"
-                                            class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">visibility</span></a>
+                                            class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><x-icon name="eye" class="icon-sm text-status-info" /></a>
                                     @endif <a href="{{ route("workspace.download", $file) }}"
                                         @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
-                                        title="Download" class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-accent-orange">download</span></a>
+                                        title="Download" class="p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"><x-icon name="download" class="icon-sm text-accent-orange" /></a>
                                     @if ($canEdit)
                                         <button type="button" data-edit="{{ $file->id }}"
                                             data-bab="{{ $file->bab }}" data-desc="{{ $file->description }}"
                                             class="edit-btn p-1.5 rounded hover:bg-bg-hover hover:bg-bg-hover"
-                                            title="Edit"><span class="material-symbols-outlined icon-sm text-accent-blue">edit</span></button>
+                                            title="Edit"><x-icon name="pencil" class="icon-sm text-accent-blue" /></button>
                                     @endif
                                     @if ($canDelete)
                                         <form method="POST" action="{{ route("workspace.destroy", $file) }}"
                                             onsubmit="return confirm({{ $isArsip ? "'Hapus permanen berkas arsip ini? Tindakan ini tidak bisa dibatalkan.'" : "'Hapus file ini?'" }})"> @csrf @method("DELETE")
                                             <button
                                                 class="p-1.5 rounded hover:bg-status-danger/10 hover:bg-status-danger/15 text-status-danger"
-                                                title="{{ $isArsip ? 'Hapus permanen (arsip)' : 'Hapus' }}"><span class="material-symbols-outlined icon-sm text-status-danger">delete</span></button>
+                                                title="{{ $isArsip ? 'Hapus permanen (arsip)' : 'Hapus' }}"><x-icon name="trash-2" class="icon-sm text-status-danger" /></button>
                                         </form>
                                     @endif
                                 </div>

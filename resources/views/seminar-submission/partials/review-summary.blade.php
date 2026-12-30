@@ -99,7 +99,7 @@
         </div>
         @if ($isSheet)
             <button type="button" class="seminar-review-close" data-review-close aria-label="Tutup ringkasan">
-                <span class="material-symbols-outlined icon-md" aria-hidden="true">close</span>
+                <x-icon name="x" class="icon-md" />
             </button>
         @endif
     </div>
@@ -174,7 +174,7 @@
     <div class="seminar-review-cta">
         <button type="submit" form="seminar-form" class="btn-primary seminar-review-submit" data-review-submit>
             <span data-review-submit-label>Kirim Pengajuan</span>
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+            <x-icon name="arrow-right" class="icon-sm" />
         </button>
         <a href="{{ route('dashboard') }}" class="seminar-review-cancel" data-review-leave>Batal</a>
     </div>

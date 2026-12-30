@@ -6,10 +6,10 @@
 <details class="card group min-w-0">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-card p-4 sm:p-5 [&::-webkit-details-marker]:hidden {{ $focusRing }}">
         <span class="min-w-0">
-            <h2 class="font-semibold text-text-primary"><span class="material-symbols-outlined icon-sm align-text-bottom text-text-secondary" aria-hidden="true">folder</span> Detail Program</h2>
+            <h2 class="font-semibold text-text-primary"><x-icon name="folder" class="icon-sm align-text-bottom text-text-secondary" /> Detail Program</h2>
             <span class="mt-0.5 block text-xs text-text-secondary">{{ $detailSubtitle }}</span>
         </span>
-        <span class="material-symbols-outlined shrink-0 text-text-secondary transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true">expand_more</span>
+        <x-icon name="chevron-down" class="shrink-0 text-text-secondary transition-transform group-open:rotate-180 motion-reduce:transition-none" />
     </summary>
     <div class="border-t border-border p-4 sm:p-5">
         <dl class="grid gap-3 text-sm">

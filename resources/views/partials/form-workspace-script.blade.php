@@ -122,12 +122,12 @@
         // --------------------------------------------------------- autosave
         var AUTOSAVE_STATES = {
             idle:      { icon: 'save',             tone: 'text-text-secondary', label: 'Tersimpan otomatis di browser ini', mini: 'Di browser ini', variant: 'badge-neutral' },
-            pending:   { icon: 'edit_note',        tone: 'text-status-pending', label: 'Mengetik...',                      mini: 'Mengetik...',     variant: 'badge-pending' },
-            saving:    { icon: 'progress_activity', tone: 'text-text-secondary', label: 'Menyimpan...',                mini: 'Menyimpan...',          variant: 'badge-info' },
-            saved:     { icon: 'cloud_done',       tone: 'text-status-success', label: 'Tersimpan di browser ini',     mini: 'Di browser ini',       variant: 'badge-success' },
+            pending:   { icon: 'notebook-pen',        tone: 'text-status-pending', label: 'Mengetik...',                      mini: 'Mengetik...',     variant: 'badge-pending' },
+            saving:    { icon: 'loader-circle', tone: 'text-text-secondary', label: 'Menyimpan...',                mini: 'Menyimpan...',          variant: 'badge-info' },
+            saved:     { icon: 'cloud-check',       tone: 'text-status-success', label: 'Tersimpan di browser ini',     mini: 'Di browser ini',       variant: 'badge-success' },
             restored:  { icon: 'history',          tone: 'text-status-info',    label: 'Dipulihkan',                   mini: 'Dipulihkan',           variant: 'badge-info' },
-            discarded: { icon: 'delete',           tone: 'text-text-secondary', label: 'Dibuang',                      mini: 'Dibuang',              variant: 'badge-neutral' },
-            error:     { icon: 'error',            tone: 'text-status-danger',  label: 'Gagal menyimpan',              mini: 'Gagal menyimpan',       variant: 'badge-danger' },
+            discarded: { icon: 'trash-2',           tone: 'text-text-secondary', label: 'Dibuang',                      mini: 'Dibuang',              variant: 'badge-neutral' },
+            error:     { icon: 'circle-alert',            tone: 'text-status-danger',  label: 'Gagal menyimpan',              mini: 'Gagal menyimpan',       variant: 'badge-danger' },
         };
         var TONES = ['text-text-secondary', 'text-status-pending', 'text-status-success', 'text-status-info', 'text-status-danger'];
         var VARIANTS = ['badge-neutral', 'badge-pending', 'badge-info', 'badge-success', 'badge-danger'];
@@ -160,7 +160,7 @@
                 timeEl.classList.toggle('hidden', !options.time);
             }
             if (iconEl) {
-                iconEl.textContent = meta.icon;
+                iconEl.dataset.icon = meta.icon;
                 iconEl.classList.toggle('animate-spin', state === 'saving');
                 repaint(iconEl, meta.tone);
             }

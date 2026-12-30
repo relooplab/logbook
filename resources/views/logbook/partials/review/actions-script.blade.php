@@ -20,10 +20,8 @@
                 checkbox.checked = !!item.is_done;
                 row.appendChild(checkbox);
             } else {
-                var icon = document.createElement('span');
-                icon.className = 'material-symbols-outlined icon-sm ' + (item.is_done ? '' : 'text-text-secondary');
-                icon.textContent = item.is_done ? 'check_circle' : 'radio_button_unchecked';
-                row.appendChild(icon);
+                var tpl = document.getElementById(item.is_done ? 'tpl-action-done' : 'tpl-action-todo');
+                if (tpl) row.appendChild(tpl.content.cloneNode(true));
             }
             var text = document.createElement('span');
             text.className = 'flex-1 min-w-0 text-sm' + (item.is_done ? ' line-through text-text-secondary' : '');

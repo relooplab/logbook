@@ -34,7 +34,7 @@
 
     @if ($threads->isEmpty())
         <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">forum</span>
+            <x-icon name="messages-square" class="icon-lg mb-2 text-text-secondary/50" />
             <p>Belum ada riwayat umpan balik.</p>
         </div>
     @else

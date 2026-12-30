@@ -14,12 +14,12 @@
         'archived' => 'bg-bg-hover text-text-secondary',
     ];
     $stateIcon = [
-        'empty' => 'remove',
-        'draft' => 'remove',
-        'submitted' => 'schedule',
-        'approved' => 'check_circle',
-        'rejected' => 'error',
-        'archived' => 'inventory_2',
+        'empty' => 'minus',
+        'draft' => 'minus',
+        'submitted' => 'clock',
+        'approved' => 'circle-check',
+        'rejected' => 'circle-alert',
+        'archived' => 'package',
     ];
     $stateIconColor = [
         'empty' => 'text-text-secondary',
@@ -72,19 +72,19 @@
     $groupDefs = [
         'perlu' => [
             'label' => 'Perlu keputusan',
-            'empty_icon' => 'task_alt',
+            'empty_icon' => 'circle-check-big',
             'empty_title' => 'Tidak ada yang menunggu keputusan Anda',
             'empty_body' => 'Berkas baru akan muncul di sini setelah mahasiswa mengirimkannya.',
         ],
         'mhs' => [
             'label' => 'Di mahasiswa',
-            'empty_icon' => 'hourglass_empty',
+            'empty_icon' => 'hourglass',
             'empty_title' => 'Tidak ada berkas di tangan mahasiswa',
             'empty_body' => 'Berkas yang Anda minta perbaikannya akan tampil di sini.',
         ],
         'selesai' => [
             'label' => 'Selesai',
-            'empty_icon' => 'school',
+            'empty_icon' => 'graduation-cap',
             'empty_title' => 'Belum ada program yang selesai',
             'empty_body' => 'Program pindah ke sini setelah semua berkas disetujui.',
         ],
@@ -261,7 +261,7 @@
                 'chip_state' => $chipState,
                 'chip_label' => $chipLabel,
                 'tab_state' => $tabState,
-                'tab_icon' => $stateIcon[$tabState] ?? 'remove',
+                'tab_icon' => $stateIcon[$tabState] ?? 'minus',
                 'tab_icon_color' => $stateIconColor[$tabState] ?? 'text-text-secondary',
                 'segment_state' => $segmentState,
                 'segment_class' => $segmentClass,
@@ -395,7 +395,7 @@
 
     @if ($studentRows->isEmpty())
         <div class="card px-6 py-10 text-center">
-            <span class="material-symbols-outlined icon-lg text-text-secondary" aria-hidden="true">task_alt</span>
+            <x-icon name="circle-check-big" class="icon-lg text-text-secondary" />
             <h2 class="mt-2 font-heading text-lg font-semibold text-text-primary">Belum ada finalisasi untuk direview</h2>
             <p class="mt-1 text-sm text-text-secondary">Berkas finalisasi mahasiswa yang Anda bimbing atau uji akan muncul di sini setelah mereka mengirimkannya.</p>
         </div>
@@ -456,7 +456,7 @@
                                 </a>
                             @empty
                                 <div class="fr-empty-group px-4 py-10 text-center" data-review-empty-group="{{ $key }}">
-                                    <span class="material-symbols-outlined icon-lg text-text-secondary" aria-hidden="true">{{ $def['empty_icon'] }}</span>
+                                    <x-icon :name="$def['empty_icon']" class="icon-lg text-text-secondary" />
                                     <h3 class="mt-2 font-heading text-sm font-semibold text-text-primary">{{ $def['empty_title'] }}</h3>
                                     <p class="mt-1 text-xs text-text-secondary">{{ $def['empty_body'] }}</p>
                                 </div>
@@ -468,7 +468,9 @@
 
             <div class="fr-detail min-w-0" data-review-detail>
                 <div class="fr-empty-detail p-8 text-center text-sm text-text-secondary" data-review-empty-detail>
-                    <span class="material-symbols-outlined icon-lg text-text-secondary" aria-hidden="true" data-empty-icon>task_alt</span>
+                    <x-icon name="circle-check-big" class="icon-lg text-text-secondary" data-empty-icon="perlu" />
+                    <x-icon name="hourglass" class="icon-lg text-text-secondary hidden" data-empty-icon="mhs" />
+                    <x-icon name="graduation-cap" class="icon-lg text-text-secondary hidden" data-empty-icon="selesai" />
                     <h2 class="mt-2 font-heading text-base font-semibold text-text-primary" data-empty-title>Pilih mahasiswa di daftar untuk memeriksa berkas.</h2>
                     <p class="mt-1 text-xs text-text-secondary" data-empty-body></p>
                 </div>

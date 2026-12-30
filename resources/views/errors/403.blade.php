@@ -1,5 +1,5 @@
 @extends('errors.layout')
 @section('code', '403')
 @section('title', 'Akses Ditolak')
-@section('icon', 'block')
+@section('icon', 'ban')
 @section('message', 'Anda tidak memiliki izin untuk mengakses halaman ini.')

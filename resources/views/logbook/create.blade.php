@@ -32,9 +32,9 @@
     }
 
     $steps = [
-        1 => ['Info Bimbingan', 'forum', 'Penerima, tanggal & topik'],
-        2 => ['Upload File', 'upload_file', 'Unggah file bimbingan'],
-        3 => ['Jawaban', 'build', 'Tandai & tulis catatan di PDF'],
+        1 => ['Info Bimbingan', 'messages-square', 'Penerima, tanggal & topik'],
+        2 => ['Upload File', 'file-up', 'Unggah file bimbingan'],
+        3 => ['Jawaban', 'wrench', 'Tandai & tulis catatan di PDF'],
         4 => ['Review & Kirim', 'send', 'Periksa lalu kirim'],
     ];
 @endphp
@@ -44,7 +44,7 @@
         <x-slot:actions>
             <a href="{{ route('logbook.index', array_filter(['program' => $ta?->jenis])) }}"
                 class="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
-                <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span> Kembali
+                <x-icon name="arrow-left" class="icon-sm" /> Kembali
             </a>
         </x-slot:actions>
     </x-page-header>
@@ -110,7 +110,7 @@
             <section class="card form-workspace-card wizard-panel p-6" data-panel="1">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">forum</span>
+                        <x-icon name="messages-square" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">1. Info Bimbingan</h2>
@@ -135,7 +135,7 @@
 
                 <div class="form-field">
                     <label class="form-field-label" for="tanggal_bimbingan">
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">event</span> Tanggal Bimbingan
+                        <x-icon name="calendar" class="icon-sm" /> Tanggal Bimbingan
                     </label>
                     <div class="form-field-body">
                         <input type="date" name="tanggal_bimbingan" id="tanggal_bimbingan" required
@@ -148,7 +148,7 @@
 
                 <div class="form-field">
                     <label class="form-field-label" for="topik">
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">sell</span> Topik Bimbingan
+                        <x-icon name="tag" class="icon-sm" /> Topik Bimbingan
                     </label>
                     <div class="form-field-body">
                         <input type="text" name="topik" id="topik" required value="{{ $defaultTopik }}"
@@ -177,7 +177,7 @@
                         <p id="step1-hint" class="hidden w-full text-right text-xs text-status-danger" role="alert" aria-live="polite">Lengkapi penerima, tanggal, dan topik untuk melanjutkan.</p>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -187,7 +187,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="2">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">upload_file</span>
+                        <x-icon name="file-up" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
@@ -197,13 +197,13 @@
 
                 <div class="form-field form-field--stack">
                     <span class="form-field-label">
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span>
+                        <x-icon name="paperclip" class="icon-sm" />
                         Lampiran <span class="font-normal">(wajib)</span>
                     </span>
                     <div class="form-field-body">
                         @if (!empty($draftLampiran))
                             <div class="mb-3 flex items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2">
-                                <span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">description</span>
+                                <x-icon name="file-text" class="icon-md text-brand" />
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-medium text-text-primary">{{ $draftLampiran['name'] }}</p>
                                     <p class="text-xs text-text-secondary">Sudah diunggah — biarkan bila tidak diganti.</p>
@@ -235,7 +235,7 @@
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
                             data-draft-url="{{ route('logbook.store-draft') }}">
                             <span data-lanjut-label>Lanjut ke anotasi PDF</span>
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -245,7 +245,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="3" id="workspace-panel">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">build</span>
+                        <x-icon name="wrench" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">3. Jawaban</h2>
@@ -335,7 +335,7 @@
                         @endif
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
+                            <x-icon name="arrow-right" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -345,7 +345,7 @@
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="4">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">fact_check</span>
+                        <x-icon name="list-checks" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">4. Review Ringkasan</h2>
@@ -407,7 +407,7 @@
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium"
                             @if ($hasPendingRevision) data-require-revision-confirm @endif>
                             <span>Kirim ke Dosen</span>
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">send</span>
+                            <x-icon name="send" class="icon-sm" />
                         </button>
                     </div>
                 </div>
@@ -422,13 +422,13 @@
             </section>
         </div>
 
-        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Entri', 'panelDesc' => 'Tinjau informasi sebelum dikirim.', 'panelIcon' => 'description', 'ariaLabel' => 'Ringkasan entri logbook', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Draf'])
+        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Entri', 'panelDesc' => 'Tinjau informasi sebelum dikirim.', 'panelIcon' => 'file-text', 'ariaLabel' => 'Ringkasan entri logbook', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Draf'])
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">tag</span> Sesi</span>
+                <span class="summary-key"><x-icon name="tag" class="icon-sm" /> Sesi</span>
                 <span class="summary-value">Sesi {{ $nextSesi }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">event</span> Tanggal Bimbingan</span>
+                <span class="summary-key"><x-icon name="calendar" class="icon-sm" /> Tanggal Bimbingan</span>
                 <span class="summary-value" data-summary-tanggal>—</span>
             </div>
             <div class="summary-row">
@@ -436,19 +436,19 @@
                 <span class="summary-value" data-summary-penerima>—</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">sell</span> Topik Bimbingan</span>
+                <span class="summary-key"><x-icon name="tag" class="icon-sm" /> Topik Bimbingan</span>
                 <span class="summary-value" data-summary-topik>Belum diisi</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">build</span> Catatan</span>
+                <span class="summary-key"><x-icon name="wrench" class="icon-sm" /> Catatan</span>
                 <span class="summary-value" data-summary-kartu>{{ count($fallbackRows) }} catatan</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> File</span>
+                <span class="summary-key"><x-icon name="paperclip" class="icon-sm" /> File</span>
                 <span class="summary-value" data-summary-file>{{ $draftLampiran['name'] ?? 'Belum diunggah' }}</span>
             </div>
             <div class="summary-row">
-                <span class="summary-key"><span class="material-symbols-outlined icon-sm" aria-hidden="true">flag</span> Status</span>
+                <span class="summary-key"><x-icon name="flag" class="icon-sm" /> Status</span>
                 <span class="summary-value">
                     @include('partials.status-badge', ['status' => $draft?->status ?? 'draft', 'entry' => $draft ?? null])
                 </span>

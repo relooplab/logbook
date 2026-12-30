@@ -2,7 +2,7 @@
 <details class="card group min-w-0" data-persist-open="dashboard-mahasiswa-statistik">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-card p-4 sm:p-5 [&::-webkit-details-marker]:hidden {{ $focusRing }}">
         <h2 class="min-w-0 font-semibold text-text-primary">Statistik @if ($ta->isTa())&amp; Pencapaian <span class="text-sm font-normal text-text-secondary">· {{ $unlockedAchievements->count() }}/{{ $totalAchievements }} pencapaian terbuka</span>@endif</h2>
-        <span class="material-symbols-outlined shrink-0 text-text-secondary transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true">expand_more</span>
+        <x-icon name="chevron-down" class="shrink-0 text-text-secondary transition-transform group-open:rotate-180 motion-reduce:transition-none" />
     </summary>
     <div class="grid min-w-0 gap-5 border-t border-border p-4 sm:p-5 lg:grid-cols-2">
         <section class="min-w-0 {{ $ta->isTa() ? '' : 'lg:col-span-2' }}" aria-labelledby="stats-heading"><h3 id="stats-heading" class="font-semibold text-text-primary">Statistik Ringkas</h3><div class="mt-3 grid grid-cols-2 gap-2 text-xs {{ $ta->isTa() ? '' : 'lg:grid-cols-4' }}">

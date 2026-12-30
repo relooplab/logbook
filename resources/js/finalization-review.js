@@ -10,17 +10,17 @@ const MOBILE_MEDIA = '(max-width: 1023px)';
 const INTENT_KEY = 'finalization-review-intent';
 const EMPTY_GROUPS = {
   perlu: [
-    'task_alt',
+    'circle-check-big',
     'Tidak ada yang menunggu keputusan Anda',
     'Berkas baru akan muncul di sini setelah mahasiswa mengirimkannya.',
   ],
   mhs: [
-    'hourglass_empty',
+    'hourglass',
     'Tidak ada berkas di tangan mahasiswa',
     'Berkas yang Anda minta perbaikannya akan tampil di sini.',
   ],
   selesai: [
-    'school',
+    'graduation-cap',
     'Belum ada program yang selesai',
     'Program pindah ke sini setelah semua berkas disetujui.',
   ],
@@ -182,10 +182,10 @@ function boot() {
         emptyDetail.hidden = !showEmpty;
         if (showEmpty) {
           const empty = EMPTY_GROUPS[activeGroup] || EMPTY_GROUPS.perlu;
-          const icon = emptyDetail.querySelector('[data-empty-icon]');
+          const icons = emptyDetail.querySelectorAll('[data-empty-icon]');
           const title = emptyDetail.querySelector('[data-empty-title]');
           const body = emptyDetail.querySelector('[data-empty-body]');
-          if (icon) icon.textContent = empty[0];
+          icons.forEach((el) => el.classList.toggle('hidden', el.dataset.emptyIcon !== activeGroup));
           if (title) title.textContent = empty[1];
           if (body) body.textContent = empty[2];
         }

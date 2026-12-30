@@ -87,7 +87,7 @@ html { scroll-padding-top: 5rem; }
 
 /* ---------- Chip status (label = STATUS_LABELS aplikasi) ---------- */
 .landing-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 650; line-height: 1; white-space: nowrap; }
-.landing-chip .material-symbols-outlined { font-size: 15px; }
+.landing-chip .icon { font-size: 15px; }
 .landing-chip-ok { color: rgb(var(--lp-ok)); background: rgb(var(--status-success) / .14); }
 .landing-chip-warn { color: rgb(var(--lp-warn)); background: rgb(var(--status-pending) / .17); }
 .landing-chip-info { color: rgb(var(--lp-info)); background: rgb(var(--accent-blue) / .13); }
@@ -123,7 +123,7 @@ html.landing-js [data-reveal].is-in { opacity: 1; transform: none; filter: none;
 .landing-hero .landing-cta-row { margin-top: 1.9rem; }
 .landing-roles { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-top: 1.4rem; font-size: .85rem; color: rgb(var(--text-secondary)); }
 .landing-roles li { display: inline-flex; align-items: center; gap: .35rem; }
-.landing-roles .material-symbols-outlined { color: rgb(var(--lp-ok)); }
+.landing-roles .icon { color: rgb(var(--lp-ok)); }
 /* urutan masuk hero: label, judul, deskripsi, aksi, peran (stagger 100 ms) */
 html.landing-js .landing-enter > * { opacity: 0; transform: translateY(12px); filter: blur(4px); animation: landing-enter .5s var(--lp-ease) forwards; animation-delay: calc(120ms + var(--k, 0) * 100ms); }
 .landing-enter > :nth-child(2) { --k: 1; } .landing-enter > :nth-child(3) { --k: 2; } .landing-enter > :nth-child(4) { --k: 3; } .landing-enter > :nth-child(5) { --k: 4; }
@@ -178,7 +178,7 @@ html:not(.landing-js) .landing-sheet-controls { display: none; }
   .landing-sheet-cell .is-digi { font-size: .78rem; }
   .landing-paraf { width: 56px; }
   .landing-sheet .landing-chip { padding: .3rem .45rem; font-size: .68rem; }
-  .landing-sheet .landing-chip .material-symbols-outlined { display: none; }
+  .landing-sheet .landing-chip .icon { display: none; }
 }
 
 /* ================= 2. MASALAH · tercecer → tertata ================= */
@@ -304,7 +304,7 @@ html.dark .landing-toc-check { color: rgb(var(--lp-blue-text)); }
 .landing-mini-row b { display: block; overflow: hidden; font-size: .8rem; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
 .landing-mini-row small { font-size: .74rem; color: rgb(var(--text-secondary)); }
 .landing-mini-icon { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px; }
-.landing-mini-icon .material-symbols-outlined { font-size: 17px; }
+.landing-mini-icon .icon { font-size: 17px; }
 .landing-tone-blue { background: rgb(var(--accent-blue) / .13); color: rgb(var(--lp-info)); }
 .landing-tone-red { background: rgb(var(--status-danger) / .14); color: rgb(var(--lp-danger)); }
 .landing-tone-gold { background: rgb(var(--status-pending) / .17); color: rgb(var(--lp-warn)); }
@@ -336,7 +336,7 @@ html:not(.landing-js) .landing-role-panels > * { grid-area: auto; }
 .landing-role-list { display: grid; gap: .25rem; margin-top: 1.4rem; }
 .landing-role-list li { display: flex; gap: .75rem; padding: .75rem 0; border-top: 1px solid rgb(var(--border)); }
 .landing-role-list li:first-child { border-top: 0; }
-.landing-role-list .material-symbols-outlined { color: rgb(var(--lp-blue-text)); }
+.landing-role-list .icon { color: rgb(var(--lp-blue-text)); }
 .landing-role-list b { display: block; font-weight: 700; }
 .landing-role-list small { font-size: .88rem; color: rgb(var(--text-secondary)); }
 .landing-dash { padding: 20px; border-radius: var(--lp-radius); background: rgb(var(--bg-surface)); border: 1px solid rgb(var(--border)); box-shadow: var(--lp-shadow); }
@@ -347,7 +347,7 @@ html:not(.landing-js) .landing-role-panels > * { grid-area: auto; }
 @media (max-width: 560px) { .landing-modes { grid-template-columns: minmax(0, 1fr); } }
 .landing-mode { display: flex; gap: .75rem; padding: 1rem; border-radius: 16px; border: 1px solid rgb(var(--border)); background: rgb(var(--bg-surface)); font-size: .88rem; color: rgb(var(--text-secondary)); }
 .landing-mode b { color: rgb(var(--text-primary)); }
-.landing-mode .material-symbols-outlined { color: rgb(var(--lp-gold-text)); }
+.landing-mode .icon { color: rgb(var(--lp-gold-text)); }
 @media (max-width: 640px) { .landing-dash .landing-mini { display: none; } }
 
 /* ================= 7. FAQ + CTA ================= */
@@ -357,8 +357,8 @@ html:not(.landing-js) .landing-role-panels > * { grid-area: auto; }
 .landing-faq details:last-child { border-bottom: 1px solid rgb(var(--border)); }
 .landing-faq summary { display: flex; justify-content: space-between; gap: 1rem; padding: 1.25rem 0; font-size: 1.03rem; font-weight: 700; cursor: pointer; list-style: none; }
 .landing-faq summary::-webkit-details-marker { display: none; }
-.landing-faq summary .material-symbols-outlined { color: rgb(var(--text-secondary)); transition: rotate .15s ease-out; }
-.landing-faq details[open] summary .material-symbols-outlined { rotate: 45deg; }
+.landing-faq summary .icon { color: rgb(var(--text-secondary)); transition: rotate .15s ease-out; }
+.landing-faq details[open] summary .icon { rotate: 45deg; }
 .landing-faq details p { padding: 0 2.5rem 1.25rem 0; color: rgb(var(--text-secondary)); }
 .landing-final-cta { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.4fr) auto; gap: 1.75rem; align-items: end; padding: clamp(2rem, 5vw, 4rem); border-radius: 28px; border: 1px solid rgb(var(--border)); background: radial-gradient(90% 120% at 100% 0%, rgb(var(--status-pending) / .18), transparent 55%), radial-gradient(80% 120% at 0% 100%, rgb(var(--brand) / .18), transparent 55%), rgb(var(--bg-surface)); }
 @media (max-width: 860px) { .landing-final-cta { grid-template-columns: minmax(0, 1fr); } }

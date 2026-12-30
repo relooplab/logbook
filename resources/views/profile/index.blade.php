@@ -290,7 +290,7 @@
                     && $programs->where('jenis', 'ta')->isEmpty())
                     <div class="mt-4 pt-3 border-t border-border">
                         <a href="{{ route('profile.select-dosen') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-brand text-[#0b1420] text-xs font-semibold hover:bg-brand-hover transition-colors">
-                            <span class="material-symbols-outlined icon-sm">school</span> Lanjut ke Tugas Akhir
+                            <x-icon name="graduation-cap" class="icon-sm" /> Lanjut ke Tugas Akhir
                         </a>
                     </div>
                 @endif

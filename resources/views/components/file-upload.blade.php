@@ -11,7 +11,7 @@
     'maxMb' => 10,
     'types' => ['pdf'],
     'required' => false,
-    'icon' => 'cloud_upload',
+    'icon' => 'cloud-upload',
 ])
 
 <div class="upload-field" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
@@ -20,7 +20,7 @@
 
     <div class="upload-row" data-upload-empty>
         <span class="icon-chip h-11 w-11" aria-hidden="true">
-            <span class="material-symbols-outlined icon-md text-brand">{{ $icon }}</span>
+            <x-icon :name="$icon" class="icon-md text-brand" />
         </span>
         <div class="upload-row-text">
             <p class="text-sm font-medium text-text-primary">{{ $title }}</p>
@@ -30,13 +30,13 @@
         </div>
         <button type="button" class="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm"
             data-upload-pick="{{ $input }}">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">attach_file</span> Pilih File
+            <x-icon name="paperclip" class="icon-sm" /> Pilih File
         </button>
     </div>
 
     <div class="upload-row hidden" data-upload-selected>
         <span class="icon-chip h-11 w-11" aria-hidden="true">
-            <span class="material-symbols-outlined icon-md text-brand">description</span>
+            <x-icon name="file-text" class="icon-md text-brand" />
         </span>
         <div class="upload-row-text">
             <p class="break-all text-sm font-medium text-text-primary" data-upload-name></p>

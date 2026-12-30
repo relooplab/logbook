@@ -17,7 +17,7 @@
 <details class="card p-5" @if($isOpen) open @endif aria-label="Kelola draf">
     <summary class="flex cursor-pointer flex-wrap items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
         <span class="icon-chip h-10 w-10" aria-hidden="true">
-            <span class="material-symbols-outlined icon-md text-brand">draft</span>
+            <x-icon name="file-pen" class="icon-md text-brand" />
         </span>
         <span class="min-w-0 flex-1">
             <span class="font-heading font-semibold text-text-primary">Kelola Draf ({{ $count }})</span>
@@ -27,7 +27,7 @@
     <div class="mt-4">
         @if ($entries->isEmpty())
             <div class="px-4 py-6 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50" aria-hidden="true">inbox</span>
+                <x-icon name="inbox" class="icon-lg mb-2 text-text-secondary/50" />
                 <p class="text-sm">Tidak ada draf {{ $wizard === 'revisi' ? 'revisi' : 'logbook' }} pada program ini.</p>
             </div>
         @else
@@ -49,7 +49,7 @@
                     <div class="flex flex-col gap-3 rounded-xl border border-border px-3 py-3 text-sm hover:bg-bg-panel/50 sm:flex-row sm:items-center">
                         <div class="flex min-w-0 flex-1 items-start gap-3">
                             <span class="icon-chip h-9 w-9" aria-hidden="true">
-                                <span class="material-symbols-outlined icon-md text-brand">description</span>
+                                <x-icon name="file-text" class="icon-md text-brand" />
                             </span>
                             <input type="checkbox" name="ids[]" value="{{ $entry->id }}"
                                 id="{{ $formId }}-entry-{{ $entry->id }}"
@@ -66,7 +66,7 @@
                                     <span>diubah {{ $entry->updated_at?->diffForHumans() ?? '—' }}</span>
                                     <span aria-hidden="true">·</span>
                                     <span class="inline-flex items-center gap-1">
-                                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">{{ $entry->lampiran_path ? 'check_circle' : 'upload_file' }}</span>{{ $entry->lampiran_path ? 'Sudah diunggah' : 'Belum ada file' }}
+                                        <x-icon :name="$entry->lampiran_path ? 'circle-check' : 'file-up'" class="icon-sm" />{{ $entry->lampiran_path ? 'Sudah diunggah' : 'Belum ada file' }}
                                     </span>
                                 </span>
                             </label>
@@ -77,7 +77,7 @@
                             @else
                                 <a href="{{ $continueUrl }}"
                                     class="btn-secondary inline-flex min-h-11 items-center justify-center gap-2 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lanjutkan
-                                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a>
+                                    <x-icon name="arrow-right" class="icon-sm" /></a>
                                 <button type="button" data-delete-single="{{ $entry->id }}"
                                     class="inline-flex min-h-11 items-center justify-center px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Hapus</button>
                             @endif

@@ -65,9 +65,9 @@
     };
     $itemIcon = function (string $item) {
         return match ($item) {
-            'abstrak' => 'subject',
-            'keyword' => 'sell',
-            default => 'description',
+            'abstrak' => 'heading',
+            'keyword' => 'tag',
+            default => 'file-text',
         };
     };
 
@@ -132,7 +132,7 @@
     @if ($isFinished)
         <div class="rounded-card border border-status-success/30 bg-status-success/10 p-5" role="status" data-final-status="selesai">
             <div class="flex items-start gap-3">
-                <span class="material-symbols-outlined icon-md text-status-success" aria-hidden="true">task_alt</span>
+                <x-icon name="circle-check-big" class="icon-md text-status-success" />
                 <div class="min-w-0">
                     <h2 class="font-heading text-lg font-bold text-status-success">Selesai</h2>
                     <p class="mt-1 text-sm text-text-primary">
@@ -191,7 +191,7 @@
                 <form method="POST" action="{{ url('/finalisasi/'.$finalization->id.'/ingatkan') }}" class="shrink-0" data-reminder-form>
                     @csrf
                     <button type="submit" @if (! $canRemindNow) disabled data-remind-disabled @else data-remind-enabled @endif class="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 {{ $focusRing }}">
-                        <span class="material-symbols-outlined icon-sm" aria-hidden="true">notifications_active</span>
+                        <x-icon name="bell-ring" class="icon-sm" />
                         Ingatkan dosen
                     </button>
                 </form>
@@ -211,7 +211,7 @@
                 @if (! empty($textItems))
                     <section class="card p-6 lg:col-start-1 lg:row-start-1" aria-labelledby="finalisasi-info-heading">
                         <div class="flex items-start gap-3">
-                            <span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">description</span>
+                            <x-icon name="file-text" class="icon-md text-brand" />
                             <h2 id="finalisasi-info-heading" class="font-heading text-base font-semibold text-text-primary">Informasi naskah</h2>
                         </div>
                         <div class="mt-4 space-y-5">
@@ -254,7 +254,7 @@
                 @if (! empty($fileItems))
                     <section class="card flex flex-col p-6 lg:col-start-1 {{ empty($textItems) ? 'lg:row-start-1 lg:row-span-2' : 'lg:row-start-2' }}" aria-labelledby="finalisasi-docs-heading">
                         <div class="flex items-start gap-3">
-                            <span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">upload</span>
+                            <x-icon name="upload" class="icon-md text-brand" />
                             <h2 id="finalisasi-docs-heading" class="font-heading text-base font-semibold text-text-primary">Dokumen final</h2>
                         </div>
                         <div class="mt-4 grid flex-1 gap-4 {{ count($fileItems) > 1 ? 'sm:grid-cols-2' : '' }}">
@@ -266,7 +266,7 @@
                                             <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" accept="application/pdf" aria-describedby="finalisasi-help-{{ $item }}" class="peer sr-only">
                                             @if ($finalization->itemFilled($item))
                                                 <div class="flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm">
-                                                    <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">description</span>
+                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
                                                     <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'}) }}</span>
                                                     <a href="{{ route('finalization.file', [$finalization, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
                                                 </div>
@@ -274,7 +274,7 @@
                                                     <p class="w-full text-left text-xs text-text-secondary" data-final-file-info>Diunggah {{ $fmtTime($info['diunggah']) }} · {{ $info['ukuran'] }}</p>
                                                 @endif
                                             @else
-                                                <span class="material-symbols-outlined text-[24px] text-brand" aria-hidden="true">upload</span>
+                                                <x-icon name="upload" class="text-[24px] text-brand" />
                                                 <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
                                             @endif
@@ -283,7 +283,7 @@
                                         @else
                                             @if ($finalization->itemFilled($item))
                                                 <div class="flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm">
-                                                    <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">description</span>
+                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
                                                     <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'}) }}</span>
                                                     <a href="{{ route('finalization.file', [$finalization, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
                                                 </div>
@@ -291,7 +291,7 @@
                                                     <p class="w-full text-left text-xs text-text-secondary" data-final-file-info>Diunggah {{ $fmtTime($info['diunggah']) }} · {{ $info['ukuran'] }}</p>
                                                 @endif
                                             @else
-                                                <span class="material-symbols-outlined text-[24px] text-text-secondary" aria-hidden="true">description</span>
+                                                <x-icon name="file-text" class="text-[24px] text-text-secondary" />
                                                 <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-sm text-text-secondary">Belum ada berkas yang diunggah.</p>
                                             @endif
@@ -306,7 +306,7 @@
 
                 <section class="card p-6 lg:col-start-2 lg:row-start-1" aria-labelledby="finalisasi-progres-heading">
                     <div class="flex items-start gap-3">
-                        <span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">fact_check</span>
+                        <x-icon name="list-checks" class="icon-md text-brand" />
                         <h2 id="finalisasi-progres-heading" class="font-heading text-base font-semibold text-text-primary">Progres persetujuan</h2>
                     </div>
                     <div class="mt-5 flex items-center gap-4">
@@ -351,7 +351,7 @@
                         @foreach ($items as $item)
                             @php $d = $itemData[$item]; @endphp
                             <li class="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
-                                <span class="material-symbols-outlined text-[18px] text-text-secondary" aria-hidden="true">{{ $d['icon'] }}</span>
+                                <x-icon :name="$d['icon']" class="text-[18px] text-text-secondary" />
                                 <span class="min-w-0 flex-1 truncate text-sm text-text-primary">{{ $d['title'] }}</span>
                                 <span class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $d['archived'] ? 'bg-bg-hover text-text-secondary' : ($stateChip[$d['state']] ?? 'bg-bg-hover text-text-secondary') }}" data-final-state-chip="{{ $d['archived'] ? 'archived' : $d['state'] }}">
                                     {{ $d['archived'] ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$d['state']] ?? $d['state']) }}
@@ -365,7 +365,7 @@
                     <fieldset class="card flex flex-col p-6 lg:col-start-2 lg:row-start-2" data-final-checklist>
                         <legend class="sr-only">Pernyataan siap dijilid</legend>
                         <div class="flex items-start gap-3">
-                            <span class="material-symbols-outlined icon-md text-text-secondary" aria-hidden="true">check_box</span>
+                            <x-icon name="square-check" class="icon-md text-text-secondary" />
                             <p class="font-heading text-base font-semibold text-text-primary" aria-hidden="true">Sebelum mengirim</p>
                         </div>
                         <div class="mt-4 space-y-3">

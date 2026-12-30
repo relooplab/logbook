@@ -43,7 +43,7 @@
     <div class="card p-6">
         @if ($submissions->isEmpty())
             <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">event_busy</span>
+                <x-icon name="calendar-x" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Tidak ada {{ $tab === 'past' ? 'riwayat jadwal' : 'agenda' }}.</p>
             </div>
         @else
@@ -58,7 +58,7 @@
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="flex items-start gap-3 min-w-0">
                                 <span class="icon-circle w-10 h-10 {{ $isPast ? 'bg-bg-hover text-text-secondary' : 'bg-brand-light text-brand' }} flex-shrink-0">
-                                    <span class="material-symbols-outlined icon-md">{{ $hasSidang ? 'how_to_reg' : 'event' }}</span>
+                                    <x-icon :name="$hasSidang ? 'user-check' : 'calendar'" class="icon-md" />
                                 </span>
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">
@@ -99,7 +99,7 @@
                                         @csrf
                                         <button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-status-success/15 text-status-success text-xs font-semibold hover:bg-status-success/25"
                                                 title="Setujui permintaan izin edit mahasiswa">
-                                            <span class="material-symbols-outlined icon-sm">check</span> Setujui Edit
+                                            <x-icon name="check" class="icon-sm" /> Setujui Edit
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('seminar-submission.tolak-edit', $sub) }}">
@@ -117,7 +117,7 @@
                                         @csrf
                                         <button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-status-success/15 text-status-success text-xs font-semibold hover:bg-status-success/25"
                                                 title="Tandai selesai (status otomatis aktif kembali)">
-                                            <span class="material-symbols-outlined icon-sm">task_alt</span> Selesai
+                                            <x-icon name="circle-check-big" class="icon-sm" /> Selesai
                                         </button>
                                     </form>
                                 @else
@@ -126,7 +126,7 @@
                                         @csrf
                                         <button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border text-text-secondary text-xs font-medium hover:bg-bg-hover"
                                                 title="Tahan status otomatis supaya mahasiswa masih bisa memperbaiki berkas">
-                                            <span class="material-symbols-outlined icon-sm">pause_circle</span> Belum Selesai
+                                            <x-icon name="circle-pause" class="icon-sm" /> Belum Selesai
                                         </button>
                                     </form>
                                 @endif
@@ -134,9 +134,9 @@
                                 <a href="{{ route('seminar-submission.show', $sub) }}"
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-semibold hover:opacity-90">
                                     @if ($sub->materi_path || $sub->materi_workspace_file_id)
-                                        <span class="material-symbols-outlined icon-sm">folder_open</span> Lihat Bahan
+                                        <x-icon name="folder-open" class="icon-sm" /> Lihat Bahan
                                     @else
-                                        <span class="material-symbols-outlined icon-sm">visibility</span> Detail
+                                        <x-icon name="eye" class="icon-sm" /> Detail
                                     @endif
                                 </a>
                             </div>

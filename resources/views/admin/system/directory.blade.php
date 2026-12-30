@@ -10,7 +10,7 @@
             <p class="text-sm text-text-secondary">Tambah universitas, fakultas, departemen, dan prodi. Struktur ini dipakai untuk afiliasi dosen/mahasiswa & langganan direktori.</p>
         </div>
         <a href="{{ route('admin.system.directory-subscriptions') }}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm font-medium transition-colors">
-            <span class="material-symbols-outlined icon-md">workspace_premium</span>
+            <x-icon name="award" class="icon-md" />
             Langganan Direktori
         </a>
     </div>
@@ -94,7 +94,7 @@
                 </div>
             @empty
                 <div class="bg-bg-surface rounded-xl border border-border p-8 text-center text-text-secondary">
-                    <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">account_balance</span>
+                    <x-icon name="landmark" class="icon-lg mb-2 text-text-secondary/50" />
                     <p>Belum ada universitas. Tambahkan universitas pertama di panel kanan.</p>
                 </div>
             @endforelse

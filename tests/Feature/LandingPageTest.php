@@ -66,7 +66,7 @@ class LandingPageTest extends TestCase
         $this->assertStringContainsString('class="landing-nav-link hidden sm:inline-flex">Masuk</a>', $html);
         $this->assertStringContainsString('landing-button landing-button-primary hidden sm:inline-flex">Daftar gratis', $html);
         // Aksi kedua di hero & CTA akhir memakai ghost netral.
-        $this->assertStringContainsString('landing-button landing-button-ghost landing-button-large"><span class="material-symbols-outlined icon-md" aria-hidden="true">play_circle</span> Lihat cara kerjanya</a>', $html);
+        $this->assertStringContainsString('landing-button landing-button-ghost landing-button-large"><svg class="icon icon-md" data-icon="circle-play" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/></svg> Lihat cara kerjanya</a>', $html);
         $this->assertStringContainsString('landing-button landing-button-ghost landing-button-large">Masuk</a>', $html);
 
         // Tombol biru solid lama tidak dipakai lagi.

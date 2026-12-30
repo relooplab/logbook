@@ -54,7 +54,7 @@
             </div>
             <div id="drop-zone"
                 class="border-2 border-dashed border-border rounded-xl p-8 text-center cursor-pointer hover:border-brand/30 transition">
-                <p><span class="material-symbols-outlined" style="font-size:48px">folder_open</span></p>
+                <p><x-icon name="folder-open" style="font-size:48px" /></p>
                 <p class="text-sm mt-2">Tarik & lepas file di sini, atau <span class="text-brand font-medium">klik untuk memilih</span></p>
                 <p class="text-xs text-text-secondary mt-1">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
                 <input type="file" name="files[]" id="file-input" multiple class="hidden">
@@ -77,7 +77,7 @@
     {{-- Daftar file --}}
     @if ($allFiles->isEmpty())
         <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-            <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">folder_off</span>
+            <x-icon name="folder-x" class="icon-lg mb-2 text-text-secondary/50" />
             <p>Belum ada file di workspace pribadi Anda.</p>
         </div>
     @else
@@ -106,16 +106,16 @@
                             <div class="flex items-center gap-1 flex-shrink-0">
                                 @if ($file->canPreview())
                                     <a href="{{ route('workspace.preview', $file) }}" target="_blank" title="Preview"
-                                        class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">visibility</span></a>
+                                        class="p-1.5 rounded hover:bg-bg-hover"><x-icon name="eye" class="icon-sm text-status-info" /></a>
                                 @endif
                                 <a href="{{ route('workspace.download', $file) }}" title="Download" @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
-                                    class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-accent-orange">download</span></a>
+                                    class="p-1.5 rounded hover:bg-bg-hover"><x-icon name="download" class="icon-sm text-accent-orange" /></a>
                                 <form method="POST" action="{{ route('workspace.destroy', $file) }}"
                                     onsubmit="return confirm('Hapus file ini?')">
                                     @csrf
                                     @method('DELETE')
                                     <button class="p-1.5 rounded hover:bg-status-danger/10 text-status-danger" title="Hapus">
-                                        <span class="material-symbols-outlined icon-sm text-status-danger">delete</span>
+                                        <x-icon name="trash-2" class="icon-sm text-status-danger" />
                                     </button>
                                 </form>
                             </div>

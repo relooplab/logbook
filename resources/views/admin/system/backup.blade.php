@@ -25,7 +25,7 @@
         </p>
 
         <div class="mb-4 px-4 py-3 rounded-xl bg-status-warning/10 text-status-warning border border-status-warning/20 flex items-start gap-2.5 text-sm">
-            <span class="material-symbols-outlined icon-md mt-0.5 text-status-danger">warning</span>
+            <x-icon name="triangle-alert" class="icon-md mt-0.5 text-status-danger" />
             <span>
                 File ZIP hasil backup berisi kredensial SMTP institusi dalam bentuk plaintext (password email).
                 Simpan &amp; kirim file ini hanya lewat jalur yang aman.
@@ -87,7 +87,7 @@
         </p>
 
         <div class="mb-4 px-4 py-3 rounded-xl bg-status-danger/10 text-status-danger border border-status-danger/20 flex items-start gap-2.5 text-sm">
-            <span class="material-symbols-outlined icon-md mt-0.5 text-status-danger">dangerous</span>
+            <x-icon name="octagon-alert" class="icon-md mt-0.5 text-status-danger" />
             <span>
                 Restore <strong>penuh</strong> menghapus SELURUH data saat ini lalu menggantinya dengan isi backup.
                 Restore <strong>parsial</strong> hanya mengganti baris-baris yang persis ada di dalam backup

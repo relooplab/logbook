@@ -7,7 +7,7 @@
         </div>
         <a href="{{ url()->previous() }}"
             class="btn-ghost inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span> Kembali</a>
+            <x-icon name="arrow-left" class="icon-sm" /> Kembali</a>
     </header>
 
     <div class="profile-workspace-grid">
@@ -42,7 +42,7 @@
                     </span>
                 @endif
                 <p class="mt-3 text-xs text-text-secondary">
-                    <span class="material-symbols-outlined icon-xs align-text-bottom" aria-hidden="true">schedule</span>
+                    <x-icon name="clock" class="icon-xs align-text-bottom" />
                     Terakhir aktif: {{ $profile->lastActiveLabel() }}
                 </p>
             </div>
@@ -51,14 +51,14 @@
                 <h3 id="student-identitas-title" class="font-heading text-sm font-semibold">Identitas Akademik</h3>
                 <ul class="mt-4 space-y-3 text-sm text-text-secondary">
                     @if ($profile->nim)
-                        <li class="flex min-w-0 items-start gap-2"><span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">confirmation_number</span><span class="min-w-0 break-words">NIM: <span class="text-text-primary font-medium">{{ $profile->nim }}</span></span></li>
+                        <li class="flex min-w-0 items-start gap-2"><x-icon name="ticket" class="icon-sm mt-0.5 shrink-0 text-brand" /><span class="min-w-0 break-words">NIM: <span class="text-text-primary font-medium">{{ $profile->nim }}</span></span></li>
                     @endif
                     @if ($profile->nidn)
-                        <li class="flex min-w-0 items-start gap-2"><span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">badge</span><span class="min-w-0 break-words">NIDN: <span class="text-text-primary font-medium">{{ $profile->nidn }}</span></span></li>
+                        <li class="flex min-w-0 items-start gap-2"><x-icon name="id-card" class="icon-sm mt-0.5 shrink-0 text-brand" /><span class="min-w-0 break-words">NIDN: <span class="text-text-primary font-medium">{{ $profile->nidn }}</span></span></li>
                     @endif
                     @php $profileUniv = $profile->primaryUniversity(); @endphp
                     @if ($profileUniv)
-                        <li class="flex min-w-0 items-start gap-2"><span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">account_balance</span><span class="min-w-0 break-words">{{ $profileUniv->name }}</span></li>
+                        <li class="flex min-w-0 items-start gap-2"><x-icon name="landmark" class="icon-sm mt-0.5 shrink-0 text-brand" /><span class="min-w-0 break-words">{{ $profileUniv->name }}</span></li>
                     @endif
                 </ul>
             </section>
@@ -78,23 +78,23 @@
                 <div class="mt-5 grid gap-3 text-sm sm:grid-cols-2">
                     @if ($profile->whatsapp)
                         <a href="{{ $profile->whatsappUrl() }}" target="_blank" rel="noopener"
-                            class="rounded-control bg-bg-panel px-3 py-2.5 hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">chat</span> WhatsApp:
+                            class="rounded-control bg-bg-panel px-3 py-2.5 hover:bg-bg-hover"><x-icon name="message-square" class="icon-sm align-text-bottom" /> WhatsApp:
                             {{ $profile->whatsapp }}
                             @if ($profile->bimbingan_via_whatsapp)
-                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><span class="material-symbols-outlined icon-xs align-text-bottom" aria-hidden="true">calendar_month</span> Bimbingan</span>
+                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
                             @endif
                         </a>
                     @endif
                     @if ($profile->telegram)
-                        <span class="rounded-control bg-bg-panel px-3 py-2.5"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">send</span> Telegram: {{ $profile->telegram }}
+                        <span class="rounded-control bg-bg-panel px-3 py-2.5"><x-icon name="send" class="icon-sm align-text-bottom" /> Telegram: {{ $profile->telegram }}
                             @if ($profile->bimbingan_via_telegram)
-                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><span class="material-symbols-outlined icon-xs align-text-bottom" aria-hidden="true">calendar_month</span> Bimbingan</span>
+                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
                             @endif
                         </span>
                     @endif
                     @if ($profile->linkedin)
                         <a href="{{ $profile->linkedin }}" target="_blank" rel="noopener"
-                            class="rounded-control bg-bg-panel px-3 py-2.5 hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">link</span>
+                            class="rounded-control bg-bg-panel px-3 py-2.5 hover:bg-bg-hover"><x-icon name="link" class="icon-sm align-text-bottom" />
                             LinkedIn: {{ $profile->linkedin }}</a>
                     @endif
                     @if (! $profile->whatsapp && ! $profile->telegram && ! $profile->linkedin)
@@ -110,27 +110,27 @@
                     <div class="mt-5 flex flex-wrap gap-2 text-sm">
                         @if ($profile->google_scholar)
                             <a href="{{ $profile->google_scholar }}" target="_blank" rel="noopener"
-                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand hover:bg-brand/20"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">school</span>
+                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand hover:bg-brand/20"><x-icon name="graduation-cap" class="icon-sm align-text-bottom" />
                                 Google Scholar</a>
                         @endif
                         @if ($profile->orcid)
                             <a href="https://orcid.org/{{ $profile->orcid }}" target="_blank" rel="noopener"
-                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand hover:bg-brand/20"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">badge</span>
+                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand hover:bg-brand/20"><x-icon name="id-card" class="icon-sm align-text-bottom" />
                                 ORCID</a>
                         @endif
                         @if ($profile->sinta)
                             <a href="https://sinta.kemdikbud.go.id/authors/profile/{{ $profile->sinta }}" target="_blank" rel="noopener"
-                                class="rounded-control bg-status-pending/10 px-3 py-1.5 text-status-pending"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">bar_chart</span>
+                                class="rounded-control bg-status-pending/10 px-3 py-1.5 text-status-pending"><x-icon name="chart-column-increasing" class="icon-sm align-text-bottom" />
                                 SINTA</a>
                         @endif
                         @if ($profile->researchgate)
                             <a href="{{ $profile->researchgate }}" target="_blank" rel="noopener"
-                                class="rounded-control bg-bg-hover px-3 py-1.5 hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">science</span>
+                                class="rounded-control bg-bg-hover px-3 py-1.5 hover:bg-bg-hover"><x-icon name="flask-conical" class="icon-sm align-text-bottom" />
                                 ResearchGate</a>
                         @endif
                         @if ($profile->jadwal_bimbingan_url)
                             <a href="{{ $profile->jadwal_bimbingan_url }}" target="_blank" rel="noopener"
-                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand"><span class="material-symbols-outlined icon-sm align-text-bottom" aria-hidden="true">calendar_month</span>
+                                class="rounded-control bg-brand/10 px-3 py-1.5 text-brand"><x-icon name="calendar" class="icon-sm align-text-bottom" />
                                 Jadwalkan Bimbingan</a>
                         @endif
                     </div>

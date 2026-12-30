@@ -26,14 +26,14 @@
     {{-- Rekap --}}
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ([
-            ['Total pengajuan', $rekap['total'], 'description'],
+            ['Total pengajuan', $rekap['total'], 'file-text'],
             ['Sudah dikirim', $rekap['dikirim'], 'send'],
-            ['Terjadwal (akan datang)', $rekap['terjadwal'], 'event_upcoming'],
+            ['Terjadwal (akan datang)', $rekap['terjadwal'], 'calendar-clock'],
             ['Berkas di arsip', $rekap['arsip'], 'archive'],
         ] as [$label, $nilai, $ikon])
             <div class="card p-4">
                 <div class="flex items-center gap-2 text-text-secondary">
-                    <span class="material-symbols-outlined icon-md" aria-hidden="true">{{ $ikon }}</span>
+                    <x-icon :name="$ikon" class="icon-md" />
                     <span class="text-xs">{{ $label }}</span>
                 </div>
                 <p class="mt-2 font-heading font-bold text-2xl text-text-primary">{{ $nilai }}</p>
@@ -53,7 +53,7 @@
 
         @if ($submissions->isEmpty())
             <div class="px-4 py-10 text-center">
-                <span class="material-symbols-outlined text-text-secondary/50" style="font-size:44px">inbox</span>
+                <x-icon name="inbox" class="text-text-secondary/50" style="font-size:44px" />
                 <p class="mt-2 text-sm font-medium text-text-primary">Belum ada bahan yang diajukan</p>
                 <p class="text-xs text-text-secondary">Kirim undangan dan materi seminar/sidang Anda dari tombol di atas.</p>
             </div>
@@ -66,7 +66,7 @@
                         $lokasi = trim((string) $submission->locationText());
                     @endphp
                     <div class="px-4 py-3 flex flex-wrap items-start gap-3">
-                        <span class="material-symbols-outlined text-status-info icon-md mt-0.5" aria-hidden="true">co_present</span>
+                        <x-icon name="presentation" class="text-status-info icon-md mt-0.5" />
 
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">

@@ -19,7 +19,7 @@
     <div class="min-w-0 space-y-6">
     {{-- ===== Tugas Akhir ===== --}}
     <div class="card min-w-0 p-5 sm:p-6">
-        <div class="mb-5 flex items-center gap-3"><span class="icon-chip h-11 w-11"><span class="material-symbols-outlined icon-lg" aria-hidden="true">school</span></span><div><h2 class="font-heading font-semibold text-text-primary">Tugas Akhir</h2><p class="text-sm text-text-secondary">Informasi program Tugas Akhir (TA) Anda.</p></div></div>
+        <div class="mb-5 flex items-center gap-3"><span class="icon-chip h-11 w-11"><x-icon name="graduation-cap" class="icon-lg" /></span><div><h2 class="font-heading font-semibold text-text-primary">Tugas Akhir</h2><p class="text-sm text-text-secondary">Informasi program Tugas Akhir (TA) Anda.</p></div></div>
         @if ($ta && $ta->status_ta === 'aktif')
             <div class="grid gap-3 text-sm sm:grid-cols-2">
                     <div class="min-w-0 break-words rounded-xl border border-border bg-bg-panel px-4 py-3">
@@ -64,7 +64,7 @@
 
     {{-- ===== Kerja Praktik ===== --}}
     <div class="card min-w-0 p-5 sm:p-6">
-        <div class="mb-5 flex items-center gap-3"><span class="icon-chip h-11 w-11"><span class="material-symbols-outlined icon-lg" aria-hidden="true">work</span></span><div><h2 class="font-heading font-semibold text-text-primary">Kerja Praktik</h2><p class="text-sm text-text-secondary">Informasi program Kerja Praktik (KP) Anda.</p></div></div>
+        <div class="mb-5 flex items-center gap-3"><span class="icon-chip h-11 w-11"><x-icon name="briefcase" class="icon-lg" /></span><div><h2 class="font-heading font-semibold text-text-primary">Kerja Praktik</h2><p class="text-sm text-text-secondary">Informasi program Kerja Praktik (KP) Anda.</p></div></div>
         @if ($kp && $kp->status_ta === 'aktif')
             <div class="grid gap-3 text-sm sm:grid-cols-2">
                     <div class="min-w-0 break-words rounded-xl border border-border bg-bg-panel px-4 py-3">
@@ -89,7 +89,7 @@
                     <div class="flex flex-wrap gap-2">
                         @foreach ($kp->allMembers() as $member)
                             <span class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-bg-panel px-3 py-1.5 text-xs">
-                                <span class="material-symbols-outlined icon-sm shrink-0 text-brand" aria-hidden="true">person</span><span class="min-w-0 break-words">
+                                <x-icon name="user" class="icon-sm shrink-0 text-brand" /><span class="min-w-0 break-words">
                                 {{ $member->name }}
                                 </span>
                                 @if ($canManageKpMembers && $member->id !== $kp->user_id)

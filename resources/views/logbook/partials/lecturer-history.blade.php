@@ -77,7 +77,7 @@
         </div>
         @if ($entries->isEmpty())
             <div class="px-4 py-12 text-center text-text-secondary" role="status">
-                <span class="material-symbols-outlined icon-lg mb-3" aria-hidden="true">menu_book</span>
+                <x-icon name="book-open" class="icon-lg mb-3" />
                 <p>{{ $activeFilters ? 'Tidak ada entri yang cocok dengan pencarian atau filter.' : 'Belum ada riwayat logbook atau revisi.' }}</p>
                 @if ($activeFilters) <a href="{{ route('logbook.index') }}" class="inline-block mt-4 text-brand hover:underline">Reset</a> @endif
             </div>

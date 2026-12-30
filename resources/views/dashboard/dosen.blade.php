@@ -7,13 +7,13 @@
     // Sapaan tanpa gelar di belakang koma ("Dr. Andi Pratama, S.T., M.T." -> "Dr. Andi Pratama").
     $greetName = trim(\Illuminate\Support\Str::before(auth()->user()->name, ','));
     $kinds = [
-        'approval' => ['label' => 'Persetujuan', 'icon' => 'how_to_reg', 'tone' => 'bg-status-danger/10 text-status-danger'],
-        'penguji' => ['label' => 'Usulan penguji', 'icon' => 'group_add', 'tone' => 'bg-status-pending/10 text-status-pending'],
-        'grade' => ['label' => 'Nilai sidang', 'icon' => 'grading', 'tone' => 'bg-status-pending/10 text-status-pending'],
-        'hasil_sidang' => ['label' => 'Hasil sidang', 'icon' => 'history_edu', 'tone' => 'bg-status-danger/10 text-status-danger'],
-        'review' => ['label' => 'Review', 'icon' => 'rate_review', 'tone' => 'bg-status-info/10 text-status-info'],
-        'seminar' => ['label' => 'Bahan seminar', 'icon' => 'co_present', 'tone' => 'bg-brand/10 text-brand'],
-        'finalisasi' => ['label' => 'Finalisasi', 'icon' => 'task_alt', 'tone' => 'bg-status-pending/10 text-status-pending'],
+        'approval' => ['label' => 'Persetujuan', 'icon' => 'user-check', 'tone' => 'bg-status-danger/10 text-status-danger'],
+        'penguji' => ['label' => 'Usulan penguji', 'icon' => 'user-plus', 'tone' => 'bg-status-pending/10 text-status-pending'],
+        'grade' => ['label' => 'Nilai sidang', 'icon' => 'clipboard-check', 'tone' => 'bg-status-pending/10 text-status-pending'],
+        'hasil_sidang' => ['label' => 'Hasil sidang', 'icon' => 'scroll-text', 'tone' => 'bg-status-danger/10 text-status-danger'],
+        'review' => ['label' => 'Review', 'icon' => 'message-square-text', 'tone' => 'bg-status-info/10 text-status-info'],
+        'seminar' => ['label' => 'Bahan seminar', 'icon' => 'presentation', 'tone' => 'bg-brand/10 text-brand'],
+        'finalisasi' => ['label' => 'Finalisasi', 'icon' => 'circle-check-big', 'tone' => 'bg-status-pending/10 text-status-pending'],
     ];
     $hiddenLabel = ['review' => 'logbook/revisi', 'seminar' => 'bahan seminar/sidang'];
     $ritmeBadge = ['ok' => 'badge-success', 'slow' => 'badge-pending', 'late' => 'badge-danger', 'new' => 'badge-neutral'];
@@ -49,7 +49,7 @@
                             'border-border text-text-secondary' => $state === 'todo',
                         ])>
                             @if ($state === 'done')
-                                <span class="material-symbols-outlined icon-sm" aria-hidden="true">check</span><span class="sr-only">Selesai:</span>
+                                <x-icon name="check" class="icon-sm" /><span class="sr-only">Selesai:</span>
                             @else
                                 {{ $i + 1 }}
                             @endif
@@ -78,7 +78,7 @@
                     </div>
                     @if ($inboxCounts['review'] > 0)
                         <a href="{{ route('quick-review.index') }}" class="btn-primary inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-semibold sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-                            <span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span> Mulai Quick Review
+                            <x-icon name="zap" class="icon-sm" /> Mulai Quick Review
                         </a>
                     @endif
                 </div>
@@ -96,7 +96,7 @@
                         @foreach ($inbox as $item)
                             <li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap" data-filters="all {{ $item['kind'] }}" data-inbox-kind="{{ $item['kind'] }}">
                                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $kinds[$item['kind']]['tone'] }}">
-                                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">{{ $kinds[$item['kind']]['icon'] }}</span>
+                                    <x-icon :name="$kinds[$item['kind']]['icon']" class="icon-sm" />
                                 </span>
                                 <div class="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                                     <p class="text-sm font-semibold text-text-primary sm:truncate">{{ $item['title'] }}</p>
@@ -121,7 +121,7 @@
                     </ul>
                 @else
                     <p class="mt-3 flex items-center gap-2 rounded-control bg-bg-panel p-3 text-sm text-text-secondary">
-                        <span class="material-symbols-outlined icon-sm text-status-success" aria-hidden="true">task_alt</span>
+                        <x-icon name="circle-check-big" class="icon-sm text-status-success" />
                         Review, persetujuan, bahan seminar, nilai sidang, finalisasi, dan hasil sidang sudah beres.
                     </p>
                 @endif
@@ -150,7 +150,7 @@
                     <p class="text-sm text-text-secondary">Tidak ada seminar atau sidang dalam 30 hari ke depan.</p>
                 @endforelse
                 <a href="{{ route('dosen-sidang.index') }}" class="mt-3 inline-flex items-center gap-1 {{ $link }}">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">verified</span> Catat hasil sidang
+                    <x-icon name="badge-check" class="icon-sm" /> Catat hasil sidang
                 </a>
             </section>
         </div>
@@ -244,7 +244,7 @@
                                         @endforeach
                                     </div>
                                 </div>
-                                <span class="material-symbols-outlined icon-sm shrink-0 text-text-secondary" aria-hidden="true">chevron_right</span>
+                                <x-icon name="chevron-right" class="icon-sm shrink-0 text-text-secondary" />
                             </li>
                         @endforeach
                     </ul>

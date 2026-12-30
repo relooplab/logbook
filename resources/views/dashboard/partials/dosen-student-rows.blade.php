@@ -18,7 +18,7 @@
                 <td class="px-2 py-2"><div class="flex flex-wrap gap-1">@foreach ($ta->my_roles as $role)<span class="badge {{ str_starts_with($role, 'Pembimbing') ? 'badge-info' : 'badge-neutral' }}">{{ $role }}</span>@endforeach</div></td>
                 <td class="px-2 py-2"><span class="badge {{ $badgeMap[$ta->status_ta] ?? 'badge-neutral' }}">{{ ucfirst($ta->status_ta) }}</span></td>
                 <td class="hidden px-2 py-2 text-xs text-text-secondary xl:table-cell">{{ $student?->last_active_at?->translatedFormat('d M Y H:i') ?? '—' }}</td>
-                <td class="px-2 py-2"><a href="{{ $detail }}" aria-label="Lihat profil {{ $student?->name ?? 'mahasiswa' }} ({{ $ta->jenisLabel() }})" class="inline-flex rounded-control px-2 py-1 text-brand hover:bg-brand-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span></a></td>
+                <td class="px-2 py-2"><a href="{{ $detail }}" aria-label="Lihat profil {{ $student?->name ?? 'mahasiswa' }} ({{ $ta->jenisLabel() }})" class="inline-flex rounded-control px-2 py-1 text-brand hover:bg-brand-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat <x-icon name="arrow-right" class="icon-sm" /></a></td>
             </tr>
         @endforeach</tbody>
     </table>

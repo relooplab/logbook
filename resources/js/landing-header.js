@@ -29,7 +29,7 @@ function setMenu(open) {
     menu.classList.toggle('hidden', !open);
     menuButton.setAttribute('aria-expanded', String(open));
     menuButton.setAttribute('aria-label', open ? 'Tutup navigasi' : 'Buka navigasi');
-    menuButton.firstElementChild.textContent = open ? 'close' : 'menu';
+    menuButton.querySelectorAll('[data-menu-icon]').forEach((icon) => icon.classList.toggle('hidden', icon.dataset.menuIcon !== (open ? 'close' : 'open')));
 }
 if (menuButton && menu) {
     menuButton.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));

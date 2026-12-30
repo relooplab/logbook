@@ -14,10 +14,10 @@
     </ol>
     <div class="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:opacity-50" data-anotasi-open disabled>
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">open_in_new</span> {{ $openLabel }}
+            <x-icon name="external-link" class="icon-sm" /> {{ $openLabel }}
         </button>
         <button type="button" class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:opacity-50" {!! $copyAttr !!} disabled>
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span> {{ $copyLabel }} <span {!! $countAttr !!}></span>
+            <x-icon name="zap" class="icon-sm" /> {{ $copyLabel }} <span {!! $countAttr !!}></span>
         </button>
     </div>
     <p class="mt-2 text-xs text-text-secondary" data-anotasi-hint>{{ $hint }}</p>

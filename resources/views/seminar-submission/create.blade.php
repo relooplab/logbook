@@ -43,7 +43,7 @@
         <x-slot:actions>
             <a href="{{ route('dashboard') }}"
                 class="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm font-medium" data-review-leave>
-                <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span> Dashboard
+                <x-icon name="arrow-left" class="icon-sm" /> Dashboard
             </a>
         </x-slot:actions>
     </x-page-header>
@@ -77,7 +77,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-jenis-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">category</span>
+                        <x-icon name="shapes" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex-1">
                         <h2 id="seminar-jenis-title" class="font-heading font-semibold text-text-primary">Jenis Bahan</h2>
@@ -130,7 +130,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-jadwal-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">calendar_month</span>
+                        <x-icon name="calendar" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0">
                         <h2 id="seminar-jadwal-title" class="font-heading font-semibold text-text-primary">1. Jadwal Seminar</h2>
@@ -174,7 +174,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-undangan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">mail</span>
+                        <x-icon name="mail" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex-1">
                         <h2 id="seminar-undangan-title" class="font-heading font-semibold text-text-primary"><span class="seminar-review-required">2. Surat Undangan <span class="text-status-danger" aria-hidden="true">*</span></span></h2>
@@ -213,7 +213,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-materi-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">picture_as_pdf</span>
+                        <x-icon name="file-text" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex-1">
                         <h2 id="seminar-materi-title" class="font-heading font-semibold text-text-primary">3. Dokumen Materi <span class="seminar-review-required">{{ $jenisLabel }} <span class="text-status-danger" aria-hidden="true">*</span></span></h2>
@@ -226,20 +226,20 @@
                         <input type="radio" name="materi_source" value="upload" class="seminar-review-radio peer" @checked(old('materi_source', 'upload') === 'upload') onchange="toggleMateriSource(this.value)">
                         <span class="seminar-review-choice-card block h-full rounded-xl border border-border bg-bg-panel p-4 transition">
                             <span class="flex items-center gap-2 pr-6 text-sm font-semibold text-text-primary">
-                                <span class="material-symbols-outlined icon-sm text-brand" aria-hidden="true">upload_file</span> Upload file baru
+                                <x-icon name="file-up" class="icon-sm text-brand" /> Upload file baru
                             </span>
                             <span class="mt-1 block text-xs text-text-secondary">Pilih file dari perangkat Anda.</span>
-                            <span class="seminar-review-choice-check" aria-hidden="true"><span class="material-symbols-outlined icon-sm">check_circle</span></span>
+                            <span class="seminar-review-choice-check" aria-hidden="true"><x-icon name="circle-check" class="icon-sm" /></span>
                         </span>
                     </label>
                     <label class="seminar-review-choice cursor-pointer">
                         <input type="radio" name="materi_source" value="workspace" class="seminar-review-radio peer" @checked(old('materi_source', 'upload') === 'workspace') onchange="toggleMateriSource(this.value)">
                         <span class="seminar-review-choice-card block h-full rounded-xl border border-border bg-bg-panel p-4 transition">
                             <span class="flex items-center gap-2 pr-6 text-sm font-semibold text-text-primary">
-                                <span class="material-symbols-outlined icon-sm text-brand" aria-hidden="true">folder_shared</span> Ambil dari Workspace
+                                <x-icon name="folder-symlink" class="icon-sm text-brand" /> Ambil dari Workspace
                             </span>
                             <span class="mt-1 block text-xs text-text-secondary">Gunakan file yang sudah tersimpan.</span>
-                            <span class="seminar-review-choice-check" aria-hidden="true"><span class="material-symbols-outlined icon-sm">check_circle</span></span>
+                            <span class="seminar-review-choice-check" aria-hidden="true"><x-icon name="circle-check" class="icon-sm" /></span>
                         </span>
                     </label>
                 </div>
@@ -276,7 +276,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-tambahan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">attach_file</span>
+                        <x-icon name="paperclip" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex flex-wrap items-center gap-2">
                         <h2 id="seminar-tambahan-title" class="font-heading font-semibold text-text-primary">4. Dokumen Tambahan</h2>
@@ -311,7 +311,7 @@
             <section class="card form-workspace-card p-6" aria-labelledby="seminar-catatan-title">
                 <div class="form-card-head">
                     <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <span class="material-symbols-outlined icon-md text-brand">notes</span>
+                        <x-icon name="notepad-text" class="icon-md text-brand" />
                     </span>
                     <div class="min-w-0 flex flex-wrap items-center gap-2">
                         <h2 id="seminar-catatan-title" class="font-heading font-semibold text-text-primary">5. Catatan Keterangan</h2>
@@ -332,7 +332,7 @@
                 <section class="card form-workspace-card p-5" aria-labelledby="seminar-hardcopy-title">
                     <div class="form-card-head">
                         <span class="icon-chip h-10 w-10" aria-hidden="true">
-                            <span class="material-symbols-outlined icon-md text-brand">info</span>
+                            <x-icon name="info" class="icon-md text-brand" />
                         </span>
                         <div class="min-w-0">
                             <h2 id="seminar-hardcopy-title" class="font-heading font-semibold text-text-primary">Catatan Penting</h2>

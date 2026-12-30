@@ -8,7 +8,7 @@
                     @if (auth()->user()->can('update', $logbook))
                         <input type="checkbox" class="action-item-toggle rounded bg-bg-surface mt-1" aria-label="Tandai selesai: {{ $item->text }}" @checked($item->is_done)>
                     @else
-                        <span class="material-symbols-outlined icon-sm {{ $item->is_done ? '' : 'text-text-secondary' }}">{{ $item->is_done ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                        <x-icon :name="$item->is_done ? 'circle-check' : 'circle'" class="icon-sm {{ $item->is_done ? '' : 'text-text-secondary' }}" />
                     @endif
                     <span class="flex-1 min-w-0 text-sm {{ $item->is_done ? 'line-through text-text-secondary' : '' }}">{{ $item->text }}</span>
                     <button type="button" class="action-item-delete text-status-danger hover:underline text-xs shrink-0">Hapus</button>
@@ -25,5 +25,7 @@
             <p id="action-item-error" class="hidden text-status-danger text-xs" role="alert"></p>
             <div class="flex gap-2"><button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Tambah</button><button type="button" id="action-item-add-cancel" class="px-4 py-2 rounded-xl bg-bg-hover text-sm hover:bg-border">Batal</button></div>
         </form>
+        <template id="tpl-action-done"><x-icon name="circle-check" class="icon-sm" /></template>
+        <template id="tpl-action-todo"><x-icon name="circle" class="icon-sm text-text-secondary" /></template>
     </section>
 @endif

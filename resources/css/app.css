@@ -6,6 +6,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+    /* Ikon Lucide (komponen Blade <x-icon>): ukuran mengikuti font-size (1em) agar
+       kelas ukuran lama (icon-sm/md/lg, text-2xl, style font-size) tetap berlaku. */
+    .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
+}
+
 /* Public Beranda: uses the same brand tokens as the authenticated workspace. */
 .landing { overflow-x: clip; }
 .landing-container { width: min(100% - 2.5rem, 1180px); margin-inline: auto; }
@@ -487,8 +493,8 @@ select.form-control { padding-right: 34px; }
 .perbaikan-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgb(var(--text-secondary)); padding: 6px 8px; border-radius: 8px; min-height: 34px; }
 .perbaikan-toggle:hover { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
 .perbaikan-toggle:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 1px; }
-.perbaikan-toggle .material-symbols-outlined { transition: transform .2s ease; }
-.perbaikan-card:not([data-collapsed="1"]) .perbaikan-toggle .material-symbols-outlined { transform: rotate(180deg); }
+.perbaikan-toggle .icon { transition: transform .2s ease; }
+.perbaikan-card:not([data-collapsed="1"]) .perbaikan-toggle .icon { transform: rotate(180deg); }
 .perbaikan-card.perbaikan-needs-attention { border-color: rgb(var(--status-pending) / .55); }
 .perbaikan-needs-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgb(var(--status-pending) / .12); color: rgb(var(--status-pending)); }
 .perbaikan-needs-badge.hidden { display: none; }
@@ -515,7 +521,7 @@ select.form-control { padding-right: 34px; }
 .form-actions-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
 
 @media (prefers-reduced-motion: reduce) {
-    .perbaikan-toggle .material-symbols-outlined,
+    .perbaikan-toggle .icon,
     .form-control,
     .editor-shell,
     .upload-field { transition: none; }

@@ -53,7 +53,7 @@
                                     <span class="w-8 shrink-0 font-mono text-xs text-text-secondary">{{ $t['label'] }}</span>
                                     <span class="min-w-0 flex-1 font-medium text-text-primary">{{ $t['title'] }}</span>
                                     @if ($t['star'])<span class="text-status-pending" title="Langkah pertama">★</span>@endif
-                                    <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">chevron_right</span>
+                                    <x-icon name="chevron-right" class="icon-sm text-text-secondary" />
                                 </a>
                             </li>
                         @endforeach

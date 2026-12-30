@@ -38,8 +38,8 @@
         </nav>
         <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-theme-toggle class="landing-icon-button" aria-label="Ganti mode gelap atau terang" title="Mode gelap/terang">
-                <span data-icon-dark class="material-symbols-outlined icon-md" aria-hidden="true">dark_mode</span>
-                <span data-icon-light class="material-symbols-outlined icon-md hidden" aria-hidden="true">light_mode</span>
+                <x-icon name="moon" class="icon-md" data-icon-dark />
+                <x-icon name="sun" class="icon-md hidden" data-icon-light />
             </button>
             @auth
                 <a href="{{ route('dashboard') }}" class="landing-button landing-button-primary hidden sm:inline-flex">Ke Dashboard <span aria-hidden="true">↗</span></a>
@@ -48,7 +48,7 @@
                 <a href="{{ route('register') }}" class="landing-button landing-button-primary hidden sm:inline-flex">Daftar gratis <span aria-hidden="true">↗</span></a>
             @endauth
             <button type="button" id="landing-menu-toggle" class="landing-icon-button lg:hidden" aria-label="Buka navigasi" aria-controls="landing-mobile-nav" aria-expanded="false">
-                <span class="material-symbols-outlined icon-md" aria-hidden="true">menu</span>
+                <x-icon name="menu" class="icon-md" data-menu-icon="open" /><x-icon name="x" class="icon-md hidden" data-menu-icon="close" />
             </button>
         </div>
     </div>

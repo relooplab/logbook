@@ -9,13 +9,13 @@
                 <span class="block text-[10px] uppercase tracking-widest text-text-secondary">Panduan untuk</span>
                 <span class="block text-sm font-semibold text-text-primary">{{ $roleLabel }}</span>
             </span>
-            <span class="material-symbols-outlined icon-md text-text-secondary transition-transform group-open:rotate-180 lg:hidden" aria-hidden="true">expand_more</span>
+            <x-icon name="chevron-down" class="icon-md text-text-secondary transition-transform group-open:rotate-180 lg:hidden" />
         </summary>
 
         <a href="{{ route('petunjuk.index') }}"
            class="mt-1 flex items-center gap-2 rounded-control px-2 py-1.5 text-sm {{ $current === null ? 'bg-brand/10 font-semibold text-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary' }}"
            @if ($current === null) aria-current="page" @endif>
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">home</span>
+            <x-icon name="house" class="icon-sm" />
             Mulai di sini
         </a>
 

@@ -4,7 +4,7 @@
 <div class="detail-workspace space-y-5">
 @if (!$entry)
     <div class="card mx-auto max-w-2xl p-8 text-center sm:p-12">
-        <span class="material-symbols-outlined icon-lg text-status-success" aria-hidden="true">task_alt</span>
+        <x-icon name="circle-check-big" class="icon-lg text-status-success" />
         <h1 class="mt-3 font-heading text-2xl font-bold text-text-primary">Quick Review</h1>
         <p class="mt-2 text-sm text-text-secondary">Tidak ada item yang menunggu review.</p>
         <a href="{{ route('dashboard') }}" class="btn-primary mt-5 inline-flex px-5 py-2.5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Kembali ke Dashboard</a>

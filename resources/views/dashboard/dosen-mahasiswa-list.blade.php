@@ -8,9 +8,9 @@
             href="{{ route("dashboard.dosen.mahasiswa-list") }}"
             class="px-3 py-1.5 rounded-xl text-sm {{ $status === "all" ? "bg-brand text-[#0b1420]" : "bg-bg-hover" }}">Semua</a>
         <a href="{{ route("dashboard.dosen.mahasiswa-list", ["status" => "aktif"]) }}"
-            class="px-3 py-1.5 rounded-xl text-sm {{ $status === "aktif" ? "bg-brand text-[#0b1420]" : "bg-brand/10 text-brand" }}"><span class="material-symbols-outlined icon-sm align-text-bottom">fiber_manual_record</span>
+            class="px-3 py-1.5 rounded-xl text-sm {{ $status === "aktif" ? "bg-brand text-[#0b1420]" : "bg-brand/10 text-brand" }}"><x-icon name="dot" class="icon-sm align-text-bottom" />
             Aktif</a> <a href="{{ route("dashboard.dosen.mahasiswa-list", ["status" => "tamat"]) }}"
-            class="px-3 py-1.5 rounded-xl text-sm {{ $status === "tamat" ? "bg-brand text-[#0b1420]" : "bg-brand/10 text-brand" }}"><span class="material-symbols-outlined icon-sm align-text-bottom">school</span>
+            class="px-3 py-1.5 rounded-xl text-sm {{ $status === "tamat" ? "bg-brand text-[#0b1420]" : "bg-brand/10 text-brand" }}"><x-icon name="graduation-cap" class="icon-sm align-text-bottom" />
             Tamat</a>
     </div>
     @if ($list->isEmpty())

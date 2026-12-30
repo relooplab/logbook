@@ -370,27 +370,27 @@ final class TaCompletion
         $rejected = $this->itemsInState('rejected');
         if ($rejected) {
             $reason = $this->rejection($rejected[0]);
-            $this->tasks[] = ['tone' => 'danger', 'icon' => 'error', 'kind' => 'finalisasi',
+            $this->tasks[] = ['tone' => 'danger', 'icon' => 'circle-alert', 'kind' => 'finalisasi',
                 'title' => 'Perbaiki '.collect($rejected)->map(fn ($i) => mb_strtolower($this->berkas->itemLabel($i)))->join(', ', ' dan '),
                 'desc' => $reason ? 'Diminta '.$reason['by'].($reason['at'] ? ', '.$reason['at'] : '') : 'Berkas finalisasi ditolak dosen.',
                 'cta' => ['Perbaiki', $this->finalUrl]];
         } elseif ($this->sentCount() < $this->itemCount() && ($this->sidangDone || $this->sentCount() + $this->count('draft') > 0)) {
             $left = $this->itemCount() - $this->sentCount();
-            $this->tasks[] = ['tone' => 'brand', 'icon' => 'upload_file', 'kind' => 'finalisasi',
+            $this->tasks[] = ['tone' => 'brand', 'icon' => 'file-up', 'kind' => 'finalisasi',
                 'title' => 'Lengkapi '.$left.' berkas finalisasi',
                 'desc' => 'Langkah wajib sebelum '.$this->jenis.' dinyatakan selesai.',
                 'cta' => [$this->sentCount() + $this->count('draft') > 0 ? 'Lanjutkan' : 'Mulai', $this->finalUrl]];
         }
 
         if ($this->stepState('perbaikan') === 'wait') {
-            $this->waiting[] = ['icon' => 'hourglass_top', 'kind' => 'perbaikan',
+            $this->waiting[] = ['icon' => 'hourglass', 'kind' => 'perbaikan',
                 'title' => 'Menunggu dosen: perbaikan pasca-'.($this->ta->isKp() ? 'seminar' : 'sidang'),
                 'desc' => collect($this->steps)->firstWhere('key', 'perbaikan')['meta'],
                 'cta' => ['Lihat', route('logbook.index', ['program' => $this->ta->jenis, 'status' => LogbookEntry::STATUS_SUBMITTED])]];
         }
         if ($this->count('submitted') > 0) {
             $names = $this->waitingDosenNames();
-            $this->waiting[] = ['icon' => 'hourglass_top', 'kind' => 'finalisasi',
+            $this->waiting[] = ['icon' => 'hourglass', 'kind' => 'finalisasi',
                 'title' => 'Menunggu dosen: '.$this->count('submitted').' berkas finalisasi',
                 'desc' => ($names ? $names.' · ' : '').'Anda akan diberi tahu begitu diputuskan.',
                 'cta' => ['Lihat', $this->finalUrl]];

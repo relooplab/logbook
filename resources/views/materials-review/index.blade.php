@@ -21,7 +21,7 @@
 
         @if ($logbook->isEmpty())
             <div class="px-4 py-8 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">task_alt</span>
+                <x-icon name="circle-check-big" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Tidak ada logbook/revisi yang menunggu.</p>
             </div>
         @else
@@ -49,15 +49,15 @@
                                class="rounded-lg border border-border bg-bg-surface px-2 py-1 text-xs text-text-primary placeholder:text-text-secondary/70">
                         <button type="submit" name="aksi" value="approve" data-batch-action="approve"
                                 class="inline-flex items-center gap-1.5 rounded-xl bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success hover:bg-status-success/25 disabled:opacity-40">
-                            <span class="material-symbols-outlined icon-sm">task_alt</span> Setujui
+                            <x-icon name="circle-check-big" class="icon-sm" /> Setujui
                         </button>
                         <button type="submit" name="aksi" value="revisi" data-batch-action="revisi"
                                 class="inline-flex items-center gap-1.5 rounded-xl border border-status-pending/50 bg-status-pending/10 px-3 py-1.5 text-xs font-semibold text-status-pending hover:bg-status-pending/20 disabled:opacity-40">
-                            <span class="material-symbols-outlined icon-sm">undo</span> Minta Revisi
+                            <x-icon name="undo-2" class="icon-sm" /> Minta Revisi
                         </button>
                         <button type="submit" name="aksi" value="archive" data-batch-action="archive"
                                 class="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-hover disabled:opacity-40">
-                            <span class="material-symbols-outlined icon-sm">archive</span> Arsipkan
+                            <x-icon name="archive" class="icon-sm" /> Arsipkan
                         </button>
                     </div>
                 </div>
@@ -94,7 +94,7 @@
                                 <p class="font-medium text-text-primary">@include('logbook.partials.student-identity', ['entry' => $entry])</p>
                                 <p class="text-xs text-text-secondary">{{ $entry->jenis === 'revisi' ? 'Revisi' : 'Logbook sesi '.$entry->sesi_ke }} · {{ $entry->topik ?: '' }}</p>
                                 <p class="text-[11px] text-text-secondary mt-0.5">
-                                    <span class="material-symbols-outlined" style="font-size:12px;vertical-align:-2px">schedule</span>
+                                    <x-icon name="clock" style="font-size:12px;vertical-align:-2px" />
                                     Dikirim {{ $dikirim?->translatedFormat('d M Y H:i') ?? '—' }}
                                     @if ($dikirim)
                                         <span class="text-text-secondary/70">({{ $dikirim->locale('id')->diffForHumans() }})</span>
@@ -157,7 +157,7 @@
 
         @if ($seminar->isEmpty())
             <div class="px-4 py-8 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">mark_email_read</span>
+                <x-icon name="mail-check" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Semua bahan seminar/sidang sudah dibaca.</p>
             </div>
         @else
@@ -169,7 +169,7 @@
                             <p class="font-medium text-text-primary">@include('seminar-submission.partials.student-identity', ['submission' => $sub])</p>
                             <p class="text-xs text-text-secondary">{{ $sub->jenisLabel() }} · jadwal {{ optional($sub->tanggal)->translatedFormat('d M Y') ?: '—' }}</p>
                             <p class="text-[11px] text-text-secondary mt-0.5">
-                                <span class="material-symbols-outlined" style="font-size:12px;vertical-align:-2px">schedule</span>
+                                <x-icon name="clock" style="font-size:12px;vertical-align:-2px" />
                                 Dikirim {{ $sub->created_at?->translatedFormat('d M Y H:i') ?? '—' }}
                                 @if ($sub->created_at)
                                     <span class="text-text-secondary/70">({{ $sub->created_at->locale('id')->diffForHumans() }})</span>

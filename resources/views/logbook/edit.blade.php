@@ -142,7 +142,7 @@
         {{-- Lampiran draf --}} <div> <label class="block text-sm font-medium mb-1">Lampiran Draf
                 ({{ $typesLabel }})</label>
             @if ($logbook->lampiran_path)
-                    <div class="flex items-center gap-3 px-3 py-2 rounded-lg bg-bg-panel"> <span class="material-symbols-outlined icon-lg text-accent-blue">description</span>
+                    <div class="flex items-center gap-3 px-3 py-2 rounded-lg bg-bg-panel"> <x-icon name="file-text" class="icon-lg text-accent-blue" />
                     <div class="flex-1">
                         <p class="text-sm font-medium">
                             {{ $logbook->lampiran_original_name ?: basename($logbook->lampiran_path) }}</p>
@@ -168,7 +168,7 @@
     </div>
     <div
         class="px-3 py-2 rounded-xl bg-status-pending/10 border border-status-pending/20 text-xs text-status-pending">
-        <span class="material-symbols-outlined icon-sm align-text-bottom">warning</span> Mengganti atau menghapus file akan mengarsipkan versi lama dan tidak bisa dikembalikan. Komentar PDF
+        <x-icon name="triangle-alert" class="icon-sm align-text-bottom" /> Mengganti atau menghapus file akan mengarsipkan versi lama dan tidak bisa dikembalikan. Komentar PDF
         pada file yang diganti akan otomatis ditandai selesai (resolve). </div>
     <div class="flex flex-wrap gap-2 pt-2">
         <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Simpan</button>

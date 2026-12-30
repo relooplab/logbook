@@ -40,7 +40,7 @@
         </p>
         @if ($logbook->review_opened_by && (int) $logbook->review_opened_by !== (int) auth()->id() && $logbook->reviewOpener)
             <p class="mt-2 flex items-start gap-1.5 rounded-lg bg-status-info/10 px-3 py-2 text-xs text-text-secondary">
-                <span class="material-symbols-outlined icon-sm mt-0.5 shrink-0" aria-hidden="true">group</span>
+                <x-icon name="users" class="icon-sm mt-0.5 shrink-0" />
                 <span>Dibuka {{ $logbook->reviewOpener->name }} · {{ $logbook->review_opened_at?->diffForHumans() ?? 'baru saja' }} — koordinasi bila perlu agar keputusan tidak ganda.</span>
             </p>
         @endif
@@ -82,7 +82,7 @@
             @else <p id="feedback-error" class="mt-2 hidden text-xs text-status-danger" role="alert">Pesan revisi min. 20 huruf.</p>
             @enderror
             @if ($buildUrl)
-                <button type="button" id="build-feedback" data-build-url="{{ $buildUrl }}" class="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm font-medium text-brand hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">bolt</span>Susun umpan balik</button>
+                <button type="button" id="build-feedback" data-build-url="{{ $buildUrl }}" class="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm font-medium text-brand hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><x-icon name="zap" class="icon-sm" />Susun umpan balik</button>
             @endif
             @if ($useButtons && $lastFeedback)
                 <button type="button" class="use-last-feedback mt-2 ml-2 text-xs font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" data-body="{{ $lastFeedback }}">Pakai pesan terakhir</button>
@@ -90,7 +90,7 @@
             <div class="mt-3 flex flex-wrap items-center gap-2">
                 <button type="button" id="save-review-draft"
                     class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">save</span>Simpan Draf
+                    <x-icon name="save" class="icon-sm" />Simpan Draf
                 </button>
                 <button type="button" id="discard-review-draft"
                     class="inline-flex min-h-11 items-center px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Buang Draf</button>

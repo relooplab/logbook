@@ -46,7 +46,7 @@
         <h2 class="font-heading font-semibold text-text-primary mb-3">File Workspace Mahasiswa</h2>
         @if ($workspaceFiles->isEmpty())
             <div class="px-4 py-8 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">folder_off</span>
+                <x-icon name="folder-x" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Belum ada file workspace dari mahasiswa bimbingan.</p>
             </div>
         @else
@@ -70,13 +70,13 @@
                                 </div>
                                 <div class="flex items-center gap-1 flex-shrink-0">
                                     <a href="{{ $file->canPreview() ? route('workspace.preview', $file) : route('workspace.download', $file) }}" target="_blank" title="Buka" @if ($file->isRisky()) onclick="return confirm(@js($file->riskWarning()))" @endif
-                                        class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">open_in_new</span></a>
+                                        class="p-1.5 rounded hover:bg-bg-hover"><x-icon name="external-link" class="icon-sm text-status-info" /></a>
                                     <form method="POST" action="{{ route('storage.destroy-workspace', $file) }}"
                                         onsubmit="return confirm('Hapus file workspace ini? Mahasiswa akan kehilangan akses ke file ini.')">
                                         @csrf
                                         @method('DELETE')
                                         <button class="p-1.5 rounded hover:bg-status-danger/10 text-status-danger" title="Hapus">
-                                            <span class="material-symbols-outlined icon-sm text-status-danger">delete</span>
+                                            <x-icon name="trash-2" class="icon-sm text-status-danger" />
                                         </button>
                                     </form>
                                 </div>
@@ -93,7 +93,7 @@
         <h2 class="font-heading font-semibold text-text-primary mb-3">Foto Logbook Harian KP</h2>
         @if ($logbookHarian->isEmpty())
             <div class="px-4 py-8 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">photo_library</span>
+                <x-icon name="images" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Belum ada foto logbook harian dari mahasiswa bimbingan.</p>
             </div>
         @else
@@ -108,20 +108,20 @@
                             @endphp
                             @foreach ($fotos as $idx => $path)
                                 <div class="px-4 py-2.5 flex items-start gap-3 bg-bg-surface">
-                                    <span class="material-symbols-outlined text-2xl text-text-secondary">photo</span>
+                                    <x-icon name="image" class="text-2xl text-text-secondary" />
                                     <div class="min-w-0 flex-1">
                                         <p class="font-medium text-text-primary">Foto {{ $idx }} — {{ $entry->tanggal->translatedFormat('d M Y') }}</p>
                                         <p class="text-xs text-text-secondary">{{ $entry->kegiatan }}</p>
                                     </div>
                                     <div class="flex items-center gap-1 flex-shrink-0">
                                         <a href="{{ route('logbook-harian.foto', [$entryTa, $entry, $idx]) }}" target="_blank" title="Buka"
-                                            class="p-1.5 rounded hover:bg-bg-hover"><span class="material-symbols-outlined icon-sm text-status-info">open_in_new</span></a>
+                                            class="p-1.5 rounded hover:bg-bg-hover"><x-icon name="external-link" class="icon-sm text-status-info" /></a>
                                         <form method="POST" action="{{ route('storage.destroy-logbook-harian', [$entry, 'foto_'.$idx]) }}"
                                             onsubmit="return confirm('Hapus foto logbook harian ini?')">
                                             @csrf
                                             @method('DELETE')
                                             <button class="p-1.5 rounded hover:bg-status-danger/10 text-status-danger" title="Hapus">
-                                                <span class="material-symbols-outlined icon-sm text-status-danger">delete</span>
+                                                <x-icon name="trash-2" class="icon-sm text-status-danger" />
                                             </button>
                                         </form>
                                     </div>

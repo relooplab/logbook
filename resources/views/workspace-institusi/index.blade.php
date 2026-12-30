@@ -66,7 +66,7 @@
                     @foreach ($grouped->get($key) as $ws)
                         <a href="{{ route('workspace-institusi.show', $ws) }}" class="bg-bg-surface rounded-xl border border-border p-4 hover:border-brand/50 transition">
                             <div class="flex items-center justify-between">
-                                <span class="material-symbols-outlined icon-lg text-brand">folder_shared</span>
+                                <x-icon name="folder-symlink" class="icon-lg text-brand" />
                                 <span class="text-xs px-2 py-0.5 rounded-full bg-bg-panel text-text-secondary">{{ $ws->scopeLabel() }}</span>
                             </div>
                             <p class="font-semibold mt-2">{{ $ws->name }}</p>

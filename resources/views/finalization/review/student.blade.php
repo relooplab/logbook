@@ -39,7 +39,7 @@
                 class="fr-back inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-secondary hover:bg-bg-hover hover:text-text-primary {{ $focusRing }}"
                 data-review-back
                 aria-label="Kembali ke daftar">
-            <span class="material-symbols-outlined icon-md" aria-hidden="true">arrow_back</span>
+            <x-icon name="arrow-left" class="icon-md" />
         </button>
         <div class="min-w-0 flex-1">
             <h2 class="font-heading text-lg font-bold leading-snug text-text-primary fr-wrap" data-student-name>{{ $studentName }}</h2>
@@ -81,7 +81,7 @@
                     data-review-tab="{{ $iv['item'] }}"
                     data-tab-state="{{ $iv['tab_state'] }}"
                     class="fr-file-tab inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-xs font-semibold transition-colors {{ $selectedTab ? 'border-brand text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary' }} {{ $focusRing }}">
-                <span class="material-symbols-outlined icon-sm {{ $iv['tab_icon_color'] }}" aria-hidden="true">{{ $iv['tab_icon'] }}</span>
+                <x-icon :name="$iv['tab_icon']" class="icon-sm {{ $iv['tab_icon_color'] }}" />
                 <span>{{ $iv['label'] }}</span>
                 <span class="sr-only">, {{ $iv['chip_label'] }}</span>
             </button>
@@ -96,7 +96,7 @@
                 data-review-tab="nilai"
                 data-tab-state="nilai"
                 class="fr-file-tab inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-xs font-semibold transition-colors {{ $nilaiSelected ? 'border-brand text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary' }} {{ $focusRing }}">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">flag</span>
+            <x-icon name="flag" class="icon-sm" />
             <span>Nilai &amp; penyelesaian</span>
         </button>
     </div>
@@ -153,7 +153,7 @@
 
                         @if ($isDraft)
                             <div class="mt-4 rounded-control border border-border bg-bg-surface px-4 py-8 text-center" data-review-draft-panel>
-                                <span class="material-symbols-outlined icon-lg text-text-secondary" aria-hidden="true">draft</span>
+                                <x-icon name="file-pen" class="icon-lg text-text-secondary" />
                                 <h4 class="mt-2 font-heading text-sm font-semibold text-text-primary">Belum dikirim</h4>
                                 <p class="mt-1 text-sm text-text-secondary">Mahasiswa masih menyiapkan berkas ini.</p>
                             </div>
@@ -163,7 +163,7 @@
                                     @if ($f->itemFilled($item))
                                         <div data-review-pdf-block class="min-w-0">
                                             <div class="flex flex-wrap items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-sm">
-                                                <span class="material-symbols-outlined icon-sm text-text-secondary" aria-hidden="true">description</span>
+                                                <x-icon name="file-text" class="icon-sm text-text-secondary" />
                                                 <span class="min-w-0 flex-1 fr-wrap text-text-primary">{{ $f->{$item.'_original_name'} ?: basename($f->{$item.'_path'}) }}</span>
                                                 <span class="text-xs text-text-secondary" data-review-pdf-count></span>
                                                 <a href="{{ route('finalization.file', [$f, $item]) }}"

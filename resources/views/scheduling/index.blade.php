@@ -13,7 +13,7 @@
 
     @if ($dosen->isEmpty())
         <div class="px-4 py-6 rounded-card bg-status-pending/10 text-status-pending border border-status-pending/20 flex items-start gap-2.5">
-            <span class="material-symbols-outlined icon-md mt-0.5">info</span>
+            <x-icon name="info" class="icon-md mt-0.5" />
             <div>
                 <p class="font-semibold">Belum tersedia jalur bimbingan</p>
                 <p class="text-sm text-text-secondary mt-1">Saat ini belum ada dosen yang mengisi link bimbingan atau mengaktifkan jalur kontak. Silakan kontak langsung dosen yang Anda tuju melalui Chat atau WhatsApp, atau hubungi administrasi untuk informasi lebih lanjut.</p>
@@ -44,7 +44,7 @@
                         @foreach ($d->bimbinganChannels() as $channel)
                             <a href="{{ $channel['url'] }}" target="_blank" rel="noopener"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand/10 text-brand text-xs font-medium hover:bg-brand/20 transition-colors">
-                                <span class="material-symbols-outlined icon-sm">{{ $channel['icon'] }}</span>
+                                <x-icon :name="$channel['icon']" class="icon-sm" />
                                 {{ $channel['label'] }}
                             </a>
                         @endforeach

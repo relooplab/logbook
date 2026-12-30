@@ -60,11 +60,11 @@
         <td class="py-3 px-4">
             @if ($entry->review_opened_at)
                 <span class="inline-flex items-center gap-1 text-status-success text-xs" title="Dibuka dosen {{ $entry->review_opened_at->diffForHumans() }}">
-                    <span class="material-symbols-outlined icon-sm text-status-info">visibility</span> Sudah
+                    <x-icon name="eye" class="icon-sm text-status-info" /> Sudah
                 </span>
             @else
                 <span class="inline-flex items-center gap-1 text-text-secondary text-xs">
-                    <span class="material-symbols-outlined icon-sm text-status-info">visibility_off</span> Belum
+                    <x-icon name="eye-off" class="icon-sm text-status-info" /> Belum
                 </span>
             @endif
             @php

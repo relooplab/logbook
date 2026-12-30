@@ -14,9 +14,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
     <style>
-        .material-symbols-outlined { user-select: none; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
+        .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; }
         .icon-md { font-size: 20px; }
         .icon-lg { font-size: 24px; }
@@ -42,7 +41,7 @@
         </div>
         <div class="bg-bg-surface rounded-card shadow-lg border border-border p-8 text-center">
             <div class="inline-flex w-16 h-16 rounded-2xl bg-status-danger/10 text-status-danger items-center justify-center mb-4">
-                <span class="material-symbols-outlined icon-lg">@yield('icon', 'error')</span>
+                <x-icon :name="$__env->yieldContent('icon', 'circle-alert')" class="icon-lg" />
             </div>
             <p class="font-heading font-extrabold text-5xl text-text-primary tabular-nums">@yield('code', '500')</p>
             <h1 class="mt-2 text-lg font-semibold text-text-primary">@yield('title', 'Terjadi Kesalahan')</h1>
@@ -50,12 +49,12 @@
             <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
                 <a href="{{ route('dashboard') }}"
                     class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-control bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">
-                    <span class="material-symbols-outlined icon-sm text-accent-blue">dashboard</span> Ke Dashboard
+                    <x-icon name="layout-dashboard" class="icon-sm text-accent-blue" /> Ke Dashboard
                 </a>
                 <a href="{{ url('/') }}"
                     onclick="event.preventDefault(); if (window.history.length > 1) { window.history.back(); } else { window.location.href='{{ url('/') }}'; } return false;"
                     class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-bg-hover text-text-primary hover:bg-border text-sm font-medium">
-                    <span class="material-symbols-outlined icon-sm text-accent-teal">arrow_back</span> Ke Halaman Sebelumnya
+                    <x-icon name="arrow-left" class="icon-sm text-accent-teal" /> Ke Halaman Sebelumnya
                 </a>
             </div>
         </div>

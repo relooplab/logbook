@@ -29,7 +29,7 @@
                     @endforeach
                 </div>
                 <label for="profile-photo" class="btn-ghost mt-5 inline-flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">photo_camera</span> Ubah Foto
+                    <x-icon name="camera" class="icon-sm" /> Ubah Foto
                     <input id="profile-photo" name="photo" type="file" accept="image/*" form="dosen-profile-form" class="sr-only" aria-describedby="photo-hint">
                 </label>
                 <p id="photo-hint" class="mt-2 text-xs text-text-secondary">Gambar maksimal 5 MB. Simpan perubahan untuk mengunggah.</p>
@@ -39,16 +39,16 @@
             <div class="mt-6 border-t border-border pt-5">
                 <h3 class="text-xs font-semibold uppercase tracking-wider text-text-secondary">Afiliasi</h3>
                 <ul class="mt-3 space-y-3 text-sm text-text-secondary">
-                    @foreach ([['account_balance', $univ?->name], ['apartment', $faculty?->name], ['domain', $department?->name], ['school', $prodi?->name]] as [$icon, $value])
-                        <li class="flex min-w-0 items-start gap-2"><span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">{{ $icon }}</span><span class="min-w-0 break-words">{{ $value ?: 'Belum ditetapkan' }}</span></li>
+                    @foreach ([['landmark', $univ?->name], ['building-2', $faculty?->name], ['building', $department?->name], ['graduation-cap', $prodi?->name]] as [$icon, $value])
+                        <li class="flex min-w-0 items-start gap-2"><x-icon :name="$icon" class="icon-sm mt-0.5 shrink-0 text-brand" /><span class="min-w-0 break-words">{{ $value ?: 'Belum ditetapkan' }}</span></li>
                     @endforeach
                 </ul>
-                <a href="{{ route('profile.affiliation') }}" class="btn-ghost mt-5 flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">settings</span> Kelola Afiliasi</a>
+                <a href="{{ route('profile.affiliation') }}" class="btn-ghost mt-5 flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><x-icon name="settings" class="icon-sm" /> Kelola Afiliasi</a>
             </div>
         </aside>
         <div class="card min-w-0 p-5 sm:p-6">
             <section aria-labelledby="personal-title">
-                <h2 id="personal-title" class="flex items-center gap-2 font-heading font-semibold"><span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">person</span> Informasi Pribadi</h2>
+                <h2 id="personal-title" class="flex items-center gap-2 font-heading font-semibold"><x-icon name="user" class="icon-md text-brand" /> Informasi Pribadi</h2>
                 <div class="mt-4 rounded-control border border-border bg-bg-panel p-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="min-w-0"><p class="text-sm font-medium">Alamat Email</p><p class="break-all text-sm text-text-secondary">{{ $user->email }}</p></div>
@@ -73,7 +73,7 @@
                     <div class="min-w-0"><label for="name" class="mb-1 block text-sm font-medium">Nama Lengkap</label><input id="name" type="text" name="name" required value="{{ old('name', $user->name) }}" class="{{ $field }}">@error('name') <p class="mt-1 text-xs text-status-danger">{{ $message }}</p> @enderror</div>
                     <div class="min-w-0"><p class="mb-1 text-sm font-medium">NIDN</p>
                         @if ($user->nidn)
-                            <div class="flex items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2.5 text-sm text-text-secondary"><span class="material-symbols-outlined icon-sm" aria-hidden="true">lock</span>{{ $user->nidn }}</div>
+                            <div class="flex items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2.5 text-sm text-text-secondary"><x-icon name="lock" class="icon-sm" />{{ $user->nidn }}</div>
                         @else
                             <label for="nidn" class="sr-only">NIDN</label><input id="nidn" type="text" name="nidn" inputmode="numeric" pattern="\d{10}" maxlength="10" value="{{ old('nidn') }}" placeholder="10 digit angka" class="{{ $field }}">
                         @endif
@@ -87,7 +87,7 @@
                     </div>
                 </div>
                 <section class="border-t border-border pt-5" aria-labelledby="contact-title">
-                    <h2 id="contact-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">send</span> Kontak &amp; Komunikasi</h2>
+                    <h2 id="contact-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><x-icon name="send" class="icon-md text-brand" /> Kontak &amp; Komunikasi</h2>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="min-w-0"><label for="whatsapp" class="mb-1 block text-sm font-medium">Nomor WhatsApp</label><input id="whatsapp" type="text" name="whatsapp" value="{{ old('whatsapp', $user->whatsapp) }}" placeholder="6281xxxxxx" class="{{ $field }}"><label class="mt-2 flex cursor-pointer items-center gap-2 text-xs text-text-secondary"><input type="checkbox" name="bimbingan_via_whatsapp" value="1" @checked(old('bimbingan_via_whatsapp', $user->bimbingan_via_whatsapp)) class="h-4 w-4 shrink-0 rounded border-border text-brand focus:ring-brand">Kontak mahasiswa lewat jalur ini untuk bimbingan</label>@error('whatsapp') <p class="mt-1 text-xs text-status-danger">{{ $message }}</p> @enderror</div>
                         <div class="min-w-0"><label for="telegram" class="mb-1 block text-sm font-medium">Telegram</label><input id="telegram" type="text" name="telegram" value="{{ old('telegram', $user->telegram) }}" placeholder="@username" class="{{ $field }}"><label class="mt-2 flex cursor-pointer items-center gap-2 text-xs text-text-secondary"><input type="checkbox" name="bimbingan_via_telegram" value="1" @checked(old('bimbingan_via_telegram', $user->bimbingan_via_telegram)) class="h-4 w-4 shrink-0 rounded border-border text-brand focus:ring-brand">Kontak mahasiswa lewat jalur ini untuk bimbingan</label>@error('telegram') <p class="mt-1 text-xs text-status-danger">{{ $message }}</p> @enderror</div>
@@ -95,7 +95,7 @@
                     </div>
                 </section>
                 <section class="border-t border-border pt-5" aria-labelledby="links-title">
-                    <h2 id="links-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">link</span> Tautan Akademik</h2>
+                    <h2 id="links-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><x-icon name="link" class="icon-md text-brand" /> Tautan Akademik</h2>
                     <div class="grid gap-4 sm:grid-cols-2">
                         @foreach (['google_scholar' => ['Google Scholar', 'url'], 'orcid' => ['ORCID', 'text'], 'sinta' => ['SINTA ID', 'text'], 'researchgate' => ['ResearchGate', 'url'], 'jadwal_bimbingan_url' => ['Link Jadwalkan Bimbingan', 'url']] as $key => [$label, $type])
                             <div class="min-w-0 {{ $key === 'jadwal_bimbingan_url' ? 'sm:col-span-2' : '' }}"><label for="{{ $key }}" class="mb-1 block text-sm font-medium">{{ $label }}</label><input id="{{ $key }}" type="{{ $type }}" name="{{ $key }}" value="{{ old($key, $user->$key) }}" placeholder="{{ $key === 'orcid' ? '0000-0000-0000-0000' : ($key === 'jadwal_bimbingan_url' ? 'https://cal.com/... atau https://forms.gle/...' : '') }}" class="{{ $field }}">
@@ -110,7 +110,7 @@
         </div>
     </div>
     <section class="card p-5 sm:p-6" aria-labelledby="security-title">
-        <h2 id="security-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><span class="material-symbols-outlined icon-md text-brand" aria-hidden="true">shield</span> Keamanan Akun</h2>
+        <h2 id="security-title" class="mb-4 flex items-center gap-2 font-heading font-semibold"><x-icon name="shield" class="icon-md text-brand" /> Keamanan Akun</h2>
         <form method="POST" action="{{ route('profile.password') }}" class="space-y-4">
             @csrf @method('PUT')
             <div class="grid gap-4 lg:grid-cols-3">

@@ -4,7 +4,7 @@
         <ul class="mt-1 divide-y divide-border">
             @foreach ($waitingRows as $row)
                 <li class="flex flex-wrap items-start gap-3 py-3 sm:flex-nowrap" data-waiting="{{ $row['kind'] }}">
-                    <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('pending') }}" aria-hidden="true"><span class="material-symbols-outlined icon-sm">{{ $row['icon'] }}</span></span>
+                    <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('pending') }}" aria-hidden="true"><x-icon :name="$row['icon']" class="icon-sm" /></span>
                     <div class="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                         <p class="break-words text-sm font-semibold text-text-primary">{{ $row['title'] }}</p>
                         <p class="break-words text-xs text-text-secondary">{{ $row['desc'] }}</p>
@@ -14,7 +14,7 @@
             @endforeach
             @foreach ($submittedPreview as $entry)
                 <li class="flex min-w-0 items-start gap-2 py-3 sm:gap-3" data-waiting="entri">
-                    <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('pending') }}" aria-hidden="true"><span class="material-symbols-outlined icon-sm">hourglass_top</span></span>
+                    <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control {{ $chipTone('pending') }}" aria-hidden="true"><x-icon name="hourglass" class="icon-sm" /></span>
                     <div class="min-w-0 flex-1">
                         <p class="break-words text-sm font-semibold text-text-primary">{{ $entry->shortTitle() }}</p>
                         <p class="break-words text-xs text-text-secondary">Menunggu tinjauan · bukan tugas Anda.</p>

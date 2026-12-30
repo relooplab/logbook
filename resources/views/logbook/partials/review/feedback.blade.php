@@ -7,7 +7,7 @@
     <section class="card border-status-pending/30 bg-status-pending/10 p-5 sm:p-6" aria-labelledby="feedback-title">
         <div class="flex items-center gap-3 mb-3">
             <span class="icon-chip h-10 w-10" aria-hidden="true">
-                <span class="material-symbols-outlined icon-md text-status-pending">forum</span>
+                <x-icon name="messages-square" class="icon-md text-status-pending" />
             </span>
             <div class="min-w-0">
                 <h2 id="feedback-title" class="font-heading font-semibold text-lg text-text-primary">Pesan Dosen</h2>

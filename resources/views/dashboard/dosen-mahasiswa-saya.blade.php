@@ -28,9 +28,9 @@
     @endif
 
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" aria-label="Ringkasan mahasiswa">
-        @foreach (['total' => ['Total Mahasiswa', 'groups'], 'pembimbing' => ['Dibimbing', 'school'], 'penguji' => ['Diuji', 'how_to_reg'], 'aktif' => ['Aktif', 'check_circle'], 'nonaktif' => ['Nonaktif', 'pause_circle']] as $key => [$label, $icon])
+        @foreach (['total' => ['Total Mahasiswa', 'users-round'], 'pembimbing' => ['Dibimbing', 'graduation-cap'], 'penguji' => ['Diuji', 'user-check'], 'aktif' => ['Aktif', 'circle-check'], 'nonaktif' => ['Nonaktif', 'circle-pause']] as $key => [$label, $icon])
             <div class="card flex items-center gap-3 px-3 py-3 sm:px-4">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand" aria-hidden="true"><span class="material-symbols-outlined icon-md">{{ $icon }}</span></span>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand" aria-hidden="true"><x-icon :name="$icon" class="icon-md" /></span>
                 <div class="min-w-0"><div class="text-xl font-bold tabular-nums leading-tight text-text-primary">{{ $metrics[$key] }}</div><div class="text-xs text-text-secondary">{{ $label }}</div></div>
             </div>
         @endforeach
@@ -95,7 +95,7 @@
             @endphp
             <div class="space-y-2">@foreach ($orderedGroups as $key => $label)
                 <details id="fase-{{ str_replace(':', '-', $key) }}" class="group rounded-control border border-border bg-bg-surface" @if ($loop->first) open @endif>
-                    <summary class="cursor-pointer list-none rounded-control px-3 py-3 text-sm font-semibold text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"><span class="material-symbols-outlined icon-sm mr-1 transition-transform group-open:rotate-90" aria-hidden="true">chevron_right</span>{{ $label }} <span class="ml-2 text-xs font-normal text-text-secondary">{{ $distribution[$key]->total }} mahasiswa · {{ $pageGroups[$key]->count() }} di halaman ini</span></summary>
+                    <summary class="cursor-pointer list-none rounded-control px-3 py-3 text-sm font-semibold text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"><x-icon name="chevron-right" class="icon-sm mr-1 transition-transform group-open:rotate-90" />{{ $label }} <span class="ml-2 text-xs font-normal text-text-secondary">{{ $distribution[$key]->total }} mahasiswa · {{ $pageGroups[$key]->count() }} di halaman ini</span></summary>
                     <div class="px-2 pb-2 sm:px-3">@include('dashboard.partials.dosen-student-rows', ['rows' => $pageGroups[$key]])</div>
                 </details>
             @endforeach</div>

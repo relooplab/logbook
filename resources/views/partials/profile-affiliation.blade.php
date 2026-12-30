@@ -15,22 +15,22 @@
             <h3 class="text-sm font-semibold mb-3">Afiliasi</h3>
             <div class="grid sm:grid-cols-2 gap-2 text-sm text-text-secondary">
                 @if ($affUser->isDosen() && $affUser->nidn)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-blue">badge</span> <span>NIDN: <span class="text-text-primary font-medium">{{ $affUser->nidn }}</span></span></div>
+                    <div class="flex items-center gap-2"><x-icon name="id-card" class="icon-sm text-accent-blue" /> <span>NIDN: <span class="text-text-primary font-medium">{{ $affUser->nidn }}</span></span></div>
                 @endif
                 @if ($affUser->isMahasiswa() && $affUser->nim)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-purple">confirmation_number</span> <span>NIM: <span class="text-text-primary font-medium">{{ $affUser->nim }}</span></span></div>
+                    <div class="flex items-center gap-2"><x-icon name="ticket" class="icon-sm text-accent-purple" /> <span>NIM: <span class="text-text-primary font-medium">{{ $affUser->nim }}</span></span></div>
                 @endif
                 @if ($univ)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-teal">account_balance</span> <span>{{ $univ->name }}</span></div>
+                    <div class="flex items-center gap-2"><x-icon name="landmark" class="icon-sm text-accent-teal" /> <span>{{ $univ->name }}</span></div>
                 @endif
                 @if ($faculty)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-teal">apartment</span> <span>{{ $faculty->name }}</span></div>
+                    <div class="flex items-center gap-2"><x-icon name="building-2" class="icon-sm text-accent-teal" /> <span>{{ $faculty->name }}</span></div>
                 @endif
                 @if ($department)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-purple">domain</span> <span>{{ $department->name }}</span></div>
+                    <div class="flex items-center gap-2"><x-icon name="building" class="icon-sm text-accent-purple" /> <span>{{ $department->name }}</span></div>
                 @endif
                 @if ($prodi)
-                    <div class="flex items-center gap-2"><span class="material-symbols-outlined icon-sm text-accent-purple">school</span> <span>{{ $prodi->name }}</span></div>
+                    <div class="flex items-center gap-2"><x-icon name="graduation-cap" class="icon-sm text-accent-purple" /> <span>{{ $prodi->name }}</span></div>
                 @endif
             </div>
         </div>

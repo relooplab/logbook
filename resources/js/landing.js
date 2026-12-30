@@ -206,7 +206,7 @@ if (review) {
         paused = !paused;
         pauseButton.setAttribute('aria-pressed', String(paused));
         pauseButton.setAttribute('aria-label', paused ? 'Lanjutkan animasi review' : 'Jeda animasi review');
-        pauseButton.firstElementChild.textContent = paused ? 'play_arrow' : 'pause';
+        pauseButton.querySelectorAll('[data-pause-icon]').forEach((icon) => icon.classList.toggle('hidden', icon.dataset.pauseIcon !== (paused ? 'play' : 'pause')));
     });
 }
 

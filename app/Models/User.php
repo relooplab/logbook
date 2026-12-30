@@ -374,7 +374,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'key' => 'external',
                 'label' => 'Buka Jadwalkan Bimbingan',
                 'url' => $this->jadwal_bimbingan_url,
-                'icon' => 'calendar_month',
+                'icon' => 'calendar',
             ];
         }
 
@@ -383,7 +383,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'key' => 'whatsapp',
                 'label' => 'Hubungi WhatsApp',
                 'url' => $this->whatsappUrl(),
-                'icon' => 'chat',
+                'icon' => 'message-square',
             ];
         }
 

@@ -8,7 +8,7 @@
 <dl class="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Ringkasan program">
     <div class="min-w-0 rounded-[12px] bg-brand-light p-3.5 sm:p-4">
         <dt class="flex items-center gap-1.5 text-xs font-bold text-brand">
-            <span class="material-symbols-outlined icon-sm text-brand" aria-hidden="true">assignment</span>
+            <x-icon name="clipboard-list" class="icon-sm text-brand" />
             {{ $tileLabel }}
         </dt>
         <dd class="mt-1 text-[28px] font-extrabold leading-tight tabular-nums text-brand">{{ $taskCount }}</dd>
@@ -16,7 +16,7 @@
     </div>
     <div class="bento-tile-success min-w-0 rounded-[12px] p-3.5 sm:p-4">
         <dt class="flex items-center gap-1.5 text-xs font-bold text-status-success">
-            <span class="material-symbols-outlined icon-sm text-status-success" aria-hidden="true">check_circle</span>
+            <x-icon name="circle-check" class="icon-sm text-status-success" />
             Sesi disetujui
         </dt>
         <dd class="mt-1 text-[28px] font-extrabold leading-tight tabular-nums text-status-success">{{ $approved }}/{{ $target }}</dd>
@@ -24,7 +24,7 @@
     </div>
     <div class="bento-tile-pending hidden min-w-0 rounded-[12px] p-3.5 sm:p-4 lg:block">
         <dt class="flex items-center gap-1.5 text-xs font-bold text-status-pending">
-            <span class="material-symbols-outlined icon-sm text-status-pending" aria-hidden="true">calendar_month</span>
+            <x-icon name="calendar" class="icon-sm text-status-pending" />
             Agenda terdekat
         </dt>
         <dd class="mt-1 text-[28px] font-extrabold leading-tight tabular-nums text-status-pending">{{ $agendaTile?->tanggal?->translatedFormat('j M') ?? '–' }}</dd>

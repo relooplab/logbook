@@ -17,7 +17,7 @@
     <div class="card p-6">
         <div class="flex items-center gap-3 mb-4">
             <span class="icon-circle w-10 h-10 bg-brand-light text-brand">
-                <span class="material-symbols-outlined icon-md text-accent-teal">person_add</span>
+                <x-icon name="user-plus" class="icon-md text-accent-teal" />
             </span>
             <div>
                 <h2 class="font-heading font-semibold text-text-primary">Tambah Mahasiswa Manual</h2>
@@ -36,7 +36,7 @@
             </div>
             <div class="flex items-end">
                 <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center justify-center gap-1.5">
-                    <span class="material-symbols-outlined icon-sm text-accent-orange">add</span> Tambah
+                    <x-icon name="plus" class="icon-sm text-accent-orange" /> Tambah
                 </button>
             </div>
         </form>
@@ -50,7 +50,7 @@
 
         @if ($pending->isEmpty())
             <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">check_circle</span>
+                <x-icon name="circle-check" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Tidak ada permintaan attachment yang menunggu.</p>
             </div>
         @else
@@ -118,7 +118,7 @@
                             </div>
                             <div class="sm:col-span-2 flex flex-wrap gap-2 pt-1">
                                 <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined icon-sm text-status-success">check_circle</span> Setujui & Assign
+                                    <x-icon name="circle-check" class="icon-sm text-status-success" /> Setujui & Assign
                                 </button>
                             </div>
                         </form>
@@ -135,7 +135,7 @@
                                 @enderror
                             </div>
                             <button type="submit" class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 inline-flex items-center gap-1.5">
-                                <span class="material-symbols-outlined icon-sm text-status-danger">close</span> Tolak
+                                <x-icon name="x" class="icon-sm text-status-danger" /> Tolak
                             </button>
                         </form>
                     </div>
@@ -152,7 +152,7 @@
 
         @if ($pengujiRequests->isEmpty())
             <div class="px-4 py-10 rounded-xl bg-bg-panel border border-border text-center text-text-secondary">
-                <span class="material-symbols-outlined icon-lg mb-2 text-text-secondary/50">group</span>
+                <x-icon name="users" class="icon-lg mb-2 text-text-secondary/50" />
                 <p>Tidak ada permintaan penguji yang menunggu Anda.</p>
             </div>
         @else
@@ -178,7 +178,7 @@
                             <form method="POST" action="{{ route('approval.penguji.approve', $change) }}">
                                 @csrf
                                 <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined icon-sm text-status-success">check_circle</span> Setujui
+                                    <x-icon name="circle-check" class="icon-sm text-status-success" /> Setujui
                                 </button>
                             </form>
 
@@ -191,7 +191,7 @@
                                         class="w-full rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40"></textarea>
                                 </div>
                                 <button type="submit" class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 inline-flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined icon-sm text-status-danger">close</span> Tolak
+                                    <x-icon name="x" class="icon-sm text-status-danger" /> Tolak
                                 </button>
                             </form>
                         </div>

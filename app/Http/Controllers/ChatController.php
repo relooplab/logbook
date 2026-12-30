@@ -437,42 +437,42 @@ class ChatController extends Controller
 
         return response()->json([
             'categories' => [
-                $this->attachCategory('workspace', 'Workspace', 'description', $files->map(fn ($f) => [
+                $this->attachCategory('workspace', 'Workspace', 'file-text', $files->map(fn ($f) => [
                     'type' => 'workspace',
                     'id' => $f->id,
                     'label' => $f->original_name,
                     'student' => $f->mahasiswaTa?->mahasiswa?->name,
                     'url' => $f->canPreview() ? route('workspace.preview', $f) : route('workspace.download', $f),
                 ])),
-                $this->attachCategory('logbook', 'Logbook', 'assignment', $logbooks->map(fn ($e) => [
+                $this->attachCategory('logbook', 'Logbook', 'clipboard-list', $logbooks->map(fn ($e) => [
                     'type' => 'logbook',
                     'id' => $e->id,
                     'label' => 'Entri #'.$e->sesi_ke.($e->topik ? ' — '.$e->topik : ''),
                     'student' => $e->mahasiswaTa?->mahasiswa?->name,
                     'url' => route('logbook.show', $e),
                 ])),
-                $this->attachCategory('revisi', 'Revisi', 'sync', $revisis->map(fn ($e) => [
+                $this->attachCategory('revisi', 'Revisi', 'refresh-cw', $revisis->map(fn ($e) => [
                     'type' => 'logbook',
                     'id' => $e->id,
                     'label' => 'Revisi r'.$e->revision_round.($e->topik ? ' — '.$e->topik : ''),
                     'student' => $e->mahasiswaTa?->mahasiswa?->name,
                     'url' => route('logbook.show', $e),
                 ])),
-                $this->attachCategory('logbook_harian', 'Logbook Harian KP', 'calendar_month', $harian->map(fn ($h) => [
+                $this->attachCategory('logbook_harian', 'Logbook Harian KP', 'calendar', $harian->map(fn ($h) => [
                     'type' => 'logbook_harian',
                     'id' => $h->id,
                     'label' => 'KP '.$h->tanggal->translatedFormat('d M Y').($h->kegiatan ? ' — '.mb_strimwidth($h->kegiatan, 0, 40, '…') : ''),
                     'student' => $h->mahasiswaTa?->mahasiswa?->name,
                     'url' => $h->mahasiswaTa ? route('logbook-harian.index', $h->mahasiswaTa) : '#',
                 ])),
-                $this->attachCategory('seminar', 'Seminar / Sidang', 'school', $seminars->map(fn ($s) => [
+                $this->attachCategory('seminar', 'Seminar / Sidang', 'graduation-cap', $seminars->map(fn ($s) => [
                     'type' => 'seminar',
                     'id' => $s->id,
                     'label' => $s->jenisLabel(),
                     'student' => $s->mahasiswaTa?->mahasiswa?->name,
                     'url' => route('seminar-submission.show', $s),
                 ])),
-                $this->attachCategory('finalization', 'Finalisasi', 'task_alt', $finals->map(function ($fz) use ($user) {
+                $this->attachCategory('finalization', 'Finalisasi', 'circle-check-big', $finals->map(function ($fz) use ($user) {
                     $ta = $fz->mahasiswaTa;
                     $draftHidden = $fz->isDraftHiddenFor($user, 'full_file');
                     $reviewLink = $ta && $fz->isReviewer($user) && ! $ta->isMember($user);

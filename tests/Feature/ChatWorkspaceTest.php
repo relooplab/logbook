@@ -70,7 +70,7 @@ class ChatWorkspaceTest extends TestCase
             $this->actingAs($sender)->get(route('chat.show', $thread))->assertOk()
                 ->assertSee('Unggah file baru ke workspace mahasiswa')
                 ->assertSee('Sematkan referensi karya (bukan unggah file)')
-                ->assertSee('bookmark_add')->assertSee('upload_file');
+                ->assertSee('data-icon="bookmark-plus"', false)->assertSee('data-icon="file-up"', false);
             $first = "chat-{$index}-a.pdf";
             $second = "chat-{$index}-b.pdf";
             $this->post(route('chat.store', $thread), [

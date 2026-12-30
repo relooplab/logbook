@@ -13,7 +13,7 @@
 <section class="card form-workspace-card p-5" aria-labelledby="seminar-status-title">
     <div class="form-card-head">
         <span class="icon-chip h-10 w-10" aria-hidden="true">
-            <span class="material-symbols-outlined icon-md text-brand">assignment_turned_in</span>
+            <x-icon name="clipboard-check" class="icon-md text-brand" />
         </span>
         <div class="min-w-0">
             <h2 id="seminar-status-title" class="font-heading font-semibold text-text-primary">Status Pengajuan</h2>
@@ -27,7 +27,7 @@
             <ul class="mt-2 space-y-2">
                 @foreach ($recipients as $label)
                     <li class="flex min-w-0 items-start gap-2 text-sm">
-                        <span class="material-symbols-outlined icon-sm mt-0.5 shrink-0 text-brand" aria-hidden="true">person</span>
+                        <x-icon name="user" class="icon-sm mt-0.5 shrink-0 text-brand" />
                         <span class="min-w-0 break-words font-medium text-text-primary">{{ $label }}</span>
                     </li>
                 @endforeach
@@ -40,7 +40,7 @@
     <section class="card form-workspace-card p-5" aria-labelledby="seminar-student-title">
         <div class="form-card-head">
             <span class="icon-chip h-10 w-10" aria-hidden="true">
-                <span class="material-symbols-outlined icon-md text-brand">school</span>
+                <x-icon name="graduation-cap" class="icon-md text-brand" />
             </span>
             <div class="min-w-0">
                 <h2 id="seminar-student-title" class="font-heading font-semibold text-text-primary">Info Mahasiswa</h2>

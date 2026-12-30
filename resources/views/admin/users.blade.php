@@ -21,7 +21,7 @@
             </p>
         </div>
         <a href="{{ route('admin.system.settings') }}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm font-medium">
-            <span class="material-symbols-outlined icon-md">settings</span>
+            <x-icon name="settings" class="icon-md" />
             Pengaturan Autentikasi
         </a>
     </div>
@@ -109,7 +109,7 @@
         <button class="w-full sm:w-auto px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-semibold">Cari</button>
         <a href="{{ route('admin.users', request()->only('tab')) }}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Reset</a>
         <a href="{{ route('admin.users.export', request()->query()) }}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border inline-flex items-center gap-1.5">
-            <span class="material-symbols-outlined icon-sm">download</span> Export CSV
+            <x-icon name="download" class="icon-sm" /> Export CSV
         </a>
     </form>
 

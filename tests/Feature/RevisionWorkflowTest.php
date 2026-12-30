@@ -1669,7 +1669,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
 
         // R1: kunci draf ganda + R9: guard nomor langkah.
         $this->assertStringContainsString('savingDraft', $html);
-        $this->assertStringContainsString('progress_activity', $html);
+        $this->assertStringContainsString('loader-circle', $html);
     }
 
     public function test_pull_reports_skipped_empty_annotations(): void

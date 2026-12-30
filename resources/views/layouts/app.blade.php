@@ -44,15 +44,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
     <style>
-        .material-symbols-outlined,
-        .material-symbols-rounded {
-            user-select: none;
-            vertical-align: middle;
-            font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
-        }
+        .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; }
         .icon-md { font-size: 20px; }
         .icon-lg { font-size: 24px; }
@@ -123,11 +116,11 @@
     {{-- ===================== SIDEBAR (fixed kiri) ===================== --}}
     <aside id="sidebar" class="fixed left-0 top-0 h-screen w-60 bg-bg-base border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0 transition-all duration-200 ease-in-out">
         <button type="button" id="sidebar-collapse-btn" title="Ciutkan/lebarkan sidebar" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50">
-            <span id="sidebar-collapse-icon" class="material-symbols-outlined icon-sm">chevron_left</span>
+            <x-icon name="chevron-left" class="icon-sm" id="sidebar-collapse-icon" />
         </button>
         <div class="flex justify-end px-3 pt-2 md:hidden">
             <button type="button" id="sidebar-close-btn" title="Tutup menu" class="p-1.5 rounded-lg text-text-secondary hover:bg-bg-hover hover:text-text-primary">
-                <span class="material-symbols-outlined icon-md">close</span>
+                <x-icon name="x" class="icon-md" />
             </button>
         </div>
 
@@ -141,25 +134,25 @@
         <nav class="sidebar-scroll flex-1 px-3 space-y-1 overflow-y-auto mt-1">
             <div class="{{ $groupLabel }}">Ringkasan</div>
             <a href="{{ route('dashboard') }}" class="{{ $navLink }} {{ $active('dashboard') }}">
-                <span class="material-symbols-outlined icon-md">dashboard</span>
+                <x-icon name="layout-dashboard" class="icon-md" />
                 <span class="sidebar-label">Dashboard</span>
             </a>
             <a href="{{ route('chat.index') }}" class="{{ $navLink }} {{ $active('chat.*') }}">
-                <span class="material-symbols-outlined icon-md">chat</span>
+                <x-icon name="message-square" class="icon-md" />
                 <span class="sidebar-label">Chat</span>
             </a>
             <a href="{{ route('announcements.index') }}" class="{{ $navLink }} {{ $active('announcements.*') }}">
-                <span class="material-symbols-outlined icon-md">campaign</span>
+                <x-icon name="megaphone" class="icon-md" />
                 <span class="sidebar-label">Pengumuman</span>
             </a>
             <a href="{{ route('petunjuk.index') }}" class="{{ $navLink }} {{ $active('petunjuk.*') }}">
-                <span class="material-symbols-outlined icon-md">menu_book</span>
+                <x-icon name="book-open" class="icon-md" />
                 <span class="sidebar-label">Petunjuk</span>
             </a>
 
             @if ($user->isMahasiswa())
             <a href="{{ route('scheduling.index') }}" class="{{ $navLink }} {{ $active('scheduling.*') }}">
-                <span class="material-symbols-outlined icon-md text-status-info">calendar_month</span>
+                <x-icon name="calendar" class="icon-md text-status-info" />
                 <span class="sidebar-label">Jadwalkan Bimbingan</span>
             </a>
             @php
@@ -169,7 +162,7 @@
             @endphp
             @if ($seminarProgram)
             <a href="{{ route('seminar-submission.index') }}" class="{{ $navLink }} {{ $active('seminar-submission.*') }}">
-                <span class="material-symbols-outlined icon-md text-status-info">co_present</span>
+                <x-icon name="presentation" class="icon-md text-status-info" />
                 <span class="sidebar-label">Seminar/sidang</span>
             </a>
             @endif
@@ -188,12 +181,12 @@
                 <div class="{{ $groupLabel }}">Profil</div>
                 @if ($profileIncomplete)
                     <a href="{{ route('profile.index') }}" class="{{ $navLink }} {{ $active('profile.index') }}">
-                        <span class="material-symbols-outlined icon-md">badge</span>
+                        <x-icon name="id-card" class="icon-md" />
                         <span class="sidebar-label">Lengkapi Profil</span>
                     </a>
                 @endif
                 <a href="{{ route('profile.profil-akademik') }}" class="{{ $navLink }} {{ $active('profile.profil-akademik*') }}">
-                    <span class="material-symbols-outlined icon-md">school</span>
+                    <x-icon name="graduation-cap" class="icon-md" />
                     <span class="sidebar-label">Profil Akademik</span>
                 </a>
                 @if ($hasProgram)
@@ -216,7 +209,7 @@
                                     <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
                                 @endif
                             </span>
-                            <span class="material-symbols-outlined icon-sm sidebar-label transition-transform" data-program-chevron="{{ $p->jenis }}">expand_more</span>
+                            <x-icon name="chevron-down" class="icon-sm sidebar-label transition-transform" data-program-chevron="{{ $p->jenis }}" />
                         </button>
                         @else
                         <div class="{{ $groupLabel }}">
@@ -245,11 +238,11 @@
                             $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
                         <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.index') }}">
-                            <span class="material-symbols-outlined icon-md">menu_book</span>
+                            <x-icon name="book-open" class="icon-md" />
                             <span class="sidebar-label">Logbook</span>
                         </a>
                         <a href="{{ route('logbook.create', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.create') }}">
-                            <span class="material-symbols-outlined icon-md">add</span>
+                            <x-icon name="plus" class="icon-md" />
                             <span class="sidebar-label">Tambah Logbook</span>
                         </a>
                         @php
@@ -258,7 +251,7 @@
                             $__jawabCls = $__jawabActive ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
                         <a href="{{ route('logbook.index', array_filter(['program' => $p->jenis, 'status' => 'revisi'])) }}" class="{{ $navLink }} {{ $__jawabCls }}">
-                            <span class="material-symbols-outlined icon-md">edit_note</span>
+                            <x-icon name="notebook-pen" class="icon-md" />
                             <span class="sidebar-label">Kirim Perbaikan</span>
                             @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
                             @if ($pendingThreads->isNotEmpty())
@@ -273,7 +266,7 @@
                                     : 0;
                             @endphp
                             <a href="{{ route('finalization.index', $p) }}" class="{{ $navLink }} {{ $pActive('finalization.index') }}">
-                                <span class="material-symbols-outlined icon-md">task_alt</span>
+                                <x-icon name="circle-check-big" class="icon-md" />
                                 <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
                                 @if ($__finalizationRejected > 0)
                                     <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $__finalizationRejected }}</span>
@@ -281,21 +274,21 @@
                             </a>
                         @endif
                         <a href="{{ route('logbook.feedback', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.feedback') }}">
-                            <span class="material-symbols-outlined icon-md">forum</span>
+                            <x-icon name="messages-square" class="icon-md" />
                             <span class="sidebar-label">Pesan Dosen</span>
                         </a>
                         @if ($p->isKp())
                             <a href="{{ route('logbook-harian.index', $p) }}" class="{{ $navLink }} {{ $pActive('logbook-harian.*') }}">
-                                <span class="material-symbols-outlined icon-md">event_note</span>
+                                <x-icon name="calendar-days" class="icon-md" />
                                 <span class="sidebar-label">Logbook Harian</span>
                             </a>
                             <a href="{{ route('profil-perusahaan.index', $p) }}" class="{{ $navLink }} {{ $pActive('profil-perusahaan.*') }}">
-                                <span class="material-symbols-outlined icon-md">business</span>
+                                <x-icon name="building" class="icon-md" />
                                 <span class="sidebar-label">Profil Perusahaan</span>
                             </a>
                         @endif
                         <a href="{{ route('workspace.index', $p) }}" class="{{ $navLink }} {{ $pActive('workspace.*') }}">
-                            <span class="material-symbols-outlined icon-md">workspaces</span>
+                            <x-icon name="layers" class="icon-md" />
                             <span class="sidebar-label">Workspace</span>
                         </a>
                         </div>
@@ -304,62 +297,62 @@
             @elseif ($showDosenMenu)
                 <div class="{{ $groupLabel }}">Bimbingan</div>
                 <a href="{{ route('dosen.mahasiswa-saya') }}" class="{{ $navLink }} {{ $active('dosen.mahasiswa-saya') }}">
-                    <span class="material-symbols-outlined icon-md">group</span>
+                    <x-icon name="users" class="icon-md" />
                     <span class="sidebar-label">Mahasiswa Saya</span>
                 </a>
                 <a href="{{ route('logbook.index') }}" class="{{ $navLink }} {{ $active('logbook.index') }}">
-                    <span class="material-symbols-outlined icon-md">history</span>
+                    <x-icon name="history" class="icon-md" />
                     <span class="sidebar-label">Riwayat Bimbingan</span>
                 </a>
                 <a href="{{ route('materials-review.index') }}" class="{{ $navLink }} {{ $active('materials-review.*') }}">
-                    <span class="material-symbols-outlined icon-md text-status-pending">inbox</span>
+                    <x-icon name="inbox" class="icon-md text-status-pending" />
                     <span class="sidebar-label">Antrean Review</span>
                 </a>
                 <a href="{{ route('dosen.seminar-jadwal') }}" class="{{ $navLink }} {{ $active('dosen.seminar-jadwal') }}">
-                    <span class="material-symbols-outlined icon-md">event_note</span>
+                    <x-icon name="calendar-days" class="icon-md" />
                     <span class="sidebar-label">Agenda Seminar/Sidang</span>
                     @if (!empty($unreadSeminarCount))
                         <span class="ml-auto rounded-full bg-status-danger text-[#0b1420] text-[10px] font-bold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
                     @endif
                 </a>
                 <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}">
-                    <span class="material-symbols-outlined icon-md">bolt</span>
+                    <x-icon name="zap" class="icon-md" />
                     <span class="sidebar-label">Quick Review</span>
                 </a>
                 <a href="{{ route('approval.index') }}" class="{{ $navLink }} {{ $active('approval.*') }}">
-                    <span class="material-symbols-outlined icon-md text-status-success">check_circle</span>
+                    <x-icon name="circle-check" class="icon-md text-status-success" />
                     <span class="sidebar-label">Persetujuan</span>
                 </a>
                 <div class="{{ $groupLabel }}">Workspace &amp; Data</div>
                 <a href="{{ route('workspace.role') }}" class="{{ $navLink }} {{ $active('workspace.role') }}">
-                    <span class="material-symbols-outlined icon-md">folder</span>
+                    <x-icon name="folder" class="icon-md" />
                     <span class="sidebar-label">Workspace</span>
                 </a>
                 <a href="{{ route('storage.index') }}" class="{{ $navLink }} {{ $active('storage.*') }}">
-                    <span class="material-symbols-outlined icon-md">database</span>
+                    <x-icon name="database" class="icon-md" />
                     <span class="sidebar-label">Workspace Mahasiswa</span>
                 </a>
                 <a href="{{ route('workspace-institusi.index') }}" class="{{ $navLink }} {{ $active('workspace-institusi.*') }}">
-                    <span class="material-symbols-outlined icon-md">folder_shared</span>
+                    <x-icon name="folder-symlink" class="icon-md" />
                     <span class="sidebar-label">Workspace Institusi</span>
                 </a>
                 <div class="{{ $groupLabel }}">Profil &amp; Komunitas</div>
                 @if ($user->isDosen())
                     <a href="{{ route('profile.affiliation') }}" class="{{ $navLink }} {{ $active('profile.affiliation*') }}">
-                        <span class="material-symbols-outlined icon-md">account_balance</span>
+                        <x-icon name="landmark" class="icon-md" />
                         <span class="sidebar-label">Afiliasi Institusi</span>
                     </a>
                 @endif
                 <a href="{{ route('groups.index') }}" class="{{ $navLink }} {{ $active('groups.*') }}">
-                    <span class="material-symbols-outlined icon-md">groups</span>
+                    <x-icon name="users-round" class="icon-md" />
                     <span class="sidebar-label">Grup Dosen</span>
                 </a>
                 <a href="{{ route('dosen-sidang.index') }}" class="{{ $navLink }} {{ $active('dosen-sidang.*') }}">
-                    <span class="material-symbols-outlined icon-md">verified</span>
+                    <x-icon name="badge-check" class="icon-md" />
                     <span class="sidebar-label">Riwayat Sidang</span>
                 </a>
                 <a href="{{ route('finalization.review') }}" class="{{ $navLink }} {{ $active('finalization.*') }}">
-                    <span class="material-symbols-outlined icon-md">task_alt</span>
+                    <x-icon name="circle-check-big" class="icon-md" />
                     <span class="sidebar-label">Finalisasi</span>
                     @if ($pendingFinalizationCount > 0)
                         <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-[10px] font-bold text-status-pending">{{ $pendingFinalizationCount }}</span>
@@ -371,69 +364,69 @@
                 <div class="px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
                 @if ($user->isAdmin())
                     <a href="{{ route('affiliation-approval.index') }}" class="{{ $navLink }} {{ $active('affiliation-approval.*') }}">
-                        <span class="material-symbols-outlined icon-md">person_add</span>
+                        <x-icon name="user-plus" class="icon-md" />
                         <span class="sidebar-label">Persetujuan Afiliasi</span>
                     </a>
                 @endif
                 @if ($user->isSystemAdmin())
                     @can('system.admins')
                         <a href="{{ route('admin.system.admins') }}" class="{{ $navLink }} {{ $active('admin.system.admins') }}">
-                            <span class="material-symbols-outlined icon-md">admin_panel_settings</span>
+                            <x-icon name="shield-user" class="icon-md" />
                             <span class="sidebar-label">Kelola Admin</span>
                         </a>
                     @endcan
                     <a href="{{ route('admin.system.permissions') }}" class="{{ $navLink }} {{ $active('admin.system.permissions') }}">
-                        <span class="material-symbols-outlined icon-md">lock</span>
+                        <x-icon name="lock" class="icon-md" />
                         <span class="sidebar-label">Kelola Hak Akses</span>
                     </a>
                     <a href="{{ route('admin.system.settings') }}" class="{{ $navLink }} {{ $active('admin.system.settings*') }}">
-                        <span class="material-symbols-outlined icon-md">settings</span>
+                        <x-icon name="settings" class="icon-md" />
                         <span class="sidebar-label">Pengaturan</span>
                     </a>
                     <a href="{{ route('admin.system.directory') }}" class="{{ $navLink }} {{ $active('admin.system.directory*') }}">
-                        <span class="material-symbols-outlined icon-md">account_tree</span>
+                        <x-icon name="list-tree" class="icon-md" />
                         <span class="sidebar-label">Direktori</span>
                     </a>
                     <a href="{{ route('admin.system.directory-subscriptions') }}" class="{{ $navLink }} {{ $active('admin.system.directory-subscriptions*') }}">
-                        <span class="material-symbols-outlined icon-md">subscriptions</span>
+                        <x-icon name="square-play" class="icon-md" />
                         <span class="sidebar-label">Langganan Direktori</span>
                     </a>
                     <a href="{{ route('admin.system.backup') }}" class="{{ $navLink }} {{ $active('admin.system.backup*') }}">
-                        <span class="material-symbols-outlined icon-md">cloud_download</span>
+                        <x-icon name="cloud-download" class="icon-md" />
                         <span class="sidebar-label">Backup &amp; Restore</span>
                     </a>
                 @endif
                 @can('admin.users')
                     <a href="{{ route('admin.users') }}" class="{{ $navLink }} {{ $active('admin.users') }}">
-                        <span class="material-symbols-outlined icon-md">group</span>
+                        <x-icon name="users" class="icon-md" />
                         <span class="sidebar-label">Pengguna</span>
                     </a>
                 @endcan
                 @can('admin.tas')
                     <a href="{{ route('admin.tas') }}" class="{{ $navLink }} {{ $active('admin.tas') }}">
-                        <span class="material-symbols-outlined icon-md">archive</span>
+                        <x-icon name="archive" class="icon-md" />
                         <span class="sidebar-label">Data TA</span>
                     </a>
                 @endcan
                 @can('admin.bulk-review')
                     <a href="{{ route('admin.entries') }}" class="{{ $navLink }} {{ $active('admin.entries') }}">
-                        <span class="material-symbols-outlined icon-md">fact_check</span>
+                        <x-icon name="list-checks" class="icon-md" />
                         <span class="sidebar-label">Review Massal</span>
                     </a>
                 @endcan
                 @can('admin.sidangs')
                     <a href="{{ route('admin.sidangs') }}" class="{{ $navLink }} {{ $active('admin.sidangs') }}">
-                        <span class="material-symbols-outlined icon-md">gavel</span>
+                        <x-icon name="gavel" class="icon-md" />
                         <span class="sidebar-label">Sidang</span>
                     </a>
                 @endcan
                 @can('admin.institution')
                     <a href="{{ route('admin.institution') }}" class="{{ $navLink }} {{ $active('admin.institution') }}">
-                        <span class="material-symbols-outlined icon-md">apartment</span>
+                        <x-icon name="building-2" class="icon-md" />
                         <span class="sidebar-label">Institusi</span>
                     </a>
                     <a href="{{ route('admin.program-naming') }}" class="{{ $navLink }} {{ $active('admin.program-naming') }}">
-                        <span class="material-symbols-outlined icon-md">edit_note</span>
+                        <x-icon name="notebook-pen" class="icon-md" />
                         <span class="sidebar-label">Penamaan Program</span>
                     </a>
                 @endcan
@@ -446,7 +439,7 @@
         <header class="sticky top-0 z-30 h-16 bg-bg-base/80 backdrop-blur border-b border-border px-3 md:px-8 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-3">
             <div class="flex items-center gap-2 md:gap-3 min-w-0">
                 <button type="button" id="sidebar-open-btn" title="Buka menu" class="md:hidden p-2 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary shrink-0">
-                    <span class="material-symbols-outlined icon-md">menu</span>
+                    <x-icon name="menu" class="icon-md" />
                 </button>
                 @yield('header-title', '')
             </div>
@@ -478,7 +471,7 @@
 
                 <div class="relative">
                     <button type="button" id="notif-bell" class="relative p-2.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary" title="Notifikasi" aria-label="Notifikasi" aria-expanded="false">
-                        <span class="material-symbols-outlined icon-md text-status-info">notifications</span>
+                        <x-icon name="bell" class="icon-md text-status-info" />
                         <span id="notif-badge" class="hidden absolute -top-1 -right-1 h-4 w-4 rounded-full bg-status-danger text-[10px] text-white items-center justify-center"></span>
                     </button>
                     <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-bg-surface rounded-card shadow-lg border border-border overflow-hidden">
@@ -493,8 +486,8 @@
                 </div>
 
                 <button type="button" id="theme-toggle" class="p-2.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary" title="Mode gelap/terang" aria-label="Ganti mode gelap atau terang">
-                    <span id="icon-dark" class="material-symbols-outlined icon-md">dark_mode</span>
-                    <span id="icon-light" class="material-symbols-outlined icon-md hidden">light_mode</span>
+                    <x-icon name="moon" class="icon-md" id="icon-dark" />
+                    <x-icon name="sun" class="icon-md hidden" id="icon-light" />
                 </button>
 
                 @auth
@@ -512,13 +505,13 @@
                             <div class="text-xs text-text-secondary truncate">{{ $user->email }}</div>
                         </div>
                         <a href="{{ route('profile.index') }}" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary">
-                            <span class="material-symbols-outlined icon-sm">person</span>
+                            <x-icon name="user" class="icon-sm" />
                             Profil
                         </a>
                         <a href="https://reloop.notion.site/3b1155a221e880829514df5d0a8dcfd6" target="_blank" rel="noopener"
                             class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary"
                             title="Laporkan masalah atau kirim ide untuk pengembangan aplikasi">
-                            <span class="material-symbols-outlined icon-sm">feedback</span>
+                            <x-icon name="message-circle" class="icon-sm" />
                             Kirim Masukan
                         </a>
                         <p class="border-t border-border px-4 py-2.5 text-xs text-text-secondary" title="Versi rilis perangkat lunak">
@@ -527,7 +520,7 @@
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-status-danger">
-                                <span class="material-symbols-outlined icon-sm text-status-danger">logout</span>
+                                <x-icon name="log-out" class="icon-sm text-status-danger" />
                                 Keluar
                             </button>
                         </form>
@@ -540,23 +533,23 @@
         <main class="px-4 py-6 md:px-8 md:py-8">
             @if (session('success'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-success/10 text-status-success border border-status-success/20 flex items-start gap-2.5">
-                    <span class="material-symbols-outlined icon-md mt-0.5 text-status-success">check_circle</span><span>{{ session('success') }}</span>
+                    <x-icon name="circle-check" class="icon-md mt-0.5 text-status-success" /><span>{{ session('success') }}</span>
                 </div>
             @endif
             @if (session('error'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-danger/10 text-status-danger border border-status-danger/20 flex items-start gap-2.5">
-                    <span class="material-symbols-outlined icon-md mt-0.5 text-status-danger">warning</span><span>{{ session('error') }}</span>
+                    <x-icon name="triangle-alert" class="icon-md mt-0.5 text-status-danger" /><span>{{ session('error') }}</span>
                 </div>
             @endif
             @if (session('warning'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-pending/10 text-status-pending border border-status-pending/20 flex items-start gap-2.5">
-                    <span class="material-symbols-outlined icon-md mt-0.5 text-status-info">info</span><span>{{ session('warning') }}</span>
+                    <x-icon name="info" class="icon-md mt-0.5 text-status-info" /><span>{{ session('warning') }}</span>
                 </div>
             @endif
             @if (session('import_errors'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-pending/10 text-status-pending border border-status-pending/20">
                     <div class="flex items-start gap-2.5 font-medium">
-                        <span class="material-symbols-outlined icon-md mt-0.5 text-status-info">info</span>
+                        <x-icon name="info" class="icon-md mt-0.5 text-status-info" />
                         <span>Sebagian baris dilewati saat import:</span>
                     </div>
                     <ul class="mt-2 ml-8 list-disc space-y-1 text-sm">
@@ -572,7 +565,7 @@
                 <div class="mb-4 px-4 py-3 rounded-xl border border-status-pending/40 bg-status-pending/10 text-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <p class="text-status-pending font-medium">
-                            <span class="material-symbols-outlined icon-sm align-text-bottom">hourglass_top</span>
+                            <x-icon name="hourglass" class="icon-sm align-text-bottom" />
                             Anda punya {{ $pendingApprovals->count() }} mahasiswa yang menunggu persetujuan. Mohon diproses sebelum melewati {{ config('app.dosen_pending_approval_deadline_days', 4) }} hari agar akses tidak terkunci.
                         </p>
                         <a href="{{ route('approval.index') }}"
@@ -833,13 +826,13 @@
                         if (d.entries.length) {
                             html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">Entri</p>';
                             d.entries.forEach(function (e) {
-                                html += '<a href="' + esc(e.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><span class="material-symbols-outlined icon-sm align-text-bottom">description</span> ' + esc(e.title) + ' <span class="text-xs text-text-secondary">' + esc(e.student || '') + '</span></a>';
+                                html += '<a href="' + esc(e.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><x-icon name="file-text" class="icon-sm align-text-bottom" /> ' + esc(e.title) + ' <span class="text-xs text-text-secondary">' + esc(e.student || '') + '</span></a>';
                             });
                         }
                         if (d.files.length) {
                             html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">File Workspace</p>';
                             d.files.forEach(function (f) {
-                                html += '<a href="' + esc(f.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><span class="material-symbols-outlined icon-sm align-text-bottom">folder</span> ' + esc(f.name) + '</a>';
+                                html += '<a href="' + esc(f.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><x-icon name="folder" class="icon-sm align-text-bottom" /> ' + esc(f.name) + '</a>';
                             });
                         }
                         if (!html) html = '<div class="px-4 py-3 text-text-secondary">Tidak ada hasil.</div>';

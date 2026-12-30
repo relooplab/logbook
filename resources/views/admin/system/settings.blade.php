@@ -158,7 +158,7 @@
                     class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
             </div>
             <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">
-                <span class="material-symbols-outlined icon-sm align-text-bottom">send</span> Kirim Email Uji
+                <x-icon name="send" class="icon-sm align-text-bottom" /> Kirim Email Uji
             </button>
         </form>
     </div>

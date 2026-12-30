@@ -59,16 +59,16 @@
     // Hal yang sedang menunggu dosen: ditampilkan di kartu "Menunggu dosen", bukan tugas mahasiswa (tidak dihitung).
     $waitingRows = $completion ? $completion->waiting : [];
     if ($profileIncomplete && $nextStep !== $Step::PROFILE) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'badge', 'title' => 'Lengkapi Profil Anda', 'desc' => 'Isi NIM, WhatsApp dan afiliasi akademik.', 'cta' => ['Isi Profil', route('profile.index')]];
+        $tasks[] = ['tone' => 'pending', 'icon' => 'id-card', 'title' => 'Lengkapi Profil Anda', 'desc' => 'Isi NIM, WhatsApp dan afiliasi akademik.', 'cta' => ['Isi Profil', route('profile.index')]];
     }
     if ($missingDetail && $nextStep !== $Step::MISSING_DETAIL) {
-        $tasks[] = ['tone' => 'danger', 'icon' => 'edit_note', 'title' => 'Lengkapi '.($ta->isKp() ? 'Tempat Kerja Praktek' : 'Judul Tugas Akhir').' Anda', 'desc' => 'Data wajib diisi agar program dapat diproses.', 'cta' => ['Isi di Profil', route('profile.index')]];
+        $tasks[] = ['tone' => 'danger', 'icon' => 'notebook-pen', 'title' => 'Lengkapi '.($ta->isKp() ? 'Tempat Kerja Praktek' : 'Judul Tugas Akhir').' Anda', 'desc' => 'Data wajib diisi agar program dapat diproses.', 'cta' => ['Isi di Profil', route('profile.index')]];
     }
     if ($hasProgram && $draftCount > 0) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'draft', 'title' => $draftCount.' draf belum dikirim', 'desc' => 'Lanjutkan dan kirim agar dosen bisa mereview.', 'cta' => ['Buka Draf', route('logbook.index', ['status' => 'draft', 'program' => $ta->jenis])]];
+        $tasks[] = ['tone' => 'pending', 'icon' => 'file-pen', 'title' => $draftCount.' draf belum dikirim', 'desc' => 'Lanjutkan dan kirim agar dosen bisa mereview.', 'cta' => ['Buka Draf', route('logbook.index', ['status' => 'draft', 'program' => $ta->jenis])]];
     }
     if ($hasProgram && $unresolvedActionItems > 0) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'checklist', 'title' => $unresolvedActionItems.' action item belum selesai', 'desc' => 'Tugas dari feedback dosen yang belum ditandai selesai.', 'cta' => ['Lihat Feedback', route('logbook.feedback', ['program' => $ta->jenis])]];
+        $tasks[] = ['tone' => 'pending', 'icon' => 'list-todo', 'title' => $unresolvedActionItems.' action item belum selesai', 'desc' => 'Tugas dari feedback dosen yang belum ditandai selesai.', 'cta' => ['Lihat Feedback', route('logbook.feedback', ['program' => $ta->jenis])]];
     }
     $milestoneInList = $milestone && $nextStep !== $Step::SEMINAR;
     $submittedEntries = $entries->where('status', \App\Models\LogbookEntry::STATUS_SUBMITTED)->sortBy([['created_at', 'desc'], ['id', 'desc']])->values();
@@ -113,7 +113,7 @@
             <ol class="mt-3 divide-y divide-border">
                 @foreach ($steps as $i => [$label, $state, $topic])
                     <li class="flex items-start gap-3 py-3">
-                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $state === 'done' ? 'border-status-success bg-status-success/15 text-status-success' : ($state === 'todo' ? 'border-border text-text-secondary' : 'border-brand bg-brand/10 text-brand') }}" aria-hidden="true">@if ($state === 'done')<span class="material-symbols-outlined icon-sm">check</span>@else{{ $i + 1 }}@endif</span>
+                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $state === 'done' ? 'border-status-success bg-status-success/15 text-status-success' : ($state === 'todo' ? 'border-border text-text-secondary' : 'border-brand bg-brand/10 text-brand') }}" aria-hidden="true">@if ($state === 'done')<x-icon name="check" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm {{ $state === 'todo' ? 'text-text-secondary' : 'font-semibold text-text-primary' }}">{{ $label }}</p>
                             <p class="text-xs text-text-secondary">{{ match ($state) { 'done' => 'Selesai', 'now' => 'Sekarang', 'wait' => 'Menunggu dosen', default => 'Berikutnya' } }} · <a href="{{ route('petunjuk.show', $topic) }}" class="inline-flex min-h-[44px] items-center font-semibold text-brand hover:underline lg:min-h-0 {{ $focusRing }}">Petunjuk {{ strtoupper($topic) }}</a></p>

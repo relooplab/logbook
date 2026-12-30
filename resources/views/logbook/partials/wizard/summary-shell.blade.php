@@ -1,5 +1,5 @@
 {{-- Cangkang panel ringkasan konteks (aside) bersama. --}}
-{{-- Props: $panelTitle, $panelDesc, $panelIcon ('description'|'summarize'), --}}
+{{-- Props: $panelTitle, $panelDesc, $panelIcon (nama ikon Lucide, mis. 'file-text'), --}}
 {{-- $ariaLabel, $steps (untuk progress segments), $draftSave (bool: tampilkan --}}
 {{-- tombol Simpan Draf ke server + baris status), $draftSavedAt (?string: --}}
 {{-- stempel simpanan server terakhir, mis. diffForHumans), $combinedStatus --}}
@@ -11,7 +11,7 @@
     <section class="card form-workspace-card p-5">
         <div class="form-card-head">
             <span class="icon-chip h-10 w-10" aria-hidden="true">
-                <span class="material-symbols-outlined icon-md text-brand">{{ $panelIcon }}</span>
+                <x-icon :name="$panelIcon" class="icon-md text-brand" />
             </span>
             <div class="min-w-0">
                 <h2 class="font-heading font-semibold text-text-primary">{{ $panelTitle }}</h2>
@@ -46,7 +46,7 @@
             <div class="mt-4 border-t border-border pt-4">
                 <button type="submit" data-draft-save
                     class="btn-secondary inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2 text-sm font-medium">
-                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">save</span> Simpan Draf
+                    <x-icon name="save" class="icon-sm" /> Simpan Draf
                 </button>
                 @if (!empty($draftSavedAt))
                     <p class="mt-1 text-[11px] text-text-secondary" data-draf-saved-at>Terakhir disimpan {{ $draftSavedAt }}</p>

@@ -55,9 +55,9 @@
         </div>
         <div class="flex flex-wrap gap-2"> <a
                 href="{{ route("chat.start", ["user" => $mahasiswaTa->user_id, "ta" => $mahasiswaTa->id]) }}"
-                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><span class="material-symbols-outlined icon-sm align-text-bottom">chat</span> Chat</a> <a
+                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><x-icon name="message-square" class="icon-sm align-text-bottom" /> Chat</a> <a
                 href="{{ route("workspace.index", $mahasiswaTa) }}"
-                class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-bg-hover text-sm"><span class="material-symbols-outlined icon-sm align-text-bottom text-accent-teal">folder</span>
+                class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-bg-hover text-sm"><x-icon name="folder" class="icon-sm align-text-bottom text-accent-teal" />
                 Workspace</a>
             @if ($mahasiswaTa->pembimbing1 || $mahasiswaTa->pembimbing2)
                 <a href="{{ route("logbook.export.pdf", $mahasiswaTa) }}"
@@ -74,12 +74,12 @@
     </div> {{-- Kontak mahasiswa (hanya untuk dosen) --}} @php $mhs = $mahasiswaTa->mahasiswa; @endphp
     @if ($isDosen && $mhs && ($mhs->whatsapp || $mhs->telegram || $mhs->linkedin))
         <div class="bg-bg-surface rounded-xl border border-border p-5">
-            <h2 class="font-semibold mb-3"><span class="material-symbols-outlined icon-sm align-text-bottom">contact_phone</span> Kontak Mahasiswa</h2>
+            <h2 class="font-semibold mb-3"><x-icon name="phone" class="icon-sm align-text-bottom" /> Kontak Mahasiswa</h2>
             <div class="grid sm:grid-cols-3 gap-3 text-sm">
                 @if ($mhs->whatsapp)
                     <a href="{{ $mhs->whatsappUrl() }}" target="_blank" rel="noopener"
                         class="px-3 py-2.5 rounded-xl bg-bg-panel hover:bg-bg-hover flex items-start gap-2 min-w-0">
-                        <span class="material-symbols-outlined icon-sm flex-shrink-0 mt-0.5 text-accent-teal">chat</span>
+                        <x-icon name="message-square" class="icon-sm flex-shrink-0 mt-0.5 text-accent-teal" />
                         <span class="min-w-0">
                             <span class="block text-xs text-text-secondary">WhatsApp</span>
                             <span class="block font-medium text-text-primary break-words">{{ $mhs->whatsapp }}</span>
@@ -88,7 +88,7 @@
                 @endif
                 @if ($mhs->telegram)
                     <div class="px-3 py-2.5 rounded-xl bg-bg-panel flex items-start gap-2 min-w-0">
-                        <span class="material-symbols-outlined icon-sm flex-shrink-0 mt-0.5 text-accent-teal">send</span>
+                        <x-icon name="send" class="icon-sm flex-shrink-0 mt-0.5 text-accent-teal" />
                         <span class="min-w-0">
                             <span class="block text-xs text-text-secondary">Telegram</span>
                             <span class="block font-medium text-text-primary break-words">{{ $mhs->telegram }}</span>
@@ -98,7 +98,7 @@
                 @if ($mhs->linkedin)
                     <a href="{{ $mhs->linkedin }}" target="_blank" rel="noopener"
                         class="px-3 py-2.5 rounded-xl bg-bg-panel hover:bg-bg-hover flex items-start gap-2 min-w-0">
-                        <span class="material-symbols-outlined icon-sm flex-shrink-0 mt-0.5 text-accent-teal">link</span>
+                        <x-icon name="link" class="icon-sm flex-shrink-0 mt-0.5 text-accent-teal" />
                         <span class="min-w-0">
                             <span class="block text-xs text-text-secondary">LinkedIn</span>
                             <span class="block font-medium text-text-primary break-words">{{ \Illuminate\Support\Str::limit($mhs->linkedin, 40) }}</span>

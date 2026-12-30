@@ -7,7 +7,7 @@
         <button type="button" class="bento-collapse-toggle inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-end gap-1 rounded-control px-1 text-right text-xs text-text-secondary hover:bg-bg-hover lg:hidden {{ $focusRing }}" aria-expanded="true" aria-controls="activity-body" data-bento-toggle>
             <span class="sr-only">Aktivitas Terbaru: </span>
             <span class="min-w-0 truncate">{{ $activitySummary }}</span>
-            <span class="material-symbols-outlined icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" aria-hidden="true">expand_more</span>
+            <x-icon name="chevron-down" class="icon-sm bento-collapse-chevron shrink-0 motion-reduce:transition-none" />
         </button>
     </div>
     <div id="activity-body" class="bento-collapse-body mt-1 min-w-0">
@@ -20,7 +20,7 @@
             <div class="divide-y divide-border">
                 @foreach ($recent as $item)
                     <div class="flex min-w-0 items-center gap-3 py-2.5">
-                        <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-bg-panel text-text-secondary" aria-hidden="true"><span class="material-symbols-outlined icon-sm">{{ match ($item['type']) { 'comment' => 'forum', 'workspace' => 'folder', default => ($item['status'] === 'approved' ? 'check_circle' : 'description') } }}</span></span>
+                        <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-bg-panel text-text-secondary" aria-hidden="true"><x-icon :name="match ($item['type']) { 'comment' => 'messages-square', 'workspace' => 'folder', default => ($item['status'] === 'approved' ? 'circle-check' : 'file-text') }" class="icon-sm" /></span>
                         <div class="min-w-0 flex-1">
                             @if (!empty($item['url']))
                                 <a href="{{ $item['url'] }}" class="flex min-h-[44px] items-center break-words text-sm font-medium text-text-primary hover:text-brand hover:underline lg:min-h-0 {{ $focusRing }}">{{ $item['label'] }}</a>
