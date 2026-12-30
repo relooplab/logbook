@@ -92,13 +92,13 @@ class PetunjukPublicTest extends TestCase
         $this->assertMatchesRegularExpression('#Sudah punya akun\?.*?Masuk</a>.*?\|.*?href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*>Panduan</a>#s', $html);
     }
 
-    public function test_landing_header_has_guide_after_faq(): void
+    public function test_landing_header_has_guide_after_roles(): void
     {
         $html = $this->get(route('landing'))->assertOk()->getContent();
         $url = preg_quote(route('petunjuk.public'), '#');
 
-        // Navigasi desktop & seluler: Panduan tepat setelah FAQ.
-        $this->assertSame(2, preg_match_all('#href="\#faq"[^>]*>FAQ</a>\s*<a href="'.$url.'"[^>]*>Panduan</a>#', $html));
+        // Navigasi desktop & seluler: Panduan tepat setelah Peran (tautan FAQ pindah ke footer).
+        $this->assertSame(2, preg_match_all('#href="\#peran"[^>]*>Peran</a>\s*<a href="'.$url.'"[^>]*>Panduan</a>#', $html));
     }
 
     public function test_sitemap_lists_public_guide(): void

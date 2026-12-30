@@ -20,7 +20,7 @@ Per 30 Desember 2026, token warna, tipografi, dan sebagian komponen aplikasi mas
 | Area | Status |
 | --- | --- |
 | Design System v2 di Figma | Selesai, tersedia untuk dark dan light |
-| Landing page Pixel Dither | Mockup disetujui, belum diimplementasikan ke source code |
+| Landing page Pixel Dither | Sudah diimplementasikan di source code lokal (belum di-commit/push) |
 | Dashboard Academic Minimal | Mockup disetujui, belum diimplementasikan ke source code |
 | Token di `resources/css/global.css` | Masih token lama |
 | Ikon Lucide | Sudah diseragamkan di Blade dan React pada branch kerja saat ini |

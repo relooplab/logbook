@@ -6,25 +6,28 @@
 const root = document.documentElement;
 
 /* ---------- Tema ---------- */
-const themeButton = document.querySelector('[data-theme-toggle]');
+const themeButtons = Array.from(document.querySelectorAll('[data-theme-toggle]'));
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 function syncTheme() {
     const dark = root.classList.contains('dark');
-    document.querySelector('[data-icon-dark]')?.classList.toggle('hidden', !dark);
-    document.querySelector('[data-icon-light]')?.classList.toggle('hidden', dark);
-    if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1626' : '#f2f5fa');
+    document.querySelectorAll('[data-icon-dark]').forEach((icon) => icon.classList.toggle('hidden', !dark));
+    document.querySelectorAll('[data-icon-light]').forEach((icon) => icon.classList.toggle('hidden', dark));
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#080809' : '#fafafa');
 }
 syncTheme();
-themeButton?.addEventListener('click', () => {
-    root.classList.toggle('dark');
-    try { localStorage.setItem('lbta-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) { /* mode privat */ }
-    syncTheme();
+themeButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+        root.classList.toggle('dark');
+        try { localStorage.setItem('lbta-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) { /* mode privat */ }
+        syncTheme();
+    });
 });
 
 /* ---------- Menu ponsel ---------- */
 const menuButton = document.querySelector('#landing-menu-toggle');
 const menu = document.querySelector('#landing-mobile-nav');
 function setMenu(open) {
+    if (!menu || !menuButton) return;
     menu.hidden = !open;
     menu.classList.toggle('hidden', !open);
     menuButton.setAttribute('aria-expanded', String(open));
@@ -34,6 +37,9 @@ function setMenu(open) {
 if (menuButton && menu) {
     menuButton.addEventListener('click', () => setMenu(menuButton.getAttribute('aria-expanded') !== 'true'));
     Array.from(menu.querySelectorAll('a')).forEach((link) => link.addEventListener('click', () => setMenu(false)));
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= 1024 && menuButton.getAttribute('aria-expanded') === 'true') setMenu(false);
+    });
 }
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') {
