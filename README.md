@@ -177,6 +177,7 @@ php artisan test
 | --- | --- |
 | [📖 Panduan Pengguna](docs/USER-GUIDE.md) | Alur kerja lengkap per peran (Bahasa Indonesia) |
 | [📖 User Guide](docs/USER-GUIDE-EN.md) | English version of the user guide |
+| [🎨 Design System](docs/DESIGN-SYSTEM.md) | Panduan warna, tipografi, komponen, aksesibilitas, dan migrasi UI Academic Minimal |
 | [🔌 API](docs/API.md) | Referensi endpoint chat & pengumuman |
 | [🧩 Mode personal/institusi](docs/MODE-SPEC.md) | Spesifikasi mode aplikasi |
 | [📝 Glosarium](docs/GLOSSARY.md) | Istilah domain TA/KP |
