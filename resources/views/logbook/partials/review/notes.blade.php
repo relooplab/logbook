@@ -48,7 +48,7 @@
     $notesDesc = $notesReviewer
         ? 'Transkrip masukan Anda dan perbaikan yang dilakukan mahasiswa.'
         : ($compactNotes
-            ? 'Catatan perbaikan yang tersimpan dan tetap bisa dibaca.'
+            ? 'Perbaikan yang tersimpan dari pengajuan sebelumnya.'
             : 'Komentar dosen dan perbaikan yang sudah Anda lakukan.');
     // Balasan dosen per baris: hanya reviewer saat entri menunggu review
     // yang bisa menulis (AJAX); selain itu read-only.
@@ -91,7 +91,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="revision-list-title" class="font-heading font-semibold text-lg text-text-primary">{{ $notesTitle }}</h2>
                 @if ($studentDetailUi)
-                    <span class="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand" data-review-domain-summary>{{ $notesSummaryText }}</span>
+                    <span class="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand brand-soft-text" data-review-domain-summary>{{ $notesSummaryText }}</span>
                 @endif
             </div>
             <p class="text-sm text-text-secondary mt-1">{{ $notesDesc }}</p>
@@ -125,7 +125,7 @@
                     $rowInstruction = $notesReviewer ? null : ($notesInstructions[$rowIndex] ?? null);
                     $isOwnAnswer = $studentDetailUi && $notesPresenter->isStudentAnswerRow($r);
                 @endphp
-                <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24" data-jawaban-row="{{ $rowIndex }}" @if($isOwnAnswer) data-student-answer @endif aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
+                <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24 {{ $isOwnAnswer ? 'bg-bg-panel' : '' }}" data-jawaban-row="{{ $rowIndex }}" @if($isOwnAnswer) data-student-answer @endif aria-label="{{ $isOwnAnswer ? 'Perbaikan' : 'Jawaban' }} baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
                     <div class="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                         <span class="font-mono">#{{ $loop->iteration }}</span>
                         <span aria-hidden="true">·</span>
@@ -141,31 +141,36 @@
                         @if ($rowSrc)
                             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-bg-hover text-text-secondary border border-dashed border-border" data-jawaban-source>Anotasi: {{ $sourceStatusLabels[$rowSrc->resolution_status] ?? $rowSrc->resolution_status }}</span>
                         @endif
+                        @if ($isOwnAnswer)
+                            <span class="ml-auto inline-flex shrink-0 items-center rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand brand-soft-text">{{ $notesPerbaikanLabel }}</span>
+                        @endif
                     </div>
                     <div class="{{ $isOwnAnswer ? 'mt-2 space-y-1' : 'mt-3 space-y-2' }} text-sm">
                         @unless($isOwnAnswer)
                         <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2">
-                            <p class="text-[11px] font-semibold text-text-secondary">{{ $notesKomentarLabel }}</p>
+                            <p class="text-xs font-semibold text-text-secondary">{{ $notesKomentarLabel }}</p>
                             <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $notesComments[$rowIndex] ?? '—' }}</p>
                         </div>
                         @endunless
                         <div class="{{ $isOwnAnswer ? '' : 'ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-brand/10 px-3 py-2' }}">
-                            <p class="text-[11px] font-semibold text-brand">{{ $notesPerbaikanLabel }}</p>
-                            <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $r['perbaikan'] ?? '—' }}</p>
+                            @unless ($isOwnAnswer)
+                            <p class="text-xs font-semibold text-brand">{{ $notesPerbaikanLabel }}</p>
+                            @endunless
+                            <p class="{{ $isOwnAnswer ? 'whitespace-pre-wrap break-words font-semibold text-text-primary' : 'mt-0.5 whitespace-pre-wrap break-words text-text-primary' }}">{{ $r['perbaikan'] ?? '—' }}</p>
                         </div>
                         <div data-jawaban-bubble-wrap data-reply-label="{{ $replyLabel }}" class="space-y-2">
                             @if (trim((string) ($r['dosen_reply'] ?? '')) !== '')
                                 <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2" data-jawaban-bubble>
-                                    <p class="text-[11px] font-semibold text-text-secondary">{{ $replyLabel }} <span class="font-normal" data-jawaban-bubble-time>{{ $replyTime($r) }}</span></p>
+                                    <p class="text-xs font-semibold text-text-secondary">{{ $replyLabel }} <span class="font-normal" data-jawaban-bubble-time>{{ $replyTime($r) }}</span></p>
                                     <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary" data-jawaban-bubble-text>{{ $r['dosen_reply'] }}</p>
                                     @if ($ackLabel($r))
-                                        <p class="mt-1 text-[11px] text-status-success" data-jawaban-ack-state>{{ $ackLabel($r) }}</p>
+                                        <p class="mt-1 text-xs text-status-success" data-jawaban-ack-state>{{ $ackLabel($r) }}</p>
                                     @endif
                                 </div>
                             @endif
                             @if (! $notesReviewer && is_array($rowInstruction))
                                 <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2" data-jawaban-bubble data-jawaban-instruction>
-                                    <p class="text-[11px] font-semibold text-text-secondary">Balasan Dosen <span class="font-normal" data-jawaban-bubble-time>{{ $instructionTime($rowInstruction['published_at'] ?? null) }}</span></p>
+                                    <p class="text-xs font-semibold text-text-secondary">Balasan Dosen <span class="font-normal" data-jawaban-bubble-time>{{ $instructionTime($rowInstruction['published_at'] ?? null) }}</span></p>
                                     <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary" data-jawaban-bubble-text>{{ $rowInstruction['text'] }}</p>
                                 </div>
                             @endif
@@ -183,7 +188,7 @@
                                             <input type="checkbox" data-jawaban-resolve class="w-4 h-4 accent-brand"> Tandai sebagai ditinjau
                                         </label>
                                     @endif
-                                    <span class="hidden text-[11px] text-text-secondary" data-jawaban-status role="status" aria-live="polite"></span>
+                                    <span class="hidden text-xs text-text-secondary" data-jawaban-status role="status" aria-live="polite"></span>
                                 </div>
                             </div>
                         @elseif (empty($r['dosen_reply']) && empty($rowInstruction))
@@ -192,7 +197,7 @@
                             <div class="flex items-center gap-2 pt-1">
                                 <button type="button" data-jawaban-ack
                                     class="inline-flex min-h-9 items-center px-3 py-1.5 rounded-lg bg-status-success/10 text-status-success text-xs font-semibold hover:bg-status-success/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Sudah ditindaklanjuti</button>
-                                <span class="hidden text-[11px] text-text-secondary" data-jawaban-ack-status role="status" aria-live="polite"></span>
+                                <span class="hidden text-xs text-text-secondary" data-jawaban-ack-status role="status" aria-live="polite"></span>
                             </div>
                         @endif
                     </div>
@@ -235,7 +240,7 @@
                             if (!bubble) {
                                 var replyLabel = bubbleWrap.dataset.replyLabel || 'Balasan Dosen';
                                 bubbleWrap.innerHTML = '<div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2" data-jawaban-bubble>'
-                                    + '<p class="text-[11px] font-semibold text-text-secondary">' + replyLabel + ' <span class="font-normal" data-jawaban-bubble-time></span></p>'
+                                    + '<p class="text-xs font-semibold text-text-secondary">' + replyLabel + ' <span class="font-normal" data-jawaban-bubble-time></span></p>'
                                     + '<p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary" data-jawaban-bubble-text></p></div>';
                                 bubble = bubbleWrap.querySelector('[data-jawaban-bubble]');
                             }
@@ -298,7 +303,7 @@
                                     body: JSON.stringify({index: parseInt(row.dataset.jawabanRow)})});
                                 if (!res.ok) throw new Error();
                                 var wrap = document.createElement('p');
-                                wrap.className = 'mt-1 text-[11px] text-status-success';
+                                wrap.className = 'mt-1 text-xs text-status-success';
                                 wrap.textContent = 'Sudah ditindaklanjuti · baru saja';
                                 btn.replaceWith(wrap);
                                 if (status) { status.textContent = ''; status.classList.add('hidden'); }

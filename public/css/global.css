@@ -16,9 +16,10 @@
   --bg-panel: 248 248 247;     /* #f8f8f7 */
   --bg-hover: 238 238 236;     /* #eeeeec */
   --border: 226 226 224;       /* #e2e2e0 */
+  --border-control: 102 115 138; /* #66738a — batas kontrol ≥3:1 di terang & gelap */
 
   --text-primary: 30 32 36;    /* #1e2024 */
-  --text-secondary: 107 114 128; /* #6b7280 */
+  --text-secondary: 95 104 117; /* #5f6875 */
 
   /* Aksen (guideline) */
   --accent-blue: 74 111 192;      /* #4a6fc0 */
@@ -259,3 +260,41 @@ html:not(.dark) .bento-mhs .btn-primary { color: #fff; }
   .bento-mhs .bento-collapse-body { display: block !important; }
   .bento-mhs .bento-collapse-toggle { display: none !important; }
 }
+
+/* ============================================================
+   Aksesibilitas warna — light mode
+   Nilai di atas dipertahankan untuk fill/tint; teks memakai
+   varian lebih gelap agar lolos WCAG AA 4.5:1 di permukaan terang.
+   ============================================================ */
+.border-border-control { border-color: rgb(var(--border-control)); }
+
+.btn-primary { color: #0b1420; }
+html:not(.dark) .btn-primary { color: #fff; }
+html:not(.dark) .ctx-dosen .btn-primary,
+html:not(.dark) .ctx-kelompok .btn-primary { color: #0b1420; }
+
+html:not(.dark) .text-brand { color: #3b5aa0; }
+html:not(.dark) .ctx-dosen .text-brand { color: #a05a1f; }
+html:not(.dark) .ctx-kelompok .text-brand { color: #2e6b5e; }
+html:not(.dark) .ctx-admin .text-brand { color: #5b3f8c; }
+html:not(.dark) .text-status-pending { color: #7d5f16; }
+html:not(.dark) .text-status-danger { color: #93382f; }
+html:not(.dark) .text-status-success { color: #2f6b35; }
+html:not(.dark) .text-status-info { color: #3b5aa0; }
+
+html:not(.dark) .badge-pending { color: #7d5f16; }
+html:not(.dark) .badge-danger { color: #93382f; }
+html:not(.dark) .badge-success { color: #2f6b35; }
+html:not(.dark) .badge-info { color: #3b5aa0; }
+
+/* Teks aksen di atas tint brand: varian gelap lebih terang (≥5.5:1). */
+.brand-soft-text { color: #8aa6e3; }
+html:not(.dark) .brand-soft-text { color: #3b5aa0; }
+
+html:not(.dark) .avatar { color: #3b5aa0; }
+html:not(.dark) .ctx-dosen .avatar { color: #a05a1f; }
+html:not(.dark) .ctx-kelompok .avatar { color: #2e6b5e; }
+html:not(.dark) .ctx-admin .avatar { color: #5b3f8c; }
+
+#notif-badge, .count-badge { background-color: rgb(var(--status-danger)); color: #0b1420; }
+html:not(.dark) #notif-badge, html:not(.dark) .count-badge { background-color: #9f342e; color: #fff; }

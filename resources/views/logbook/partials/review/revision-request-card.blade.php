@@ -15,9 +15,9 @@
     <section @if ($bannerAttr) data-student-revision-banner @endif
         class="overflow-hidden rounded-2xl border border-border bg-bg-surface"
         aria-label="Permintaan perbaikan">
-        <header class="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <header class="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-5">
             <div class="min-w-0 space-y-1">
-                <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-secondary">Dari dosen</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary">Dari dosen</p>
                 <h2 class="font-heading text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">Permintaan perbaikan</h2>
                 <p class="text-sm text-text-secondary">{{ $requestCount }} permintaan dari dosen · ditanggapi dalam satu PDF revisi.</p>
             </div>
@@ -58,7 +58,7 @@
                         </div>
                         @if (empty($preq['is_general']) && $pdfViewerUrl)
                             <a href="{{ $pdfViewerUrl }}" target="_blank" rel="noopener noreferrer"
-                                class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                                class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-control px-3 text-xs font-semibold text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto">
                                 Lihat di PDF
                                 <span class="material-symbols-outlined icon-xs" aria-hidden="true">arrow_outward</span>
                             </a>
@@ -70,21 +70,17 @@
 
         @if (($isWizard && $pdfViewerUrl) || ($showCta && $repairUrl))
             <footer class="flex flex-col gap-3 border-t border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                @if ($isWizard)
-                    <p class="text-xs text-text-secondary">PDF sesi ini tetap tersimpan dan bisa dibaca kapan saja.</p>
-                @else
-                    <span></span>
-                @endif
-                <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+                <p class="text-xs text-text-secondary">PDF sesi ini tetap tersimpan dan bisa dibaca kapan saja.</p>
+                <div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
                     @if ($isWizard && $pdfViewerUrl)
                         <a href="{{ $pdfViewerUrl }}" target="_blank" rel="noopener noreferrer"
-                            class="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-semibold text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            class="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-semibold text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                             Buka PDF sesi ini ↗
                         </a>
                     @endif
                     @if ($showCta && $repairUrl)
                         <a href="{{ $repairUrl }}"
-                            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-[#0b1420] hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                            class="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto">
                             Kirim Perbaikan
                             <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
                         </a>

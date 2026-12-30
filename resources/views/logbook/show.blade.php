@@ -43,15 +43,16 @@
         $backUrl = route('logbook.index', array_filter(['program' => $logbook->mahasiswaTa?->jenis]));
         $backLabel = '← Kembali ke Logbook';
     }
+    $backLabelPlain = preg_replace('/^←\s*/u', '', $backLabel);
 @endphp
 
 <div class="detail-workspace space-y-6">
     @if ($studentRevisionDetail)
         <header class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                <a href="{{ $backUrl }}" class="inline-flex min-h-11 items-center rounded-lg text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $backLabel }}</a>
+                <a href="{{ $backUrl }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span>{{ $backLabelPlain }}</a>
                 @if ($canDiscuss)
-                    <a href="{{ route('chat.start', ['user' => $chatRecipient->id, 'ta' => $logbook->mahasiswa_ta_id, 'entry' => $logbook->id]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">chat</span> Diskusikan entri ini</a>
+                    <a href="{{ route('chat.start', ['user' => $chatRecipient->id, 'ta' => $logbook->mahasiswa_ta_id, 'entry' => $logbook->id]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-control bg-bg-surface px-3 text-sm font-medium text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><span class="material-symbols-outlined icon-sm" aria-hidden="true">chat</span> Diskusikan entri ini</a>
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -71,7 +72,7 @@
                         <p class="mt-1 text-sm text-text-secondary">Periksa Pesan Dosen dan dokumen yang tersedia, lalu buka formulir perbaikan.</p>
                     </div>
                 </div>
-                <a href="{{ $repairUrl }}" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-center text-sm font-semibold text-[#0b1420] hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                <a href="{{ $repairUrl }}" class="btn-primary inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-center text-sm font-semibold hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto">
                     Kirim Perbaikan <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_forward</span>
                 </a>
             </section>
@@ -151,7 +152,7 @@
                 <a href="{{ route('logbook.edit', $logbook) }}" class="block text-center px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Edit</a>
                 <form method="POST" action="{{ route('logbook.submit', $logbook) }}">
                     @csrf
-                    <button type="submit" class="w-full px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Kirim</button>
+                    <button type="submit" class="btn-primary w-full px-4 py-2 rounded-xl text-sm font-medium hover:opacity-90">Kirim</button>
                 </form>
                 <form method="POST" action="{{ route('logbook.destroy', $logbook) }}"
                     onsubmit="return confirm('Hapus entri ini? Tindakan tidak dapat dibatalkan.');">
@@ -163,7 +164,7 @@
         @endif
 
         @if ($canSendRepair && ! $studentRevisionDetail)
-            <a href="{{ $repairUrl }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
+            <a href="{{ $repairUrl }}" class="btn-primary block text-center px-4 py-2 rounded-xl text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
         @endif
 
         @if ($logbook->status === \App\Models\LogbookEntry::STATUS_ARCHIVED)

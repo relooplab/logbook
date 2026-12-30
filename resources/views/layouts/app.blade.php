@@ -5,9 +5,9 @@
     $active = fn ($name) => request()->routeIs($name)
         ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand'
         : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
-    $navLink = 'relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors';
-    // Label grup sidebar (dipakai dengan pola text-[10px] uppercase tracking-widest).
-    $groupLabel = 'px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-text-secondary sidebar-label';
+    $navLink = 'relative flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+    // Label grup sidebar (12px agar memenuhi batas minimum teks antarmuka).
+    $groupLabel = 'px-3 pt-4 pb-1 text-xs uppercase tracking-widest text-text-secondary sidebar-label';
     // Badge "belum dibaca" untuk dosen pada menu Agenda Seminar/Sidang.
     $unreadSeminarCount = 0;
     if ($user?->isDosen()) {
@@ -58,6 +58,27 @@
         .icon-lg { font-size: 24px; }
         #sidebar-collapse-icon { transition: transform .2s ease; }
         html.sidebar-collapsed #sidebar-collapse-icon { transform: rotate(180deg); }
+        /* Perluas area sentuh avatar 36px menjadi 44px tanpa mengubah ukuran visual. */
+        #profile-menu-btn { position: relative; }
+        #profile-menu-btn::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
+        /* Properti transisi eksplisit + hormati preferensi gerak minimal. */
+        #sidebar, #main-wrap {
+            transition-property: width, margin-left, transform;
+            transition-duration: .2s;
+            transition-timing-function: cubic-bezier(.4, 0, .2, 1);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #sidebar, #main-wrap, #sidebar-collapse-icon, .progress-bar { transition: none !important; }
+        }
+        /* Fokus keyboard yang terlihat pada seluruh kontrol shell. */
+        #sidebar a:focus-visible,
+        #sidebar button:focus-visible,
+        #main-wrap > header a:focus-visible,
+        #main-wrap > header button:focus-visible,
+        #main-wrap > header input:focus-visible {
+            outline: 2px solid rgb(var(--brand));
+            outline-offset: 2px;
+        }
     </style>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>
@@ -117,17 +138,17 @@
 
 <div class="flex min-h-screen">
 
-    {{-- Overlay (mobile only, shown while sidebar drawer is open) --}}
-    <div id="sidebar-overlay" class="hidden fixed inset-0 bg-black/50 z-30 md:hidden"></div>
+    <!-- Overlay (mobile only, shown while sidebar drawer is open) -->
+    <div id="sidebar-overlay" aria-hidden="true" style="z-index:35" class="hidden fixed inset-0 bg-black/50 md:hidden"></div>
 
-    {{-- ===================== SIDEBAR (fixed kiri) ===================== --}}
-    <aside id="sidebar" class="fixed left-0 top-0 h-screen w-60 bg-bg-base border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0 transition-all duration-200 ease-in-out">
-        <button type="button" id="sidebar-collapse-btn" title="Ciutkan/lebarkan sidebar" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50">
-            <span id="sidebar-collapse-icon" class="material-symbols-outlined icon-sm">chevron_left</span>
+    <!-- ===================== SIDEBAR (fixed kiri) ===================== -->
+    <aside id="sidebar" class="fixed left-0 top-0 h-screen w-60 bg-bg-base border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0">
+        <button type="button" id="sidebar-collapse-btn" title="Ciutkan sidebar" aria-label="Ciutkan sidebar" aria-controls="sidebar" aria-expanded="true" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border-control items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50">
+            <span id="sidebar-collapse-icon" class="material-symbols-outlined icon-sm" aria-hidden="true">chevron_left</span>
         </button>
         <div class="flex justify-end px-3 pt-2 md:hidden">
-            <button type="button" id="sidebar-close-btn" title="Tutup menu" class="p-1.5 rounded-lg text-text-secondary hover:bg-bg-hover hover:text-text-primary">
-                <span class="material-symbols-outlined icon-md">close</span>
+            <button type="button" id="sidebar-close-btn" title="Tutup menu" aria-label="Tutup menu" class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">close</span>
             </button>
         </div>
 
@@ -207,37 +228,37 @@
                     @foreach ($programs as $p)
                         @if ($multiplePrograms)
                         <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
-                            class="{{ $groupLabel }} w-full flex items-center justify-between text-left hover:text-text-primary transition-colors">
+                            class="{{ $groupLabel }} min-h-11 w-full flex items-center justify-between text-left hover:text-text-primary transition-colors">
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
                                 @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
                                 @endif
                             </span>
-                            <span class="material-symbols-outlined icon-sm sidebar-label transition-transform" data-program-chevron="{{ $p->jenis }}">expand_more</span>
+                            <span class="material-symbols-outlined icon-sm sidebar-label transition-transform" aria-hidden="true" data-program-chevron="{{ $p->jenis }}">expand_more</span>
                         </button>
                         @else
                         <div class="{{ $groupLabel }}">
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
                                 @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
                                 @endif
                             </span>
                         </div>
@@ -269,7 +290,7 @@
                             <span class="sidebar-label">Kirim Perbaikan</span>
                             @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
                             @if ($pendingThreads->isNotEmpty())
-                                <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $pendingThreads->count() }}</span>
+                                <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-bold text-status-danger">{{ $pendingThreads->count() }}</span>
                             @endif
                         </a>
                         @if ($p->inCompletionStage())
@@ -283,7 +304,7 @@
                                 <span class="material-symbols-outlined icon-md">task_alt</span>
                                 <span class="sidebar-label">Finalisasi {{ $p->jenisLabel() }}</span>
                                 @if ($__finalizationRejected > 0)
-                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $__finalizationRejected }}</span>
+                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-bold text-status-danger">{{ $__finalizationRejected }}</span>
                                 @endif
                             </a>
                         @endif
@@ -326,7 +347,7 @@
                     <span class="material-symbols-outlined icon-md">event_note</span>
                     <span class="sidebar-label">Agenda Seminar/Sidang</span>
                     @if (!empty($unreadSeminarCount))
-                        <span class="ml-auto rounded-full bg-status-danger text-[#0b1420] text-[10px] font-bold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
+                        <span class="ml-auto rounded-full count-badge text-xs font-bold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
                     @endif
                 </a>
                 <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}">
@@ -369,13 +390,13 @@
                     <span class="material-symbols-outlined icon-md">task_alt</span>
                     <span class="sidebar-label">Finalisasi</span>
                     @if ($pendingFinalizationCount > 0)
-                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-[10px] font-bold text-status-pending">{{ $pendingFinalizationCount }}</span>
+                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-xs font-bold text-status-pending">{{ $pendingFinalizationCount }}</span>
                     @endif
                 </a>
             @endif
 
             @if ($showAdminMenu)
-                <div class="px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
+                <div class="px-3 pt-4 pb-1 text-xs uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
                 @if ($user->isAdmin())
                     <a href="{{ route('affiliation-approval.index') }}" class="{{ $navLink }} {{ $active('affiliation-approval.*') }}">
                         <span class="material-symbols-outlined icon-md">person_add</span>
@@ -449,11 +470,11 @@
     </aside>
 
     {{-- ===================== MAIN CONTENT ===================== --}}
-    <div id="main-wrap" class="flex-1 md:ml-60 min-w-0 transition-all duration-200 ease-in-out">
+    <div id="main-wrap" class="flex-1 md:ml-60 min-w-0">
         <header class="sticky top-0 z-30 h-16 bg-bg-base/80 backdrop-blur border-b border-border px-3 md:px-8 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-3">
             <div class="flex items-center gap-2 md:gap-3 min-w-0">
-                <button type="button" id="sidebar-open-btn" title="Buka menu" class="md:hidden p-2 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary shrink-0">
-                    <span class="material-symbols-outlined icon-md">menu</span>
+                <button type="button" id="sidebar-open-btn" title="Buka menu" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false" class="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl bg-bg-surface border border-border-control text-text-secondary hover:text-text-primary shrink-0">
+                    <span class="material-symbols-outlined icon-md" aria-hidden="true">menu</span>
                 </button>
                 @yield('header-title', '')
             </div>
@@ -470,7 +491,7 @@
                 <span class="hidden sm:flex flex-col min-w-0 leading-tight">
                     @if ($headerFirst !== '')
                         <span class="font-heading font-extrabold text-sm md:text-base text-text-primary truncate">{{ $headerFirst }}</span>
-                        <span class="text-[9px] md:text-[10px] font-semibold text-brand truncate">{{ $headerLast }}</span>
+                        <span class="text-xs font-semibold text-brand truncate">{{ $headerLast }}</span>
                     @else
                         <span class="font-heading font-extrabold text-sm md:text-base text-text-primary truncate">{{ $headerLast }}</span>
                     @endif
@@ -479,14 +500,14 @@
             <div class="flex items-center justify-end gap-3">
                 <div class="relative hidden md:block">
                     <input type="text" id="global-search-input" placeholder="Cari (Ctrl+K)…" aria-label="Pencarian global"
-                        class="w-56 rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand/40">
+                        class="w-56 rounded-xl border border-border-control bg-bg-surface px-3.5 py-2 text-sm text-text-primary placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                     <div id="global-search-results" class="hidden absolute right-0 mt-2 w-80 bg-bg-surface rounded-card shadow-lg border border-border overflow-hidden"></div>
                 </div>
 
                 <div class="relative">
-                    <button type="button" id="notif-bell" class="relative p-2.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary" title="Notifikasi" aria-label="Notifikasi" aria-expanded="false">
-                        <span class="material-symbols-outlined icon-md text-status-info">notifications</span>
-                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 h-4 w-4 rounded-full bg-status-danger text-[10px] text-white items-center justify-center"></span>
+                    <button type="button" id="notif-bell" class="relative inline-flex h-11 w-11 items-center justify-center rounded-xl bg-bg-surface border border-border-control text-text-secondary hover:text-text-primary" title="Notifikasi" aria-label="Notifikasi" aria-expanded="false">
+                        <span class="material-symbols-outlined icon-md text-status-info" aria-hidden="true">notifications</span>
+                        <span id="notif-badge" aria-hidden="true" class="hidden absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full text-xs font-bold items-center justify-center"></span>
                     </button>
                     <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-bg-surface rounded-card shadow-lg border border-border overflow-hidden">
                         <div class="flex items-center justify-between px-4 py-2.5 border-b border-border">
@@ -499,16 +520,16 @@
                     </div>
                 </div>
 
-                <button type="button" id="theme-toggle" class="p-2.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary" title="Mode gelap/terang" aria-label="Ganti mode gelap atau terang">
-                    <span id="icon-dark" class="material-symbols-outlined icon-md">dark_mode</span>
-                    <span id="icon-light" class="material-symbols-outlined icon-md hidden">light_mode</span>
+                <button type="button" id="theme-toggle" class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-bg-surface border border-border-control text-text-secondary hover:text-text-primary" title="Mode gelap/terang" aria-label="Ganti mode gelap atau terang">
+                    <span id="icon-dark" class="material-symbols-outlined icon-md" aria-hidden="true">dark_mode</span>
+                    <span id="icon-light" class="material-symbols-outlined icon-md hidden" aria-hidden="true">light_mode</span>
                 </button>
 
                 @auth
                 <div class="relative" id="profile-menu-wrap">
-                    <button type="button" id="profile-menu-btn" title="{{ $user->name }}" aria-label="Menu profil" aria-haspopup="menu" aria-expanded="false" class="avatar w-9 h-9 text-xs overflow-hidden hover:ring-2 hover:ring-brand/40 transition shrink-0">
+                    <button type="button" id="profile-menu-btn" title="{{ $user->name }}" aria-label="Menu profil" aria-haspopup="menu" aria-expanded="false" class="avatar w-9 h-9 text-xs hover:ring-2 hover:ring-brand/40 transition shrink-0">
                         @if ($user->photoUrl())
-                            <img src="{{ $user->photoUrl() }}" class="h-full w-full object-cover" alt="Foto profil">
+                            <img src="{{ $user->photoUrl() }}" class="h-full w-full rounded-full object-cover" alt="Foto profil">
                         @else
                             {{ $user->initials() }}
                         @endif
@@ -583,7 +604,7 @@
                             Anda punya {{ $pendingApprovals->count() }} mahasiswa yang menunggu persetujuan. Mohon diproses sebelum melewati {{ config('app.dosen_pending_approval_deadline_days', 4) }} hari agar akses tidak terkunci.
                         </p>
                         <a href="{{ route('approval.index') }}"
-                            class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-semibold hover:opacity-90">Keputusan Persetujuan →</a>
+                            class="btn-primary px-3 py-1.5 rounded-xl text-xs font-semibold hover:opacity-90">Keputusan Persetujuan →</a>
                     </div>
                 </div>
             @endif
@@ -691,7 +712,7 @@
                         return '<a href="' + esc(n.url || '{{ route("notifications.index") }}') + '" class="flex items-start gap-2 px-4 py-2.5 border-b border-border hover:bg-bg-hover ' + (unread ? 'bg-brand/5' : '') + '">' +
                             '<span class="mt-1 h-2 w-2 rounded-full flex-shrink-0 ' + (unread ? 'bg-brand' : 'bg-text-secondary/40') + '"></span>' +
                             '<span class="min-w-0"><span class="block text-xs leading-snug text-text-primary">' + esc(n.message) + '</span>' +
-                            '<span class="block text-[10px] text-text-secondary">' + esc(n.created_at) + '</span></span></a>';
+                            '<span class="block text-xs text-text-secondary">' + esc(n.created_at) + '</span></span></a>';
                     }).join('') +
                     '<a href="{{ route("notifications.index") }}" class="block px-4 py-2 text-center text-xs text-brand hover:underline">Lihat semua</a>';
                 });
@@ -718,27 +739,99 @@
         var overlay = document.getElementById('sidebar-overlay');
         var openBtn = document.getElementById('sidebar-open-btn');
         var closeBtn = document.getElementById('sidebar-close-btn');
+        var mainWrap = document.getElementById('main-wrap');
         if (!sidebar || !overlay) return;
+        var mobileQuery = window.matchMedia('(max-width: 767px)');
+        var drawerOpen = false;
+        var lastFocused = null;
 
+        function focusableItems() {
+            return Array.prototype.slice.call(sidebar.querySelectorAll('a[href], button:not([disabled])')).filter(function (el) {
+                return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+            });
+        }
+        function syncInertState() {
+            var mobile = mobileQuery.matches;
+            var hidden = mobile && !drawerOpen;
+            if (hidden) {
+                sidebar.setAttribute('inert', '');
+                sidebar.setAttribute('aria-hidden', 'true');
+            } else {
+                sidebar.removeAttribute('inert');
+                sidebar.removeAttribute('aria-hidden');
+            }
+            if (openBtn) openBtn.setAttribute('aria-expanded', mobile && drawerOpen ? 'true' : 'false');
+            if (mainWrap) mainWrap.inert = mobile && drawerOpen;
+            document.body.style.overflow = mobile && drawerOpen ? 'hidden' : '';
+        }
         function openSidebar() {
+            if (!mobileQuery.matches) return;
+            lastFocused = document.activeElement;
+            drawerOpen = true;
             sidebar.classList.remove('-translate-x-full');
             overlay.classList.remove('hidden');
+            syncInertState();
+            var items = focusableItems();
+            if (items.length) items[0].focus();
         }
-        function closeSidebar() {
+        function closeSidebar(restoreFocus) {
+            var wasOpen = drawerOpen;
+            var hadFocusInside = sidebar.contains(document.activeElement);
+            if (hadFocusInside && document.activeElement && document.activeElement.blur) {
+                document.activeElement.blur();
+            }
+            drawerOpen = false;
             sidebar.classList.add('-translate-x-full');
             overlay.classList.add('hidden');
+            syncInertState();
+            if (restoreFocus && wasOpen) {
+                var target = lastFocused && document.contains(lastFocused) ? lastFocused : openBtn;
+                if (target) target.focus();
+            } else if (hadFocusInside && mobileQuery.matches && openBtn) {
+                openBtn.focus();
+            }
+            lastFocused = null;
         }
         if (openBtn) openBtn.addEventListener('click', openSidebar);
-        if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
-        overlay.addEventListener('click', closeSidebar);
+        if (closeBtn) closeBtn.addEventListener('click', function () { closeSidebar(true); });
+        overlay.addEventListener('click', function () { closeSidebar(true); });
         sidebar.querySelectorAll('a').forEach(function (a) {
             a.addEventListener('click', function () {
-                if (window.matchMedia('(max-width: 767px)').matches) closeSidebar();
+                if (mobileQuery.matches) closeSidebar(false);
             });
         });
-        window.addEventListener('resize', function () {
-            if (window.matchMedia('(min-width: 768px)').matches) overlay.classList.add('hidden');
+        document.addEventListener('keydown', function (e) {
+            if (!drawerOpen || !mobileQuery.matches) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeSidebar(true);
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            var items = focusableItems();
+            if (!items.length) { e.preventDefault(); return; }
+            var first = items[0], last = items[items.length - 1];
+            if (e.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+                e.preventDefault();
+                first.focus();
+            }
         });
+        function onBreakpointChange() {
+            if (mobileQuery.matches) {
+                closeSidebar(false);
+            } else {
+                drawerOpen = false;
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+                syncInertState();
+            }
+        }
+        if (mobileQuery.addEventListener) mobileQuery.addEventListener('change', onBreakpointChange);
+        else if (mobileQuery.addListener) mobileQuery.addListener(onBreakpointChange);
+        syncInertState();
     })();
 
     // ---- Sidebar collapse (desktop) ----
@@ -759,10 +852,18 @@
                 }
             });
         }
+        function syncCollapseLabel() {
+            var collapsed = root.classList.contains('sidebar-collapsed');
+            var label = collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar';
+            collapseBtn.setAttribute('aria-label', label);
+            collapseBtn.setAttribute('title', label);
+            collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
         collapseBtn.addEventListener('click', function () {
             var collapsed = root.classList.toggle('sidebar-collapsed');
             localStorage.setItem('lbta-sidebar-collapsed', collapsed ? '1' : '0');
             syncTitles();
+            syncCollapseLabel();
         });
 
         // Grup program (TA/KP) dapat dilipat; state disimpan per program.
@@ -786,6 +887,7 @@
             });
         });
         syncTitles();
+        syncCollapseLabel();
     })();
 
     // ---- Profile dropdown ----
@@ -832,19 +934,19 @@
                     .then(function (d) {
                         var html = '';
                         if (d.users.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">Mahasiswa/Dosen</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">Mahasiswa/Dosen</p>';
                             d.users.forEach(function (u) {
-                                html += '<a href="' + esc(u.url) + '" class="flex items-center gap-2 px-4 py-2 hover:bg-bg-hover text-sm"><span class="w-6 h-6 rounded-full bg-brand-light text-brand flex items-center justify-center text-[10px] font-bold">' + esc((u.name || '?').charAt(0)) + '</span><span class="min-w-0"><span class="block text-text-primary truncate">' + esc(u.name) + '</span><span class="block text-xs text-text-secondary">' + esc(u.nim || '') + '</span></span></a>';
+                                html += '<a href="' + esc(u.url) + '" class="flex items-center gap-2 px-4 py-2 hover:bg-bg-hover text-sm"><span class="w-6 h-6 rounded-full bg-brand-light text-brand flex items-center justify-center text-xs font-bold">' + esc((u.name || '?').charAt(0)) + '</span><span class="min-w-0"><span class="block text-text-primary truncate">' + esc(u.name) + '</span><span class="block text-xs text-text-secondary">' + esc(u.nim || '') + '</span></span></a>';
                             });
                         }
                         if (d.entries.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">Entri</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">Entri</p>';
                             d.entries.forEach(function (e) {
                                 html += '<a href="' + esc(e.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><span class="material-symbols-outlined icon-sm align-text-bottom">description</span> ' + esc(e.title) + ' <span class="text-xs text-text-secondary">' + esc(e.student || '') + '</span></a>';
                             });
                         }
                         if (d.files.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">File Workspace</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">File Workspace</p>';
                             d.files.forEach(function (f) {
                                 html += '<a href="' + esc(f.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><span class="material-symbols-outlined icon-sm align-text-bottom">folder</span> ' + esc(f.name) + '</a>';
                             });
@@ -857,6 +959,13 @@
         });
         document.addEventListener('click', function (e) {
             if (!results.contains(e.target) && e.target !== input) results.classList.add('hidden');
+        });
+    })();
+
+    // Ikon dekoratif shell tidak perlu ikut dibacakan; label kontrol sudah eksplisit.
+    (function () {
+        document.querySelectorAll('#sidebar .material-symbols-outlined, #main-wrap > header .material-symbols-outlined').forEach(function (el) {
+            el.setAttribute('aria-hidden', 'true');
         });
     })();
 </script>

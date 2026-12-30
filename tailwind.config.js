@@ -22,6 +22,7 @@ module.exports = {
         },
         border: {
           DEFAULT: 'rgb(var(--border) / <alpha-value>)',
+          control: 'rgb(var(--border-control) / <alpha-value>)',
         },
         text: {
           primary: 'rgb(var(--text-primary) / <alpha-value>)',

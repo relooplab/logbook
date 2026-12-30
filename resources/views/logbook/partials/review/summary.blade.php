@@ -25,7 +25,7 @@
                 @if ($reviewStudent?->photoUrl())
                     <img src="{{ $reviewStudent->photoUrl() }}" alt="" class="h-7 w-7 shrink-0 rounded-full object-cover">
                 @else
-                    <span class="avatar h-7 w-7 shrink-0 text-[10px]" aria-hidden="true">{{ $reviewStudent?->initials() ?? 'M' }}</span>
+                    <span class="avatar h-7 w-7 shrink-0 text-xs" aria-hidden="true">{{ $reviewStudent?->initials() ?? 'M' }}</span>
                 @endif
                 <div class="min-w-0">
                     <p class="font-heading font-semibold text-sm text-text-primary {{ $studentDetailUi ? 'break-words' : 'truncate' }} leading-tight">

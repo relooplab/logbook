@@ -40,8 +40,8 @@ class StudentLogbookDetailUiTest extends TestCase
             'dosen_reply' => 'Balasan dosen yang belum terbit.', 'dosen_reply_draft' => true,
         ]]]);
 
-        $this->actingAs($student)->get(route('logbook.show', ['logbook' => $entry, 'program' => 'kp']))
-            ->assertOk()
+        $response = $this->actingAs($student)->get(route('logbook.show', ['logbook' => $entry, 'program' => 'kp']));
+        $response->assertOk()
             ->assertSee('data-student-revision-banner', false)
             ->assertSee('data-student-answer', false)
             ->assertSee('Daftar isi diperbarui.')
@@ -51,7 +51,20 @@ class StudentLogbookDetailUiTest extends TestCase
             ->assertDontSee('Menunggu review')
             ->assertSee('href="'.route('logbook.index', ['program' => 'ta']).'" aria-current="page"', false)
             ->assertSee(route('logbook.create-revisi', ['parent_entry_id' => $entry->id, 'program' => 'ta']))
-            ->assertDontSee('Balasan dosen yang belum terbit.');
+            ->assertDontSee('Balasan dosen yang belum terbit.')
+            ->assertSee('aria-label="Buka menu"', false)
+            ->assertSee('aria-label="Tutup menu"', false)
+            ->assertSee('aria-label="Ciutkan sidebar"', false)
+            ->assertSee('aria-controls="sidebar"', false)
+            ->assertSee('aria-expanded="false"', false)
+            ->assertSee('id="sidebar-overlay" aria-hidden="true"', false)
+            ->assertSee('prefers-reduced-motion: reduce', false)
+            ->assertSee('focus-visible', false)
+            ->assertSee('btn-primary', false)
+            ->assertSee('aria-label="Perbaikan baris 1 halaman Hal. 1"', false)
+            ->assertSee('brand-soft-text', false)
+            ->assertSee('border-border-control', false)
+            ->assertSee('Buka di browser', false);
 
         $this->actingAs($teacher)->get(route('logbook.show', $entry))
             ->assertOk()->assertDontSee('data-student-revision-banner', false)
