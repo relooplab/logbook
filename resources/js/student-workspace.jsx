@@ -2209,6 +2209,11 @@ function StudentWorkspaceApp({ initialConfig }) {
               const instruction = visibleInstruction(item);
               const status = requestCardStatus(item);
               const commentNumber = parentNumberByRequest[String(item.requestId)] ?? null;
+              const answer = String(item.reason ?? '').trim();
+              const answerPage = item.page !== null && item.page !== undefined && String(item.page).trim() !== ''
+                ? item.page
+                : null;
+              const contextLabel = requestContextLabel(item);
               return (
                 <div
                   key={item.requestId}
@@ -2218,126 +2223,158 @@ function StudentWorkspaceApp({ initialConfig }) {
                   onClick={() => selectActiveRequest(item.requestId)}
                   className={`sr-card${active ? ' sr-card--active annotation-card--sel' : ''}`}
                 >
-                  <div className="sr-status-row">
-                    <span data-permintaan-status data-status={status.key} className={`sr-status sr-status--${status.tone}`}>
-                      {status.label}
-                    </span>
-                    {status.showNeedsAnnotation && (
-                      <span className="sr-status-note">Perlu anotasi</span>
-                    )}
+                  <header className="sr-head">
+                    <span className="sr-avatar" aria-hidden="true">D</span>
+                    <div className="sr-id">
+                      <p className="sr-who">
+                        <b>Dosen</b>
+                        <span
+                          data-permintaan-status
+                          data-status={status.key}
+                          className={`sr-status sr-status--${status.tone}`}
+                        >
+                          {status.label}
+                        </span>
+                        {status.showNeedsAnnotation && (
+                          <span className="sr-status-note">Perlu anotasi</span>
+                        )}
+                      </p>
+                      {contextLabel && (
+                        <p className="sr-meta" title={contextLabel}>{contextLabel}</p>
+                      )}
+                    </div>
                     {commentNumber != null && (
                       <span className="sr-comment-num" data-comment-number={commentNumber}>
                         <span aria-hidden="true">{commentNumber}</span>
                         <span className="sr-only">Nomor komentar {commentNumber}</span>
                       </span>
                     )}
-                  </div>
-                  <div className="sr-msg">
-                    <span className="sr-avatar" aria-hidden="true">D</span>
-                    <div className="sr-bubble">
-                      <div className="sr-bubble__head">
-                        <span className="sr-bubble__author">Dosen</span>
-                        <span className="sr-bubble__meta" title={requestContextLabel(item)}>
-                          {requestContextLabel(item)}
-                        </span>
-                      </div>
-                      <p className="sr-bubble__text">{item.text}</p>
-                    </div>
-                  </div>
-                  {instruction && (
-                    <div className="sr-msg sr-msg--reply">
-                      <span className="sr-avatar" aria-hidden="true">D</span>
-                      <div className="sr-bubble" data-workspace-instruction>
-                        <div className="sr-bubble__head">
-                          <span className="sr-bubble__author">Balasan dosen</span>
+                  </header>
+
+                  <p className="sr-text">{item.text}</p>
+
+                  <div className="sr-thread">
+                    {instruction && (
+                      <div className="sr-reply">
+                        <span className="sr-avatar sr-avatar--sm" aria-hidden="true">D</span>
+                        <div className="sr-reply__body">
+                          <p className="sr-reply__head"><b>Balasan dosen</b></p>
+                          <p className="sr-text" data-workspace-instruction>{instruction}</p>
                         </div>
-                        <p className="sr-bubble__text">{instruction}</p>
                       </div>
-                    </div>
-                  )}
-                  {!item.isGeneral && (
-                    <div className="sr-actions">
-                      <button type="button"
-                        onClick={(event) => {
-                          selectActiveRequest(item.requestId);
-                          openContext(item, event.currentTarget);
-                          if (isMobile) setPanelOpen(false);
-                        }}
-                        className="annotation-text-btn annotation-text-btn--pos min-h-11">
-                        Lihat konteks lama (hanya baca)
-                      </button>
-                      {item.source.source_link_valid && sourceUrl && (
-                        <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                          className="annotation-text-btn min-h-11">
-                          Buka di tab baru ↗
-                        </a>
-                      )}
-                    </div>
-                  )}
-                  <hr className="sr-divider" />
-                  <div className="sr-response">
-                    <div className="sr-action-row">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          startMarkingForRequest(item);
-                        }}
-                        disabled={!canEdit || anyBusy}
-                        aria-pressed={pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? 'true' : undefined}
-                        className={`sr-action-btn min-h-11 sr-action-btn--mark${pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? ' is-active' : ''}`}
-                      >
-                        <MapPin className="h-4 w-4" aria-hidden="true" />
-                        <span>Tandai di PDF</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          selectActiveRequest(item.requestId);
-                          toggleResponseOpen(item.requestId);
-                        }}
-                        aria-expanded={expanded ? 'true' : 'false'}
-                        aria-controls={`response-panel-${item.requestId}`}
-                        className="sr-action-btn min-h-11 sr-action-btn--response"
-                      >
-                        <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                        <span>Tanggapan</span>
-                        <ChevronDown className="sr-action-btn__chevron h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                    {expanded && (
-                      <div id={`response-panel-${item.requestId}`} className="sr-response__panel">
-                        <label className="sr-only" htmlFor={`reason-${item.requestId}`}>
-                          Tanggapan
-                        </label>
-                        <textarea
-                          id={`reason-${item.requestId}`}
-                          rows={2}
-                          value={draft.reason}
-                          maxLength={2000}
-                          readOnly={!canEdit}
-                          autoFocus={String(selectedRequestId) === String(item.requestId)}
-                          onFocus={() => selectActiveRequest(item.requestId)}
-                          onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
-                          className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-                          placeholder="Tulis tanggapan…"
-                        />
-                        {!item.annotationId && (
-                          <p className="sr-response__hint">Tulis tanggapan, atau tandai lokasi di PDF.</p>
-                        )}
-                        {item.annotationId && (
-                          <div className="sr-response__actions">
-                            <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
-                              className="annotation-text-btn min-h-11 disabled:opacity-50">
-                              <Save className="h-4 w-4" /> Simpan tanggapan
-                            </button>
-                            <button type="button" onClick={() => goToAnnotation(item.annotationId)}
-                              className="annotation-text-btn min-h-11">Lihat di PDF</button>
-                          </div>
+                    )}
+                    {answer !== '' && !expanded && (
+                      <div className="sr-reply">
+                        <span className="sr-avatar sr-avatar--sm sr-avatar--student" aria-hidden="true">M</span>
+                        <div className="sr-reply__body">
+                          <p className="sr-reply__head">
+                            <b>Anda</b>
+                            {answerPage != null && (
+                              <span className="sr-meta">Hal. {answerPage}</span>
+                            )}
+                          </p>
+                          <p className="sr-text">{answer}</p>
+                        </div>
+                      </div>
+                    )}
+                    {!item.isGeneral && (
+                      <div className="sr-actions">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            selectActiveRequest(item.requestId);
+                            openContext(item, event.currentTarget);
+                            if (isMobile) setPanelOpen(false);
+                          }}
+                          className="annotation-text-btn annotation-text-btn--pos min-h-11"
+                        >
+                          Lihat konteks lama (hanya baca)
+                        </button>
+                        {item.source.source_link_valid && sourceUrl && (
+                          <a
+                            href={sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="annotation-text-btn min-h-11"
+                          >
+                            Buka di tab baru ↗
+                          </a>
                         )}
                       </div>
                     )}
+                    <div className="sr-response">
+                      <div className="sr-action-row">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            startMarkingForRequest(item);
+                          }}
+                          disabled={!canEdit || anyBusy}
+                          aria-pressed={pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? 'true' : undefined}
+                          className={`sr-action-btn min-h-11 sr-action-btn--mark${pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? ' is-active' : ''}`}
+                        >
+                          <MapPin className="h-4 w-4" aria-hidden="true" />
+                          <span>Tandai di PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            selectActiveRequest(item.requestId);
+                            toggleResponseOpen(item.requestId);
+                          }}
+                          aria-expanded={expanded ? 'true' : 'false'}
+                          aria-controls={`response-panel-${item.requestId}`}
+                          className="sr-action-btn min-h-11 sr-action-btn--response"
+                        >
+                          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                          <span>Tanggapan</span>
+                          <ChevronDown className="sr-action-btn__chevron h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div id={`response-panel-${item.requestId}`} className="sr-response__panel">
+                          <label className="sr-only" htmlFor={`reason-${item.requestId}`}>
+                            Tanggapan
+                          </label>
+                          <textarea
+                            id={`reason-${item.requestId}`}
+                            rows={2}
+                            value={draft.reason}
+                            maxLength={2000}
+                            readOnly={!canEdit}
+                            autoFocus={String(selectedRequestId) === String(item.requestId)}
+                            onFocus={() => selectActiveRequest(item.requestId)}
+                            onChange={(e) => setDraftResponses((prev) => ({ ...prev, [item.requestId]: { ...draft, reason: e.target.value } }))}
+                            className="sr-textarea min-h-11 w-full rounded-md border border-border bg-bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                            placeholder="Tulis tanggapan…"
+                          />
+                          {!item.annotationId && (
+                            <p className="sr-response__hint">Tulis tanggapan, atau tandai lokasi di PDF.</p>
+                          )}
+                          {item.annotationId && (
+                            <div className="sr-response__actions">
+                              <button
+                                type="button"
+                                disabled={anyBusy}
+                                onClick={() => saveResponse(item)}
+                                className="annotation-text-btn min-h-11 disabled:opacity-50"
+                              >
+                                <Save className="h-4 w-4" /> Simpan tanggapan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => goToAnnotation(item.annotationId)}
+                                className="annotation-text-btn min-h-11"
+                              >
+                                Lihat di PDF
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
