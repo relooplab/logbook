@@ -1,3 +1,16 @@
+# [1.4.0](https://github.com/relooplab/logbook/compare/v1.3.0...v1.4.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **sidebar:** rapikan rel ciut — ikon tetap, tombol tak menonjol, pemisah grup, dan baris lebih padat ([864fe1d](https://github.com/relooplab/logbook/commit/864fe1d74afbe14d8555f51b3ec993c6bc1fd052))
+
+
+### Features
+
+* **logbook:** susun ulang halaman detail untuk mahasiswa ([3e9cd44](https://github.com/relooplab/logbook/commit/3e9cd44112e9db872b1be5d162cf9fd8328e1352))
+* **review:** panel tanggapan lebih padat dengan utas dan aksi ikon ([8875ac6](https://github.com/relooplab/logbook/commit/8875ac6931a0f102b1601cbaae42220260f6bab1))
+
 # [1.3.0](https://github.com/relooplab/logbook/compare/v1.2.0...v1.3.0) (2026-12-31)
 
 
