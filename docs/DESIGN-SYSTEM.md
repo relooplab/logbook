@@ -244,7 +244,8 @@ Komponen yang tersedia: Field (Desktop/Mobile, Default/Focus/Error/Disabled), Pi
 - Sorotan pada PDF diberi nomor yang terhubung ke utas komentar.
 - Satu catatan = satu utas. Balasan mahasiswa/dosen terlihat jelas; penulis ditandai nama dan peran. Balasan menjorok di bawah rail 2 px; bila lebih dari dua balasan, yang lama dilipat di balik simpul **N balasan lain**.
 - Meta pesan satu baris: tanggal **DD/MM** · **Hal. N** (angka tabular), lalu ikon pin **Lihat di PDF** untuk menuju sorotan di PDF.
-- Aksi kartu berupa ikon 28 px (**Selesai**, **Balas**, aksi lain) dengan tooltip saat hover dan fokus keyboard; area klik minimal 36 px (44 px di layar sentuh). Tombol ikon **Selesai** menutup utas, bukan menyetujui entri. Pisahkan dari keputusan entri: **Setujui**, **Minta Revisi**, **Arsipkan**. Tampilkan hanya keputusan yang diizinkan.
+- Aksi kartu berupa baris ikon 28 px (**Selesai**, **Balas**, aksi lain) di **kaki utas**, bukan di kepala komentar — supaya jelas milik utas, bukan milik penulis yang sedang dibaca. Tooltip saat hover dan fokus keyboard; area klik minimal 36 px (44 px di layar sentuh). Tombol ikon **Selesai** menutup utas, bukan menyetujui entri. Pisahkan dari keputusan entri: **Setujui**, **Minta Revisi**, **Arsipkan**. Tampilkan hanya keputusan yang diizinkan.
+- Panel **Permintaan** di ruang mahasiswa memakai pola kartu yang sama: kepala avatar · **Dosen** · status · nomor komentar, meta satu baris, teks, lalu rail utas untuk **Balasan dosen** dan jawaban **Anda**. Aksi di kaki utas: **Tandai di PDF** tetap ikon + teks (bukan ikon saja), **Tanggapan** membuka composer; tautan konteks lama tetap berupa teks.
 - Di ponsel tampilkan satu halaman PDF dan panel catatan bawah; jangan menampilkan dua panel berdampingan.
 - Saat panel dibuka, pertahankan posisi baca, zoom, dan draf. Navigasi keyboard harus dapat menjangkau semua kontrol.
 

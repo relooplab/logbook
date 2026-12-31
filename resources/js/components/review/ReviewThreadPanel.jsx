@@ -761,7 +761,8 @@ export default function ReviewThreadPanel({
       || shownReplies.length > 0
       || Boolean(savedNote)
       || composerOpen
-      || showEmptyAnswer;
+      || showEmptyAnswer
+      || (thread.assessable && !composerOpen);
     const threadClassName = `review-threads__thread${root ? '' : ' review-threads__thread--plain'}`;
 
     return (
@@ -800,83 +801,6 @@ export default function ReviewThreadPanel({
                 </p>
               )}
             </div>
-            {thread.assessable && (
-              <div className="review-threads__actions">
-                <button
-                  type="button"
-                  className="review-threads__icon"
-                  data-utas-selesai
-                  aria-label="Selesai"
-                  aria-pressed={doneChecked}
-                  disabled={disabledForCard}
-                  onClick={() => handleDoneChange(thread, !doneChecked)}
-                >
-                  {doneChecked
-                    ? <CircleCheck size={16} aria-hidden="true" />
-                    : <Circle size={16} aria-hidden="true" />}
-                  <span className="review-threads__tip" aria-hidden="true">Selesai</span>
-                </button>
-                <button
-                  type="button"
-                  className="review-threads__icon"
-                  data-utas-balas
-                  aria-label={replyButtonLabel}
-                  disabled={disabledForCard}
-                  onClick={() => handleReplyClick(thread)}
-                >
-                  <Reply size={16} aria-hidden="true" />
-                  <span className="review-threads__tip" aria-hidden="true">{replyButtonLabel}</span>
-                </button>
-                <div className="review-threads__menu-wrap">
-                  <button
-                    type="button"
-                    ref={(element) => {
-                      if (element) menuTriggerRefs.current.set(key, element);
-                      else menuTriggerRefs.current.delete(key);
-                    }}
-                    className="review-threads__icon"
-                    data-utas-menu
-                    aria-label="Aksi lain"
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    disabled={disabledForCard}
-                    onClick={() => toggleMenu(key)}
-                    onKeyDown={(event) => handleMenuTriggerKeyDown(event, key)}
-                  >
-                    <MoreHorizontal size={16} aria-hidden="true" />
-                    <span className="review-threads__tip" aria-hidden="true">Aksi lain</span>
-                  </button>
-                  {menuOpen && (
-                    <div
-                      className="review-threads__menu"
-                      role="menu"
-                      ref={menuRef}
-                      aria-label="Aksi lainnya"
-                      onKeyDown={handleMenuKeyDown}
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="review-threads__menu-item"
-                        disabled={disabledForCard}
-                        onClick={() => chooseLater(thread)}
-                      >
-                        Tinjau nanti
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="review-threads__menu-item"
-                        disabled={disabledForCard}
-                        onClick={() => chooseNote(thread)}
-                      >
-                        Simpan sebagai catatan
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </header>
         ) : null}
 
@@ -965,6 +889,84 @@ export default function ReviewThreadPanel({
                     </b>
                   </p>
                   <p className="review-threads__text">{savedNote}</p>
+                </div>
+              </div>
+            )}
+
+            {thread.assessable && !composerOpen && (
+              <div className="review-threads__actions">
+                <button
+                  type="button"
+                  className="review-threads__icon"
+                  data-utas-selesai
+                  aria-label="Selesai"
+                  aria-pressed={doneChecked}
+                  disabled={disabledForCard}
+                  onClick={() => handleDoneChange(thread, !doneChecked)}
+                >
+                  {doneChecked
+                    ? <CircleCheck size={16} aria-hidden="true" />
+                    : <Circle size={16} aria-hidden="true" />}
+                  <span className="review-threads__tip" aria-hidden="true">Selesai</span>
+                </button>
+                <button
+                  type="button"
+                  className="review-threads__icon"
+                  data-utas-balas
+                  aria-label={replyButtonLabel}
+                  disabled={disabledForCard}
+                  onClick={() => handleReplyClick(thread)}
+                >
+                  <Reply size={16} aria-hidden="true" />
+                  <span className="review-threads__tip" aria-hidden="true">{replyButtonLabel}</span>
+                </button>
+                <div className="review-threads__menu-wrap">
+                  <button
+                    type="button"
+                    ref={(element) => {
+                      if (element) menuTriggerRefs.current.set(key, element);
+                      else menuTriggerRefs.current.delete(key);
+                    }}
+                    className="review-threads__icon"
+                    data-utas-menu
+                    aria-label="Aksi lain"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    disabled={disabledForCard}
+                    onClick={() => toggleMenu(key)}
+                    onKeyDown={(event) => handleMenuTriggerKeyDown(event, key)}
+                  >
+                    <MoreHorizontal size={16} aria-hidden="true" />
+                    <span className="review-threads__tip" aria-hidden="true">Aksi lain</span>
+                  </button>
+                  {menuOpen && (
+                    <div
+                      className="review-threads__menu"
+                      role="menu"
+                      ref={menuRef}
+                      aria-label="Aksi lainnya"
+                      onKeyDown={handleMenuKeyDown}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="review-threads__menu-item"
+                        disabled={disabledForCard}
+                        onClick={() => chooseLater(thread)}
+                      >
+                        Tinjau nanti
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="review-threads__menu-item"
+                        disabled={disabledForCard}
+                        onClick={() => chooseNote(thread)}
+                      >
+                        Simpan sebagai catatan
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

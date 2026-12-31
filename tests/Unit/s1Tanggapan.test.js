@@ -162,7 +162,7 @@ test('helper daftar permintaan lama: teks utuh, baris baru, atribusi, semua tang
   assert.equal(view.countText, '1 dari 1 ditanggapi');
   assert.match(view.html, /Perbaiki tabel\.\nBaris kedua: cantumkan satuan\./);
   assert.match(view.html, /whitespace-pre-wrap/);
-  assert.match(view.html, /Dari Dr\. Dosen Satu, 14 Okt 2026/);
+  assert.match(view.html, /Dari Dr\. Dosen Satu, 14\/10(\/2026)?/);
   assert.match(view.html, /Tanggapan Anda: ini perbaikan saya · Hal\. 1/);
   assert.match(view.html, /Tanggapan Anda: tanggapan kedua · Hal\. 2/);
   assert.match(view.html, /Ditanggapi/);

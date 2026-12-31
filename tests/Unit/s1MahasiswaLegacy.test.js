@@ -34,24 +34,26 @@ test('angka tab Permintaan perbaikan: 1 untuk legacyRequest saat requiredItems k
   assert.equal(requestTabCount(), 0);
 });
 
-test('tanggal dan atribusi permintaan lama berformat Indonesia', () => {
+test('tanggal dan atribusi permintaan lama berformat DD/MM seperti panel dosen', () => {
+  const now = new Date('2026-12-31T12:00:00+07:00');
   assert.equal(typeof formatLegacyRequestDate, 'function');
-  assert.equal(formatLegacyRequestDate('2026-12-25T10:00:00+07:00'), '25 Des 2026');
-  assert.equal(formatLegacyRequestDate('2026-08-01T00:00:00Z'), '1 Agu 2026');
-  assert.equal(formatLegacyRequestDate(null), '');
-  assert.equal(formatLegacyRequestDate('bukan-tanggal'), '');
+  assert.equal(formatLegacyRequestDate('2026-12-25T10:00:00+07:00', now), '25/12');
+  assert.equal(formatLegacyRequestDate('2026-08-01T00:00:00Z', now), '01/08');
+  assert.equal(formatLegacyRequestDate('2025-12-25T10:00:00+07:00', now), '25/12/2025');
+  assert.equal(formatLegacyRequestDate(null, now), '');
+  assert.equal(formatLegacyRequestDate('bukan-tanggal', now), '');
 
   assert.equal(typeof legacyRequestAttribution, 'function');
   assert.equal(
-    legacyRequestAttribution({ author_name: 'Dosen Lama', reviewed_at: '2026-12-25T10:00:00+07:00' }),
-    'Dari Dosen Lama, 25 Des 2026',
+    legacyRequestAttribution({ author_name: 'Dosen Lama', reviewed_at: '2026-12-25T10:00:00+07:00' }, now),
+    'Dari Dosen Lama, 25/12',
   );
   assert.equal(
-    legacyRequestAttribution({ author_name: null, reviewed_at: '2026-12-25T10:00:00+07:00' }),
-    'Dari Dosen, 25 Des 2026',
+    legacyRequestAttribution({ author_name: null, reviewed_at: '2026-12-25T10:00:00+07:00' }, now),
+    'Dari Dosen, 25/12',
   );
   assert.equal(
-    legacyRequestAttribution({ author_name: 'Dosen Lama', reviewed_at: null }),
+    legacyRequestAttribution({ author_name: 'Dosen Lama', reviewed_at: null }, now),
     'Dari Dosen Lama',
   );
   assert.equal(legacyRequestAttribution(null), '');

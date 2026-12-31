@@ -47,7 +47,9 @@
         $legacyDate = '';
         if (!empty($legacyRequest['reviewed_at'])) {
             try {
-                $legacyDate = \Illuminate\Support\Carbon::parse($legacyRequest['reviewed_at'])->locale('id')->translatedFormat('j M Y');
+                $legacyWhen = \Illuminate\Support\Carbon::parse($legacyRequest['reviewed_at']);
+                $legacyDate = $legacyWhen->format('d/m')
+                    . ($legacyWhen->year === \Illuminate\Support\Carbon::now()->year ? '' : '/' . $legacyWhen->format('Y'));
             } catch (\Throwable $e) {
                 $legacyDate = '';
             }
