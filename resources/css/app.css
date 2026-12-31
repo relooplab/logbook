@@ -1191,3 +1191,12 @@ html:not(.dark) .seminar-review-jump { color: rgb(var(--brand)); }
         scroll-behavior: auto !important;
     }
 }
+
+
+/* ============================================================
+   Dashboard KP + TA · Academic Minimal
+   Aksen program: KP memakai zaitun (--am-kp), TA memakai biru mahasiswa (--brand).
+   Scope .pgm-kp meng-override --brand supaya utility bg-brand/text-brand/border-brand
+   otomatis memakai warna program di dalam kartu/kelompok KP.
+   ============================================================ */
+.pgm-kp { --brand: var(--am-kp); --brand-light: var(--am-kp-tint); --brand-hover: var(--am-kp-hover); }

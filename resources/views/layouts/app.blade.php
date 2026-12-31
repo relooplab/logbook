@@ -5,6 +5,7 @@
     $active = fn ($name) => request()->routeIs($name)
         ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand'
         : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+    $aria = fn ($name) => request()->routeIs($name) ? 'aria-current="page"' : '';
     $navLink = 'relative flex items-center gap-3 px-3 h-11 rounded-lg text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
     // Label grup sidebar (dipakai dengan pola text-xs uppercase tracking-widest).
     $groupLabel = 'px-3 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-text-secondary sidebar-label';
@@ -74,6 +75,8 @@
             html.sidebar-collapsed #main-wrap { margin-left: 72px; }
             html.sidebar-collapsed .sidebar-label { display: none; }
             html.sidebar-collapsed #sidebar nav a { justify-content: center; }
+            html.sidebar-collapsed #sidebar [data-program-group] { margin-left: 0; border-left-width: 0; }
+            html.sidebar-collapsed #sidebar .pgm-kp > div > span.sidebar-label { display: none; }
         }
         /* ===== Perbaikan mobile ===== */
         /* Dropdown notifikasi & profil agar tidak overflow di layar kecil */
@@ -141,25 +144,25 @@
 
         <nav class="sidebar-scroll flex-1 px-2.5 space-y-0.5 overflow-y-auto mt-1" style="overscroll-behavior: contain;">
             <div class="{{ $groupLabel }}">Ringkasan</div>
-            <a href="{{ route('dashboard') }}" class="{{ $navLink }} {{ $active('dashboard') }}">
+            <a href="{{ route('dashboard') }}" class="{{ $navLink }} {{ $active('dashboard') }}" {!! $aria('dashboard') !!}>
                 <x-icon name="layout-dashboard" class="icon-md" />
                 <span class="sidebar-label">Dashboard</span>
             </a>
-            <a href="{{ route('chat.index') }}" class="{{ $navLink }} {{ $active('chat.*') }}">
+            <a href="{{ route('chat.index') }}" class="{{ $navLink }} {{ $active('chat.*') }}" {!! $aria('chat.*') !!}>
                 <x-icon name="message-square" class="icon-md" />
                 <span class="sidebar-label">Chat</span>
             </a>
-            <a href="{{ route('announcements.index') }}" class="{{ $navLink }} {{ $active('announcements.*') }}">
+            <a href="{{ route('announcements.index') }}" class="{{ $navLink }} {{ $active('announcements.*') }}" {!! $aria('announcements.*') !!}>
                 <x-icon name="megaphone" class="icon-md" />
                 <span class="sidebar-label">Pengumuman</span>
             </a>
-            <a href="{{ route('petunjuk.index') }}" class="{{ $navLink }} {{ $active('petunjuk.*') }}">
+            <a href="{{ route('petunjuk.index') }}" class="{{ $navLink }} {{ $active('petunjuk.*') }}" {!! $aria('petunjuk.*') !!}>
                 <x-icon name="book-open" class="icon-md" />
                 <span class="sidebar-label">Petunjuk</span>
             </a>
 
             @if ($user->isMahasiswa())
-            <a href="{{ route('scheduling.index') }}" class="{{ $navLink }} {{ $active('scheduling.*') }}">
+            <a href="{{ route('scheduling.index') }}" class="{{ $navLink }} {{ $active('scheduling.*') }}" {!! $aria('scheduling.*') !!}>
                 <x-icon name="calendar" class="icon-md" />
                 <span class="sidebar-label">Jadwalkan Bimbingan</span>
             </a>
@@ -169,7 +172,7 @@
                 $seminarProgram = \App\Support\ProgramContext::resolve($user, request());
             @endphp
             @if ($seminarProgram)
-            <a href="{{ route('seminar-submission.index') }}" class="{{ $navLink }} {{ $active('seminar-submission.*') }}">
+            <a href="{{ route('seminar-submission.index') }}" class="{{ $navLink }} {{ $active('seminar-submission.*') }}" {!! $aria('seminar-submission.*') !!}>
                 <x-icon name="presentation" class="icon-md" />
                 <span class="sidebar-label">Seminar/sidang</span>
             </a>
@@ -194,179 +197,196 @@
                 @endphp
                 <div class="{{ $groupLabel }}">Profil</div>
                 @if ($profileIncomplete)
-                    <a href="{{ route('profile.index') }}" class="{{ $navLink }} {{ $active('profile.index') }}">
+                    <a href="{{ route('profile.index') }}" class="{{ $navLink }} {{ $active('profile.index') }}" {!! $aria('profile.index') !!}>
                         <x-icon name="id-card" class="icon-md" />
                         <span class="sidebar-label">Lengkapi Profil</span>
                     </a>
                 @endif
-                <a href="{{ route('profile.profil-akademik') }}" class="{{ $navLink }} {{ $active('profile.profil-akademik*') }}">
+                <a href="{{ route('profile.profil-akademik') }}" class="{{ $navLink }} {{ $active('profile.profil-akademik*') }}" {!! $aria('profile.profil-akademik*') !!}>
                     <x-icon name="graduation-cap" class="icon-md" />
                     <span class="sidebar-label">Profil Akademik</span>
                 </a>
                 @if ($hasProgram)
-                    @php $multiplePrograms = $programs->count() > 1; @endphp
+                    @php
+                        $programs = $programs->sortBy(fn ($p) => $p->isKp() ? 0 : 1)->values();
+                        $programCount = $programs->count();
+                        $kpProgram = $programs->first(fn ($p) => $p->isKp());
+                        $taProgram = $programs->first(fn ($p) => $p->isTa());
+                        $kpFinished = $kpProgram && $kpProgram->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT;
+                        // Mode A (dua program berjalan): ikon program + garis warna di menu.
+                        // Mode C (satu program saja): judul program berwarna, tanpa garis.
+                        $modeA = $kpProgram && $taProgram && ! $kpFinished;
+                    @endphp
                     @foreach ($programs as $p)
-                        @if ($multiplePrograms)
-                        <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
-                            class="{{ $groupLabel }} w-full flex items-center justify-between text-left hover:text-text-primary transition-colors">
-                            <span class="inline-flex items-center gap-2">
-                                {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
-                                @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
-                                @endif
-                            </span>
-                            <x-icon name="chevron-down" class="icon-sm sidebar-label transition-transform" data-program-chevron="{{ $p->jenis }}" />
-                        </button>
-                        @else
-                        <div class="{{ $groupLabel }}">
-                            <span class="inline-flex items-center gap-2">
-                                {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
-                                @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
-                                @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
-                                @endif
-                            </span>
-                        </div>
-                        @endif
-                        <div id="program-group-{{ $p->jenis }}" class="space-y-0.5" data-program-group="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}">
                         @php
-                            $__routeProgram = $detailProgram?->jenis ?? request('program');
-                            $__routeMt = request()->route('mahasiswaTa');
-                            $__routeMtId = is_object($__routeMt) ? $__routeMt->id : $__routeMt;
-                            $__onProgram = $__routeProgram ? $__routeProgram === $p->jenis : ($__routeMtId ? (int) $__routeMtId === $p->id : ($currentProgram && $currentProgram->id === $p->id));
-                            $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+                            $__isKp = $p->isKp();
+                            $__finished = $p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT;
+                            $__chip = match ($p->status_ta) {
+                                \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL => ['menunggu', 'text-status-pending'],
+                                \App\Models\MahasiswaTa::STATUS_TAMAT => ['tamat', 'text-text-secondary'],
+                                \App\Models\MahasiswaTa::STATUS_DITOLAK => ['ditolak', 'text-status-danger'],
+                                \App\Models\MahasiswaTa::STATUS_NONAKTIF => ['nonaktif', 'text-status-danger'],
+                                default => null,
+                            };
+                            $__headingLabel = $__isKp ? 'Kerja Praktik' : 'Tugas Akhir';
+                            $__headingColor = $__finished ? 'text-text-secondary' : 'text-brand';
+                            $__headingSize = $modeA ? 'text-sm font-medium normal-case' : 'text-xs font-medium uppercase tracking-wider';
+                            $__hasMenu = ! ($__finished && $programCount > 1);
                         @endphp
-                        @php $entryProgramActive = $detailProgram?->id === $p->id; @endphp
-                        <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" @if($entryProgramActive)aria-current="page"@endif class="{{ $navLink }} {{ $pActive($entryProgramActive ? 'logbook.show' : 'logbook.index') }}">
-                            <x-icon name="book-open" class="icon-md" />
-                            <span class="sidebar-label">Logbook</span>
-                        </a>
-                        <a href="{{ route('logbook.create', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.create') }}">
-                            <x-icon name="plus" class="icon-md" />
-                            <span class="sidebar-label">Tambah Logbook</span>
-                        </a>
-                        @php
-                            $__jawabActive = (request()->routeIs('logbook.create-revisi') && $__onProgram)
-                                || (request()->routeIs('logbook.index') && (request('status') === 'revisi') && $__onProgram);
-                            $__jawabCls = $__jawabActive ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
-                        @endphp
-                        <a href="{{ route('logbook.index', array_filter(['program' => $p->jenis, 'status' => 'revisi'])) }}" class="{{ $navLink }} {{ $__jawabCls }}">
-                            <x-icon name="notebook-pen" class="icon-md" />
-                            <span class="sidebar-label">Kirim Perbaikan</span>
-                            @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
-                            @if ($pendingThreads->isNotEmpty())
-                                <span data-short="{{ $pendingThreads->count() > 9 ? '9+' : $pendingThreads->count() }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $pendingThreads->count() }}</span>
+                        <div class="{{ $__isKp ? 'pgm-kp' : '' }} {{ $programCount > 1 ? 'mt-2.5' : '' }} {{ $__hasMenu ? 'pb-2' : '' }}">
+                            @if ($programCount > 1 && $__hasMenu)
+                                <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="1" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
+                                    class="flex h-11 w-full items-center gap-2.5 rounded-lg pl-1.5 pr-3 text-left {{ $__headingColor }} transition-colors hover:bg-bg-hover">
+                                    @if ($modeA)
+                                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-brand-light" aria-hidden="true"><x-icon :name="$__isKp ? 'building' : 'graduation-cap'" class="icon-sm" /></span>
+                                    @endif
+                                    <span class="sidebar-label {{ $__headingSize }}">{{ $__headingLabel }}</span>
+                                    @if ($__chip)
+                                        <span class="sidebar-label text-xs font-normal {{ $__chip[1] }}">{{ $__chip[0] }}</span>
+                                    @endif
+                                    <x-icon name="chevron-down" class="icon-sm sidebar-label ml-auto shrink-0 text-text-secondary transition-transform" data-program-chevron="{{ $p->jenis }}" />
+                                </button>
+                            @else
+                                <div class="flex h-11 items-center gap-2.5 pl-1.5 pr-3 {{ $__headingColor }}">
+                                    @if ($modeA && ! $__finished)
+                                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-brand-light" aria-hidden="true"><x-icon :name="$__isKp ? 'building' : 'graduation-cap'" class="icon-sm" /></span>
+                                    @endif
+                                    <span class="sidebar-label {{ $__headingSize }}">{{ $__headingLabel }}</span>
+                                    @if ($__chip)
+                                        <span class="sidebar-label text-xs font-normal {{ $__chip[1] }}">{{ $__chip[0] }}</span>
+                                    @endif
+                                    @if ($programCount > 1)
+                                        <x-icon name="chevron-right" class="icon-sm sidebar-label ml-auto shrink-0 text-text-secondary" />
+                                    @endif
+                                </div>
                             @endif
-                        </a>
-                        @if ($p->inCompletionStage())
-                            @php
-                                $__finalization = $p->finalization()->with('approvals')->first();
-                                $__finalizationRejected = ($__finalization && ! $p->isFinalFase())
-                                    ? collect($__finalization->items())->filter(fn ($item) => $__finalization->itemState($item) === 'rejected')->count()
-                                    : 0;
-                            @endphp
-                            <a href="{{ route('finalization.index', $p) }}" class="{{ $navLink }} {{ $pActive('finalization.index') }}">
-                                <x-icon name="circle-check-big" class="icon-md" />
-                                <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
-                                @if ($__finalizationRejected > 0)
-                                    <span data-short="{{ $__finalizationRejected > 9 ? '9+' : $__finalizationRejected }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $__finalizationRejected }}</span>
-                                @endif
-                            </a>
-                        @endif
-                        <a href="{{ route('logbook.feedback', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.feedback') }}">
-                            <x-icon name="messages-square" class="icon-md" />
-                            <span class="sidebar-label">Pesan Dosen</span>
-                        </a>
-                        @if ($p->isKp())
-                            <a href="{{ route('logbook-harian.index', $p) }}" class="{{ $navLink }} {{ $pActive('logbook-harian.*') }}">
-                                <x-icon name="calendar-days" class="icon-md" />
-                                <span class="sidebar-label">Logbook Harian</span>
-                            </a>
-                            <a href="{{ route('profil-perusahaan.index', $p) }}" class="{{ $navLink }} {{ $pActive('profil-perusahaan.*') }}">
-                                <x-icon name="building" class="icon-md" />
-                                <span class="sidebar-label">Profil Perusahaan</span>
-                            </a>
-                        @endif
-                        <a href="{{ route('workspace.index', $p) }}" class="{{ $navLink }} {{ $pActive('workspace.*') }}">
-                            <x-icon name="layers" class="icon-md" />
-                            <span class="sidebar-label">Workspace</span>
-                        </a>
+                            @if ($__hasMenu)
+                                @php
+                                    $__routeProgram = $detailProgram?->jenis ?? request('program');
+                                    $__routeMt = request()->route('mahasiswaTa');
+                                    $__routeMtId = is_object($__routeMt) ? $__routeMt->id : $__routeMt;
+                                    $__onProgram = $__routeProgram ? $__routeProgram === $p->jenis : ($__routeMtId ? (int) $__routeMtId === $p->id : ($currentProgram && $currentProgram->id === $p->id));
+                                    $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+                                    $__entryProgramActive = $detailProgram?->id === $p->id;
+                                @endphp
+                                <div id="program-group-{{ $p->jenis }}" class="space-y-0.5 {{ $modeA ? 'ml-[19px] border-l-2 border-brand pb-1' : '' }}" data-program-group="{{ $p->jenis }}" data-default-open="1">
+                                    <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" @if($__entryProgramActive)aria-current="page"@endif class="{{ $navLink }} {{ $pActive($__entryProgramActive ? 'logbook.show' : 'logbook.index') }}">
+                                        <x-icon name="book-open" class="icon-md" />
+                                        <span class="sidebar-label">Logbook</span>
+                                    </a>
+                                    <a href="{{ route('logbook.create', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.create') }}">
+                                        <x-icon name="plus" class="icon-md" />
+                                        <span class="sidebar-label">Tambah Logbook</span>
+                                    </a>
+                                    @php
+                                        $__jawabActive = (request()->routeIs('logbook.create-revisi') && $__onProgram)
+                                            || (request()->routeIs('logbook.index') && (request('status') === 'revisi') && $__onProgram);
+                                        $__jawabCls = $__jawabActive ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+                                    @endphp
+                                    <a href="{{ route('logbook.index', array_filter(['program' => $p->jenis, 'status' => 'revisi'])) }}" class="{{ $navLink }} {{ $__jawabCls }}">
+                                        <x-icon name="notebook-pen" class="icon-md" />
+                                        <span class="sidebar-label">Kirim Perbaikan</span>
+                                        @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
+                                        @if ($pendingThreads->isNotEmpty())
+                                            <span data-short="{{ $pendingThreads->count() > 9 ? '9+' : $pendingThreads->count() }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $pendingThreads->count() }}</span>
+                                        @endif
+                                    </a>
+                                    @if ($p->inCompletionStage())
+                                        @php
+                                            $__finalization = $p->finalization()->with('approvals')->first();
+                                            $__finalizationRejected = ($__finalization && ! $p->isFinalFase())
+                                                ? collect($__finalization->items())->filter(fn ($item) => $__finalization->itemState($item) === 'rejected')->count()
+                                                : 0;
+                                        @endphp
+                                        <a href="{{ route('finalization.index', $p) }}" class="{{ $navLink }} {{ $pActive('finalization.index') }}">
+                                            <x-icon name="circle-check-big" class="icon-md" />
+                                            <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
+                                            @if ($__finalizationRejected > 0)
+                                                <span data-short="{{ $__finalizationRejected > 9 ? '9+' : $__finalizationRejected }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $__finalizationRejected }}</span>
+                                            @endif
+                                        </a>
+                                    @endif
+                                    <a href="{{ route('logbook.feedback', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.feedback') }}">
+                                        <x-icon name="messages-square" class="icon-md" />
+                                        <span class="sidebar-label">Pesan Dosen</span>
+                                    </a>
+                                    @if ($p->isKp())
+                                        <a href="{{ route('logbook-harian.index', $p) }}" class="{{ $navLink }} {{ $pActive('logbook-harian.*') }}">
+                                            <x-icon name="calendar-days" class="icon-md" />
+                                            <span class="sidebar-label">Logbook Harian</span>
+                                        </a>
+                                        <a href="{{ route('profil-perusahaan.index', $p) }}" class="{{ $navLink }} {{ $pActive('profil-perusahaan.*') }}">
+                                            <x-icon name="building" class="icon-md" />
+                                            <span class="sidebar-label">Profil Perusahaan</span>
+                                        </a>
+                                    @endif
+                                    <a href="{{ route('workspace.index', $p) }}" class="{{ $navLink }} {{ $pActive('workspace.*') }}">
+                                        <x-icon name="layers" class="icon-md" />
+                                        <span class="sidebar-label">Workspace</span>
+                                    </a>
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 @endif
             @elseif ($showDosenMenu)
                 <div class="{{ $groupLabel }}">Bimbingan</div>
-                <a href="{{ route('dosen.mahasiswa-saya') }}" class="{{ $navLink }} {{ $active('dosen.mahasiswa-saya') }}">
+                <a href="{{ route('dosen.mahasiswa-saya') }}" class="{{ $navLink }} {{ $active('dosen.mahasiswa-saya') }}" {!! $aria('dosen.mahasiswa-saya') !!}>
                     <x-icon name="users" class="icon-md" />
                     <span class="sidebar-label">Mahasiswa Saya</span>
                 </a>
-                <a href="{{ route('logbook.index') }}" class="{{ $navLink }} {{ $active('logbook.index') }}">
+                <a href="{{ route('logbook.index') }}" class="{{ $navLink }} {{ $active('logbook.index') }}" {!! $aria('logbook.index') !!}>
                     <x-icon name="history" class="icon-md" />
                     <span class="sidebar-label">Riwayat Bimbingan</span>
                 </a>
-                <a href="{{ route('materials-review.index') }}" class="{{ $navLink }} {{ $active('materials-review.*') }}">
+                <a href="{{ route('materials-review.index') }}" class="{{ $navLink }} {{ $active('materials-review.*') }}" {!! $aria('materials-review.*') !!}>
                     <x-icon name="inbox" class="icon-md text-status-pending" />
                     <span class="sidebar-label">Antrean Review</span>
                 </a>
-                <a href="{{ route('dosen.seminar-jadwal') }}" class="{{ $navLink }} {{ $active('dosen.seminar-jadwal') }}">
+                <a href="{{ route('dosen.seminar-jadwal') }}" class="{{ $navLink }} {{ $active('dosen.seminar-jadwal') }}" {!! $aria('dosen.seminar-jadwal') !!}>
                     <x-icon name="calendar-days" class="icon-md" />
                     <span class="sidebar-label">Agenda Seminar/Sidang</span>
                     @if (!empty($unreadSeminarCount))
                         <span data-short="{{ $unreadSeminarCount > 9 ? '9+' : $unreadSeminarCount }}" class="sidebar-count ml-auto rounded-full bg-status-danger text-on-accent text-xs font-semibold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
                     @endif
                 </a>
-                <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}">
+                <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}" {!! $aria('quick-review.*') !!}>
                     <x-icon name="zap" class="icon-md" />
                     <span class="sidebar-label">Quick Review</span>
                 </a>
-                <a href="{{ route('approval.index') }}" class="{{ $navLink }} {{ $active('approval.*') }}">
+                <a href="{{ route('approval.index') }}" class="{{ $navLink }} {{ $active('approval.*') }}" {!! $aria('approval.*') !!}>
                     <x-icon name="circle-check" class="icon-md text-status-success" />
                     <span class="sidebar-label">Persetujuan</span>
                 </a>
                 <div class="{{ $groupLabel }}">Workspace &amp; Data</div>
-                <a href="{{ route('workspace.role') }}" class="{{ $navLink }} {{ $active('workspace.role') }}">
+                <a href="{{ route('workspace.role') }}" class="{{ $navLink }} {{ $active('workspace.role') }}" {!! $aria('workspace.role') !!}>
                     <x-icon name="folder" class="icon-md" />
                     <span class="sidebar-label">Workspace</span>
                 </a>
-                <a href="{{ route('storage.index') }}" class="{{ $navLink }} {{ $active('storage.*') }}">
+                <a href="{{ route('storage.index') }}" class="{{ $navLink }} {{ $active('storage.*') }}" {!! $aria('storage.*') !!}>
                     <x-icon name="database" class="icon-md" />
                     <span class="sidebar-label">Workspace Mahasiswa</span>
                 </a>
-                <a href="{{ route('workspace-institusi.index') }}" class="{{ $navLink }} {{ $active('workspace-institusi.*') }}">
+                <a href="{{ route('workspace-institusi.index') }}" class="{{ $navLink }} {{ $active('workspace-institusi.*') }}" {!! $aria('workspace-institusi.*') !!}>
                     <x-icon name="folder-symlink" class="icon-md" />
                     <span class="sidebar-label">Workspace Institusi</span>
                 </a>
                 <div class="{{ $groupLabel }}">Profil &amp; Komunitas</div>
                 @if ($user->isDosen())
-                    <a href="{{ route('profile.affiliation') }}" class="{{ $navLink }} {{ $active('profile.affiliation*') }}">
+                    <a href="{{ route('profile.affiliation') }}" class="{{ $navLink }} {{ $active('profile.affiliation*') }}" {!! $aria('profile.affiliation*') !!}>
                         <x-icon name="landmark" class="icon-md" />
                         <span class="sidebar-label">Afiliasi Institusi</span>
                     </a>
                 @endif
-                <a href="{{ route('groups.index') }}" class="{{ $navLink }} {{ $active('groups.*') }}">
+                <a href="{{ route('groups.index') }}" class="{{ $navLink }} {{ $active('groups.*') }}" {!! $aria('groups.*') !!}>
                     <x-icon name="users-round" class="icon-md" />
                     <span class="sidebar-label">Grup Dosen</span>
                 </a>
-                <a href="{{ route('dosen-sidang.index') }}" class="{{ $navLink }} {{ $active('dosen-sidang.*') }}">
+                <a href="{{ route('dosen-sidang.index') }}" class="{{ $navLink }} {{ $active('dosen-sidang.*') }}" {!! $aria('dosen-sidang.*') !!}>
                     <x-icon name="badge-check" class="icon-md" />
                     <span class="sidebar-label">Riwayat Sidang</span>
                 </a>
-                <a href="{{ route('finalization.review') }}" class="{{ $navLink }} {{ $active('finalization.*') }}">
+                <a href="{{ route('finalization.review') }}" class="{{ $navLink }} {{ $active('finalization.*') }}" {!! $aria('finalization.*') !!}>
                     <x-icon name="circle-check-big" class="icon-md" />
                     <span class="sidebar-label">Finalisasi</span>
                     @if ($pendingFinalizationCount > 0)
@@ -378,69 +398,69 @@
             @if ($showAdminMenu)
                 <div class="px-3 pt-4 pb-1 text-xs uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
                 @if ($user->isAdmin())
-                    <a href="{{ route('affiliation-approval.index') }}" class="{{ $navLink }} {{ $active('affiliation-approval.*') }}">
+                    <a href="{{ route('affiliation-approval.index') }}" class="{{ $navLink }} {{ $active('affiliation-approval.*') }}" {!! $aria('affiliation-approval.*') !!}>
                         <x-icon name="user-plus" class="icon-md" />
                         <span class="sidebar-label">Persetujuan Afiliasi</span>
                     </a>
                 @endif
                 @if ($user->isSystemAdmin())
                     @can('system.admins')
-                        <a href="{{ route('admin.system.admins') }}" class="{{ $navLink }} {{ $active('admin.system.admins') }}">
+                        <a href="{{ route('admin.system.admins') }}" class="{{ $navLink }} {{ $active('admin.system.admins') }}" {!! $aria('admin.system.admins') !!}>
                             <x-icon name="shield-user" class="icon-md" />
                             <span class="sidebar-label">Kelola Admin</span>
                         </a>
                     @endcan
-                    <a href="{{ route('admin.system.permissions') }}" class="{{ $navLink }} {{ $active('admin.system.permissions') }}">
+                    <a href="{{ route('admin.system.permissions') }}" class="{{ $navLink }} {{ $active('admin.system.permissions') }}" {!! $aria('admin.system.permissions') !!}>
                         <x-icon name="lock" class="icon-md" />
                         <span class="sidebar-label">Kelola Hak Akses</span>
                     </a>
-                    <a href="{{ route('admin.system.settings') }}" class="{{ $navLink }} {{ $active('admin.system.settings*') }}">
+                    <a href="{{ route('admin.system.settings') }}" class="{{ $navLink }} {{ $active('admin.system.settings*') }}" {!! $aria('admin.system.settings*') !!}>
                         <x-icon name="settings" class="icon-md" />
                         <span class="sidebar-label">Pengaturan</span>
                     </a>
-                    <a href="{{ route('admin.system.directory') }}" class="{{ $navLink }} {{ $active('admin.system.directory*') }}">
+                    <a href="{{ route('admin.system.directory') }}" class="{{ $navLink }} {{ $active('admin.system.directory*') }}" {!! $aria('admin.system.directory*') !!}>
                         <x-icon name="list-tree" class="icon-md" />
                         <span class="sidebar-label">Direktori</span>
                     </a>
-                    <a href="{{ route('admin.system.directory-subscriptions') }}" class="{{ $navLink }} {{ $active('admin.system.directory-subscriptions*') }}">
+                    <a href="{{ route('admin.system.directory-subscriptions') }}" class="{{ $navLink }} {{ $active('admin.system.directory-subscriptions*') }}" {!! $aria('admin.system.directory-subscriptions*') !!}>
                         <x-icon name="square-play" class="icon-md" />
                         <span class="sidebar-label">Langganan Direktori</span>
                     </a>
-                    <a href="{{ route('admin.system.backup') }}" class="{{ $navLink }} {{ $active('admin.system.backup*') }}">
+                    <a href="{{ route('admin.system.backup') }}" class="{{ $navLink }} {{ $active('admin.system.backup*') }}" {!! $aria('admin.system.backup*') !!}>
                         <x-icon name="cloud-download" class="icon-md" />
                         <span class="sidebar-label">Backup &amp; Restore</span>
                     </a>
                 @endif
                 @can('admin.users')
-                    <a href="{{ route('admin.users') }}" class="{{ $navLink }} {{ $active('admin.users') }}">
+                    <a href="{{ route('admin.users') }}" class="{{ $navLink }} {{ $active('admin.users') }}" {!! $aria('admin.users') !!}>
                         <x-icon name="users" class="icon-md" />
                         <span class="sidebar-label">Pengguna</span>
                     </a>
                 @endcan
                 @can('admin.tas')
-                    <a href="{{ route('admin.tas') }}" class="{{ $navLink }} {{ $active('admin.tas') }}">
+                    <a href="{{ route('admin.tas') }}" class="{{ $navLink }} {{ $active('admin.tas') }}" {!! $aria('admin.tas') !!}>
                         <x-icon name="archive" class="icon-md" />
                         <span class="sidebar-label">Data TA</span>
                     </a>
                 @endcan
                 @can('admin.bulk-review')
-                    <a href="{{ route('admin.entries') }}" class="{{ $navLink }} {{ $active('admin.entries') }}">
+                    <a href="{{ route('admin.entries') }}" class="{{ $navLink }} {{ $active('admin.entries') }}" {!! $aria('admin.entries') !!}>
                         <x-icon name="list-checks" class="icon-md" />
                         <span class="sidebar-label">Review Massal</span>
                     </a>
                 @endcan
                 @can('admin.sidangs')
-                    <a href="{{ route('admin.sidangs') }}" class="{{ $navLink }} {{ $active('admin.sidangs') }}">
+                    <a href="{{ route('admin.sidangs') }}" class="{{ $navLink }} {{ $active('admin.sidangs') }}" {!! $aria('admin.sidangs') !!}>
                         <x-icon name="gavel" class="icon-md" />
                         <span class="sidebar-label">Sidang</span>
                     </a>
                 @endcan
                 @can('admin.institution')
-                    <a href="{{ route('admin.institution') }}" class="{{ $navLink }} {{ $active('admin.institution') }}">
+                    <a href="{{ route('admin.institution') }}" class="{{ $navLink }} {{ $active('admin.institution') }}" {!! $aria('admin.institution') !!}>
                         <x-icon name="building-2" class="icon-md" />
                         <span class="sidebar-label">Institusi</span>
                     </a>
-                    <a href="{{ route('admin.program-naming') }}" class="{{ $navLink }} {{ $active('admin.program-naming') }}">
+                    <a href="{{ route('admin.program-naming') }}" class="{{ $navLink }} {{ $active('admin.program-naming') }}" {!! $aria('admin.program-naming') !!}>
                         <x-icon name="notebook-pen" class="icon-md" />
                         <span class="sidebar-label">Penamaan Program</span>
                     </a>

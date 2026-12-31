@@ -92,17 +92,18 @@ class SeminarSubmissionPhaseTest extends TestCase
 
     public function test_setelah_kirim_tombol_berubah_menjadi_lihat_detail(): void
     {
-        $this->makeSubmission(SeminarSubmission::JENIS_PROPOSAL);
+        $sub = $this->makeSubmission(SeminarSubmission::JENIS_PROPOSAL);
 
-        // Setelah kirim: tombol utama jadi "Lihat Detail". Mahasiswa TA tetap
-        // punya jalan mengajukan jenis lain lewat "Kirim Bahan Seminar/Sidang".
+        // Setelah kirim: bahan pindah ke Jadwal terdekat, tugas kirim bahan hilang,
+        // dan mahasiswa tetap bisa mengajukan jenis lain lewat menu Seminar/sidang.
         $this->actingAs($this->mhs)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Lihat Detail')
-            ->assertSee('Kirim Bahan Seminar/Sidang')
-            // tombol CTA tunggal "Kirim Bahan" tidak lagi ditampilkan
-            ->assertDontSee('>Kirim Bahan<', false);
+            ->assertSee('Jadwal terdekat')
+            ->assertSee('Seminar Proposal')
+            ->assertSee(e(route('seminar-submission.show', $sub)))
+            ->assertSee(e(route('seminar-submission.index')))
+            ->assertDontSee('Kirim bahan seminar proposal');
     }
 
     public function test_pindah_fase_munculkan_tombol_kirim_lagi(): void

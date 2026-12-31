@@ -28,6 +28,9 @@
   --am-lecturer: 129 75 10;          /* #814b0a */
   --am-lecturer-tint: 255 241 217;   /* #fff1d9 */
   --am-lecturer-hover: 105 59 5;     /* #693b05 */
+  --am-kp: 90 97 48;                 /* #5a6130 — aksen program Kerja Praktik */
+  --am-kp-tint: 241 243 231;         /* #f1f3e7 */
+  --am-kp-hover: 69 75 34;           /* #454b22 */
 
   --am-success: 18 99 76;            /* #12634c */
   --am-success-tint: 221 247 236;    /* #ddf7ec */
@@ -105,6 +108,9 @@
   --am-lecturer: 234 192 131;        /* #eac083 */
   --am-lecturer-tint: 40 32 20;      /* #282014 */
   --am-lecturer-hover: 246 208 151;  /* #f6d097 */
+  --am-kp: 185 192 150;             /* #b9c096 */
+  --am-kp-tint: 31 33 25;           /* #1f2119 */
+  --am-kp-hover: 204 210 173;       /* #ccd2ad */
 
   --am-success: 116 207 171;         /* #74cfab */
   --am-success-tint: 17 41 32;       /* #112920 */

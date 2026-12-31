@@ -111,8 +111,8 @@ class SeminarJenisUxTest extends TestCase
     {
         $this->actingAs($this->mhs)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Bisa juga mengajukan jenis lain', false)
-            ->assertSee('Sidang', false);
+            ->assertSee('Seminar/sidang')
+            ->assertSee('href="'.route('seminar-submission.index').'"', false);
     }
 
     public function test_dashboard_tidak_membocorkan_kode_blade(): void
@@ -149,32 +149,26 @@ class SeminarJenisUxTest extends TestCase
 
         $html = $this->actingAs($this->mhs)->get(route('dashboard'))->assertOk()->getContent();
 
-        // Sebelum perbaikan: tombol berubah "Lihat Detail" dan link create hilang
-        // sama sekali, sehingga mahasiswa tidak bisa mengajukan bahan sidang.
-        $this->assertStringContainsString($createUrl, $html);
-        $this->assertStringContainsString('Kirim Bahan Seminar/Sidang', $html);
-        $this->assertStringContainsString('Lihat Detail', $html);
-        $this->assertStringContainsString('Bisa juga mengajukan jenis lain', $html);
+        // Menu Seminar/sidang selalu tersedia sehingga mahasiswa tetap bisa
+        // mengajukan bahan lain meski bahan fase ini sudah dikirim.
+        $this->assertStringContainsString('href="'.route('seminar-submission.index').'"', $html);
+        $this->assertStringContainsString('Seminar/sidang', $html);
+        $this->assertStringContainsString('Seminar Hasil', $html);
+        $this->assertStringNotContainsString('Kirim bahan seminar hasil', $html);
     }
 
-    public function test_tombol_kirim_bahan_lebih_ditonjolkan_daripada_lihat_detail(): void
+    public function test_tugas_kirim_bahan_memakai_tombol_utama(): void
     {
-        $this->submissionForCurrentPhase();
+        $this->ta->update(['fase' => 'seminar_hasil']);
         $html = $this->actingAs($this->mhs)->get(route('dashboard'))->assertOk()->getContent();
-
-        // "Kirim Bahan Seminar/Sidang" = filled (btn-primary)
-        $this->assertMatchesRegularExpression(
-            '/class="[^"]*btn-primary[^"]*"[^>]*>\s*Kirim Bahan Seminar\/Sidang/s',
-            $html,
-            'Tombol kirim bahan harus memakai gaya filled (btn-primary).'
-        );
-
-        // "Lihat Detail" = tautan sekunder, tanpa btn-primary
-        $this->assertSame(1, preg_match('/class="([^"]*)"[^>]*>\s*Lihat Detail/s', $html, $m));
-        $this->assertStringNotContainsString('btn-primary', $m[1], 'Tombol Lihat Detail harus sekunder, bukan filled.');
-        // Dashboard hanya punya satu tombol utama (dihitung di konten halaman, bukan sidebar/header).
         $main = \Illuminate\Support\Str::between($html, '<main', '</main>');
-        $this->assertSame(1, preg_match_all('/class="[^"]*\bbtn-primary\b/', $main), 'Dashboard mahasiswa hanya boleh punya satu tombol utama.');
+
+        $this->assertStringContainsString('Kirim bahan seminar hasil', $main);
+        $this->assertMatchesRegularExpression(
+            '/<a [^>]*class="[^"]*\bbg-brand(?!-)[^"]*"[^>]*>\s*Kirim Bahan TA/s',
+            $main,
+            'Tugas kirim bahan memakai tombol utama (bg-brand).'
+        );
     }
 
     public function test_sidebar_mahasiswa_punya_link_seminar_sidang_di_bawah_jadwalkan_bimbingan(): void

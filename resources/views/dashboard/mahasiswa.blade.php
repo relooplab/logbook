@@ -1,201 +1,205 @@
 @extends('layouts.app')
 @section('title', 'Dashboard Mahasiswa')
+
 @section('content')
 @php
-    $Step = \App\Support\MahasiswaNextStep::class;
-    $hasProgram = $ta && ! $rejectedProgram;
-    $onboarding = $Step::isOnboarding($nextStep);
-    $continueTa = $ta && $ta->isKp() && $programs->where('jenis', 'ta')->isEmpty() && in_array($ta->fase, ['laporan', 'seminar_kp', 'selesai'], true) && ! session('lanjut_ta_dismissed');
-    $recent = collect($timeline)->where('type', '!=', 'future')->take(4);
-    $definitions = \App\Models\Achievement::definitions();
-    $featured = collect($definitions)->filter(fn ($def, $code) => $unlockedCodes->contains($code))->take(4);
-    $featured = $featured->union(collect($definitions)->reject(fn ($def, $code) => $unlockedCodes->contains($code))->take(max(0, 4 - $featured->count())));
-    $greetingName = \Illuminate\Support\Str::of(auth()->user()->name)->explode(' ')->take(2)->join(' ');
-
-    // ---- Ritme bimbingan (dulu label "Sehat/Risiko"): mengukur keteraturan, bukan progres ----
-    $neverGuided = $ta && $regularityTooltip === 'Belum pernah bimbingan';
-    [$ritmeLabel, $ritmeBadge] = match (true) {
-        $neverGuided => ['Belum mulai', 'badge-neutral'],
-        $regularity === 'green' => ['Teratur', 'badge-success'],
-        $regularity === 'yellow' => ['Mulai jarang', 'badge-pending'],
-        default => ['Lama tidak bimbingan', 'badge-danger'],
+    $ov = $overview;
+    $multi = $ov['multi'];
+    $tasks = $ov['tasks'];
+    $primary = $tasks[0] ?? null;
+    $rest = array_slice($tasks, 1);
+    $toneText = fn (string $tone) => match ($tone) {
+        'danger' => 'text-status-danger',
+        'warning' => 'text-status-pending',
+        'muted' => 'text-text-secondary',
+        default => 'text-brand',
     };
-
-    // ---- Milestone seminar/sidang (kartu utama atau butir "Perlu Tindakan") ----
-    // Di tahap penyelesaian, jalur penyelesaian menggantikan milestone kirim bahan.
-    $milestone = null;
-    if ($seminarPhase && ! $completion) {
-        $hasOther = $seminarLatest && (! $seminarSubmission || $seminarLatest->id !== $seminarSubmission->id);
-        $days = $seminarSubmission?->tanggal ? (int) now()->startOfDay()->diffInDays($seminarSubmission->tanggal->copy()->startOfDay(), false) : null;
-        $milestone = [
-            'title' => $seminarSubmission ? 'Bahan '.$seminarSubmission->jenisLabel().': '.$seminarSubmission->statusLabel() : 'Kirim Bahan '.$ta->faseLabel(),
-            'desc' => $seminarSubmission
-                ? 'Jadwal: '.($seminarSubmission->tanggal?->translatedFormat('d M Y') ?? 'Belum ditentukan').' · '.($seminarSubmission->waktu?->format('H:i') ?? 'Belum ditentukan').($seminarSubmission->lokasi ? ' · '.$seminarSubmission->lokasi : '')
-                : 'Unggah dokumen yang diminta untuk '.$ta->faseLabel().'.',
-            'when' => $days === null || $days < 0 ? null : ($days === 0 ? 'hari ini' : $days.' hari lagi'),
-            // TA punya beberapa jenis bahan (proposal/hasil/sidang): mahasiswa tetap bisa
-            // mengajukan jenis lain walau bahan fase ini sudah ada. Aksi mengirim bahan
-            // selalu ditonjolkan; melihat bahan yang sudah dikirim cukup tautan sekunder.
-            'primary' => match (true) {
-                $seminarSubmission && $ta->isTa() => ['Kirim Bahan Seminar/Sidang', route('seminar-submission.create', $ta)],
-                (bool) $seminarSubmission => ['Lihat Detail', route('seminar-submission.show', $seminarSubmission)],
-                default => ['Kirim Bahan', route('seminar-submission.create', $ta)],
-            },
-            'others' => array_values(array_filter([
-                $seminarSubmission && $ta->isTa() ? ['Lihat Detail', route('seminar-submission.show', $seminarSubmission)] : null,
-                $hasOther ? ['Lihat '.$seminarLatest->jenisLabel(), route('seminar-submission.show', $seminarLatest)] : null,
-                // Kelengkapan akhir setelah sidang: halaman finalisasi tidak punya
-                // tautan di menu, jadi tampilkan di kartu langkah saat fase sidang.
-                $ta->isTa() && $ta->fase === 'sidang' ? ['Finalisasi Tugas Akhir', route('finalization.index', $ta)] : null,
-            ])),
-            'hint' => $ta->isTa(),
-        ];
-    }
-
-    // ---- Kartu "Perlu Tindakan": hanya hal yang benar-benar tertunda; langkah di kartu utama tidak diulang ----
-    // Pengecualian: berkas finalisasi selalu tercantum sampai terkirim, agar kartu ini tidak
-    // pernah terbaca "sudah beres" sebelum program Selesai.
-    $tasks = $completion ? $completion->tasks : [];
-    // Hal yang sedang menunggu dosen: ditampilkan di kartu "Menunggu dosen", bukan tugas mahasiswa (tidak dihitung).
-    $waitingRows = $completion ? $completion->waiting : [];
-    if ($profileIncomplete && $nextStep !== $Step::PROFILE) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'id-card', 'title' => 'Lengkapi Profil Anda', 'desc' => 'Isi NIM, WhatsApp dan afiliasi akademik.', 'cta' => ['Isi Profil', route('profile.index')]];
-    }
-    if ($missingDetail && $nextStep !== $Step::MISSING_DETAIL) {
-        $tasks[] = ['tone' => 'danger', 'icon' => 'notebook-pen', 'title' => 'Lengkapi '.($ta->isKp() ? 'Tempat Kerja Praktek' : 'Judul Tugas Akhir').' Anda', 'desc' => 'Data wajib diisi agar program dapat diproses.', 'cta' => ['Isi di Profil', route('profile.index')]];
-    }
-    if ($hasProgram && $draftCount > 0) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'file-pen', 'title' => $draftCount.' draf belum dikirim', 'desc' => 'Lanjutkan dan kirim agar dosen bisa mereview.', 'cta' => ['Buka Draf', route('logbook.index', ['status' => 'draft', 'program' => $ta->jenis])]];
-    }
-    if ($hasProgram && $unresolvedActionItems > 0) {
-        $tasks[] = ['tone' => 'pending', 'icon' => 'list-todo', 'title' => $unresolvedActionItems.' action item belum selesai', 'desc' => 'Tugas dari feedback dosen yang belum ditandai selesai.', 'cta' => ['Lihat Feedback', route('logbook.feedback', ['program' => $ta->jenis])]];
-    }
-    $milestoneInList = $milestone && $nextStep !== $Step::SEMINAR;
-    $submittedEntries = $entries->where('status', \App\Models\LogbookEntry::STATUS_SUBMITTED)->sortBy([['created_at', 'desc'], ['id', 'desc']])->values();
-    $submittedPreview = $submittedEntries->take(3);
-    $hasWaiting = $waitingRows !== [] || $submittedEntries->isNotEmpty();
-    $taskCount = count($tasks) + ($milestoneInList ? 1 : 0) + $unreadAnnouncements->count() + ($continueTa ? 1 : 0);
-    $isCompletionCard = $completion && in_array($nextStep, [$Step::COMPLETION, $Step::FINISHED], true);
-    $showTiles = $hasProgram && ! $onboarding;
-    $stepInBento = $hasProgram && ! $onboarding && ! $isCompletionCard;
-    $chipTone = fn (string $tone) => match ($tone) {
-        'danger' => 'bg-status-danger/10 text-status-danger',
-        'pending' => 'bg-status-pending/15 text-status-pending',
-        'success' => 'bg-status-success/15 text-status-success',
-        default => 'bg-brand/10 text-brand',
-    };
-    $focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+    $runningCards = collect($ov['cards'])->reject(fn ($c) => $c['finished'])->values();
+    $solo = $runningCards->count() < 2;
 @endphp
-<div class="bento-mhs min-w-0 space-y-4 lg:space-y-5">
-    <x-page-header :title="'Halo, '.$greetingName" :description="'Ringkasan bimbingan '.($ta?->jenisLabel() ?? 'TA/KP').' Anda.'" />
-    @include('partials.program-selector', ['ta' => $ta, 'route' => 'dashboard'])
 
-    @if ($showTiles)
-        @include('dashboard.partials.mahasiswa-tiles')
-    @endif
+<div class="min-w-0 space-y-5">
+    {{-- Sapaan --}}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+            <h1 class="text-[30px] font-semibold leading-[41px] text-text-primary">{{ $ov['greeting'] }}</h1>
+            <p class="mt-1 text-sm leading-5 text-text-secondary">{{ $ov['summary'] }}</p>
+        </div>
+        @if ($ov['kp_done'] && isset($ov['cards']['KP']))
+            <a href="{{ $ov['cards']['KP']['detail_url'] }}" class="pgm-kp flex items-center gap-3 rounded-[16px] bg-brand-light p-2 pr-4 hover:bg-brand-light/70">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand text-on-accent" aria-hidden="true">
+                    <x-icon name="award" class="icon-md" />
+                </span>
+                <span class="min-w-0">
+                    <span class="block text-sm font-medium leading-5 text-text-primary">Kerja Praktik selesai</span>
+                    <span class="block text-xs leading-[17px] text-text-secondary">{{ $ov['kp_approved'] }} sesi bimbingan, lihat riwayat</span>
+                </span>
+            </a>
+        @endif
+    </div>
 
-    @if (! $stepInBento)
-        @include($isCompletionCard ? 'dashboard.partials.mahasiswa-completion' : 'dashboard.partials.mahasiswa-next-step')
-    @endif
+    {{-- Area bersama: tugas + jadwal --}}
+    <section class="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-bg-surface lg:flex-row" aria-label="Tugas dan jadwal">
+        <div class="min-w-0 flex-1">
+            @if ($primary)
+                <div class="{{ $primary['is_kp'] ? 'pgm-kp' : '' }} flex flex-col items-start gap-3 bg-brand-light p-6" @if (! empty($primary['step'])) data-next-step="{{ $primary['step'] }}" @endif>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($multi)
+                            @include('dashboard.partials.mhs-tag', ['program' => $primary['program'], 'solid' => true])
+                        @endif
+                        @if (! empty($primary['state']))
+                            <span class="inline-flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] {{ $toneText($primary['tone']) }}">
+                                <x-icon :name="$primary['icon']" class="icon-sm" />
+                                {{ $primary['state'] }}
+                            </span>
+                        @endif
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="break-words text-[28px] font-semibold leading-[38px] text-text-primary">{{ $primary['title'] }}</h2>
+                        <p class="mt-1 text-sm leading-5 text-text-secondary">{{ $primary['desc'] }}</p>
+                    </div>
+                    <a href="{{ $primary['cta'][1] }}" class="inline-flex h-11 items-center gap-2 rounded-control bg-brand px-4 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90">
+                        {{ $primary['cta'][0] }}
+                        <x-icon name="arrow-right" class="icon-sm" />
+                    </a>
+                </div>
+            @else
+                <div class="flex items-center gap-3 p-6">
+                    <x-icon name="circle-check" class="icon-md shrink-0 text-status-success" />
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-text-primary">Bagian Anda sudah selesai</p>
+                        <p class="text-xs text-text-secondary">Catatan yang sudah dikirim sedang diperiksa dosen.</p>
+                    </div>
+                </div>
+            @endif
+            @foreach ($rest as $t)
+                <a href="{{ $t['cta'][1] }}" class="flex min-h-[59px] items-center gap-3 border-t border-border px-5 py-2.5 hover:bg-bg-hover">
+                    @if ($multi)
+                        @include('dashboard.partials.mhs-tag', ['program' => $t['program']])
+                    @endif
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium text-text-primary">{{ $t['title'] }}</span>
+                        <span class="block truncate text-xs text-text-secondary">{{ $t['desc'] }}</span>
+                    </span>
+                    <x-icon name="chevron-right" class="icon-md shrink-0 text-text-secondary" />
+                </a>
+            @endforeach
+        </div>
 
-    @if ($onboarding)
-        @php
-            $approvedProgram = $hasProgram && $ta->status_ta !== \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL;
-            $steps = [
-                ['Lengkapi profil dan afiliasi', $profileIncomplete ? 'now' : 'done', 'b1'],
-                ['Pilih dosen pembimbing', $approvedProgram ? 'done' : ($pendingApproval ? 'wait' : ($nextStep === $Step::SELECT_DOSEN ? 'now' : 'todo')), 'b2'],
-                ['Tulis logbook pertama', $entries->isNotEmpty() ? 'done' : ($pendingApproval ? 'now' : 'todo'), 'b3'],
-            ];
-        @endphp
-        <section class="card min-w-0 p-4 sm:p-5" aria-labelledby="onboarding-heading">
-            <h2 id="onboarding-heading" class="font-semibold text-text-primary">Mulai di Logbook</h2>
-            <p class="text-sm text-text-secondary">Tiga langkah awal sebelum bimbingan berjalan.</p>
-            <ol class="mt-3 divide-y divide-border">
-                @foreach ($steps as $i => [$label, $state, $topic])
-                    <li class="flex items-start gap-3 py-3">
-                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold {{ $state === 'done' ? 'border-status-success bg-status-success/15 text-status-success' : ($state === 'todo' ? 'border-border text-text-secondary' : 'border-brand bg-brand/10 text-brand') }}" aria-hidden="true">@if ($state === 'done')<x-icon name="check" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-sm {{ $state === 'todo' ? 'text-text-secondary' : 'font-semibold text-text-primary' }}">{{ $label }}</p>
-                            <p class="text-xs text-text-secondary">{{ match ($state) { 'done' => 'Selesai', 'now' => 'Sekarang', 'wait' => 'Menunggu dosen', default => 'Berikutnya' } }} · <a href="{{ route('petunjuk.show', $topic) }}" class="inline-flex min-h-[44px] items-center font-semibold text-brand hover:underline lg:min-h-0 {{ $focusRing }}">Petunjuk {{ strtoupper($topic) }}</a></p>
-                        </div>
+        <div class="flex min-w-0 w-full flex-col border-t border-border lg:w-[432px] lg:shrink-0 lg:border-l lg:border-t-0">
+            <h2 class="px-5 pb-1 pt-4 text-[17px] font-semibold leading-6 text-text-primary">Jadwal terdekat</h2>
+            @forelse ($ov['agenda'] as $a)
+                <a href="{{ $a['url'] }}" class="flex min-h-[68px] items-center gap-3 px-5 py-2.5 hover:bg-bg-hover {{ $loop->index ? 'border-t border-border' : '' }}">
+                    <span class="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-control bg-bg-panel">
+                        <span class="text-[17px] font-semibold leading-6 text-text-primary">{{ $a['day'] }}</span>
+                        <span class="text-xs leading-[17px] text-text-secondary">{{ $a['month'] }}</span>
+                    </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium text-text-primary">{{ $a['title'] }}</span>
+                        <span class="block truncate text-xs text-text-secondary">{{ $a['sub'] }}</span>
+                    </span>
+                    @if ($multi && $a['program'])
+                        @include('dashboard.partials.mhs-tag', ['program' => $a['program']])
+                    @endif
+                </a>
+            @empty
+                <p class="px-5 pb-4 text-sm text-text-secondary">Belum ada jadwal.</p>
+            @endforelse
+            @if ($ov['announcement'])
+                <a href="{{ route('announcements.index') }}" class="flex min-h-[59px] items-center gap-3 border-t border-border px-5 py-2.5 hover:bg-bg-hover">
+                    <x-icon name="megaphone" class="icon-md shrink-0 text-text-secondary" />
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium text-text-primary">{{ $ov['announcement']->title }}</span>
+                        <span class="block truncate text-xs text-text-secondary">Pengumuman dari {{ $ov['announcement']->sender?->name }} · {{ $ov['announcement']->created_at?->diffForHumans() }}</span>
+                    </span>
+                    <x-icon name="chevron-right" class="icon-md shrink-0 text-text-secondary" />
+                </a>
+            @endif
+        </div>
+    </section>
+
+    {{-- Area bersama: posisi + menunggu dosen --}}
+    @php
+        $finalPos = collect($ov['positions'])->first(fn ($p) => ! empty($p['final']));
+        $normalPos = collect($ov['positions'])->reject(fn ($p) => ! empty($p['final']))->values();
+    @endphp
+
+    @if ($finalPos)
+        <section class="min-w-0 rounded-card border border-border bg-bg-surface" aria-labelledby="mhs-final-heading" data-next-step="completion">
+            <h2 id="mhs-final-heading" class="px-5 pb-1 pt-4 text-[17px] font-semibold leading-6 text-text-primary">{{ $finalPos['title'] }}</h2>
+            <ol class="grid min-w-0 gap-3 px-5 py-4 md:grid-cols-5 md:gap-4">
+                @foreach ($finalPos['steps'] as $step)
+                    @php
+                        [$__icon, $__color] = match ($step['state']) {
+                            'done' => ['circle-check', 'text-status-success'],
+                            'now' => ['clock', 'text-brand'],
+                            'wait' => ['hourglass', 'text-status-pending'],
+                            default => ['hourglass', 'text-text-secondary'],
+                        };
+                    @endphp
+                    <li class="flex min-w-0 items-start gap-2.5">
+                        <x-icon :name="$__icon" class="icon-lg mt-0.5 shrink-0 {{ $__color }}" />
+                        <span class="min-w-0">
+                            <span class="block text-sm font-medium leading-5 text-text-primary">{{ $step['label'] }}</span>
+                            <span class="block text-xs leading-[17px] text-text-secondary">{{ $step['meta'] }}</span>
+                        </span>
                     </li>
                 @endforeach
             </ol>
         </section>
     @endif
 
-    @if ($hasProgram)
-        <div class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            {{-- Kiri atas: langkah berikutnya (bila belum di atas) lalu Perlu Tindakan --}}
-            <div class="bento-left-top flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-                @if ($stepInBento)
-                    @include('dashboard.partials.mahasiswa-next-step')
-                @endif
-                @include('dashboard.partials.mahasiswa-actions')
-            </div>
+    @if ($normalPos->isNotEmpty())
+        <div class="flex min-w-0 flex-col gap-5 lg:flex-row">
+            <section class="min-w-0 flex-1 rounded-card border border-border bg-bg-surface" aria-labelledby="mhs-position-heading">
+                <h2 id="mhs-position-heading" class="px-5 pb-1 pt-4 text-[17px] font-semibold leading-6 text-text-primary">Posisi Anda sekarang</h2>
+                @foreach ($normalPos as $pos)
+                    @php $__posMulti = $ov['multi'] || $normalPos->count() > 1; @endphp
+                    <div class="{{ $pos['is_kp'] ? 'pgm-kp' : '' }} flex flex-col gap-3 px-5 py-3.5 md:flex-row md:items-center md:gap-4 {{ $loop->index ? 'border-t border-border' : '' }}">
+                        @if ($__posMulti)
+                            @include('dashboard.partials.mhs-tag', ['program' => $pos['key']])
+                        @endif
+                        <div class="min-w-0 md:w-[240px] md:shrink-0">
+                            <p class="text-sm font-medium leading-5 text-text-primary">{{ $pos['title'] }}</p>
+                            <p class="text-xs leading-[17px] text-text-secondary">{{ $pos['sub'] }}</p>
+                        </div>
+                        @if (empty($pos['pending']))
+                            <div class="flex min-w-0 flex-1 items-center gap-1" aria-hidden="true">
+                                @foreach ($pos['steps'] as $step)
+                                    <span class="h-2 flex-1 rounded-full {{ $step['state'] === 'done' ? 'bg-brand' : ($step['state'] === 'now' ? 'border-[1.5px] border-brand bg-brand-light' : 'bg-bg-panel') }}"></span>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </section>
 
-            {{-- Kanan: membentang dua baris kiri --}}
-            <div class="bento-right flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
-                @include('dashboard.partials.mahasiswa-agenda')
-                @include('dashboard.partials.mahasiswa-journey')
-                @include('dashboard.partials.mahasiswa-waiting')
-                @include('dashboard.partials.mahasiswa-team')
-            </div>
+            @if (! $finalPos)
+                @include('dashboard.partials.mhs-waiting', ['ov' => $ov, 'multi' => $multi, 'wide' => 'lg:w-[422px] lg:shrink-0'])
+            @endif
+        </div>
+    @endif
 
-            {{-- Kiri bawah: Aktivitas Terbaru lalu Detail Program --}}
-            <div class="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
-                @include('dashboard.partials.mahasiswa-activity')
-                @include('dashboard.partials.mahasiswa-details')
+    @if ($finalPos)
+        <div class="flex min-w-0 flex-col gap-5 lg:flex-row">
+            @include('dashboard.partials.mhs-waiting', ['ov' => $ov, 'multi' => $multi, 'wide' => 'lg:w-[422px] lg:shrink-0'])
+            <div class="min-w-0 flex-1">
+                @include('dashboard.partials.mhs-activity', ['ov' => $ov, 'multi' => $multi, 'compact' => true])
             </div>
         </div>
+    @else
+        @include('dashboard.partials.mhs-activity', ['ov' => $ov, 'multi' => $multi, 'compact' => false])
+    @endif
 
-        @include('dashboard.partials.mahasiswa-statistik')
+    {{-- Kolom program --}}
+    @if ($runningCards->isNotEmpty())
+        <div class="flex min-w-0 flex-col gap-5 lg:flex-row">
+            @foreach ($runningCards as $card)
+                <div class="min-w-0 {{ $solo ? 'w-full' : 'flex-1' }}">
+                    @include('dashboard.partials.mhs-program-card', ['card' => $card, 'solo' => $solo])
+                </div>
+            @endforeach
+        </div>
     @endif
 </div>
-@endsection
-
-@section('scripts')
-<script>
-    // Ingat apakah panel "Statistik & Pencapaian" dibuka (per perangkat).
-    document.querySelectorAll('details[data-persist-open]').forEach(function (el) {
-        var key = 'logbook:' + el.dataset.persistOpen;
-        try { if (localStorage.getItem(key) === '1') { el.open = true; } } catch (e) {}
-        el.addEventListener('toggle', function () {
-            try { localStorage.setItem(key, el.open ? '1' : '0'); } catch (e) {}
-        });
-    });
-    // Kartu lipat ponsel (Agenda, Tim Pembimbing, Aktivitas): HTML server terbuka;
-    // di < lg ditutup sebelum pengguna melihat, di lg selalu terbuka & tombol tak tampak.
-    (function () {
-        var mq = window.matchMedia('(min-width: 1024px)');
-        var toggles = document.querySelectorAll('.bento-mhs [data-bento-toggle]');
-        if (!toggles.length) return;
-        function setOpen(toggle, open) {
-            var body = document.getElementById(toggle.getAttribute('aria-controls'));
-            if (!body) return;
-            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            if (open) {
-                body.hidden = false;
-                body.classList.remove('hidden');
-            } else {
-                body.hidden = true;
-                body.classList.add('hidden');
-            }
-        }
-        toggles.forEach(function (toggle) {
-            toggle.addEventListener('click', function () {
-                setOpen(toggle, toggle.getAttribute('aria-expanded') !== 'true');
-            });
-            setOpen(toggle, mq.matches);
-        });
-        function sync() {
-            toggles.forEach(function (toggle) { setOpen(toggle, mq.matches); });
-        }
-        if (mq.addEventListener) {
-            mq.addEventListener('change', sync);
-        } else if (mq.addListener) {
-            mq.addListener(sync);
-        }
-    })();
-</script>
 @endsection

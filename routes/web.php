@@ -108,6 +108,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 'ensure.email.verified'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/dashboard/detail/{mahasiswaTa}', [DashboardController::class, 'detail'])
+        ->whereNumber('mahasiswaTa')->name('dashboard.detail');
 
     // Petunjuk penggunaan (isi dibatasi per peran). Dikecualikan dari gate
     // afiliasi & persetujuan dosen agar tetap bisa dibaca selama onboarding.

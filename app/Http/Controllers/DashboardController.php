@@ -12,6 +12,7 @@ use App\Models\Sidang;
 use App\Models\User;
 use App\Services\MahasiswaDashboardService;
 use App\Services\ProgramNamingService;
+use App\Support\DashboardOverview;
 use App\Support\DosenInbox;
 use App\Support\DosenRoster;
 use App\Support\MahasiswaNextStep;
@@ -120,6 +121,43 @@ class DashboardController extends Controller
     /**
      * List mahasiswa bimbingan dosen (filter status).
      */
+    /**
+     * Detail program mahasiswa (tautan "Detail KP/TA" di dashboard): ritme bimbingan, tim,
+     * hasil seminar/sidang, pencapaian, periode, statistik ringkas, dan tautan rekap.
+     */
+    public function detail(Request $request, MahasiswaTa $mahasiswaTa): View
+    {
+        $user = $request->user();
+        abort_unless($user->isMahasiswa() && $mahasiswaTa->isMember($user), 403);
+
+        $ta = $mahasiswaTa->load(['pembimbing1', 'pembimbing2', 'penguji1', 'penguji2', 'members']);
+        $entries = $ta->entries()->latest()->get();
+        if ($entries->isNotEmpty()) {
+            $entries->take(8)->load(['comments' => fn ($q) => $q->visibleTo($user)]);
+        }
+        $approved = $entries->where('jenis', LogbookEntry::JENIS_LOGBOOK)->where('status', LogbookEntry::STATUS_APPROVED)->count();
+        $target = max(1, (int) ($ta->target_sesi ?: 7));
+        $stats = $this->dashboardService->buildStats($ta, $entries);
+        $regularity = $ta->regularity_status;
+        $regularityTooltip = $ta->regularity_tooltip;
+        [$ritmeLabel, $ritmeBadge] = match (true) {
+            $ta->regularity_tooltip === 'Belum pernah bimbingan' => ['Belum mulai', 'badge-neutral'],
+            $regularity === 'green' => ['Teratur', 'badge-success'],
+            $regularity === 'yellow' => ['Mulai jarang', 'badge-pending'],
+            default => ['Lama tidak bimbingan', 'badge-danger'],
+        };
+        $unlockedCodes = $ta->isTa() ? $user->achievements()->pluck('code')->map(fn ($c) => (string) $c) : collect();
+        $achievementDefs = $ta->isTa() ? collect(\App\Models\Achievement::definitions()) : collect();
+        $sidangs = $ta->isKp() ? collect() : $ta->sidangs()->orderByDesc('tanggal')->get();
+        $logbookHarian = $ta->isKp() ? $ta->logbookHarian()->orderByDesc('tanggal')->limit(3)->get() : collect();
+        $canChat = $ta->status_ta === MahasiswaTa::STATUS_AKTIF && (int) $ta->user_id === (int) $user->id;
+
+        return view('dashboard.mahasiswa-detail', compact(
+            'ta', 'approved', 'target', 'stats', 'ritmeLabel', 'ritmeBadge', 'regularityTooltip',
+            'unlockedCodes', 'achievementDefs', 'sidangs', 'logbookHarian', 'canChat'
+        ));
+    }
+
     public function dosenMahasiswaList(Request $request): View
     {
         $user = $request->user();
@@ -415,7 +453,13 @@ class DashboardController extends Controller
             $ta, $profileIncomplete, $selectDosen, $canCreate && ! empty($pendingRevisionAction['url']), $missingDetail, $seminarPhase, $completion !== null,
         );
 
-        return view('dashboard.mahasiswa', compact(
+        // Dashboard KP + TA (Academic Minimal) untuk mahasiswa yang sudah punya program berjalan.
+        // Tahap awal (profil, pilih dosen, menunggu persetujuan pertama) tetap memakai tampilan klasik.
+        $hasProgram = $ta && ! $rejectedProgram;
+        $useClassic = MahasiswaNextStep::isOnboarding($nextStep) || ! $hasProgram || $ta->status_ta === MahasiswaTa::STATUS_PENDING_APPROVAL;
+        $overview = $useClassic ? null : DashboardOverview::build($user, $programs);
+
+        return view($useClassic ? 'dashboard.mahasiswa-classic' : 'dashboard.mahasiswa', compact(
             'programs', 'activeProgram', 'ta', 'entries', 'approved', 'target', 'progressPercent',
             'faseKeys', 'faseIndex', 'faseLabels',
             'unlockedAchievements', 'unlockedCodes', 'totalAchievements',
@@ -425,7 +469,7 @@ class DashboardController extends Controller
             'draftCount', 'revisiCount', 'unresolvedActionItems', 'pendingRevisionAction', 'pendingRevisionThreads',
             'university', 'nilai', 'sidangs', 'agendaTerdekat', 'seminarSubmission', 'seminarLatest',
             'mahasiswaStatus', 'pendingApproval', 'rejectedProgram', 'profileIncomplete',
-            'canCreate', 'selectDosen', 'missingDetail', 'seminarPhase', 'nextStep', 'completion'
+            'canCreate', 'selectDosen', 'missingDetail', 'seminarPhase', 'nextStep', 'completion', 'overview'
         ));
     }
 

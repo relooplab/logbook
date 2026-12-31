@@ -78,9 +78,9 @@ class NewFeatureRegressionTest extends AuditSmokeTest
         ]);
 
         $this->actingAs($this->mhs)
-            ->get(route('dashboard'))
+            ->get(route('dashboard.detail', $this->ta))
             ->assertOk()
-            ->assertSee('Hasil Sidang')
+            ->assertSee('Hasil sidang')
             ->assertSee('Lulus');
     }
 

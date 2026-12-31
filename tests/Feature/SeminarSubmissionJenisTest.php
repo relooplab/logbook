@@ -218,7 +218,8 @@ class SeminarSubmissionJenisTest extends TestCase
         $html = $this->actingAs($this->mhs)->get(route('dashboard'))
             ->assertOk()->getContent();
 
-        $this->assertStringContainsString('Lihat Seminar Proposal', $html);
-        $this->assertStringContainsString('Kirim Bahan', $html);
+        $this->assertStringContainsString('Seminar Proposal', $html);
+        $this->assertStringContainsString('Kirim bahan seminar hasil', $html);
+        $this->assertStringContainsString('Kirim Bahan TA', $html);
     }
 }

@@ -921,10 +921,14 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertSee('revisi menunggu jawabanmu', false)
             ->assertSee('confirm_new_despite_revision', false);
 
-        // Dashboard mengangkat CTA revisi jadi primer.
+        // Profil lengkap → dashboard gaya baru (bukan tampilan onboarding).
+        $this->mhs->forceFill(['whatsapp' => '6281234567890'])->save();
+
+        // Dashboard mengangkat CTA revisi jadi tugas utama.
         $this->actingAs($this->mhs)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('revisi menunggu jawabanmu', false);
+            ->assertSee('data-next-step="revision"', false)
+            ->assertSee('Kirim Perbaikan');
 
         // Daftar logbook menampilkan banner yang sama.
         $this->actingAs($this->mhs)->get(route('logbook.index'))
