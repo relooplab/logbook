@@ -145,13 +145,13 @@ test('kartu perlu berikutnya yang bisa dinilai melewati kartu tidak assessable',
   ], 'a'), null);
 });
 
-test('label tanggal pendek bahasa Indonesia dengan tahun hanya bila beda tahun berjalan', () => {
+test('label tanggal DD/MM dengan tahun hanya bila beda tahun berjalan', () => {
   const now = new Date(2026, 11, 26, 12, 0, 0);
-  assert.equal(formatDateShort('2026-10-14T03:00:00+00:00', now), '14 Okt');
-  assert.equal(formatDateShort('2026-05-02T12:00:00+00:00', now), '2 Mei');
-  assert.equal(formatDateShort('2026-08-17T12:00:00+00:00', now), '17 Agu');
-  assert.equal(formatDateShort('2026-12-26T12:00:00+00:00', now), '26 Des');
-  assert.equal(formatDateShort('2025-10-14T12:00:00+00:00', now), '14 Okt 2025');
+  assert.equal(formatDateShort('2026-10-14T03:00:00+00:00', now), '14/10');
+  assert.equal(formatDateShort('2026-05-02T12:00:00+00:00', now), '02/05');
+  assert.equal(formatDateShort('2026-08-17T12:00:00+00:00', now), '17/08');
+  assert.equal(formatDateShort('2026-12-26T12:00:00+00:00', now), '26/12');
+  assert.equal(formatDateShort('2025-10-14T12:00:00+00:00', now), '14/10/2025');
   assert.equal(formatDateShort(null, now), '');
   assert.equal(formatDateShort('bukan-tanggal', now), '');
 });

@@ -144,6 +144,8 @@
     overflow-wrap: anywhere;
 }
 
+/* ---------- Grup: keempat judul terlihat dan bisa dilipat ---------- */
+
 .review-threads__group {
     position: relative;
     min-width: 0;
@@ -153,31 +155,13 @@
     margin: 0;
 }
 
-.review-threads__group-title {
-    margin: 0;
-}
-
-.review-threads__sr-only {
-    position: absolute;
-    display: block;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-}
-
 .review-threads__group-toggle {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     width: 100%;
-    min-height: 44px;
-    padding: 14px 0 6px;
+    min-height: 36px;
+    padding: 10px 0 2px;
     border: 0;
     background: none;
     text-align: left;
@@ -199,12 +183,16 @@
 .review-threads__count {
     color: rgb(var(--rt-text-secondary));
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Kartu: tepi rata dengan judul grup ---------- */
 
 .review-threads__card {
     position: relative;
     min-width: 0;
-    padding: 12px 10px 14px;
+    margin-inline: -8px;
+    padding: 10px 8px 12px;
     border-bottom: 1px solid rgb(var(--rt-border));
     scroll-margin: 8px;
     outline: none;
@@ -220,45 +208,50 @@
     box-shadow: 0 0 0 2px rgb(var(--rt-brand) / .35);
 }
 
+/* ---------- Kepala kartu: avatar · nama · meta · ikon aksi ---------- */
+
+.review-threads__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.review-threads__id {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.review-threads__who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    margin: 0;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
+    color: rgb(var(--rt-text-primary));
+    overflow-wrap: anywhere;
+}
+
+.review-threads__who b {
+    font-weight: 600;
+}
+
 .review-threads__meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: 0 6px;
+    margin: 0;
     min-width: 0;
-    margin: 0 0 6px;
-}
-
-.review-threads__state {
-    display: inline-flex;
-    align-items: center;
-    max-width: 100%;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-size: 11.5px;
-    font-weight: 700;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-}
-
-.review-threads__state--info {
-    background: rgb(var(--rt-status-info) / .12);
-    color: rgb(var(--rt-status-info));
-}
-
-.review-threads__state--pending {
-    background: rgb(var(--rt-status-pending) / .12);
-    color: rgb(var(--rt-status-pending));
-}
-
-.review-threads__state--success {
-    background: rgb(var(--rt-status-success) / .12);
-    color: rgb(var(--rt-status-success));
-}
-
-.review-threads__state--neutral {
-    background: rgb(var(--rt-text-secondary) / .12);
+    font-size: 12px;
+    line-height: 17px;
     color: rgb(var(--rt-text-secondary));
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
 .review-threads__badge {
@@ -279,86 +272,17 @@
     color: rgb(var(--rt-status-info));
 }
 
-.review-threads__link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 32px;
-    padding: 4px 0;
-    border: 0;
-    background: none;
-    color: rgb(var(--rt-brand));
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-align: left;
-    overflow-wrap: anywhere;
-}
-
-.review-threads__link:hover:not(:disabled) {
-    text-decoration: underline;
-}
-
-.review-threads__history {
-    min-width: 0;
-}
-
-.review-threads__who {
-    margin: 0;
-    min-width: 0;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: rgb(var(--rt-text-secondary));
-    overflow-wrap: anywhere;
-}
-
-.review-threads__who b {
-    color: rgb(var(--rt-text-primary));
-    font-weight: 700;
-}
-
-.review-threads__msg {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    column-gap: 10px;
-    align-items: start;
-    min-width: 0;
-    margin-top: 8px;
-}
-
-.review-threads__msg-body {
-    min-width: 0;
-}
-
-.review-threads__msg-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 8px;
-    min-width: 0;
-    min-height: 24px;
-}
-
-.review-threads__msg-meta {
-    margin: 0 0 0 auto;
-    min-width: 0;
-    font-size: 11.5px;
-    line-height: 1.4;
-    color: rgb(var(--rt-text-secondary));
-    text-align: right;
-    overflow-wrap: anywhere;
-}
-
 .review-threads__avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    flex: none;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     line-height: 1;
-    flex: none;
 }
 
 .review-threads__avatar--dosen {
@@ -371,21 +295,152 @@
     color: rgb(var(--rt-status-info));
 }
 
+.review-threads__avatar--sm {
+    width: 18px;
+    height: 18px;
+    font-size: 9.5px;
+}
+
+.review-threads__actions {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    margin: -4px -4px 0 0;
+}
+
+.review-threads__icon {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgb(var(--rt-text-secondary));
+}
+
+/* Area klik 36 px tanpa saling menumpuk (jarak 8 px; 44 px di layar sentuh). */
+.review-threads__icon::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 8px;
+}
+
+@media (hover: hover) {
+    .review-threads__icon:hover {
+        background: rgb(var(--rt-bg-hover));
+        color: rgb(var(--rt-text-primary));
+    }
+}
+
+.review-threads__icon[aria-expanded="true"] {
+    background: rgb(var(--rt-bg-hover));
+    color: rgb(var(--rt-text-primary));
+}
+
+.review-threads__icon[aria-pressed="true"] {
+    color: rgb(var(--rt-status-success));
+}
+
+@media (pointer: coarse) {
+    .review-threads__icon {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+/* Ikon “Lihat di PDF” di baris meta pesan. */
+.review-threads__pin {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: rgb(var(--rt-brand));
+}
+
+.review-threads__pin::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+    border-radius: 6px;
+}
+
+@media (hover: hover) {
+    .review-threads__pin:hover {
+        background: rgb(var(--rt-bg-hover));
+    }
+}
+
+/* Tooltip ikon: muncul saat hover (jeda 220 ms) dan saat fokus keyboard. */
+.review-threads__tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: -4px;
+    z-index: 10;
+    padding: 4px 8px;
+    border: 1px solid rgb(var(--rt-border));
+    border-radius: 6px;
+    background: rgb(var(--rt-bg-panel));
+    color: rgb(var(--rt-text-primary));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px rgb(0 0 0 / .32);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-2px);
+    transition: opacity .12s ease, transform .12s ease, visibility 0s linear .12s;
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .review-threads__icon:hover > .review-threads__tip,
+    .review-threads__pin:hover > .review-threads__tip {
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        transition-delay: .22s, .22s, 0s;
+    }
+}
+
+.review-threads__icon:focus-visible > .review-threads__tip,
+.review-threads__pin:focus-visible > .review-threads__tip {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+}
+
+.review-threads__icon[aria-expanded="true"] > .review-threads__tip {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* ---------- Isi pesan ---------- */
+
 .review-threads__text {
-    margin: 3px 0 0;
+    margin: 4px 0 0;
     min-width: 0;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.45;
     color: rgb(var(--rt-text-primary));
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-word;
-}
-
-.review-threads__comment,
-.review-threads__answer,
-.review-threads__saved {
-    min-width: 0;
+    max-width: 68ch;
 }
 
 .review-threads__instruction {
@@ -397,207 +452,126 @@
     overflow-wrap: anywhere;
 }
 
-.review-threads__quote {
-    margin: 4px 0 0;
-    padding-left: 8px;
-    border-left: 2px solid rgb(var(--rt-border));
+/* ---------- Utas: rail 2 px di bawah pusat avatar ---------- */
+
+.review-threads__thread {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    margin: 6px 0 0 10px;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid rgb(var(--rt-border));
+}
+
+.review-threads__thread--plain {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+}
+
+.review-threads__replies {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.review-threads__reply {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: start;
+    min-width: 0;
+}
+
+.review-threads__reply-body {
+    min-width: 0;
+}
+
+.review-threads__reply-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 6px;
+    margin: 0;
+    min-width: 0;
     font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+    color: rgb(var(--rt-text-primary));
+    overflow-wrap: anywhere;
+}
+
+.review-threads__reply-head b {
+    font-weight: 600;
+}
+
+.review-threads__msg-meta {
+    font-size: 12px;
+    line-height: 17px;
+    font-weight: 400;
+    color: rgb(var(--rt-text-secondary));
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.review-threads__reply .review-threads__text {
+    margin-top: 0;
+}
+
+.review-threads__quote {
+    margin: 2px 0 0;
+    padding-inline-start: 8px;
+    border-inline-start: 2px solid rgb(var(--rt-border));
+    font-size: 12px;
+    line-height: 1.45;
     color: rgb(var(--rt-text-secondary));
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
 .review-threads__empty-answer {
-    margin: 8px 0 0;
-    font-size: 13px;
-    color: rgb(var(--rt-text-secondary));
-    overflow-wrap: anywhere;
-}
-
-.review-threads__hint {
-    margin: 8px 0 0;
-    font-size: 12.5px;
-    color: rgb(var(--rt-text-secondary));
-    overflow-wrap: anywhere;
-}
-
-.review-threads__hint--grow {
-    flex: 1 1 130px;
     margin: 0;
-}
-
-.review-threads__error {
-    margin: 8px 0 0;
-    padding: 8px 10px;
-    border: 1px solid rgb(var(--rt-status-danger) / .45);
-    border-radius: 8px;
-    background: rgb(var(--rt-status-danger) / .1);
-    color: rgb(var(--rt-status-danger));
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 13px;
+    color: rgb(var(--rt-text-secondary));
     overflow-wrap: anywhere;
 }
 
-.review-threads__actions {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 8px;
-    min-width: 0;
-    padding-top: 12px;
-}
-
-.review-threads__done {
+/* Simpul lipat di dalam utas (“N balasan lain”, “N pesan sebelumnya”). */
+.review-threads__more {
+    align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex: 1 1 0;
-    min-width: 0;
-    height: 44px;
-    min-height: 44px;
-    padding: 0 8px;
-    border: 1px solid rgb(var(--rt-border));
-    border-radius: 8px;
-    background: rgb(var(--rt-bg-panel));
-    color: rgb(var(--rt-text-primary));
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.review-threads__done:hover {
-    background: rgb(var(--rt-bg-hover));
-}
-
-.review-threads__done:focus-within {
-    outline: 2px solid rgb(var(--rt-brand));
-    outline-offset: 2px;
-}
-
-.review-threads__done input {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: rgb(var(--rt-status-success));
-}
-
-.review-threads__done input:focus-visible {
-    outline: 0;
-}
-
-.review-threads__done:has(input:disabled) {
-    opacity: .55;
-    cursor: not-allowed;
-}
-
-.review-threads__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 6px 14px;
-    border: 1px solid rgb(var(--rt-border));
-    border-radius: 8px;
-    background: rgb(var(--rt-bg-panel));
-    color: rgb(var(--rt-text-primary));
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.review-threads__btn:hover:not(:disabled) {
-    background: rgb(var(--rt-bg-hover));
-}
-
-.review-threads__btn--primary {
-    border-color: transparent;
-    background: rgb(var(--rt-brand));
-    color: rgb(var(--room-on-brand, 11 20 32));
-}
-
-.review-threads__btn--primary:hover:not(:disabled) {
-    background: rgb(var(--rt-brand));
-    filter: brightness(1.06);
-}
-
-.review-threads__btn--reply {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 44px;
-    min-height: 44px;
-    padding: 6px 8px;
-    font-size: 13px;
-}
-
-.review-threads__menu-wrap {
-    position: relative;
-    display: flex;
-    flex: 0 0 44px;
-    width: 44px;
-}
-
-.review-threads__menu-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0;
-    border: 1px solid rgb(var(--rt-border));
-    border-radius: 8px;
-    background: rgb(var(--rt-bg-panel));
-    color: rgb(var(--rt-text-secondary));
-}
-
-.review-threads__menu-btn:hover:not(:disabled) {
-    background: rgb(var(--rt-bg-hover));
-    color: rgb(var(--rt-text-primary));
-}
-
-.review-threads__menu {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 6px);
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    min-width: 200px;
-    max-width: min(240px, calc(100vw - 32px));
-    padding: 4px;
-    border: 1px solid rgb(var(--rt-border));
-    border-radius: 8px;
-    background: rgb(var(--rt-bg-surface));
-    box-shadow: 0 8px 24px rgb(0 0 0 / .25);
-}
-
-.review-threads__menu-item {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: 36px;
-    padding: 6px 10px;
+    gap: 2px;
+    min-height: 28px;
+    padding: 2px 4px 2px 0;
     border: 0;
-    border-radius: 6px;
     background: none;
-    color: rgb(var(--rt-text-primary));
-    font-size: 13px;
-    text-align: left;
-    white-space: nowrap;
+    color: rgb(var(--rt-brand));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 17px;
+    text-align: start;
 }
 
-.review-threads__menu-item:hover:not(:disabled),
-.review-threads__menu-item:focus-visible {
-    background: rgb(var(--rt-bg-hover));
+.review-threads__more svg {
+    flex: none;
 }
+
+@media (hover: hover) {
+    .review-threads__more:hover {
+        text-decoration: underline;
+    }
+}
+
+/* ---------- Composer di dalam utas ---------- */
 
 .review-threads__composer {
     min-width: 0;
-    padding-top: 12px;
 }
 
 .review-threads__textarea {
@@ -632,6 +606,107 @@
     gap: 8px;
     min-width: 0;
     margin-top: 8px;
+}
+
+.review-threads__hint {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgb(var(--rt-text-secondary));
+    overflow-wrap: anywhere;
+}
+
+.review-threads__hint--grow {
+    flex: 1 1 130px;
+    margin: 0;
+}
+
+.review-threads__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 1px solid rgb(var(--rt-border));
+    border-radius: 8px;
+    background: rgb(var(--rt-bg-panel));
+    color: rgb(var(--rt-text-primary));
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.review-threads__btn:hover:not(:disabled) {
+    background: rgb(var(--rt-bg-hover));
+}
+
+.review-threads__btn--primary {
+    border-color: transparent;
+    background: rgb(var(--rt-brand));
+    color: rgb(var(--room-on-brand, 11 20 32));
+}
+
+.review-threads__btn--primary:hover:not(:disabled) {
+    background: rgb(var(--rt-brand));
+    filter: brightness(1.06);
+}
+
+/* ---------- Menu aksi lain ---------- */
+
+.review-threads__menu-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.review-threads__menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 200px;
+    max-width: min(240px, calc(100vw - 32px));
+    padding: 4px;
+    border: 1px solid rgb(var(--rt-border));
+    border-radius: 8px;
+    background: rgb(var(--rt-bg-surface));
+    box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+    overscroll-behavior: contain;
+}
+
+.review-threads__menu-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgb(var(--rt-text-primary));
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.review-threads__menu-item:hover:not(:disabled),
+.review-threads__menu-item:focus-visible {
+    background: rgb(var(--rt-bg-hover));
+}
+
+/* ---------- Galat, notifikasi, kaki panel ---------- */
+
+.review-threads__error {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border: 1px solid rgb(var(--rt-status-danger) / .45);
+    border-radius: 8px;
+    background: rgb(var(--rt-status-danger) / .1);
+    color: rgb(var(--rt-status-danger));
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .review-threads__notice {
@@ -722,6 +797,5 @@
     .review-threads *::before,
     .review-threads *::after {
         transition: none !important;
-        animation: none !important;
     }
 }
