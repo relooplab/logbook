@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { visibleInstruction } from '../../student/reviewLogic.js';
-import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
+import {
+  ChevronDown, ChevronRight, Circle, CircleCheck, MapPin, MoreHorizontal, Reply,
+} from 'lucide-react';
 
 import {
   GROUP_LABELS,
@@ -23,7 +25,6 @@ import {
   otherDecisionLabel,
   progressFraction,
   requestAuthor,
-  statusPresentation,
 } from '../../review/threadsModel.js';
 
 function isElement(value) {
@@ -33,13 +34,13 @@ function isElement(value) {
 function initialOpenGroups(threads) {
   const list = Array.isArray(threads) ? threads : [];
   const allDone = list.length > 0 && list.every((t) => t && t.status === 'selesai');
-  return { catatan: true, selesai: allDone };
+  return { perlu: true, revisi: true, catatan: true, selesai: allDone };
 }
 
-function InitialBadge({ letter, tone }) {
+function InitialBadge({ letter, tone, small = false }) {
   return (
     <span
-      className={`review-threads__avatar review-threads__avatar--${tone}`}
+      className={`review-threads__avatar review-threads__avatar--${tone}${small ? ' review-threads__avatar--sm' : ''}`}
       data-utas-inisial
       aria-hidden="true"
     >
@@ -70,6 +71,7 @@ export default function ReviewThreadPanel({
   const [notice, setNotice] = useState(null);
   const [openGroups, setOpenGroups] = useState(() => initialOpenGroups(list));
   const [historyOpen, setHistoryOpen] = useState({});
+  const [answersOpen, setAnswersOpen] = useState({});
   const [menuOpenKey, setMenuOpenKey] = useState(null);
 
   const panelRef = useRef(null);
@@ -189,9 +191,7 @@ export default function ReviewThreadPanel({
     const target = threadsRef.current.find((t) => t && t.key === activeKey);
     if (target) {
       const group = groupKeyFor(target);
-      if (group === 'catatan' || group === 'selesai') {
-        setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }));
-      }
+      setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }));
     }
     scheduleCheck(() => {
       const card = findCard(activeKey);
@@ -680,10 +680,89 @@ export default function ReviewThreadPanel({
       ? thread.own_assessment.note
       : null;
     const requestPage = request?.page_number != null;
-    const status = statusPresentation(thread.status);
     const requestMeta = request
       ? messageMeta(request, { page: requestPage ? request.page_number : null })
       : '';
+    const replyButtonLabel = thread.status === 'masuk_revisi' ? 'Ubah balasan' : 'Balas';
+
+    // Akar utas: permintaan dosen, atau catatan mahasiswa tunggal tanpa permintaan.
+    const noteAnswer = !request && isStudentNote && answers.length === 1 ? answers[0] : null;
+    const root = request ? {
+      tone: 'dosen',
+      who: requestAuthor(thread),
+      meta: requestMeta,
+      page: requestPage ? request.page_number : null,
+      pdfLabel: 'Lihat di PDF: komentar dosen',
+      onPdf: () => onSelect?.(thread),
+      text: request.text,
+      instruction: requestInstruction,
+    } : (noteAnswer ? {
+      tone: 'student',
+      who: 'Catatan mahasiswa',
+      meta: messageMeta(noteAnswer, {
+        page: noteAnswer.page_number ?? null,
+        pageFallback: 'bukti tidak tersedia',
+      }),
+      page: noteAnswer.page_number ?? null,
+      pdfLabel: 'Lihat di PDF: jawaban mahasiswa',
+      onPdf: () => onSelect?.(thread, noteAnswer),
+      text: noteAnswer.text,
+      instruction: '',
+    } : null);
+    const replies = noteAnswer ? [] : answers;
+
+    // Lebih dari dua balasan: yang lama dilipat di balik simpul utas.
+    const repliesOpen = Boolean(answersOpen[key]);
+    const collapsibleReplies = replies.length > 2;
+    const hiddenRepliesCount = collapsibleReplies ? replies.length - 1 : 0;
+    const shownReplies = collapsibleReplies && !repliesOpen ? replies.slice(-1) : replies;
+    const replyOffset = replies.length - shownReplies.length;
+    const replyPdfLabel = (index) => (replies.length > 1
+      ? `Lihat di PDF: jawaban mahasiswa ${index + 1}`
+      : 'Lihat di PDF: jawaban mahasiswa');
+
+    const renderReplyItem = (item, itemKey, options = {}) => {
+      const fromDosen = options.role === 'dosen';
+      const page = item?.page_number != null ? item.page_number : null;
+      const meta = messageMeta(item, { page });
+      const onPdf = options.onPdf;
+      return (
+        <li className="review-threads__reply" key={itemKey}>
+          <InitialBadge letter={fromDosen ? 'D' : 'M'} tone={fromDosen ? 'dosen' : 'student'} small />
+          <div className="review-threads__reply-body">
+            <p className="review-threads__reply-head">
+              <b>{options.who || (fromDosen ? 'Dosen' : 'Mahasiswa')}</b>
+              {meta ? <span className="review-threads__msg-meta">{meta}</span> : null}
+              {page != null && onPdf ? (
+                <button
+                  type="button"
+                  className="review-threads__pin"
+                  data-utas-lihat
+                  aria-label={options.pdfLabel || (fromDosen ? 'Lihat di PDF: komentar dosen' : 'Lihat di PDF: jawaban mahasiswa')}
+                  disabled={Boolean(locked)}
+                  onClick={onPdf}
+                >
+                  <MapPin size={14} aria-hidden="true" />
+                  <span className="review-threads__tip" aria-hidden="true">Lihat di PDF</span>
+                </button>
+              ) : null}
+            </p>
+            {options.quote ? (
+              <p className="review-threads__quote">Menanggapi: {options.quote}</p>
+            ) : null}
+            <p className="review-threads__text">{item.text}</p>
+          </div>
+        </li>
+      );
+    };
+
+    const showEmptyAnswer = Boolean(request) && replies.length === 0;
+    const hasThread = history.length > 0
+      || shownReplies.length > 0
+      || Boolean(savedNote)
+      || composerOpen
+      || showEmptyAnswer;
+    const threadClassName = `review-threads__thread${root ? '' : ' review-threads__thread--plain'}`;
 
     return (
       <article
@@ -693,136 +772,247 @@ export default function ReviewThreadPanel({
         aria-current={isActive ? 'true' : undefined}
         tabIndex={-1}
       >
-        <div className="review-threads__meta">
-          <span
-            className={`review-threads__state review-threads__state--${status.tone}`}
-            data-utas-status
-          >
-            {status.label}
-          </span>
-          {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
-          {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
-        </div>
-
-        {history.length > 0 && (
-          <div className="review-threads__history">
-            <button
-              type="button"
-              className="review-threads__link"
-              data-utas-riwayat
-              aria-expanded={historyVisible}
-              onClick={() => setHistoryOpen((prev) => ({ ...prev, [key]: !prev[key] }))}
-            >
-              {historyVisible
-                ? `Sembunyikan ${history.length} pesan sebelumnya`
-                : `Lihat ${history.length} pesan sebelumnya`}
-            </button>
-            {historyVisible && history.map((item, index) => {
-              const fromDosen = item.role === 'dosen';
-              const historyMeta = messageMeta(item, { page: item.page_number ?? null });
-              return (
-                <div className="review-threads__msg review-threads__history-item" key={`${key}-h-${index}`}>
-                  <InitialBadge letter={fromDosen ? 'D' : 'M'} tone={fromDosen ? 'dosen' : 'student'} />
-                  <div className="review-threads__msg-body">
-                    <div className="review-threads__msg-head">
-                      <p className="review-threads__who">
-                        <b>{fromDosen ? 'Dosen' : 'Mahasiswa'}</b>
-                      </p>
-                      {historyMeta ? <p className="review-threads__msg-meta">{historyMeta}</p> : null}
-                    </div>
-                    <p className="review-threads__text">{item.text}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {!isStudentNote && request ? (
-          <div className="review-threads__msg review-threads__comment">
-            <InitialBadge letter="D" tone="dosen" />
-            <div className="review-threads__msg-body">
-              <div className="review-threads__msg-head">
-                <p className="review-threads__who">
-                  <b>{requestAuthor(thread)}</b>
+        {root ? (
+          <header className="review-threads__head">
+            <InitialBadge letter={root.tone === 'dosen' ? 'D' : 'M'} tone={root.tone} />
+            <div className="review-threads__id">
+              <p className="review-threads__who">
+                <b>{root.who}</b>
+                {otherLabel && <span className="review-threads__badge">{otherLabel}</span>}
+                {tinjauNanti && <span className="review-threads__badge review-threads__badge--later">Tinjau nanti</span>}
+              </p>
+              {(root.meta || root.page != null) && (
+                <p className="review-threads__meta">
+                  {root.meta ? <span>{root.meta}</span> : null}
+                  {root.page != null ? (
+                    <button
+                      type="button"
+                      className="review-threads__pin"
+                      data-utas-lihat
+                      aria-label={root.pdfLabel}
+                      disabled={Boolean(locked)}
+                      onClick={root.onPdf}
+                    >
+                      <MapPin size={14} aria-hidden="true" />
+                      <span className="review-threads__tip" aria-hidden="true">Lihat di PDF</span>
+                    </button>
+                  ) : null}
                 </p>
-                {requestMeta ? <p className="review-threads__msg-meta">{requestMeta}</p> : null}
-                {requestPage && (
+              )}
+            </div>
+            {thread.assessable && (
+              <div className="review-threads__actions">
+                <button
+                  type="button"
+                  className="review-threads__icon"
+                  data-utas-selesai
+                  aria-label="Selesai"
+                  aria-pressed={doneChecked}
+                  disabled={disabledForCard}
+                  onClick={() => handleDoneChange(thread, !doneChecked)}
+                >
+                  {doneChecked
+                    ? <CircleCheck size={16} aria-hidden="true" />
+                    : <Circle size={16} aria-hidden="true" />}
+                  <span className="review-threads__tip" aria-hidden="true">Selesai</span>
+                </button>
+                <button
+                  type="button"
+                  className="review-threads__icon"
+                  data-utas-balas
+                  aria-label={replyButtonLabel}
+                  disabled={disabledForCard}
+                  onClick={() => handleReplyClick(thread)}
+                >
+                  <Reply size={16} aria-hidden="true" />
+                  <span className="review-threads__tip" aria-hidden="true">{replyButtonLabel}</span>
+                </button>
+                <div className="review-threads__menu-wrap">
                   <button
                     type="button"
-                    className="review-threads__link"
-                    data-utas-lihat
-                    aria-label="Lihat di PDF: komentar dosen"
-                    disabled={Boolean(locked)}
-                    onClick={() => onSelect?.(thread)}
+                    ref={(element) => {
+                      if (element) menuTriggerRefs.current.set(key, element);
+                      else menuTriggerRefs.current.delete(key);
+                    }}
+                    className="review-threads__icon"
+                    data-utas-menu
+                    aria-label="Aksi lain"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    disabled={disabledForCard}
+                    onClick={() => toggleMenu(key)}
+                    onKeyDown={(event) => handleMenuTriggerKeyDown(event, key)}
                   >
-                    Lihat di PDF
+                    <MoreHorizontal size={16} aria-hidden="true" />
+                    <span className="review-threads__tip" aria-hidden="true">Aksi lain</span>
                   </button>
-                )}
-              </div>
-              <p className="review-threads__text">{request.text}</p>
-              {requestInstruction ? (
-                <p className="review-threads__instruction">Instruksi: {requestInstruction}</p>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {answers.length === 0 ? (
-          <p className="review-threads__empty-answer">Mahasiswa belum menjawab.</p>
-        ) : (
-          answers.map((answer, index) => {
-            const answerKey = `${key}-a-${index}-${answer.row_id ?? 'baris'}`;
-            const hasAnswerPage = answer.page_number != null;
-            const answerPdfLabel = answers.length > 1
-              ? `Lihat di PDF: jawaban mahasiswa ${index + 1}`
-              : 'Lihat di PDF: jawaban mahasiswa';
-            const answerMeta = messageMeta(answer, {
-              page: hasAnswerPage ? answer.page_number : null,
-              pageFallback: 'bukti tidak tersedia',
-            });
-            return (
-              <div className="review-threads__msg review-threads__answer" key={answerKey}>
-                <InitialBadge letter="M" tone="student" />
-                <div className="review-threads__msg-body">
-                  <div className="review-threads__msg-head">
-                    <p className="review-threads__who">
-                      <b>{isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa'}</b>
-                    </p>
-                    {answerMeta ? <p className="review-threads__msg-meta">{answerMeta}</p> : null}
-                    {hasAnswerPage && (
+                  {menuOpen && (
+                    <div
+                      className="review-threads__menu"
+                      role="menu"
+                      ref={menuRef}
+                      aria-label="Aksi lainnya"
+                      onKeyDown={handleMenuKeyDown}
+                    >
                       <button
                         type="button"
-                        className="review-threads__link"
-                        data-utas-lihat
-                        aria-label={answerPdfLabel}
-                        disabled={Boolean(locked)}
-                        onClick={() => onSelect?.(thread, answer)}
+                        role="menuitem"
+                        className="review-threads__menu-item"
+                        disabled={disabledForCard}
+                        onClick={() => chooseLater(thread)}
                       >
-                        Lihat di PDF
+                        Tinjau nanti
                       </button>
-                    )}
-                  </div>
-                  {answer.dosen_text ? (
-                    <p className="review-threads__quote">Menanggapi: {answer.dosen_text}</p>
-                  ) : null}
-                  <p className="review-threads__text">{answer.text}</p>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="review-threads__menu-item"
+                        disabled={disabledForCard}
+                        onClick={() => chooseNote(thread)}
+                      >
+                        Simpan sebagai catatan
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-            );
-          })
-        )}
+            )}
+          </header>
+        ) : null}
 
-        {savedNote && (
-          <div className="review-threads__msg review-threads__saved">
-            <InitialBadge letter="D" tone="dosen" />
-            <div className="review-threads__msg-body">
-              <p className="review-threads__who">
-                <b>{thread.own_assessment?.decision === 'catatan' ? 'Catatan tersimpan' : 'Balasan tersimpan'}</b>
-                {thread.status === 'masuk_revisi' ? ' · masuk permintaan revisi' : ''}
-              </p>
-              <p className="review-threads__text">{savedNote}</p>
-            </div>
+        {root ? <p className="review-threads__text">{root.text}</p> : null}
+        {root?.instruction ? (
+          <p className="review-threads__instruction">Instruksi: {root.instruction}</p>
+        ) : null}
+
+        {hasThread && (
+          <div className={threadClassName}>
+            {history.length > 0 && (
+              <button
+                type="button"
+                className="review-threads__more"
+                data-utas-riwayat
+                aria-expanded={historyVisible}
+                onClick={() => setHistoryOpen((prev) => ({ ...prev, [key]: !prev[key] }))}
+              >
+                {historyVisible
+                  ? <ChevronDown size={14} aria-hidden="true" />
+                  : <ChevronRight size={14} aria-hidden="true" />}
+                <span>
+                  {historyVisible
+                    ? `Sembunyikan ${history.length} pesan sebelumnya`
+                    : `Lihat ${history.length} pesan sebelumnya`}
+                </span>
+              </button>
+            )}
+
+            {historyVisible && (
+              <ul className="review-threads__replies" role="list">
+                {history.map((item, index) => renderReplyItem(item, `${key}-h-${index}`, {
+                  role: item.role === 'dosen' ? 'dosen' : 'mahasiswa',
+                  who: item.role === 'dosen' ? 'Dosen' : 'Mahasiswa',
+                }))}
+              </ul>
+            )}
+
+            {hiddenRepliesCount > 0 && (
+              <button
+                type="button"
+                className="review-threads__more"
+                data-utas-balasan-lipat
+                aria-expanded={repliesOpen}
+                onClick={() => setAnswersOpen((prev) => ({ ...prev, [key]: !prev[key] }))}
+              >
+                {repliesOpen
+                  ? <ChevronDown size={14} aria-hidden="true" />
+                  : <ChevronRight size={14} aria-hidden="true" />}
+                <span>
+                  {repliesOpen
+                    ? `Sembunyikan ${hiddenRepliesCount} balasan lain`
+                    : `${hiddenRepliesCount} balasan lain`}
+                </span>
+              </button>
+            )}
+
+            {shownReplies.length > 0 && (
+              <ul className="review-threads__replies" role="list">
+                {shownReplies.map((answer, position) => {
+                  const index = replyOffset + position;
+                  const hasAnswerPage = answer.page_number != null;
+                  return renderReplyItem(answer, `${key}-a-${index}-${answer.row_id ?? 'baris'}`, {
+                    role: 'mahasiswa',
+                    who: isStudentNote ? 'Catatan mahasiswa' : 'Mahasiswa',
+                    quote: answer.dosen_text || '',
+                    pdfLabel: replyPdfLabel(index),
+                    onPdf: hasAnswerPage ? () => onSelect?.(thread, answer) : null,
+                  });
+                })}
+              </ul>
+            )}
+
+            {showEmptyAnswer && (
+              <p className="review-threads__empty-answer">Mahasiswa belum menjawab.</p>
+            )}
+
+            {savedNote && (
+              <div className="review-threads__reply">
+                <InitialBadge letter="D" tone="dosen" small />
+                <div className="review-threads__reply-body">
+                  <p className="review-threads__reply-head">
+                    <b>
+                      {thread.own_assessment?.decision === 'catatan' ? 'Catatan tersimpan' : 'Balasan tersimpan'}
+                      {thread.status === 'masuk_revisi' ? ' · masuk permintaan revisi' : ''}
+                    </b>
+                  </p>
+                  <p className="review-threads__text">{savedNote}</p>
+                </div>
+              </div>
+            )}
+
+            {composerOpen && (
+              <div className="review-threads__composer">
+                <textarea
+                  ref={(element) => {
+                    if (element) textareaRefs.current.set(key, element);
+                    else textareaRefs.current.delete(key);
+                  }}
+                  className="review-threads__textarea"
+                  data-utas-teks
+                  aria-label={draft.mode === 'catatan' ? 'Catatan' : 'Balasan'}
+                  placeholder={draft.mode === 'catatan' ? 'Tulis catatan…' : 'Tulis yang masih perlu diperbaiki…'}
+                  value={String(draft.text ?? '')}
+                  maxLength={MAX_NOTE_LENGTH}
+                  disabled={Boolean(locked)}
+                  onChange={(event) => handleTextChange(thread, event.target.value)}
+                  onKeyDown={(event) => handleTextareaKeyDown(thread, event)}
+                />
+                <div className="review-threads__composer-row">
+                  <span className="review-threads__hint review-threads__hint--grow">
+                    {draft.mode === 'catatan'
+                      ? 'Enter untuk menyimpan · Shift+Enter baris baru'
+                      : 'Enter untuk mengirim · Shift+Enter baris baru'}
+                  </span>
+                  <button
+                    type="button"
+                    className="review-threads__btn"
+                    data-utas-batal
+                    disabled={disabledForCard}
+                    onClick={() => closeComposer(key, true)}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    className="review-threads__btn review-threads__btn--primary"
+                    data-utas-kirim
+                    disabled={disabledForCard || !canSendDraft(draft.text)}
+                    onClick={() => submitComposer(thread)}
+                  >
+                    {draft.mode === 'catatan' ? 'Simpan catatan' : 'Balas'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -830,122 +1020,10 @@ export default function ReviewThreadPanel({
           <p className="review-threads__error" role="alert">{error}</p>
         )}
 
-        {!thread.assessable ? (
+        {!thread.assessable && (
           <p className="review-threads__hint">
             Tanggapan ini tidak tertaut ke PDF. Nilai lewat Setujui atau Minta Revisi.
           </p>
-        ) : composerOpen ? (
-          <div className="review-threads__composer">
-            <textarea
-              ref={(element) => {
-                if (element) textareaRefs.current.set(key, element);
-                else textareaRefs.current.delete(key);
-              }}
-              className="review-threads__textarea"
-              data-utas-teks
-              aria-label={draft.mode === 'catatan' ? 'Catatan' : 'Balasan'}
-              placeholder={draft.mode === 'catatan' ? 'Tulis catatan…' : 'Tulis yang masih perlu diperbaiki…'}
-              value={String(draft.text ?? '')}
-              maxLength={MAX_NOTE_LENGTH}
-              disabled={Boolean(locked)}
-              onChange={(event) => handleTextChange(thread, event.target.value)}
-              onKeyDown={(event) => handleTextareaKeyDown(thread, event)}
-            />
-            <div className="review-threads__composer-row">
-              <span className="review-threads__hint review-threads__hint--grow">
-                {draft.mode === 'catatan'
-                  ? 'Enter untuk menyimpan · Shift+Enter baris baru'
-                  : 'Enter untuk mengirim · Shift+Enter baris baru'}
-              </span>
-              <button
-                type="button"
-                className="review-threads__btn"
-                data-utas-batal
-                disabled={disabledForCard}
-                onClick={() => closeComposer(key, true)}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="review-threads__btn review-threads__btn--primary"
-                data-utas-kirim
-                disabled={disabledForCard || !canSendDraft(draft.text)}
-                onClick={() => submitComposer(thread)}
-              >
-                {draft.mode === 'catatan' ? 'Simpan catatan' : 'Balas'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="review-threads__actions">
-            <label className="review-threads__done">
-              <input
-                type="checkbox"
-                data-utas-selesai
-                checked={doneChecked}
-                disabled={disabledForCard}
-                onChange={(event) => handleDoneChange(thread, event.target.checked)}
-              />
-              <span>Selesai</span>
-            </label>
-            <button
-              type="button"
-              className="review-threads__btn review-threads__btn--reply"
-              data-utas-balas
-              disabled={disabledForCard}
-              onClick={() => handleReplyClick(thread)}
-            >
-              {thread.status === 'masuk_revisi' ? 'Ubah balasan' : 'Balas'}
-            </button>
-            <div className="review-threads__menu-wrap">
-              <button
-                type="button"
-                ref={(element) => {
-                  if (element) menuTriggerRefs.current.set(key, element);
-                  else menuTriggerRefs.current.delete(key);
-                }}
-                className="review-threads__menu-btn"
-                data-utas-menu
-                aria-label="Aksi lain"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                disabled={disabledForCard}
-                onClick={() => toggleMenu(key)}
-                onKeyDown={(event) => handleMenuTriggerKeyDown(event, key)}
-              >
-                <MoreHorizontal size={16} aria-hidden="true" />
-              </button>
-              {menuOpen && (
-                <div
-                  className="review-threads__menu"
-                  role="menu"
-                  ref={menuRef}
-                  aria-label="Aksi lainnya"
-                  onKeyDown={handleMenuKeyDown}
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="review-threads__menu-item"
-                    disabled={disabledForCard}
-                    onClick={() => chooseLater(thread)}
-                  >
-                    Tinjau nanti
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="review-threads__menu-item"
-                    disabled={disabledForCard}
-                    onClick={() => chooseNote(thread)}
-                  >
-                    Simpan sebagai catatan
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
         )}
       </article>
     );
@@ -979,8 +1057,7 @@ export default function ReviewThreadPanel({
         ) : GROUP_ORDER.map((groupKey) => {
           const items = groups[groupKey];
           if (!items || items.length === 0) return null;
-          const collapsible = groupKey === 'catatan' || groupKey === 'selesai';
-          const open = !collapsible || Boolean(openGroups[groupKey]);
+          const open = Boolean(openGroups[groupKey]);
           return (
             <section
               key={groupKey}
@@ -988,26 +1065,19 @@ export default function ReviewThreadPanel({
               data-utas-grup={groupKey}
               aria-label={GROUP_LABELS[groupKey]}
             >
-              {collapsible ? (
-                <h3 className="review-threads__group-heading">
-                  <button
-                    type="button"
-                    className="review-threads__group-toggle"
-                    data-utas-lipat
-                    aria-expanded={open}
-                    onClick={() => setOpenGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
-                  >
-                    {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-                    <span>{GROUP_LABELS[groupKey]}</span>
-                    <span className="review-threads__count">{items.length}</span>
-                  </button>
-                </h3>
-              ) : (
-                <h3 className="review-threads__group-title review-threads__sr-only">
+              <h3 className="review-threads__group-heading">
+                <button
+                  type="button"
+                  className="review-threads__group-toggle"
+                  data-utas-lipat
+                  aria-expanded={open}
+                  onClick={() => setOpenGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
+                >
+                  {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                   <span>{GROUP_LABELS[groupKey]}</span>
                   <span className="review-threads__count">{items.length}</span>
-                </h3>
-              )}
+                </button>
+              </h3>
               <div className="review-threads__group-body" hidden={!open}>
                 {items.map((thread) => renderCard(thread))}
               </div>

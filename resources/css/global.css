@@ -274,7 +274,7 @@ h1, h2, h3 {
 @media (min-width: 768px) {
   /* Badge ciut: angka kecil di pojok kanan atas ikon, tanpa menggeser ikon. */
   html.sidebar-collapsed #sidebar nav .sidebar-count {
-      position: absolute; top: 3px; left: calc(50% + 5px);
+      position: absolute; top: 2px; left: calc(50% + 7px);
       min-width: 16px; height: 16px; margin: 0; padding: 0 4px;
       font-size: 0; line-height: 16px; text-align: center;
       color: rgb(var(--on-accent));
@@ -284,15 +284,13 @@ h1, h2, h3 {
   html.sidebar-collapsed #sidebar nav .sidebar-count.text-status-pending { background: rgb(var(--status-pending)); }
   /* Judul grup ciut menjadi garis tipis; grup pertama tidak perlu garis. */
   html.sidebar-collapsed #sidebar nav > div.sidebar-label,
-  html.sidebar-collapsed #sidebar nav > button[data-program-group-toggle] + [data-program-group]::before {
-      display: block; height: 17px; margin: 0 12px; padding: 0; font-size: 0;
+  html.sidebar-collapsed #sidebar nav > div[data-program-wrap]::before {
+      display: block; height: 13px; margin: 0 12px; padding: 0; font-size: 0;
       background: linear-gradient(rgb(var(--border)), rgb(var(--border))) center / 100% 1px no-repeat;
   }
-  html.sidebar-collapsed #sidebar nav > button[data-program-group-toggle] + [data-program-group]::before { content: ""; }
+  html.sidebar-collapsed #sidebar nav > div[data-program-wrap]::before { content: ""; }
   html.sidebar-collapsed #sidebar nav > div.sidebar-label > *,
   html.sidebar-collapsed #sidebar nav > div.sidebar-label:first-child { display: none; }
-  /* Tombol lipat grup tersembunyi saat ciut, jadi isi grup harus selalu tampil. */
-  html.sidebar-collapsed #sidebar nav [data-program-group].hidden { display: block; }
 }
 
 /* ---------- Tooltip saat sidebar diciutkan (posisi diatur di layouts/app) ---------- */

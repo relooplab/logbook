@@ -41,20 +41,20 @@ test('versi hanya tampil bila datanya ada', () => {
   assert.equal(versionLabel({ source_file_version: 1 }), 'Versi 1');
 });
 
-test('keterangan pesan memakai versi, tanggal, dan halaman dari data', () => {
+test('keterangan pesan memakai versi, tanggal DD/MM, dan halaman dari data', () => {
   assert.equal(
     messageMeta(
       { version: 2, at: '2025-10-14T03:00:00+00:00' },
       { page: 3 },
     ),
-    'Versi 2 · 14 Okt 2025 · Hal. 3',
+    'Versi 2 · 14/10/2025 · Hal. 3',
   );
   assert.equal(
     messageMeta(
       { at: '2025-10-14T03:00:00+00:00' },
       { page: null, pageFallback: 'bukti tidak tersedia' },
     ),
-    '14 Okt 2025 · bukti tidak tersedia',
+    '14/10/2025 · bukti tidak tersedia',
   );
   assert.equal(messageMeta({}), '');
 });
@@ -160,8 +160,8 @@ test('garis bawah kartu hanya dihilangkan pada kartu terakhir panel', () => {
   );
 });
 
-test('kontras lencana netral dan teks sekunder kartu aktif minimal 4,5:1 di kedua tema dan palet', () => {
-  const neutralBody = cssDeclarations(cssBlock(reviewCss, '.review-threads__state--neutral'));
+test('kontras lencana dan teks sekunder kartu aktif minimal 4,5:1 di kedua tema dan palet', () => {
+  const badgeBody = cssDeclarations(cssBlock(reviewCss, '.review-threads__badge'));
   const metaBody = cssDeclarations(cssBlock(reviewCss, '.review-threads__msg-meta'));
   const activeBody = cssDeclarations(cssBlock(reviewCss, '.review-threads__card--active'));
 
@@ -173,25 +173,30 @@ test('kontras lencana netral dan teks sekunder kartu aktif minimal 4,5:1 di kedu
       const active = parsedColor(activeBody.background, tokens);
       const activeBg = blendOver(active, surfaceRgb);
 
-      const text = parsedColor(neutralBody.color, tokens);
-      const neutralBg = blendOver(parsedColor(neutralBody.background, tokens), surfaceRgb);
-      const neutralOnActive = blendOver(parsedColor(neutralBody.background, tokens), activeBg);
-      const neutralRatio = contrastRatio(text.rgb, neutralBg);
-      const neutralActiveRatio = contrastRatio(text.rgb, neutralOnActive);
+      const badgeText = parsedColor(badgeBody.color, tokens);
+      const badgeBg = blendOver(parsedColor(badgeBody.background, tokens), surfaceRgb);
+      const badgeOnActive = blendOver(parsedColor(badgeBody.background, tokens), activeBg);
+      const badgeRatio = contrastRatio(badgeText.rgb, badgeBg);
+      const badgeActiveRatio = contrastRatio(badgeText.rgb, badgeOnActive);
       assert.ok(
-        neutralRatio >= 4.5,
-        `lencana netral ${theme}/${palette}: ${neutralRatio.toFixed(2)}:1`,
+        badgeRatio >= 4.5,
+        `lencana ${theme}/${palette}: ${badgeRatio.toFixed(2)}:1`,
       );
       assert.ok(
-        neutralActiveRatio >= 4.5,
-        `lencana netral kartu aktif ${theme}/${palette}: ${neutralActiveRatio.toFixed(2)}:1`,
+        badgeActiveRatio >= 4.5,
+        `lencana kartu aktif ${theme}/${palette}: ${badgeActiveRatio.toFixed(2)}:1`,
       );
 
       const secondary = parsedColor(metaBody.color, tokens);
-      const secondaryRatio = contrastRatio(secondary.rgb, activeBg);
+      const secondaryRatio = contrastRatio(secondary.rgb, surfaceRgb);
+      const secondaryActiveRatio = contrastRatio(secondary.rgb, activeBg);
       assert.ok(
         secondaryRatio >= 4.5,
-        `teks sekunder kartu aktif ${theme}/${palette}: ${secondaryRatio.toFixed(2)}:1`,
+        `teks sekunder ${theme}/${palette}: ${secondaryRatio.toFixed(2)}:1`,
+      );
+      assert.ok(
+        secondaryActiveRatio >= 4.5,
+        `teks sekunder kartu aktif ${theme}/${palette}: ${secondaryActiveRatio.toFixed(2)}:1`,
       );
     }
   }

@@ -16,11 +16,6 @@ export const GROUP_LABELS = {
 
 export const MAX_NOTE_LENGTH = 2000;
 
-const BULAN_PENDEK = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-];
-
 const STATUS_GROUP = {
   perlu_ditinjau: 'perlu',
   masuk_revisi: 'revisi',
@@ -175,11 +170,11 @@ export function formatDateShort(value, now = new Date()) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const ref = now instanceof Date ? now : new Date(now);
-  const day = date.getDate();
-  const month = BULAN_PENDEK[date.getMonth()];
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
   const year = date.getFullYear();
-  const suffix = year === ref.getFullYear() ? '' : ` ${year}`;
-  return `${day} ${month}${suffix}`;
+  const suffix = year === ref.getFullYear() ? '' : `/${year}`;
+  return `${day}/${month}${suffix}`;
 }
 
 export function requestAuthor(thread) {
