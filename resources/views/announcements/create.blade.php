@@ -1,5 +1,5 @@
 @extends("layouts.app") @section("title", "Buat Pengumuman") @section("content")
-<div class="max-w-2xl">
+<div class="mx-auto max-w-2xl">
     <h1 class="text-page font-semibold mb-4">Buat Pengumuman</h1>
     <form method="POST" action="{{ route("announcements.store") }}"
         class="bg-bg-surface rounded-xl border border-border p-6 space-y-4"> @csrf <div> <label

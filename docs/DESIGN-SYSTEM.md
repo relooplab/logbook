@@ -286,6 +286,12 @@ Tabel breakpoint di atas adalah panduan umum. Untuk dashboard, ikuti kondisi di 
 - **Ukuran:** padding umum desktop 36 px (bagian 6). Untuk meniru frame dashboard 1440 px, gunakan 32 px di sisi konten setelah sidebar 252 px, sehingga lebar konten 1124 px. Pada frame 390 px, margin sisi 16 px. Jangan mengunci lebar konten pada ukuran contoh.
 - **Identitas:** logo dan nama mengikuti konfigurasi aplikasi. Jangan menambahkan kepanjangan nama produk, slogan, judul tambahan atau label peran yang tidak ada di source.
 
+### 9.2 Kanvas konten
+
+- Semua halaman di dalam `layouts.app` memakai satu kanvas kerja: `max-w-[1600px]`, dipusatkan oleh pembungkus di `resources/views/layouts/app.blade.php` (di dalam `<main>`), bukan oleh masing-masing view.
+- Halaman baca satu kolom (notifikasi, pengumuman, pengaturan admin, formulir ringkas) memakai kanvas baca `mx-auto max-w-3xl` (atau `max-w-2xl` untuk formulir ringkas) di dalam kanvas kerja; tetap di tengah, bukan menempel ke kiri.
+- View tidak boleh menambahkan `max-w-*` lebar sendiri di elemen root. Pengecualian: layout fokus layar penuh (review/PDF) yang memang memakai seluruh viewport.
+
 ## 10. Aksesibilitas dan gerakan
 
 ### Kontras dan fokus

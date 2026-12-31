@@ -1,5 +1,5 @@
 @extends("layouts.app") @section("title", "Notifikasi") @section("content")
-<div class="max-w-3xl space-y-4">
+<div class="mx-auto max-w-3xl space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-page font-semibold">Notifikasi</h1>
         <form method="POST" action="{{ route("notifications.mark-all-read") }}"> @csrf <button

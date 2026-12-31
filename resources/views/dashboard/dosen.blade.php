@@ -25,7 +25,7 @@
         ? 'Belum ada mahasiswa bimbingan.'
         : $roster->count().' mahasiswa aktif · '.$agendaCount.' agenda dalam 30 hari';
 @endphp
-<div class="mx-auto max-w-[1600px] space-y-4 lg:space-y-5">
+<div class="space-y-4 lg:space-y-5">
     <x-page-header :title="'Halo, '.$greetName" :description="$subtitle" />
 
     @if ($onboarding)

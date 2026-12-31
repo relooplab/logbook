@@ -3,7 +3,7 @@
 @section('title', 'Pengaturan Autentikasi')
 
 @section('content')
-<div class="max-w-3xl space-y-6">
+<div class="mx-auto max-w-3xl space-y-6">
     <div>
         <h1 class="text-page font-semibold">Pengaturan Autentikasi</h1>
         <p class="text-sm text-text-secondary">Atur apakah user yang baru registrasi wajib verifikasi email. Saat ON, form SMTP akan tampil dan harus diisi lengkap.</p>

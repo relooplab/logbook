@@ -1,5 +1,5 @@
 @extends("layouts.app") @section("title", "Profil Institusi") @section("content")
-<div class="max-w-3xl space-y-6">
+<div class="mx-auto max-w-3xl space-y-6">
     <div>
         <h1 class="text-page font-semibold">Profil Institusi</h1>
         <p class="text-sm text-text-secondary">Informasi ini dipakai untuk kop dokumen resmi (rekap bimbingan), pengirim

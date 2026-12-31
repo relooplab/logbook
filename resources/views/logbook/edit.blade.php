@@ -9,7 +9,7 @@
     $riwayat = old("riwayat_perbaikan", $logbook->riwayat_perbaikan ?: []);
     $annotationPages = $logbook->annotationPages(auth()->id());
 @endphp
-<div class="max-w-3xl">
+<div class="mx-auto max-w-3xl">
     <div class="flex items-center justify-between mb-5">
         <h1 class="font-heading font-semibold text-page text-text-primary">Edit Entri</h1>
         @include('partials.status-badge', ['status' => $logbook->status])

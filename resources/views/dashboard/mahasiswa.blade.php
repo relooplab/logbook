@@ -86,7 +86,7 @@
     };
     $focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 @endphp
-<div class="bento-mhs mx-auto max-w-[1200px] min-w-0 space-y-4 lg:space-y-5">
+<div class="bento-mhs min-w-0 space-y-4 lg:space-y-5">
     <x-page-header :title="'Halo, '.$greetingName" :description="'Ringkasan bimbingan '.($ta?->jenisLabel() ?? 'TA/KP').' Anda.'" />
     @include('partials.program-selector', ['ta' => $ta, 'route' => 'dashboard'])
 

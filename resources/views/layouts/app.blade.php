@@ -531,6 +531,7 @@
         </header>
 
         <main class="px-4 py-6 md:px-9 md:py-9">
+            <div class="mx-auto w-full min-w-0 max-w-[1600px]">
             @if (session('success'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-success/10 text-status-success border border-status-success/20 flex items-start gap-2.5">
                     <x-icon name="circle-check" class="icon-md mt-0.5 text-status-success" /><span>{{ session('success') }}</span>
@@ -575,6 +576,7 @@
             @endif
 
             @yield('content')
+            </div>
         </main>
     </div>
 </div>

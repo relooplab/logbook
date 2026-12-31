@@ -3,7 +3,7 @@
 @section('title', 'Edit Catatan Harian')
 
 @section('content')
-<div class="max-w-2xl">
+<div class="mx-auto max-w-2xl">
     <div class="flex items-center justify-between mb-5">
         <h1 class="font-heading font-semibold text-page text-text-primary">Edit Catatan Harian KP</h1>
         <a href="{{ route('logbook-harian.index', $mahasiswaTa) }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Kembali</a>
