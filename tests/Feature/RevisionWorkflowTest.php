@@ -798,7 +798,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertStringContainsString('Perbaiki Bab 3 dengan tajam dan rinci.', $html);
         // Daftar manual: tanpa Hal., plus balasan; anotasi berhalaman tidak ikut.
         $this->assertStringContainsString('Catatan manual dosen.', $html);
-        $this->assertStringContainsString('Balasan Anda:</span> Siap, segera diperbaiki.', $html);
+        $this->assertMatchesRegularExpression('/student-detail-who--student">Anda.*?Siap, segera diperbaiki\./s', $html);
         $this->assertStringNotContainsString('Komentar anotasi berhalaman.', $html);
     }
 

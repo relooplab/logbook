@@ -13,10 +13,12 @@ use Illuminate\Support\Collection;
  * Semua keputusan tampil ada di sini; Blade hanya menampilkan.
  * Aturan baris jawaban memakai ReviewNotesPresenter, dan status terjawab
  * memakai proyeksi ReviewRoundService (tidak dihitung ulang).
+ * Halaman dosen (LecturerDetailPresenter) mewarisi aturan ini dan hanya
+ * mengganti sudut pandang serta tindakannya.
  */
 class StudentDetailPresenter
 {
-    public function __construct(private ReviewNotesPresenter $notes)
+    public function __construct(protected ReviewNotesPresenter $notes)
     {
     }
 
@@ -51,9 +53,13 @@ class StudentDetailPresenter
         $main = [
             'archive_reason' => $entry->status === LogbookEntry::STATUS_ARCHIVED ? trim((string) $entry->archive_reason) : '',
             'feedback' => $feedback,
+            'feedback_title' => 'Pesan Dosen',
             'feedback_date' => $this->date($entry->reviewed_at),
             'feedback_comments' => $this->supportingComments($ownComments, $shownQuestions),
             'message' => trim((string) $entry->progres_kendala),
+            'message_title' => 'Pesan untuk Dosen',
+            'answers_title' => 'Jawaban',
+            'notes_title' => 'Catatan',
             'requests' => $requestItems,
             'answers' => $answers,
             'unanswered' => $unansweredItems,
@@ -79,7 +85,7 @@ class StudentDetailPresenter
             ],
             'round_limit' => $entry->exceedsRevisionRoundLimit(),
             'main' => $main,
-            'has_main' => collect($main)->except(['feedback_date', 'progress'])->contains(fn ($part) => ! empty($part)),
+            'has_main' => collect($main)->except(['feedback_date', 'progress', 'feedback_title', 'message_title', 'answers_title', 'notes_title'])->contains(fn ($part) => ! empty($part)),
             'editable' => $viewer->can('update', $entry),
             'edit_url' => route('logbook.edit', $entry),
             'viewer_url' => route('logbook.pdf-viewer', $entry),
@@ -96,7 +102,7 @@ class StudentDetailPresenter
      * @param  array<int,LogbookEntry>  $chain
      * @return Collection<int,Collection<int,PdfComment>>
      */
-    private function comments(LogbookEntry $entry, array $chain, User $viewer): Collection
+    protected function comments(LogbookEntry $entry, array $chain, User $viewer): Collection
     {
         $ids = array_merge([(int) $entry->id], array_map(fn (LogbookEntry $e) => (int) $e->id, $chain));
 
@@ -109,7 +115,7 @@ class StudentDetailPresenter
     }
 
     /** @param array<int,LogbookEntry> $chain */
-    private function meta(LogbookEntry $entry, array $chain): string
+    protected function meta(LogbookEntry $entry, array $chain): string
     {
         $dosen = $entry->reviewDosen()?->name ?? 'Dosen';
         if ($entry->jenis !== LogbookEntry::JENIS_REVISI) {
@@ -126,7 +132,7 @@ class StudentDetailPresenter
         return $label.', '.$dosen;
     }
 
-    private function entryLabel(LogbookEntry $entry): string
+    protected function entryLabel(LogbookEntry $entry): string
     {
         if ($entry->jenis === LogbookEntry::JENIS_REVISI) {
             return $entry->revision_round ? 'Revisi ke-'.$entry->revision_round : 'revisi sebelumnya';
@@ -136,7 +142,7 @@ class StudentDetailPresenter
     }
 
     /** @return array{primary:?array<string,string>,secondary:?array<string,string>,chat_url:?string,can_add_item:bool,can_delete:bool} */
-    private function actions(LogbookEntry $entry, User $viewer): array
+    protected function actions(LogbookEntry $entry, User $viewer): array
     {
         $program = $entry->mahasiswaTa;
         $locked = $entry->isLockedByActiveRevision();
@@ -187,7 +193,7 @@ class StudentDetailPresenter
      * @param  array<int,array<string,mixed>>  $requests
      * @return array<int,array<string,mixed>>
      */
-    private function requestItems(array $requests): array
+    protected function requestItems(array $requests): array
     {
         return array_map(function (array $request): array {
             $text = trim((string) ($request['text'] ?? ''));
@@ -195,6 +201,7 @@ class StudentDetailPresenter
 
             return [
                 'id' => $request['id'] ?? null,
+                'who' => $this->speaker(true, null),
                 'text' => $text,
                 'instruction' => $instruction !== $text ? $instruction : '',
                 'page' => ! empty($request['page_number']) ? 'Hal. '.$request['page_number'] : '',
@@ -207,12 +214,12 @@ class StudentDetailPresenter
      *
      * @return array{0:array<int,array<string,mixed>>,1:array<int,array<string,mixed>>,2:array<int,int>}
      */
-    private function rows(LogbookEntry $entry, User $viewer): array
+    protected function rows(LogbookEntry $entry, User $viewer): array
     {
         $rows = app(\App\Services\Logbook\PdfCommentPublicationService::class)
             ->rowsForViewer($entry->riwayat_perbaikan ?? [], $viewer);
         $questions = $this->notes->reviewComments($entry, $rows, $viewer);
-        $instructions = $this->notes->latestInstructions($entry, $rows, $viewer);
+        $instructions = $this->instructions($entry, $rows, $viewer);
         $canAck = (int) $viewer->id === (int) $entry->mahasiswaTa?->user_id;
 
         $answers = $ownNotes = $commentIds = [];
@@ -223,16 +230,7 @@ class StudentDetailPresenter
             $commentId = (int) ($row['anotasi_comment_id'] ?? 0);
             $answer = trim((string) ($row['perbaikan'] ?? ''));
             $page = $this->page($row['halaman'] ?? null);
-            if ($entry->jenis !== LogbookEntry::JENIS_REVISI && $this->notes->isStudentAnswerRow($row, $viewer)) {
-                if ($answer !== '') {
-                    $ownNotes[] = ['comment_id' => $commentId, 'text' => $answer, 'page' => $page];
-                }
-
-                continue;
-            }
-            if ($commentId > 0) {
-                $commentIds[] = $commentId;
-            }
+            $isOwnNote = $entry->jenis !== LogbookEntry::JENIS_REVISI && $this->notes->isStudentAnswerRow($row, $viewer);
 
             $question = trim((string) ($questions[$index] ?? ''));
             $reply = trim((string) ($row['dosen_reply'] ?? ''));
@@ -240,7 +238,10 @@ class StudentDetailPresenter
             $item = [
                 'index' => $index,
                 'request_id' => (int) ($row['review_request_id'] ?? 0),
-                'question' => $question === '—' ? '' : $question,
+                'question' => $isOwnNote || $question === '—' ? '' : $question,
+                'question_who' => $this->questionSpeaker($entry, $row, $viewer),
+                'answer_who' => $this->speaker(false, null),
+                'reply_who' => $this->replySpeaker($entry, $viewer),
                 'answer' => $answer,
                 'page' => $page,
                 'claim' => $claim === LogbookEntry::PERBAIKAN_SUDAH ? null : $claim,
@@ -253,6 +254,16 @@ class StudentDetailPresenter
                 'instruction_time' => $this->ago($instructions[$index]['published_at'] ?? null),
                 'unanswered_id' => null,
             ];
+            if ($isOwnNote) {
+                if ($answer !== '') {
+                    $ownNotes[] = ['comment_id' => $commentId, 'text' => $answer, 'page' => $page, 'item' => $item];
+                }
+
+                continue;
+            }
+            if ($commentId > 0) {
+                $commentIds[] = $commentId;
+            }
             if ($item['question'] !== '' || $answer !== '' || $reply !== '' || $item['instruction'] !== '') {
                 $answers[] = $item;
             }
@@ -267,16 +278,17 @@ class StudentDetailPresenter
      * @param  array<string,mixed>  $projection
      * @return array<int,array<string,mixed>>
      */
-    private function unanswered(LogbookEntry $entry, User $viewer, array $projection): array
+    protected function unanswered(LogbookEntry $entry, User $viewer, array $projection): array
     {
         $summary = $projection['summary'] ?? [];
         if ($entry->jenis !== LogbookEntry::JENIS_REVISI
             || (int) ($summary['required'] ?? 0) <= (int) ($summary['answered'] ?? 0)
-            || ! $viewer->can('update', $entry)) {
+            || ! $this->showsUnanswered($entry, $viewer)) {
             return [];
         }
         if (! empty($summary['legacy_request'])) {
-            return [['id' => 0, 'text' => trim((string) $entry->parentEntry?->feedback_dosen), 'page' => '']];
+            return [['id' => 0, 'who' => $this->speaker(true, $entry->parentEntry?->dosen_id), 'answer_who' => $this->speaker(false, null),
+                'text' => trim((string) $entry->parentEntry?->feedback_dosen), 'page' => '']];
         }
 
         $items = [];
@@ -291,6 +303,8 @@ class StudentDetailPresenter
                 if (! empty($request['required']) && ! isset($answered[(int) $request['id']])) {
                     $items[] = [
                         'id' => (int) $request['id'],
+                        'who' => $this->questionSpeaker($entry, ['review_request_id' => $request['id']], $viewer),
+                        'answer_who' => $this->speaker(false, null),
                         'text' => trim((string) $request['text']),
                         'page' => $this->page($request['page_number'] ?? null),
                     ];
@@ -309,7 +323,7 @@ class StudentDetailPresenter
      * @param  array<int,array<string,mixed>>  $unanswered
      * @return array{0:array<int,array<string,mixed>>,1:array<int,array<string,mixed>>}
      */
-    private function markUnanswered(array $answers, array $unanswered): array
+    protected function markUnanswered(array $answers, array $unanswered): array
     {
         $rest = [];
         foreach ($unanswered as $item) {
@@ -331,7 +345,7 @@ class StudentDetailPresenter
      * @param  array<int,string>  $shown
      * @return array<int,array<string,mixed>>
      */
-    private function supportingComments(Collection $comments, array $shown): array
+    protected function supportingComments(Collection $comments, array $shown): array
     {
         return $comments
             ->filter(fn (PdfComment $c) => $c->user?->isDosen()
@@ -348,7 +362,7 @@ class StudentDetailPresenter
      * @param  array<int,int>  $answerCommentIds
      * @return array<int,array<string,mixed>>
      */
-    private function studentNotes(Collection $comments, array $rowNotes, array $answerCommentIds): array
+    protected function studentNotes(Collection $comments, array $rowNotes, array $answerCommentIds): array
     {
         $fromRows = array_column($rowNotes, 'comment_id');
         $annotations = $comments
@@ -359,7 +373,7 @@ class StudentDetailPresenter
             ->map(fn (PdfComment $c) => $this->commentItem($c))
             ->values()->all();
 
-        return array_merge(array_map(fn (array $n) => $n + ['from_dosen' => false, 'reply' => null], $rowNotes), $annotations);
+        return array_merge(array_map(fn (array $n) => ['text' => $n['text'], 'page' => $n['page'], 'who' => $this->speaker(false, null), 'reply' => null], $rowNotes), $annotations);
     }
 
     /**
@@ -368,7 +382,7 @@ class StudentDetailPresenter
      * @param  array<int,string>  $shown
      * @return array<int,array<string,mixed>>
      */
-    private function oldNotes(array $chain, Collection $comments, array $shown): array
+    protected function oldNotes(array $chain, Collection $comments, array $shown): array
     {
         $groups = [];
         foreach ($chain as $ancestor) {
@@ -380,14 +394,13 @@ class StudentDetailPresenter
             if (in_array($feedback, $shown, true)) {
                 $feedback = '';
             }
-            $count = count($items) + ($feedback !== '' ? 1 : 0);
-            if ($count === 0) {
+            if ($items === [] && $feedback === '') {
                 continue;
             }
-            $fromDosen = $feedback !== '' || in_array(true, array_column($items, 'from_dosen'), true);
             $groups[] = [
-                'label' => ($fromDosen ? 'Catatan di ' : 'Catatan Anda di ').$this->entryLabel($ancestor).' ('.$count.')',
+                'label' => 'Catatan di '.$this->entryLabel($ancestor),
                 'feedback' => $feedback,
+                'feedback_who' => $this->speaker(true, $ancestor->dosen_id),
                 'items' => $items,
             ];
         }
@@ -396,7 +409,7 @@ class StudentDetailPresenter
     }
 
     /** @return array<string,mixed> */
-    private function commentItem(PdfComment $comment): array
+    protected function commentItem(PdfComment $comment): array
     {
         $reply = $comment->replies->last();
         $fallback = trim((string) $comment->reply);
@@ -404,10 +417,10 @@ class StudentDetailPresenter
         return [
             'text' => trim((string) $comment->comment),
             'page' => $this->page($comment->page_number),
-            'from_dosen' => (bool) $comment->user?->isDosen(),
+            'who' => $this->speaker((bool) $comment->user?->isDosen(), $comment->user_id),
             'reply' => match (true) {
-                $reply !== null => ['who' => $reply->user?->isDosen() ? 'Dosen' : 'Anda', 'text' => trim((string) $reply->body)],
-                $fallback !== '' => ['who' => 'Anda', 'text' => $fallback],
+                $reply !== null => ['who' => $this->speaker((bool) $reply->user?->isDosen(), $reply->user_id), 'text' => trim((string) $reply->body)],
+                $fallback !== '' => ['who' => $this->speaker(false, null), 'text' => $fallback],
                 default => null,
             },
         ];
@@ -419,7 +432,7 @@ class StudentDetailPresenter
      * @param  array<int,LogbookEntry>  $chain
      * @return array<int,array{title:string,text:string,url:?string}>
      */
-    private function history(LogbookEntry $entry, array $chain): array
+    protected function history(LogbookEntry $entry, array $chain): array
     {
         $items = [];
         foreach ($entry->revisionChildren->sortByDesc('id') as $child) {
@@ -465,7 +478,7 @@ class StudentDetailPresenter
     }
 
     /** @return array<int,array{title:string,name:string,url:string}> */
-    private function files(LogbookEntry $entry): array
+    protected function files(LogbookEntry $entry): array
     {
         $files = [];
         if ($entry->lampiran_path) {
@@ -482,19 +495,58 @@ class StudentDetailPresenter
         return $files;
     }
 
-    private function page(mixed $value): string
+    /**
+     * Nama pembicara menurut pembaca halaman, plus perannya untuk warna.
+     *
+     * @return array{name:string,role:string}
+     */
+    protected function speaker(bool $isDosen, ?int $authorId): array
+    {
+        return $isDosen ? ['name' => 'Dosen', 'role' => 'lecturer'] : ['name' => 'Anda', 'role' => 'student'];
+    }
+
+    /**
+     * @param  array<string,mixed>  $row
+     * @return array{name:string,role:string}
+     */
+    protected function questionSpeaker(LogbookEntry $entry, array $row, User $viewer): array
+    {
+        return $this->speaker(true, null);
+    }
+
+    /** @return array{name:string,role:string} */
+    protected function replySpeaker(LogbookEntry $entry, User $viewer): array
+    {
+        return $this->speaker(true, null);
+    }
+
+    /**
+     * @param  array<int,mixed>  $rows
+     * @return array<int,mixed>
+     */
+    protected function instructions(LogbookEntry $entry, array $rows, User $viewer): array
+    {
+        return $this->notes->latestInstructions($entry, $rows, $viewer);
+    }
+
+    protected function showsUnanswered(LogbookEntry $entry, User $viewer): bool
+    {
+        return $viewer->can('update', $entry);
+    }
+
+    protected function page(mixed $value): string
     {
         $value = trim((string) $value);
 
         return is_numeric($value) ? 'Hal. '.$value : ($value === '—' ? '' : $value);
     }
 
-    private function date(?\DateTimeInterface $date): string
+    protected function date(?\DateTimeInterface $date): string
     {
         return $date ? Carbon::instance($date)->translatedFormat('d M Y') : '';
     }
 
-    private function ago(mixed $value): string
+    protected function ago(mixed $value): string
     {
         if (empty($value)) {
             return '';

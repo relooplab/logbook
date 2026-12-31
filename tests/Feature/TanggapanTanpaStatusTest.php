@@ -516,8 +516,8 @@ class TanggapanTanpaStatusTest extends TestCase
 
         $html = $this->actingAs($this->dosen)->get(route('logbook.show', $fresh))
             ->assertOk()->getContent();
-        $this->assertStringContainsString('>Sudah</span>', $html);
-        $this->assertStringContainsString('>Sebagian</span>', $html);
+        $this->assertStringContainsString('Ditandai: Sudah', $html);
+        $this->assertStringContainsString('Ditandai: Sebagian', $html);
 
         $json = $this->actingAs($this->dosen)->getJson(route('logbook.review-data', $fresh))
             ->assertOk()->json();

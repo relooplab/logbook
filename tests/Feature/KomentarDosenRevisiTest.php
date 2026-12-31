@@ -172,28 +172,15 @@ class KomentarDosenRevisiTest extends TestCase
             ->getContent();
     }
 
-    private function rowCommentText(string $html, int $rowIndex, string $label): string
-    {
-        $dom = new \DOMDocument;
-        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($dom);
-        $nodes = $xpath->query(
-            '//article[@data-jawaban-row="'.$rowIndex.'"]//p[normalize-space(.)="'.$label.'"]/following-sibling::p[1]'
-        );
-        $this->assertSame(1, $nodes->length, "Isi kartu {$label} baris {$rowIndex} tidak ditemukan.");
-
-        return $nodes->item(0)->textContent;
-    }
-
-    /** Pertanyaan dosen pada halaman mahasiswa; '' bila barisnya tampil tanpa pertanyaan. */
-    private function studentCommentText(string $html, int $rowIndex): string
+    /** Pertanyaan dosen menurut pembaca ('Dosen' atau 'Anda'); '' bila barisnya tampil tanpa pertanyaan. */
+    private function studentCommentText(string $html, int $rowIndex, string $who = 'Dosen'): string
     {
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
         $xpath = new \DOMXPath($dom);
         $row = '//*[@data-student-detail]//article[@data-jawaban-row="'.$rowIndex.'"]';
         $this->assertSame(1, $xpath->query($row)->length, "Baris jawaban {$rowIndex} tidak ditemukan.");
-        $nodes = $xpath->query($row.'//p[normalize-space(.)="Dosen"]/following-sibling::div[1]/p[1]');
+        $nodes = $xpath->query($row.'/div[contains(@class, "student-detail-ask")]/p[span[1][normalize-space(text()[1])="'.$who.'"]]/span[2]');
         $this->assertLessThanOrEqual(1, $nodes->length);
 
         return $nodes->length ? $nodes->item(0)->textContent : '';
@@ -238,12 +225,12 @@ class KomentarDosenRevisiTest extends TestCase
         $this->assertSame('Tambahkan sumber data pada bab dua.', $this->studentCommentText($htmlMhs, 1));
 
         $htmlDosen = $this->pageHtml($revision, $this->dosen);
-        $this->assertSame('Perbaiki tabel hasil penelitian.', $this->rowCommentText($htmlDosen, 0, 'Masukan Anda'));
-        $this->assertSame('Tambahkan sumber data pada bab dua.', $this->rowCommentText($htmlDosen, 1, 'Masukan Anda'));
+        $this->assertSame('Perbaiki tabel hasil penelitian.', $this->studentCommentText($htmlDosen, 0, 'Anda'));
+        $this->assertSame('Tambahkan sumber data pada bab dua.', $this->studentCommentText($htmlDosen, 1, 'Anda'));
 
         $htmlPenguji = $this->pageHtml($revision, $this->penguji);
-        $this->assertSame('Perbaiki tabel hasil penelitian.', $this->rowCommentText($htmlPenguji, 0, 'Masukan Anda'));
-        $this->assertSame('Tambahkan sumber data pada bab dua.', $this->rowCommentText($htmlPenguji, 1, 'Masukan Anda'));
+        $this->assertSame('Perbaiki tabel hasil penelitian.', $this->studentCommentText($htmlPenguji, 0));
+        $this->assertSame('Tambahkan sumber data pada bab dua.', $this->studentCommentText($htmlPenguji, 1));
     }
 
     public function test_komentar_spasi_saja_dianggap_kosong_dan_data_lama_tetap_dipertahankan(): void
@@ -404,11 +391,11 @@ class KomentarDosenRevisiTest extends TestCase
         ], now()->subHours(2));
 
         $htmlDosen = $this->pageHtml($revision, $this->dosen);
-        $this->assertSame('—', $this->rowCommentText($htmlDosen, 0, 'Masukan Anda'));
+        $this->assertSame('', $this->studentCommentText($htmlDosen, 0, 'Anda'));
         $this->assertStringNotContainsString('Komentar dari draf belum terbit.', $htmlDosen);
 
         $htmlPenguji = $this->pageHtml($revision, $this->penguji);
-        $this->assertSame('—', $this->rowCommentText($htmlPenguji, 0, 'Masukan Anda'));
+        $this->assertSame('', $this->studentCommentText($htmlPenguji, 0));
         $this->assertStringNotContainsString('Komentar dari draf belum terbit.', $htmlPenguji);
 
         $htmlMhs = $this->pageHtml($revision, $this->mhs);

@@ -764,8 +764,12 @@ class LogbookController extends Controller
             ? app(\App\Support\Logbook\StudentDetailPresenter::class)
                 ->data($logbook, $viewer, $projection, $studentRequests, $otherPendingRevisions)
             : null;
+        $lecturerDetail = $studentDetail === null
+            ? app(\App\Support\Logbook\LecturerDetailPresenter::class)
+                ->data($logbook, $viewer, $projection, [], $otherPendingRevisions)
+            : null;
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentDetail'));
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentDetail', 'lecturerDetail'));
     }
 
     // ---------------------------------------------------------------- edit

@@ -2,6 +2,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import 'react-pdf-highlighter-plus/style/style.css';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   PdfHighlighter,
@@ -447,6 +448,9 @@ function PdfPagesProbe({ pdfDocument, onPages }) {
   }, [pdfDocument]);
   return null;
 }
+
+// Tempat tombol dan pesan di halaman detail; diisi sekali sebelum render.
+const DETAIL_SLOTS = {};
 
 function ReviewWorkspaceApp({ initialConfig }) {
   const config = initialConfig;
@@ -3204,6 +3208,19 @@ function ReviewWorkspaceApp({ initialConfig }) {
   }, []);
   const onUtilsReady = useCallback(() => setUtilsTick((v) => v + 1), []);
 
+  // Utas di halaman detail dirender server; kabari bila penilaian berubah.
+  useEffect(() => {
+    if (mode !== 'detail' || !review) return;
+    const ids = (list) => (Array.isArray(list) ? list.map(Number) : []);
+    window.dispatchEvent(new CustomEvent('logbook:review', {
+      detail: {
+        accepted: ids(review.accepted_point_ids),
+        blocked: ids(review.blocking_point_ids),
+        pending: Number(review.pending) || 0,
+      },
+    }));
+  }, [mode, review]);
+
   const closeRoom = useCallback(() => {
     setRoomOpen(false);
     setPanelTabRequest(null);
@@ -4412,6 +4429,79 @@ function ReviewWorkspaceApp({ initialConfig }) {
         </div>
   ) : null;
 
+  const openRoom = () => {
+    if (approvePreparingRef.current || decisionBusyRef.current
+      || isDecisionDialogOpen(dialogLatestRef.current)) return;
+    setRoomOpen(true);
+    if (activeKey) requestScroll();
+  };
+
+  // Halaman detail: tombol dan pesan menempati slot di kepala halaman, bukan kartu sendiri.
+  const detailLocked = decisionBusy || approvePreparing;
+  const detailBlocked = state === 'blocked';
+  const detailDecisions = (
+    <>
+      <button
+        type="button"
+        data-decision="revisi"
+        disabled={detailLocked}
+        aria-label={`Minta Revisi (${revisiModel.count} permintaan)`}
+        onClick={(event) => openRevisiDialog(event.currentTarget)}
+        className={`student-detail-button ${detailBlocked ? 'btn-primary order-1' : ''}`}
+      >
+        Minta Revisi
+      </button>
+      <button
+        type="button"
+        data-decision="approve"
+        disabled={detailLocked || state === 'unavailable'}
+        aria-busy={approvePreparing || undefined}
+        onClick={startApprove}
+        title={approveHint}
+        className={`student-detail-button ${detailBlocked ? '' : 'btn-primary'}`}
+      >
+        Setujui
+      </button>
+    </>
+  );
+  const detailControls = mode === 'detail' && !roomOpen ? (
+    <>
+      {DETAIL_SLOTS.actions && createPortal(
+        <>
+          <button ref={reopenRef} type="button" data-open-room disabled={detailLocked} onClick={openRoom} className="student-detail-button">
+            Buka PDF
+          </button>
+          {!isNarrow && detailDecisions}
+        </>, DETAIL_SLOTS.actions)}
+      {DETAIL_SLOTS.dock && isNarrow && createPortal(detailDecisions, DETAIL_SLOTS.dock)}
+      {DETAIL_SLOTS.menu && createPortal(
+        <button type="button" role="menuitem" tabIndex={-1} data-decision="archive" disabled={detailLocked}
+          onClick={() => openArchiveDialog(document.getElementById('detail-menu-button'))}>
+          <Archive className="h-4 w-4" aria-hidden="true" /> Arsipkan
+        </button>, DETAIL_SLOTS.menu)}
+      {DETAIL_SLOTS.notices && createPortal(
+        <>
+          {detailBlocked && (
+            <p role="status" data-approval-blocked className="student-detail-alert">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-status-pending" aria-hidden="true" />
+              Belum bisa disetujui karena {blockedTargets.length} permintaan perlu perbaikan.
+            </p>
+          )}
+          {reloadNote && (
+            <div role="alert" className="student-detail-alert">
+              <span className="min-w-0 flex-1">{reloadNote}</span>
+              <button type="button" onClick={() => window.location.reload()} className="student-detail-link">Muat ulang</button>
+            </div>
+          )}
+          {projectionNotice && <p role="status" data-projection-notice className="student-detail-alert">{projectionNotice}</p>}
+          {generalErrorText && dialog?.type !== 'revisi' && (
+            <p role="alert" data-decision-error className="student-detail-alert student-detail-alert--danger">{generalErrorText}</p>
+          )}
+          {commentsErrorBlock}
+        </>, DETAIL_SLOTS.notices)}
+    </>
+  ) : null;
+
   return (
     <>
       {roomOpen ? (
@@ -4455,11 +4545,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
         >
           {roomContent}
         </AnnotationRoom>
-      ) : (
+      ) : mode === 'detail' ? detailControls : (
         <div className="space-y-3" data-review-workspace data-mode={mode}>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-surface p-4" data-room-closed>
             <div className="min-w-0">
-              <h3 className="font-heading text-sm font-semibold text-text-primary">{mode === 'quick' ? 'Ruang anotasi PDF ditutup' : 'Dokumen PDF'}</h3>
+              <h3 className="font-heading text-sm font-semibold text-text-primary">Ruang anotasi PDF ditutup</h3>
               <p className="mt-1 text-xs text-text-secondary" data-review-summary-text>{summaryText} · {progressText}</p>
               <p className="mt-1 text-xs text-text-secondary">Tidak ada penilaian, draf, atau keputusan yang dikirim karena membuka/menutup ruang.</p>
             </div>
@@ -4467,12 +4557,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
               ref={reopenRef}
               type="button"
               disabled={decisionBusy || approvePreparing}
-              onClick={() => {
-                if (approvePreparingRef.current || decisionBusyRef.current
-                  || isDecisionDialogOpen(dialogLatestRef.current)) return;
-                setRoomOpen(true);
-                if (activeKey) requestScroll();
-              }}
+              onClick={openRoom}
               className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
               Buka Ruang Anotasi
@@ -4513,6 +4598,10 @@ const host = document.getElementById('review-workspace-root');
 if (host) {
   const config = readConfig();
   if (config) {
+    document.querySelectorAll('[data-review-slot]').forEach((slot) => {
+      slot.replaceChildren();
+      DETAIL_SLOTS[slot.dataset.reviewSlot] = slot;
+    });
     // Ganti fallback server-rendered dengan komponen React.
     host.innerHTML = '';
     const mount = document.createElement('div');

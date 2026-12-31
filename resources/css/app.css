@@ -127,7 +127,7 @@
     }
 }
 
-/* Detail logbook mahasiswa: satu kartu utama + kolom samping 320px. */
+/* Detail logbook (mahasiswa dan dosen): satu kartu utama + kolom samping 320px. */
 .student-detail { width: 100%; max-width: 1600px; margin-inline: auto; container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
 .student-detail [hidden] { display: none !important; }
 .student-detail h2 { font-family: var(--font-heading, inherit); font-size: 17px; line-height: 24px; font-weight: 600; color: rgb(var(--text-primary)); }
@@ -166,15 +166,36 @@
 .student-detail-text { font-size: 14px; line-height: 20px; color: rgb(var(--text-primary)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .student-detail-hint { margin-top: 2px; font-size: 12px; line-height: 17px; color: rgb(var(--text-secondary)); }
 .student-detail-hint:empty { display: none; }
-.student-detail-item { display: grid; gap: 12px; padding-block: 20px; }
-.student-detail-item + .student-detail-item { border-top: 1px solid rgb(var(--border)); }
-.student-detail-line { display: grid; gap: 2px; min-width: 0; }
-.student-detail-who { font-size: 14px; line-height: 20px; color: rgb(var(--text-secondary)); }
+/* Satu butir = satu utas: baris permintaan, lalu balasan menjorok dengan garis warna peran. */
+.student-detail-item { display: grid; gap: 8px; padding-block: 16px; }
+.student-detail-item + .student-detail-item, .student-detail-note + .student-detail-item { border-top: 1px solid rgb(var(--border)); }
+.student-detail-ask { display: flex; flex-direction: column-reverse; gap: 4px; min-width: 0; }
+.student-detail-info { display: flex; align-items: center; gap: 12px; }
+.student-detail-info:not(:has(> :not([hidden]))) { display: none; }
+.student-detail-info > .student-detail-link { margin-left: auto; min-width: 44px; justify-content: flex-end; }
+.student-detail-item--act { padding-top: 4px; }
+.student-detail-page, .student-detail-time { font-size: 12px; line-height: 17px; color: rgb(var(--text-secondary)); }
+.student-detail-page { flex-shrink: 0; white-space: nowrap; }
+.student-detail-verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 17px; white-space: nowrap; }
+.student-detail-who { margin-right: 4px; font-weight: 500; }
+.student-detail-who--lecturer { color: rgb(var(--am-lecturer)); }
+.student-detail-who--student { color: rgb(var(--am-student)); }
+.student-detail-reply { min-width: 0; padding: 4px 0 4px 14px; border-left: 2px solid rgb(var(--am-student)); }
+.student-detail-reply--lecturer { border-left-color: rgb(var(--am-lecturer)); }
+.student-detail-reply + .student-detail-reply { margin-top: -8px; }
+.student-detail-note { display: grid; gap: 4px; }
+.student-detail-note > .student-detail-ask, .student-detail-ask:has(> .student-detail-page) { flex-direction: row; justify-content: space-between; gap: 12px; }
+.student-detail-ask:has(> .student-detail-link) { flex-direction: column; gap: 0; }
+/* Tombol keputusan dosen: di kepala halaman, dan menempel di bawah pada ponsel. */
+.student-detail-slot { display: flex; flex: 1 1 0; gap: 8px; }
+.student-detail-slot > .student-detail-button { flex: 1 1 0; }
+.student-detail-dock { position: sticky; bottom: 0; z-index: 20; display: flex; gap: 8px; margin-inline: -16px; padding: 10px 16px; border-top: 1px solid rgb(var(--border)); background: rgb(var(--bg-surface)); }
+.student-detail-dock > .student-detail-button { flex: 1 1 0; }
+.student-detail-dock:empty { display: none; }
+.student-detail-dialog { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 1px solid rgb(var(--border)); border-radius: 12px; background: rgb(var(--bg-surface)); color: rgb(var(--text-primary)); }
+.student-detail-dialog::backdrop { background: rgb(0 0 0 / .6); }
 .student-detail-link { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; border-radius: 8px; font-size: 13px; font-weight: 600; color: rgb(var(--brand)); }
 .student-detail-link:hover { text-decoration: underline; }
-.student-detail-old > summary { display: flex; min-height: 56px; align-items: center; gap: 12px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500; }
-.student-detail-old > summary::-webkit-details-marker { display: none; }
-.student-detail-old[open] > summary .icon { transform: rotate(90deg); }
 .student-detail-row { display: flex; min-height: 48px; align-items: center; gap: 12px; padding-block: 8px; }
 li + li > .student-detail-row { border-top: 1px solid rgb(var(--border)); }
 a.student-detail-row:hover span:first-child > span:first-child { text-decoration: underline; }
@@ -191,7 +212,10 @@ a.student-detail-row:hover span:first-child > span:first-child { text-decoration
     .student-detail-button--desktop { display: inline-flex; }
     .student-detail-main { padding-inline: 24px; }
     .student-detail-side .student-detail-card { padding-inline: 20px; }
-    .student-detail-line { grid-template-columns: 64px minmax(0, 1fr); gap: 16px; }
+    .student-detail-ask, .student-detail-ask:has(> .student-detail-link) { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
+    .student-detail-info { flex-shrink: 0; gap: 16px; }
+    .student-detail-slot { flex: none; gap: 12px; }
+    .student-detail-slot > .student-detail-button { flex: none; }
 }
 @container (min-width: 860px) {
     .student-detail-grid:not(.student-detail-grid--single) { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }

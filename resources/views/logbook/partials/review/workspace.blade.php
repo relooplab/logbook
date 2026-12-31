@@ -12,7 +12,8 @@
     }
 @endphp
 @if ($__rw)
-    <section class="card p-4" aria-label="Ruang peninjauan">
+    {{-- $bare: tombol dan pesan dipasang di kepala halaman detail, jadi tanpa kartu. --}}
+    <section @class(['card p-4' => empty($bare)]) aria-label="Ruang peninjauan">
         <div id="review-workspace-root"
              class="space-y-3"
              role="region"
@@ -22,6 +23,7 @@
              data-review-filters='["semua","pending","accepted","blocked","tinjau_nanti","legacy"]'
              data-review-summary="{{ $__summaryText }}">
             {{-- Fallback tanpa JS (diganti saat komponen React dipasang): ringkasan server + penanda filter. --}}
+            @if (! empty($bare))<noscript>@endif
             <div data-review-fallback class="space-y-2">
                 <h2 class="font-heading font-semibold text-text-primary">Ruang Kerja Peninjauan</h2>
                 <p class="text-sm text-text-primary" data-review-summary-text>{{ $__summaryText }}</p>
@@ -35,6 +37,7 @@
                 </ul>
                 <p class="text-xs text-text-secondary" role="status">Memuat ruang peninjauan… PDF dan penilaian per poin memerlukan JavaScript.</p>
             </div>
+            @if (! empty($bare))</noscript>@endif
             <script type="application/json" id="review-workspace-config">{!! json_encode($__rw, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
         </div>
     </section>

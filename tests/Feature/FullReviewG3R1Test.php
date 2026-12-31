@@ -230,7 +230,8 @@ class FullReviewG3R1Test extends TestCase
 
         $dosenHtml = $this->actingAs($this->dosen)->get(route('logbook.show', $r1))
             ->assertOk()
-            ->assertSee('2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum · 0 diterima dosen')
+            ->assertSee('Ditandai: Sudah')
+            ->assertSee('Ditandai: Sebagian')
             ->assertDontSee('Pakai pesan ini')
             ->getContent();
         $this->assertStringContainsString('id="review-workspace-root"', $dosenHtml);
@@ -248,6 +249,7 @@ class FullReviewG3R1Test extends TestCase
             'reviewSummary' => ['mode' => 'revision', 'required' => 2, 'answered' => 2, 'claims_sudah' => 1, 'claims_sebagian' => 1, 'claims_belum' => 0],
             'reviewMatrix' => null,
             'reviewIsReviewer' => true,
+            'lecturerDetail' => app(\App\Support\Logbook\LecturerDetailPresenter::class)->data($r1, $this->dosen, [], [], collect()),
         ]);
         $this->assertStringContainsString('id="feedback_dosen"', $fallback);
     }

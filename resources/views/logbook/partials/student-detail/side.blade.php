@@ -45,4 +45,11 @@
             </ul>
         </section>
     @endif
+    @if (! empty($detail['program']))
+        <section class="card student-detail-card pb-3 pt-5" data-detail-program aria-labelledby="program-title">
+            <h2 id="program-title">{{ $detail['program']['label'] }}</h2>
+            @php $programTag = $detail['program']['url'] ? 'a' : 'div'; @endphp
+            <{{ $programTag }} @if ($detail['program']['url']) href="{{ $detail['program']['url'] }}" @endif class="student-detail-row mt-2"><span class="min-w-0 flex-1"><span class="block text-sm font-medium text-text-primary">{{ $detail['program']['title'] }}</span>@if ($detail['program']['text'] !== '')<span class="block text-xs text-text-secondary">{{ $detail['program']['text'] }}</span>@endif</span>@if ($detail['program']['url'])<x-icon name="chevron-right" class="icon-sm shrink-0 text-text-secondary" />@endif</{{ $programTag }}>
+        </section>
+    @endif
 </div>

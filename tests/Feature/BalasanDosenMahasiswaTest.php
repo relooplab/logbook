@@ -257,7 +257,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $this->assertStringContainsString($balasan, $article);
         $this->assertStringContainsString('Balasan Dosen', $article);
         $this->assertStringContainsString('data-jawaban-bubble-time', $article);
-        $this->assertMatchesRegularExpression('/Balasan Dosen<\/span>.*?<p[^>]*data-jawaban-bubble-time[^>]*>[^<]+<\/p>/s', $article);
+        $this->assertMatchesRegularExpression('/Balasan Dosen<\/span>.*?<span[^>]*data-jawaban-bubble-time[^>]*>[^<]+<\/span>/s', $article);
         $this->assertStringNotContainsString('Belum ada balasan dosen', $article);
         $this->assertStringNotContainsString('Sudah ditindaklanjuti', $article);
     }
@@ -374,7 +374,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="UTF-8">'.$article);
         $xpath = new \DOMXPath($dom);
-        $nodes = $xpath->query('//p[normalize-space(.)="Dosen"]/following-sibling::div[1]/p[1]');
+        $nodes = $xpath->query('//p[span[1][normalize-space(text()[1])="Dosen"]]/span[2]');
         $this->assertSame(1, $nodes->length, 'Komentar dosen harus tampil tepat satu kali.');
         $this->assertSame($awal, $nodes->item(0)->textContent);
         $this->assertStringNotContainsString('data-jawaban-bubble', $article);

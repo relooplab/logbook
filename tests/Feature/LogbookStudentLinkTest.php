@@ -95,9 +95,9 @@ class LogbookStudentLinkTest extends TestCase
                     $document = new \DOMDocument;
                     @$document->loadHTML($response->getContent());
                     $xpath = new \DOMXPath($document);
-                    $links = $xpath->query('//section[contains(@aria-label, "Ringkasan")]//a[@href="'.$url.'"]');
+                    $links = $xpath->query('//section[@data-detail-program]//a[@href="'.$url.'"]');
                     $this->assertSame(1, $links->length);
-                    $this->assertSame($student->name, trim($links->item(0)->textContent));
+                    $response->assertSee($student->name);
                     $this->get($url)->assertOk();
                 }
             }
