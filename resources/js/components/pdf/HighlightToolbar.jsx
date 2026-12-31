@@ -84,7 +84,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
       }}
       className="relative flex items-center justify-center rounded p-1 hover:bg-black/10"
     >
-      <MessageSquare width={14} height={14} aria-hidden="true" />
+      <MessageSquare width={16} height={16} aria-hidden="true" />
       {meta?.resolutionStatus === 'open' && (
         <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#D97706' }} aria-hidden="true" />
       )}

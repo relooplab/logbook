@@ -46,7 +46,7 @@ function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) 
       >
         <span>Halaman {pageNumber}</span>
         <span className="annotation-group__count">{highlightCount}</span>
-        <ChevronDown className={`h-3.5 w-3.5 annotation-group__chev${open ? '' : ' annotation-group__chev--closed'}`} aria-hidden="true" />
+        <ChevronDown className={`h-4 w-4 annotation-group__chev${open ? '' : ' annotation-group__chev--closed'}`} aria-hidden="true" />
       </button>
       {open ? <div className="annotation-group__cards">{children}</div> : null}
     </div>
@@ -329,7 +329,7 @@ function HighlightCard({
               onClick={() => drafts.startReply(a.id)}
               className="annotation-text-btn annotation-text-btn--pos"
             >
-              <Reply className="h-3.5 w-3.5" aria-hidden="true" /> Beri tanggapan
+              <Reply className="h-4 w-4" aria-hidden="true" /> Beri tanggapan
             </button>
           )}
           {canResolve && (
@@ -340,7 +340,7 @@ function HighlightCard({
               title={resolveButtonLabel(a, canReview)}
               className="annotation-text-btn"
             >
-              {a.resolutionStatus === 'open' ? <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              {a.resolutionStatus === 'open' ? <CheckCheck className="h-4 w-4" aria-hidden="true" /> : <RotateCcw className="h-4 w-4" aria-hidden="true" />}
               {actionBusy('resolve') ? '…' : resolveButtonLabel(a, canReview)}
             </button>
           )}
@@ -372,7 +372,7 @@ function HighlightCard({
                       disabled={busy}
                       className="annotation-card__menu-item"
                     >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Ubah
+                      <Pencil className="h-4 w-4" aria-hidden="true" /> Ubah
                     </button>
                   )}
                   {canDelete && (
@@ -383,7 +383,7 @@ function HighlightCard({
                       disabled={busy}
                       className="annotation-card__menu-item annotation-card__menu-item--danger"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {actionBusy('delete') ? '…' : 'Hapus'}
+                      <Trash2 className="h-4 w-4" aria-hidden="true" /> {actionBusy('delete') ? '…' : 'Hapus'}
                     </button>
                   )}
                 </span>
@@ -495,7 +495,7 @@ export default function AnnotationSidebar({
     <div className="annotation-sidebar" data-annotation-sidebar>
       <div className="annotation-sidebar__filters">
         <div className="annotation-sidebar__search">
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          <Search className="h-4 w-4" aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -527,7 +527,7 @@ export default function AnnotationSidebar({
             onClick={() => setFilterOpen((v) => !v)}
             className={chip(typeFilter !== 'all' || sortBy !== 'page')}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         {filterOpen ? (

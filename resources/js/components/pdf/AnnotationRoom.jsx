@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, Check, Columns2, Download, FileText, Keyboard, ListTree, Maximize, Minimize, Moon, PanelRight, Search,
-  Sparkles, Sun, X,
+  ArrowLeft, BookOpen, Check, Columns2, Download, FileText, Keyboard, ListTree, Maximize, Minimize, Moon, MoreHorizontal,
+  PanelRight, Search, Sparkles, Sun, X,
 } from 'lucide-react';
 import { applyBackgroundInert, focusScopeElement, getFocusableElements, trapTargetIndex } from './annotationFocus.js';
 import { SHORTCUT_ITEMS } from './shellModel.js';
@@ -772,9 +772,7 @@ export default function AnnotationRoom({
                   aria-label="Menu lainnya"
                   className="annotation-room__icon-btn annotation-room__icon-btn--ghost annotation-room__tip-host"
                 >
-                  <span className="annotation-room__dots" aria-hidden="true">
-                    <span /><span /><span />
-                  </span>
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   <span className="annotation-room__tip annotation-room__tip--end" data-room-tip>Menu lainnya</span>
                 </button>
                 {menuOpen ? (

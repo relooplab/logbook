@@ -914,7 +914,7 @@ export default function ReviewThreadPanel({
                 onClick={() => toggleMenu(key)}
                 onKeyDown={(event) => handleMenuTriggerKeyDown(event, key)}
               >
-                <MoreHorizontal size={18} aria-hidden="true" />
+                <MoreHorizontal size={16} aria-hidden="true" />
               </button>
               {menuOpen && (
                 <div

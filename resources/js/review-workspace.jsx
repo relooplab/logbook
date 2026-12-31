@@ -3478,7 +3478,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           aria-label={approveHint}
           className="flex items-center gap-1 rounded-md bg-status-success/15 px-3 py-1.5 text-xs font-semibold text-status-success disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <Check className="h-3.5 w-3.5" /> {mode === 'quick' && quick?.nextUrl ? 'Simpan & Berikutnya' : (mode === 'quick' ? 'Selesai' : 'Setujui')}
+          <Check className="h-4 w-4" /> {mode === 'quick' && quick?.nextUrl ? 'Simpan & Berikutnya' : (mode === 'quick' ? 'Selesai' : 'Setujui')}
         </button>
         <button
           type="button"
@@ -3488,7 +3488,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           onClick={(event) => openRevisiDialog(event.currentTarget)}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <Send className="h-3.5 w-3.5" /> Minta Revisi (<span data-request-count>{revisiModel.count}</span>)
+          <Send className="h-4 w-4" /> Minta Revisi (<span data-request-count>{revisiModel.count}</span>)
         </button>
         <button
           type="button"
@@ -3497,7 +3497,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           onClick={(event) => openArchiveDialog(event.currentTarget)}
           className="flex items-center gap-1 rounded-md border border-border bg-bg-panel px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <Archive className="h-3.5 w-3.5" /> Arsipkan
+          <Archive className="h-4 w-4" /> Arsipkan
         </button>
         <span className="text-xs text-text-secondary">Penilaian tanggapan bukan keputusan akhir dan tidak mengubah status entri.</span>
       </div>
@@ -3655,7 +3655,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       )}
       {reloadNote && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {reloadNote}</span>
+          <span className="flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> {reloadNote}</span>
           <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang halaman</button>
         </div>
       )}
@@ -4463,7 +4463,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
 
           {reloadNote && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs">
-              <span className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {reloadNote}</span>
+              <span className="flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> {reloadNote}</span>
               <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-text-primary">Muat ulang halaman</button>
             </div>
           )}

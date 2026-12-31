@@ -270,7 +270,7 @@ function CardExtra({
       <div className="flex flex-wrap items-center gap-1.5">
         {card?.id && (
           <button type="button" onClick={copyValue} title="Salin komentar" className="annotation-text-btn min-h-11">
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
+            <Copy className="h-4 w-4" aria-hidden="true" /> {copied ? 'Tersalin' : 'Salin'}
           </button>
         )}
         {canRelink && card?.row?.row_id && (
@@ -2188,7 +2188,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                         disabled={anyBusy}
                         className="sr-action-btn min-h-11 sr-action-btn--mark sr-legacy__mark"
                       >
-                        <MapPin className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
                         <span>Tandai di PDF</span>
                       </button>
                     )}
@@ -2287,7 +2287,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                         aria-pressed={pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? 'true' : undefined}
                         className={`sr-action-btn min-h-11 sr-action-btn--mark${pendingRequest && String(pendingRequest.requestId) === String(item.requestId) ? ' is-active' : ''}`}
                       >
-                        <MapPin className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
                         <span>Tandai di PDF</span>
                       </button>
                       <button
@@ -2301,9 +2301,9 @@ function StudentWorkspaceApp({ initialConfig }) {
                         aria-controls={`response-panel-${item.requestId}`}
                         className="sr-action-btn min-h-11 sr-action-btn--response"
                       >
-                        <MessageSquare className="h-[14px] w-[14px]" aria-hidden="true" />
+                        <MessageSquare className="h-4 w-4" aria-hidden="true" />
                         <span>Tanggapan</span>
-                        <ChevronDown className="sr-action-btn__chevron h-[14px] w-[14px]" aria-hidden="true" />
+                        <ChevronDown className="sr-action-btn__chevron h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                     {expanded && (
@@ -2330,7 +2330,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                           <div className="sr-response__actions">
                             <button type="button" disabled={anyBusy} onClick={() => saveResponse(item)}
                               className="annotation-text-btn min-h-11 disabled:opacity-50">
-                              <Save className="h-3.5 w-3.5" /> Simpan tanggapan
+                              <Save className="h-4 w-4" /> Simpan tanggapan
                             </button>
                             <button type="button" onClick={() => goToAnnotation(item.annotationId)}
                               className="annotation-text-btn min-h-11">Lihat di PDF</button>
