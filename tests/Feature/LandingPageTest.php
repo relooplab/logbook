@@ -315,33 +315,6 @@ class LandingPageTest extends TestCase
             ->assertSee('class="lp-version">v', false);
     }
 
-    public function test_footer_omits_institution_name_and_keeps_centered_identity(): void
-    {
-        $html = view('landing.partials.footer', [
-            'appName' => 'Logbook',
-            'institutionName' => 'Institution Must Not Appear',
-            'version' => '1.2.3',
-            'adminContactEmail' => null,
-        ])->render();
-
-        $this->assertStringNotContainsString('Institution Must Not Appear', $html);
-        $this->assertStringContainsString('items-center gap-3 text-center', $html);
-        $this->assertStringContainsString('v1.2.3', $html);
-        $this->assertStringContainsString('text-accent-teal font-semibold">'.now()->year, $html);
-        $this->assertStringContainsString('text-accent-blue font-semibold">with', $html);
-        $this->assertStringNotContainsString('landing-accent-gold', $html);
-        $this->assertStringContainsString('href="https://reloop.id"', $html);
-        $this->assertStringContainsString('>ReLoop Lab</a>', $html);
-        $this->assertStringNotContainsString('>Beranda</a>', $html);
-        $this->assertStringNotContainsString('Kirim Masukan', $html);
-        $this->assertStringContainsString('width="14" height="14"', $html);
-        $document = new \DOMDocument;
-        @$document->loadHTML($html);
-        $xpath = new \DOMXPath($document);
-        $this->assertSame(1, $xpath->query('//*[@data-footer-meta]/p')->length);
-        $this->assertSame(2, $xpath->query('//*[@data-footer-meta]/nav/a')->length);
-    }
-
     public function test_landing_page_hides_technical_stack_and_license_blurb(): void
     {
         $this->get(route('landing'))
@@ -423,9 +396,9 @@ class LandingPageTest extends TestCase
 
     public function test_shared_public_classes_survive_landing_css_split(): void
     {
-        // Kelas landing-* bersama tetap di bundle aplikasi karena dipakai Petunjuk publik & halaman tamu.
+        // Kelas landing-* bersama tetap di bundle aplikasi karena dipakai halaman tamu (skip link, sosial).
         $app = $this->builtCss('resources/css/app.css');
-        foreach (['landing-header', 'landing-container', 'landing-skip', 'landing-icon-button', 'landing-nav-link', 'landing-button-primary', 'landing-button-ghost', 'landing-social-link', 'landing-footer'] as $class) {
+        foreach (['landing-skip', 'landing-social-link'] as $class) {
             $this->assertMatchesRegularExpression('/\.'.$class.'\s*[{:,]/', $app, "Kelas bersama .$class hilang dari app.css");
         }
         // Gaya khusus beranda hanya di bundle beranda.

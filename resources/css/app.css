@@ -14,46 +14,14 @@
 
 /* Public Beranda: uses the same brand tokens as the authenticated workspace. */
 .landing { overflow-x: clip; }
-.landing-container { width: min(100% - 2.5rem, 1180px); margin-inline: auto; }
-.landing-header { position: sticky; top: 0; z-index: 40; background: rgb(var(--bg-base) / .88); border-bottom: 1px solid rgb(var(--border) / .65); backdrop-filter: blur(18px); }
 .landing-skip { position: absolute; top: -100px; left: 1rem; z-index: 60; background: rgb(var(--brand)); color: rgb(var(--on-accent)); padding: .65rem 1rem; border-radius: .6rem; }
 .landing-skip:focus { top: 1rem; }
 .landing :is(a, button, summary):focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; }
-.landing-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: .75rem; color: rgb(var(--text-secondary)); transition: background .2s, color .2s; }
-.landing-icon-button:hover { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
-.landing-nav-link { align-items: center; padding: .5rem .8rem; border-radius: .65rem; font-size: .875rem; font-weight: 600; color: rgb(var(--text-primary)); transition: background .2s; }
-.landing-nav-link:hover { background: rgb(var(--bg-hover)); }
-.landing-mobile-nav { border-top: 1px solid rgb(var(--border)); }
-.landing-mobile-nav a { padding: .7rem .75rem; border-radius: .6rem; }
-.landing-mobile-nav a:hover { background: rgb(var(--bg-hover)); }
 
-/* Tombol: emas = satu-satunya aksi utama; aksi kedua memakai ghost netral. */
-.landing-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: .8rem; padding: .6rem 1.05rem; font-size: .875rem; font-weight: 700; white-space: nowrap; transition: filter .2s, box-shadow .2s, border-color .2s, transform .2s; }
-.landing-button-large { padding: .85rem 1.35rem; font-size: .95rem; }
-.landing-button-primary { background: rgb(var(--status-pending)); color: rgb(var(--on-accent)); box-shadow: 0 8px 24px rgb(var(--status-pending) / .28); }
-.landing-button-primary:hover { filter: brightness(1.07); box-shadow: 0 10px 28px rgb(var(--status-pending) / .4); }
-.landing-button-ghost { border: 1px solid rgb(var(--border)); background: rgb(var(--bg-surface)); color: rgb(var(--text-primary)); }
-.landing-button-ghost:hover { border-color: rgb(var(--brand) / .6); }
-.landing-cta-row { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
-
-/* Aksen teks. Token terang gagal AA di light mode: biru #4a6fc0 (4.45:1) dan
-   emas #b8903f (2.7:1), jadi light memakai biru gelap #3b5aa0 (5.6:1) dan
-   emas gelap #7d5f16 (5.5:1). */
-.landing-accent-blue { color: rgb(var(--brand)); }
-.landing-accent-gold { color: rgb(var(--status-pending)); }
-html:not(.dark) .landing-accent-blue { color: #3b5aa0; }
-html:not(.dark) .landing-accent-gold { color: #7d5f16; }
-
-/* Footer (desain eksisting) */
-.landing-footer { border-top: 1px solid rgb(var(--border)); }
+/* Tautan media sosial (dipakai layout autentikasi). */
 .landing-social-link { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; border-radius: .5rem; }
 .landing-social-link:hover { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
 .landing-social-link:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; }
-/* Mode terang: teal #3f8f7d (3.5:1), biru #4a6fc0 (4.45:1), dan emas #b8903f (2.7:1)
-   gagal AA untuk teks kecil footer — pakai varian gelap (≥ 5.5:1). */
-html:not(.dark) .landing-footer .text-accent-teal { color: #2e6b5e; }
-html:not(.dark) .landing-footer .text-accent-blue { color: #3b5aa0; }
-html:not(.dark) .landing-footer .text-status-pending { color: #7d5f16; }
 
 
 /* Chat: scroll the contact list and message history independently, while the

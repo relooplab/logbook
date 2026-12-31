@@ -16,7 +16,6 @@ export default defineConfig({
                 'resources/js/review-batch.js',
                 'resources/css/landing.css',
                 'resources/js/landing.js',
-                'resources/css/landing-header.css',
                 'resources/js/landing-header.js',
                 'resources/js/finalization-review.js',
             ],
