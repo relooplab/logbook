@@ -134,7 +134,7 @@
     @include('logbook.partials.wizard.stepper', ['steps' => $steps, 'ariaLabel' => 'Langkah pengisian entri revisi'])
 
     <form method="POST" action="{{ route('logbook.store-revisi') }}" enctype="multipart/form-data" id="revisi-form"
-        class="form-workspace-grid" data-workspace-form="revisi">
+        class="form-workspace-grid form-workspace-grid--single" data-workspace-form="revisi">
         @csrf
         <input type="hidden" name="program" value="{{ $ta?->jenis }}">
         @if ($draft)
@@ -274,7 +274,7 @@
                                         </div>
                                     @endif
                                     <x-file-upload input="lampiran" title="Upload File Revisi" :hint="$fileHint"
-                                        :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" />
+                                        :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" dropzone />
                                     @if ($draftLampiran)
                                         <div id="file-replace-impact" class="hidden" data-file-replace
                                             data-impact-template="Mengganti PDF dengan {name} mempertahankan teks {count} kartu, menandai semuanya Perlu anotasi, dan melepas tautan serta koordinat lama. Tandai ulang lokasinya pada PDF baru; koordinat versi lama tidak dipakai."
@@ -289,11 +289,15 @@
                 <div class="form-actions">
                     <button type="button" class="wizard-prev btn-ghost min-h-11 px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
-                        <p class="text-xs text-text-secondary">Draf tersimpan sendiri.</p>
+                        <p class="sr-only">Draf tersimpan sendiri.</p>
                         <p id="upload-hint" class="hidden text-xs text-status-danger" role="alert">
                             Unggah file jawaban dulu sebelum menandai.
                         </p>
                         <p id="draft-hint" class="hidden w-full text-right text-xs text-status-danger" role="status"></p>
+                        <button type="button" data-draft-save-trigger
+                            class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
+                            <x-icon name="save" class="icon-sm" /> Simpan Draf
+                        </button>
                         <button type="button" id="lanjut-anotasi"
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
                             data-draft-url="{{ route('logbook.store-revisi-draft') }}">
@@ -472,6 +476,10 @@
                             <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
                                 class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
                         @endif
+                        <button type="button" data-draft-save-trigger
+                            class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
+                            <x-icon name="save" class="icon-sm" /> Simpan Draf
+                        </button>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
                             <x-icon name="arrow-right" class="icon-sm" />
@@ -563,38 +571,9 @@
             </section>
         </div>
 
-        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Revisi', 'panelDesc' => 'Ringkasan informasi revisi Anda.', 'panelIcon' => 'file-text', 'ariaLabel' => 'Ringkasan revisi', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Revisi Sedang Dikerjakan'])
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="messages-square" class="icon-sm" /> Sesi</span>
-                <span class="summary-value" data-revisi-parent>Belum dipilih</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="send" class="icon-sm" /> Penerima</span>
-                <span class="summary-value" data-revisi-penerima>—</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="wrench" class="icon-sm" /> Jawaban</span>
-                <span class="summary-value" data-revisi-kartu>{{ $summaryLine ?: '0 tanggapan' }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="paperclip" class="icon-sm" /> File Revisi</span>
-                <span class="summary-value" data-revisi-file>{{ $draftLampiran['name'] ?? 'Belum diunggah' }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="calendar" class="icon-sm" /> Tanggal Revisi</span>
-                <span class="summary-value" data-revisi-tanggal>—</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="flag" class="icon-sm" /> Status</span>
-                <span class="summary-value">
-                    @if ($draft)
-                        @include('partials.status-badge', ['status' => $draft->status, 'entry' => $draft])
-                    @else
-                        <span class="badge badge-neutral">Belum disimpan</span>
-                    @endif
-                </span>
-            </div>
-        @endcomponent
+        <button type="button" data-draft-save class="sr-only" tabindex="-1" aria-hidden="true">Simpan Draf</button>
+        <p data-draft-status class="hidden" role="status" aria-live="polite"></p>
+        <p data-draf-saved-at class="hidden"></p>
     </form>
     @endif
 </div>
@@ -1176,7 +1155,7 @@
     if (window.LbDraft) {
         window.LbDraft.init({
             form: form,
-            button: document.querySelector('[data-draft-save]'),
+            buttons: document.querySelectorAll('[data-draft-save], [data-draft-save-trigger]'),
             statusEl: document.querySelector('[data-draft-status]'),
             entryInput: form.querySelector('[data-draft-id]'),
             url: @json(route('logbook.store-revisi-draft')),

@@ -12,9 +12,10 @@
     'types' => ['pdf'],
     'required' => false,
     'icon' => 'cloud-upload',
+    'dropzone' => false,
 ])
 
-<div class="upload-field" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
+<div class="upload-field{{ $dropzone ? ' upload-field--dropzone' : '' }}" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
     <input type="file" name="{{ $input }}" id="{{ $input }}" accept="{{ $accept }}" class="sr-only"
         data-upload-input @required($required) aria-describedby="{{ $input }}-file-hint">
 
@@ -30,7 +31,7 @@
         </div>
         <button type="button" class="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm"
             data-upload-pick="{{ $input }}">
-            <x-icon name="paperclip" class="icon-sm" /> Pilih File
+            @if (!$dropzone)<x-icon name="paperclip" class="icon-sm" />@endif Pilih File
         </button>
     </div>
 

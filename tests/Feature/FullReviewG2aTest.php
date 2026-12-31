@@ -130,7 +130,7 @@ class FullReviewG2aTest extends TestCase
     {
         $html = $this->actingAs($this->mhs)->get(route('logbook.create'))->assertOk()->getContent();
         $this->assertStringContainsString('Tambah Entri Logbook', $html);
-        $this->assertStringContainsString('Ringkasan Entri', $html);
+        $this->assertStringNotContainsString('Ringkasan Entri', $html);
         $this->assertStringContainsString('3. Jawaban', $html);
         $this->assertStringContainsString('id="student-workspace-root"', $html);
         $this->assertStringContainsString('Tambah Entri Logbook', $html);

@@ -361,7 +361,7 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Langkah 4: periksa lalu kirim](../public/images/petunjuk/m03-logbook-langkah4.webp)
 
-- Belum siap mengirim? Klik **Simpan Draf** (panel ringkasan). Draf tersimpan di akun Anda dan bisa dilanjutkan dari perangkat lain lewat **Lanjutkan draf terakhir** atau **Kelola Draf**.
+- Belum siap mengirim? Klik **Simpan Draf** di footer Langkah 2 atau 3. Draf tersimpan di akun Anda dan bisa dilanjutkan dari perangkat lain lewat **Lanjutkan draf terakhir** atau **Kelola Draf**.
 - Ketikan dan tanda di PDF disimpan otomatis sebagai draf ke server selama mengisi. Tab baru aman ditutup setelah status penyimpanan menunjukkan **Tersimpan** (atau setelah **Simpan Draf** berhasil). Bila status **Menyimpan…** masih berjalan atau **Gagal menyimpan — Coba lagi**, jangan tutup tab dulu agar perubahan terakhir tidak hilang.
 
 > ⚠️ **Masih ada revisi yang belum dijawab?** Di atas formulir muncul peringatan, misalnya **"… belum dikirim — lanjutkan sekarang"** atau **"… diminta revisi — jawab sekarang"**, dengan tombol **Kirim Perbaikan →**. Jawaban revisi dikirim lewat **Kirim Perbaikan** ([B5](#b5-mengirim-perbaikan-revisi)), bukan sesi baru. Di **Langkah 1** centang **"Ini topik baru, bukan jawaban revisi."** hanya jika memang membahas topik lain; tanpa centang, tombol kirim di langkah 4 nonaktif.
@@ -413,7 +413,7 @@ Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perb
 1. Klik **Kirim Perbaikan** di sidebar, atau tombol **Kirim Perbaikan** pada kartu **Langkah Berikutnya** (**Perlu Dijawab**) / banner peringatan di halaman Tambah Logbook. Angka di samping menu menunjukkan jumlah entri yang menunggu jawaban.
 2. **Langkah 1 · Pilih Sesi yang Dijawab**:
    - Pilih **entri yang dijawab** (wajib sebelum kirim; draf boleh disimpan dulu tanpa induk) dan **Kirim kepada (penerima perbaikan)** — pembimbing atau penguji.
-   - Panel **Ringkasan Revisi** menampilkan permintaan wajib putaran itu; setelah dijawab, ringkasannya seperti **"2 dari 2 ditanggapi"** (revisi tanpa permintaan: **"n tanggapan"**).
+   - Wizard revisi memakai satu kolom penuh tanpa panel **Ringkasan Revisi**; ringkasan permintaan wajib putaran aktif tampil di Langkah 4. Setelah dijawab, ringkasannya seperti **"2 dari 2 ditanggapi"** (revisi tanpa permintaan: **"n tanggapan"**).
 
 ![Perbaikan langkah 1: pilih sesi](../public/images/petunjuk/m05-perbaikan-langkah1.webp)
 

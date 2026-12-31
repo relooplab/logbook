@@ -100,7 +100,7 @@
     @include('logbook.partials.wizard.stepper', ['steps' => $steps, 'ariaLabel' => 'Langkah pengisian entri logbook'])
 
     <form method="POST" action="{{ route('logbook.store') }}" enctype="multipart/form-data" id="logbook-form"
-        class="form-workspace-grid" data-workspace-form="logbook">
+        class="form-workspace-grid form-workspace-grid--single" data-workspace-form="logbook">
         @csrf
         <input type="hidden" name="program" value="{{ $ta?->jenis }}">
         <input type="hidden" name="draft_id" value="{{ $draft->id ?? '' }}" data-draft-id>
@@ -212,7 +212,7 @@
                             </div>
                         @endif
                         <x-file-upload input="lampiran" title="Unggah Lampiran" :hint="$fileHint"
-                            :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" />
+                            :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" dropzone />
                         @if (!empty($draftLampiran))
                             <div id="file-replace-impact" class="hidden" data-file-replace
                                 data-impact-template="Mengganti PDF dengan {name} mempertahankan teks {count} kartu, menandai semuanya Perlu anotasi, dan melepas tautan serta koordinat lama. Tandai ulang lokasinya pada PDF baru; koordinat versi lama tidak dipakai."
@@ -231,6 +231,10 @@
                             Unggah file terlebih dahulu sebelum lanjut.
                         </p>
                         <p id="draft-hint" class="hidden w-full text-right text-xs text-status-danger" role="status"></p>
+                        <button type="button" data-draft-save-trigger
+                            class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
+                            <x-icon name="save" class="icon-sm" /> Simpan Draf
+                        </button>
                         <button type="button" id="lanjut-anotasi"
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
                             data-draft-url="{{ route('logbook.store-draft') }}">
@@ -333,6 +337,10 @@
                             <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
                                 class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
                         @endif
+                        <button type="button" data-draft-save-trigger
+                            class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
+                            <x-icon name="save" class="icon-sm" /> Simpan Draf
+                        </button>
                         <button type="button" class="wizard-next btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
                             Lanjut
                             <x-icon name="arrow-right" class="icon-sm" />
@@ -422,38 +430,9 @@
             </section>
         </div>
 
-        @component('logbook.partials.wizard.summary-shell', ['panelTitle' => 'Ringkasan Entri', 'panelDesc' => 'Tinjau informasi sebelum dikirim.', 'panelIcon' => 'file-text', 'ariaLabel' => 'Ringkasan entri logbook', 'steps' => $steps, 'draftSave' => true, 'draftSavedAt' => $draft?->updated_at?->diffForHumans(), 'combinedStatus' => $combinedStatus ?? null, 'workflowLabel' => $workflowLabel ?? 'Draf'])
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="tag" class="icon-sm" /> Sesi</span>
-                <span class="summary-value">Sesi {{ $nextSesi }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="calendar" class="icon-sm" /> Tanggal Bimbingan</span>
-                <span class="summary-value" data-summary-tanggal>—</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key">Penerima</span>
-                <span class="summary-value" data-summary-penerima>—</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="tag" class="icon-sm" /> Topik Bimbingan</span>
-                <span class="summary-value" data-summary-topik>Belum diisi</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="wrench" class="icon-sm" /> Catatan</span>
-                <span class="summary-value" data-summary-kartu>{{ count($fallbackRows) }} catatan</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="paperclip" class="icon-sm" /> File</span>
-                <span class="summary-value" data-summary-file>{{ $draftLampiran['name'] ?? 'Belum diunggah' }}</span>
-            </div>
-            <div class="summary-row">
-                <span class="summary-key"><x-icon name="flag" class="icon-sm" /> Status</span>
-                <span class="summary-value">
-                    @include('partials.status-badge', ['status' => $draft?->status ?? 'draft', 'entry' => $draft ?? null])
-                </span>
-            </div>
-        @endcomponent
+        <button type="button" data-draft-save class="sr-only" tabindex="-1" aria-hidden="true">Simpan Draf</button>
+        <p data-draft-status class="hidden" role="status" aria-live="polite"></p>
+        <p data-draf-saved-at class="hidden"></p>
     </form>
 </div>
 @endsection
@@ -930,7 +909,7 @@
     if (window.LbDraft) {
         window.LbDraft.init({
             form: form,
-            button: document.querySelector('[data-draft-save]'),
+            buttons: document.querySelectorAll('[data-draft-save], [data-draft-save-trigger]'),
             statusEl: document.querySelector('[data-draft-status]'),
             entryInput: form.querySelector('[data-draft-id]'),
             url: @json(route('logbook.store-draft')),

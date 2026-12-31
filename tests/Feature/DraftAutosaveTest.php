@@ -246,8 +246,9 @@ class DraftAutosaveTest extends AuditSmokeTest
         $this->assertStringContainsString('data-draft-status', $html);
         $this->assertStringContainsString('Lanjutkan draf terakhir', $html);
         $this->assertStringContainsString('draft_id='.$draft->id, $html);
-        // Tidak ada tombol Simpan Draft kedua di langkah 4.
-        $this->assertSame(1, substr_count($html, '<button type="submit" data-draft-save'));
+        // Tombol Simpan Draf ada di footer Langkah 2 & 3; satu proxy tersembunyi untuk JS.
+        $this->assertSame(2, substr_count($html, '<button type="button" data-draft-save-trigger'));
+        $this->assertSame(1, substr_count($html, '<button type="button" data-draft-save class="sr-only"'));
 
         // Saat sudah melanjutkan draf (?draft_id=), tautan resume tidak tampil.
         $resumed = $this->actingAs($this->mhs)

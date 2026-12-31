@@ -65,7 +65,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $logbook = $this->actingAs($this->mhs)->get(route('logbook.create'));
         $logbook->assertOk()
             ->assertSee('Tambah Entri Logbook')
-            ->assertSee('Ringkasan Entri')
+            ->assertDontSee('Ringkasan Entri')
+            ->assertSee('Simpan Draf', false)
             ->assertSee('Info Bimbingan')
             ->assertSee('3. Jawaban')
             ->assertDontSee('lanjut-tanpa-anotasi', false)
@@ -77,7 +78,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
         $revisi = $this->actingAs($this->mhs)->get(route('revisi.create'));
         $revisi->assertOk()
-            ->assertSee('Ringkasan Revisi')
+            ->assertDontSee('Ringkasan Revisi')
+            ->assertSee('Simpan Draf', false)
             ->assertDontSee('Hanya di perangkat ini', false)
             ->assertDontSee('data-autosave-mini="lb-revisi"', false)
             ->assertSee('data-step-status="4"', false);
@@ -153,8 +155,8 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertOk()
             ->getContent();
         $this->assertStringContainsString('Simpan Draf', $freshHtml);
-        $this->assertStringContainsString('data-draf-saved-at></p>', $freshHtml);
-        $this->assertStringContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
+        $this->assertStringContainsString('<p data-draf-saved-at class="hidden"></p>', $freshHtml);
+        $this->assertStringNotContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
         $this->assertStringNotContainsString('Disimpan di server', $freshHtml);
 
         // Kirim tanpa upload ulang: file draf dipakai, tanpa baris baru.
