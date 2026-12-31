@@ -46,7 +46,7 @@ import {
   shouldShowConflictArchive,
   useServerResult,
 } from './components/pdf/draftConflict.js';
-import { markerNumbers, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
+import { autoOpenPanelTab, markerNumbers, shellTabs, shortcutsFor } from './components/pdf/shellModel.js';
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import useCompareSync from './components/pdf/useCompareSync.js';
 import {
@@ -2610,6 +2610,23 @@ function ReviewWorkspaceApp({ initialConfig }) {
     selectAnnotation(annotation, { closePanel: false, scroll: true });
     return true;
   }, [requestPanelTab, selectAnnotation]);
+
+  // Panel tanggapan langsung terbuka saat ruang dosen dibuka di layar lebar.
+  const autoPanelOpenedRef = useRef(false);
+  useEffect(() => {
+    if (autoPanelOpenedRef.current) return;
+    if (panelOpen) {
+      autoPanelOpenedRef.current = true;
+      return;
+    }
+    let wide = true;
+    try { wide = !window.matchMedia('(max-width: 960px)').matches; } catch (e) { wide = true; }
+    const tab = autoOpenPanelTab({ roomOpen, wide, loading: commentsLoading, threadCount: threads.length });
+    if (!tab) return;
+    autoPanelOpenedRef.current = true;
+    setPanelOpen(true);
+    requestPanelTab(tab);
+  }, [panelOpen, roomOpen, commentsLoading, threads.length, requestPanelTab]);
 
   // Anchor anotasi lama (#highlight-{commentId}) membuka kartu/catatan terkait.
   const resolveLocationAnchor = useCallback(() => {

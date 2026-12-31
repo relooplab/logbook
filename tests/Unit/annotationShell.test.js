@@ -8,6 +8,7 @@ import {
   primaryAction,
   markerNumbers,
   SHORTCUT_ITEMS,
+  autoOpenPanelTab,
 } from '../../resources/js/components/pdf/shellModel.js';
 
 const shell = readFileSync(new URL('../../resources/js/components/pdf/AnnotationRoom.jsx', import.meta.url), 'utf8');
@@ -34,6 +35,19 @@ test('tab panel per peran: Catatan + Tanggapan (dosen) / Permintaan perbaikan (m
   assert.equal(tabs[1].count, 2);
   assert.equal(SHELL_TAB_LABELS.dosen.second, 'Tanggapan');
   assert.equal(SHELL_TAB_LABELS.mahasiswa.second, 'Permintaan perbaikan');
+});
+
+test('panel dosen terbuka otomatis di layar lebar: Tanggapan bila ada utas, Catatan bila kosong', () => {
+  assert.equal(typeof autoOpenPanelTab, 'function');
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: true, threadCount: 2 }), 'second');
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: true, threadCount: 0 }), 'catatan');
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: true, loading: true, threadCount: 0 }), null);
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: true, loading: true, threadCount: 3 }), 'second');
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: false, threadCount: 2 }), null);
+  assert.equal(autoOpenPanelTab({ roomOpen: false, wide: true, threadCount: 2 }), null);
+  assert.equal(autoOpenPanelTab({ roomOpen: true, wide: true, threadCount: 2, alreadyOpened: true }), null);
+  assert.equal(autoOpenPanelTab(), null);
+  assert.match(review, /autoOpenPanelTab\(/);
 });
 
 test('aksi utama per peran: dosen tidak punya aksi utama, mahasiswa selesai/kembali, tanpa aksi baru ubah data', () => {

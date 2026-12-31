@@ -61,8 +61,9 @@ test('satu shell dan kontrol PDF dipakai ruang mahasiswa, ruang dosen, dan viewe
     assert.match(src, /<AnnotationRoom/);
     assert.match(src, /<PdfTools/);
     if (src === review) {
-      // Panel default tertutup agar PDF memakai lebar penuh.
+      // State awal tertutup; ruang dosen membukanya otomatis lewat autoOpenPanelTab (layar lebar).
       assert.match(src, /const \[panelOpen, setPanelOpen\] = useState\(false\)/);
+      assert.match(src, /autoOpenPanelTab\(/);
     }
     // Ruang penuh, bukan kotak editor kecil di dalam halaman.
     assert.doesNotMatch(src, /min-h-\[55vh\]|max-h-\[75vh\]|min-h-\[60vh\]/);
