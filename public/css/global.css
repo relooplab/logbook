@@ -264,27 +264,45 @@ h1, h2, h3 {
   flex-shrink: 0;
 }
 
-/* ---------- Tooltip saat sidebar diciutkan (muncul saat hover & fokus) ---------- */
+/* ---------- Sidebar diciutkan: badge, garis grup, isi grup ---------- */
 @media (min-width: 768px) {
-  html.sidebar-collapsed #sidebar nav a[data-tip],
-  html.sidebar-collapsed #sidebar nav button[data-tip] { position: relative; overflow: visible; }
-  html.sidebar-collapsed #sidebar nav [data-tip]:hover::after,
-  html.sidebar-collapsed #sidebar nav [data-tip]:focus-visible::after {
-    content: attr(data-tip);
-    position: absolute;
-    left: calc(100% + 10px);
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 60;
-    white-space: nowrap;
-    padding: 6px 10px;
-    border-radius: 6px;
-    background: rgb(var(--bg-panel));
-    border: 1px solid rgb(var(--border));
-    color: rgb(var(--text-primary));
-    font-size: 12px;
-    font-weight: 500;
+  /* Badge ciut: angka kecil di pojok kanan atas ikon, tanpa menggeser ikon. */
+  html.sidebar-collapsed #sidebar nav .sidebar-count {
+      position: absolute; top: 3px; left: calc(50% + 5px);
+      min-width: 16px; height: 16px; margin: 0; padding: 0 4px;
+      font-size: 0; line-height: 16px; text-align: center;
+      color: rgb(var(--on-accent));
+      background: rgb(var(--status-danger));
   }
+  html.sidebar-collapsed #sidebar nav .sidebar-count::after { content: attr(data-short); font-size: 10px; }
+  html.sidebar-collapsed #sidebar nav .sidebar-count.text-status-pending { background: rgb(var(--status-pending)); }
+  /* Judul grup ciut menjadi garis tipis; grup pertama tidak perlu garis. */
+  html.sidebar-collapsed #sidebar nav > div.sidebar-label,
+  html.sidebar-collapsed #sidebar nav > button[data-program-group-toggle] + [data-program-group]::before {
+      display: block; height: 17px; margin: 0 12px; padding: 0; font-size: 0;
+      background: linear-gradient(rgb(var(--border)), rgb(var(--border))) center / 100% 1px no-repeat;
+  }
+  html.sidebar-collapsed #sidebar nav > button[data-program-group-toggle] + [data-program-group]::before { content: ""; }
+  html.sidebar-collapsed #sidebar nav > div.sidebar-label > *,
+  html.sidebar-collapsed #sidebar nav > div.sidebar-label:first-child { display: none; }
+  /* Tombol lipat grup tersembunyi saat ciut, jadi isi grup harus selalu tampil. */
+  html.sidebar-collapsed #sidebar nav [data-program-group].hidden { display: block; }
+}
+
+/* ---------- Tooltip saat sidebar diciutkan (posisi diatur di layouts/app) ---------- */
+#sidebar-tip {
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 60;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(var(--bg-panel));
+  border: 1px solid rgb(var(--border));
+  color: rgb(var(--text-primary));
+  font-size: 12px;
+  font-weight: 500;
 }
 
 /* Tombol utama nonaktif: tetap terbaca, bukan sekadar transparan. */

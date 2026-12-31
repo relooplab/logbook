@@ -229,7 +229,7 @@
                             </span>
                         </div>
                         @endif
-                        <div id="program-group-{{ $p->jenis }}" data-program-group="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}">
+                        <div id="program-group-{{ $p->jenis }}" class="space-y-0.5" data-program-group="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}">
                         @php
                             $__routeProgram = request('program');
                             $__routeMt = request()->route('mahasiswaTa');
@@ -255,7 +255,7 @@
                             <span class="sidebar-label">Kirim Perbaikan</span>
                             @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
                             @if ($pendingThreads->isNotEmpty())
-                                <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $pendingThreads->count() }}</span>
+                                <span data-short="{{ $pendingThreads->count() > 9 ? '9+' : $pendingThreads->count() }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $pendingThreads->count() }}</span>
                             @endif
                         </a>
                         @if ($p->inCompletionStage())
@@ -269,7 +269,7 @@
                                 <x-icon name="circle-check-big" class="icon-md" />
                                 <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
                                 @if ($__finalizationRejected > 0)
-                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $__finalizationRejected }}</span>
+                                    <span data-short="{{ $__finalizationRejected > 9 ? '9+' : $__finalizationRejected }}" class="sidebar-count ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $__finalizationRejected }}</span>
                                 @endif
                             </a>
                         @endif
@@ -312,7 +312,7 @@
                     <x-icon name="calendar-days" class="icon-md" />
                     <span class="sidebar-label">Agenda Seminar/Sidang</span>
                     @if (!empty($unreadSeminarCount))
-                        <span class="ml-auto rounded-full bg-status-danger text-on-accent text-xs font-semibold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
+                        <span data-short="{{ $unreadSeminarCount > 9 ? '9+' : $unreadSeminarCount }}" class="sidebar-count ml-auto rounded-full bg-status-danger text-on-accent text-xs font-semibold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
                     @endif
                 </a>
                 <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}">
@@ -355,7 +355,7 @@
                     <x-icon name="circle-check-big" class="icon-md" />
                     <span class="sidebar-label">Finalisasi</span>
                     @if ($pendingFinalizationCount > 0)
-                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-xs font-semibold text-status-pending">{{ $pendingFinalizationCount }}</span>
+                        <span data-short="{{ $pendingFinalizationCount > 9 ? '9+' : $pendingFinalizationCount }}" class="sidebar-count ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-xs font-semibold text-status-pending">{{ $pendingFinalizationCount }}</span>
                     @endif
                 </a>
             @endif
@@ -742,22 +742,64 @@
         var collapseBtn = document.getElementById('sidebar-collapse-btn');
         if (!collapseBtn) return;
         var root = document.documentElement;
-        // Saat collapsed (ikon saja), jadikan label sebagai tooltip via title.
+        // Saat collapsed (ikon saja), label dipakai sebagai nama aksesibel dan tooltip.
         function syncTitles() {
             var collapsed = root.classList.contains('sidebar-collapsed');
             document.querySelectorAll('#sidebar nav a').forEach(function (a) {
                 var label = a.querySelector('.sidebar-label');
                 if (!label) return;
+                var count = a.querySelector('.sidebar-count');
+                // Menu TA dan KP bernama sama; saat ciut, sebutkan programnya.
+                var group = a.closest('[data-program-group]');
+                var program = group && document.querySelectorAll('[data-program-group]').length > 1
+                    ? ' ' + group.getAttribute('data-program-group').toUpperCase() : '';
+                var text = label.textContent.trim() + program + (count ? ' (' + count.textContent.trim() + ')' : '');
                 if (collapsed) {
-                    if (!a.getAttribute('title')) a.setAttribute('title', label.textContent.trim());
-                    a.setAttribute('data-tip', label.textContent.trim());
+                    a.setAttribute('data-tip', text);
+                    if (!a.hasAttribute('data-aria-orig')) {
+                        a.setAttribute('data-aria-orig', a.getAttribute('aria-label') || '');
+                        a.setAttribute('aria-label', text);
+                    }
                 } else {
-                    a.removeAttribute('title');
                     a.removeAttribute('data-tip');
+                    if (a.hasAttribute('data-aria-orig')) {
+                        var orig = a.getAttribute('data-aria-orig');
+                        if (orig) a.setAttribute('aria-label', orig); else a.removeAttribute('aria-label');
+                        a.removeAttribute('data-aria-orig');
+                    }
                 }
             });
         }
+        syncTitles();
+
+        // Tooltip ditaruh di body agar tidak terpotong area gulir sidebar.
+        var tip = document.createElement('div');
+        tip.id = 'sidebar-tip';
+        tip.hidden = true;
+        tip.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(tip);
+        var nav = document.querySelector('#sidebar nav');
+        var desktop = window.matchMedia('(min-width: 768px)');
+        function hideTip() { tip.hidden = true; }
+        function showTip(e) {
+            var a = e.target.closest('a[data-tip]');
+            if (!a || !desktop.matches) return hideTip();
+            if (e.type === 'focusin' && !a.matches(':focus-visible')) return;
+            var r = a.getBoundingClientRect();
+            tip.textContent = a.getAttribute('data-tip');
+            tip.style.left = (r.right + 14) + 'px';
+            tip.style.top = (r.top + r.height / 2) + 'px';
+            tip.hidden = false;
+        }
+        nav.addEventListener('mouseover', showTip);
+        nav.addEventListener('focusin', showTip);
+        nav.addEventListener('mouseleave', hideTip);
+        nav.addEventListener('focusout', hideTip);
+        nav.addEventListener('scroll', hideTip);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTip(); });
+
         collapseBtn.addEventListener('click', function () {
+            hideTip();
             var collapsed = root.classList.toggle('sidebar-collapsed');
             localStorage.setItem('lbta-sidebar-collapsed', collapsed ? '1' : '0');
             syncTitles();
