@@ -119,7 +119,9 @@ class LogbookController extends Controller
         $workflowLabel = 'Draf';
         $combinedStatus = $draft
             ? (LogbookEntry::STATUS_LABELS[$draft->status] ?? 'Draf').' · tersimpan '.($draft->updated_at?->diffForHumans() ?? 'baru saja').' · belum dikirim'
-            : 'Belum ada simpanan — mulai mengisi';
+            : ($resumeDraft
+                ? 'Draf #'.$resumeDraft->id.' tersimpan '.($resumeDraft->updated_at?->diffForHumans() ?? 'baru saja').' · belum dikirim'
+                : 'Belum ada simpanan — mulai mengisi');
 
         // Nilai awal form: draf yang dilanjutkan menang atas default baru.
         $defaultTanggal = old('tanggal_bimbingan', $draft?->tanggal_bimbingan?->format('Y-m-d') ?? now()->format('Y-m-d'));
@@ -306,7 +308,9 @@ class LogbookController extends Controller
         $workflowLabel = 'Revisi Sedang Dikerjakan';
         $combinedStatus = $draft
             ? (LogbookEntry::STATUS_LABELS[$draft->status] ?? 'Revisi Sedang Dikerjakan').' · tersimpan '.($draft->updated_at?->diffForHumans() ?? 'baru saja').' · belum dikirim'
-            : 'Belum ada simpanan — mulai mengisi';
+            : ($resumeDraft
+                ? 'Draf #'.$resumeDraft->id.' tersimpan '.($resumeDraft->updated_at?->diffForHumans() ?? 'baru saja').' · belum dikirim'
+                : 'Belum ada simpanan — mulai mengisi');
 
         // Daftar draf revisi program ini untuk kartu Kelola Draf.
         $deletableEntries = $ta->entries()

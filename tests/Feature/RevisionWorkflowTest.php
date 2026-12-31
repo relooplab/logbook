@@ -156,7 +156,10 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->getContent();
         $this->assertStringContainsString('Simpan Draf', $freshHtml);
         $this->assertStringContainsString('<p data-draf-saved-at class="hidden"></p>', $freshHtml);
-        $this->assertStringContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
+        // Draf #id masih bisa dilanjutkan: status gabungan menawarkan draf itu,
+        // bukan mengaku "Belum ada simpanan".
+        $this->assertStringContainsString('Draf #'.$draftId.' tersimpan', $freshHtml);
+        $this->assertStringNotContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
         $this->assertStringNotContainsString('Disimpan di server', $freshHtml);
 
         // Kirim tanpa upload ulang: file draf dipakai, tanpa baris baru.

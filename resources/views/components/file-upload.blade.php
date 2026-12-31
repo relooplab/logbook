@@ -16,7 +16,8 @@
 ])
 
 <div class="upload-field{{ $dropzone ? ' upload-field--dropzone' : '' }}" data-upload="{{ $input }}" data-max-mb="{{ $maxMb }}" data-types='@json($types)'>
-    <input type="file" name="{{ $input }}" id="{{ $input }}" accept="{{ $accept }}" class="sr-only"
+    <label for="{{ $input }}" class="sr-only">{{ $title }}</label>
+    <input type="file" name="{{ $input }}" id="{{ $input }}" accept="{{ $accept }}" class="sr-only" tabindex="-1"
         data-upload-input @required($required) aria-describedby="{{ $input }}-file-hint">
 
     <div class="upload-row" data-upload-empty>

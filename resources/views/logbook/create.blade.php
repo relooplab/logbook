@@ -157,7 +157,7 @@
                     </label>
                     <div class="form-field-body">
                         <input type="text" name="topik" id="topik" required value="{{ $defaultTopik }}"
-                            placeholder="Masukkan topik bimbingan..." class="form-control">
+                            placeholder="mis. Pembahasan Bab 2 — tinjauan pustaka" class="form-control">
                         @if ($lastTopik)
                             <p class="form-field-hint">Topik sebelumnya: {{ $lastTopik }}</p>
                         @endif
@@ -313,24 +313,21 @@
                 <p id="kartu-hint" class="mt-3 text-xs text-status-pending" role="status" aria-live="polite"></p>
 
                 <div class="mt-4 border-t border-border pt-5">
-                    <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Pesan untuk Dosen</p>
-                    <div class="mt-3">
-                        <div class="form-field form-field--stack">
-                            <label class="form-field-label" for="progres_kendala">
-                                Pesan untuk Dosen <span class="font-normal">(opsional)</span>
-                            </label>
-                            <div class="form-field-body">
-                                <textarea name="progres_kendala" id="progres_kendala" rows="4" maxlength="500"
-                                    placeholder="Tambahkan konteks untuk dosen, misalnya kendala atau pertanyaan tertentu..."
-                                    class="form-control">{{ $defaultProgres }}</textarea>
-                                <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
-                                    <p class="text-xs text-text-secondary">Pesan pengantar opsional — bukan pengganti anotasi.</p>
-                                    <span class="text-xs text-text-secondary" id="pesan-counter">0/500</span>
-                                </div>
-                                @error('progres_kendala')
-                                    <p class="form-field-error">{{ $message }}</p>
-                                @enderror
+                    <div class="form-field form-field--stack">
+                        <label class="form-field-label" for="progres_kendala">
+                            Pesan untuk Dosen <span class="font-normal">(opsional)</span>
+                        </label>
+                        <div class="form-field-body">
+                            <textarea name="progres_kendala" id="progres_kendala" rows="4" maxlength="500"
+                                placeholder="mis. Kendala data lapangan — mohon saran metode alternatif"
+                                class="form-control">{{ $defaultProgres }}</textarea>
+                            <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-xs text-text-secondary">Pesan pengantar opsional — bukan pengganti anotasi.</p>
+                                <span class="text-xs text-text-secondary" id="pesan-counter">0/500</span>
                             </div>
+                            @error('progres_kendala')
+                                <p class="form-field-error">{{ $message }}</p>
+                            @enderror
                         </div>
                     </div>
                 </div>
@@ -551,6 +548,12 @@
         }
         replaceConfirmed = true;
         return true;
+    }
+    // Input file asli sr-only (tabindex=-1); fokuskan tombol pilih file yang terlihat.
+    function focusFilePicker() {
+        var pickBtn = document.querySelector('[data-upload-pick="lampiran"]');
+        if (pickBtn && pickBtn.offsetParent !== null) { pickBtn.focus(); return; }
+        if (fileInputEl) fileInputEl.focus();
     }
     function fileValid() {
         if (hasFile()) return window.LbUpload ? window.LbUpload.isValid('lampiran') : true;
@@ -784,7 +787,7 @@
         }
         if (currentStep === 2 && !fileValid()) {
             if (uploadHintEl) uploadHintEl.classList.remove('hidden');
-            if (fileInputEl) fileInputEl.focus();
+            focusFilePicker();
             return;
         }
         if (currentStep === 2 && !confirmReplacementIfNeeded()) return;
@@ -830,7 +833,7 @@
         setDraftHint('');
         if (!fileValid()) {
             if (uploadHintEl) uploadHintEl.classList.remove('hidden');
-            if (fileInputEl) fileInputEl.focus();
+            focusFilePicker();
             return;
         }
         if (!confirmReplacementIfNeeded()) return;

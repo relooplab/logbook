@@ -556,10 +556,12 @@ class JawabanReplyTest extends AuditSmokeTest
 
     public function test_combined_status_sentence_renders(): void
     {
-        // Form baru: belum ada simpanan.
+        // Fixture AuditSmokeTest punya draf logbook (entryDraft) yang masih bisa
+        // dilanjutkan → status gabungan menyebut draf itu, bukan mengaku kosong.
         $this->actingAs($this->mhs)->get(route('logbook.create'))
             ->assertOk()
-            ->assertSee('Belum ada simpanan — mulai mengisi', false)
+            ->assertSee('Draf #'.$this->entryDraft->id.' tersimpan', false)
+            ->assertDontSee('Belum ada simpanan — mulai mengisi', false)
             ->assertDontSee('Disimpan di server', false)
             ->assertSee('data-status-combined', false);
     }

@@ -50,6 +50,7 @@
   --bg-panel: var(--am-raised);
   --bg-hover: var(--am-hover);
   --border: var(--am-line);
+  --control: var(--am-control);
   --text-primary: var(--am-text);
   --text-secondary: var(--am-muted);
   --on-accent: var(--am-on-accent);
@@ -319,9 +320,13 @@ body:not(.landing):not(.auth-page) :is(button, a).bg-brand-fill:disabled {
 }
 .btn-primary:disabled { background: rgb(var(--bg-panel)); color: rgb(var(--text-secondary)); }
 
-/* ---------- Bidang isian: batas kontrol terbaca (>=3:1) ---------- */
-body:not(.landing):not(.auth-page) :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not(:disabled):not([readonly]) {
-  border-color: rgb(var(--control));
+/* ---------- Bidang isian: batas kontrol terbaca (>=3:1) ----------
+   Spesifisitas nol agar warna batas hover/fokus milik komponen
+   (mis. .form-control:hover/:focus) tetap bisa menimpanya. */
+:where(body:not(.landing):not(.auth-page) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not(:disabled):not([readonly]),
+       body:not(.landing):not(.auth-page) select:not(:disabled):not([readonly]),
+       body:not(.landing):not(.auth-page) textarea:not(:disabled):not([readonly])) {
+  border-color: rgb(var(--am-control));
 }
 @media (max-width: 639px) {
   body:not(.landing):not(.auth-page) :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]) {
