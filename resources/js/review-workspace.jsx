@@ -21,6 +21,7 @@ import {
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './components/pdf/LockedAreaHighlight.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import { scrollHighlightToCenter } from './components/pdf/scrollHighlightCenter.js';
 import ReviewThreadPanel from './components/review/ReviewThreadPanel.jsx';
 import RevisiRequestList from './components/review/RevisiRequestList.jsx';
 import { getFocusableElements, trapTargetIndex } from './components/pdf/annotationFocus.js';
@@ -2924,7 +2925,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         if (!highlight) { item.done = true; continue; }
         try {
           watchContainer(docKey);
-          utils.scrollToHighlight(highlight);
+          scrollHighlightToCenter(utils, highlight);
           item.done = true;
           if (pauseSync) {
             settleArmed = true;

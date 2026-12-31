@@ -27,6 +27,7 @@ import useNoteDrafts from './pdf/useNoteDrafts.js';
 import useSpreadMode from './pdf/useSpreadMode.js';
 import { viewMenuItems } from './pdf/viewMenu.jsx';
 import { capturePdfPosition, restorePdfPosition } from './pdf/viewPosition.js';
+import { scrollHighlightToCenter } from './pdf/scrollHighlightCenter.js';
 import { correctAreaSelection } from './pdf/areaPosition.js';
 import { parseZoomPercent } from './pdf/zoom.js';
 import {
@@ -898,7 +899,7 @@ function PdfViewerApp() {
     try {
       const target = parentById[String(hl.id)] || hl;
       if (parentUtilsRef.current && target.highlight) {
-        parentUtilsRef.current.scrollToHighlight(target.highlight);
+        scrollHighlightToCenter(parentUtilsRef.current, target.highlight);
       }
     } catch (e) { /* abaikan */ }
   }, [parentById]);
@@ -1003,7 +1004,7 @@ function PdfViewerApp() {
     const target = annotationsById[String(a.id)] || a;
     try {
       if (utilsRef.current && target.highlight) {
-        utilsRef.current.scrollToHighlight(target.highlight);
+        scrollHighlightToCenter(utilsRef.current, target.highlight);
         return;
       }
     } catch (e) {

@@ -30,6 +30,7 @@ import {
 import SelectionTip from './components/pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './components/pdf/LockedAreaHighlight.jsx';
 import AnnotationRoom from './components/pdf/AnnotationRoom.jsx';
+import { scrollHighlightToCenter } from './components/pdf/scrollHighlightCenter.js';
 import AnnotationSidebar from './components/pdf/AnnotationSidebar.jsx';
 import OutlinePane from './components/pdf/OutlinePane.jsx';
 import PdfTools from './components/pdf/PdfTools.jsx';
@@ -1408,7 +1409,7 @@ function StudentWorkspaceApp({ initialConfig }) {
     setActiveId(Number(id));
     rememberPoint(Number(id));
     try {
-      if (utilsRef.current && ann?.highlight) utilsRef.current.scrollToHighlight(ann.highlight);
+      if (utilsRef.current && ann?.highlight) scrollHighlightToCenter(utilsRef.current, ann.highlight);
     } catch (e) { /* abaikan */ }
   }, [annotationsById, rememberPoint]);
 
