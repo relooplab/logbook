@@ -19,6 +19,16 @@ export function shellTabs(role, { catatanCount = 0, secondCount = 0 } = {}) {
 }
 
 /**
+ * Tab panel yang dibuka otomatis saat ruang dosen dibuka: Tanggapan bila sudah
+ * ada utas, selain itu Catatan. null = jangan buka (layar sempit/masih memuat).
+ */
+export function autoOpenPanelTab({ roomOpen = false, wide = false, loading = false, threadCount = 0, alreadyOpened = false } = {}) {
+  if (alreadyOpened || !roomOpen || !wide) return null;
+  if (loading && threadCount === 0) return null;
+  return threadCount > 0 ? 'second' : 'catatan';
+}
+
+/**
  * Satu aksi utama per peran/konteks. Dosen tidak memiliki aksi utama.
  * Mahasiswa: aksi selesai/kembali (tidak mengubah data). Selain itu null.
  */
