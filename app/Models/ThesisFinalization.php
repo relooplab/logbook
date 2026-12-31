@@ -171,7 +171,7 @@ class ThesisFinalization extends Model
     public function itemHelp(string $item): string
     {
         return match ($item) {
-            'abstrak' => 'Ringkasan TA: latar belakang, tujuan, metode, hasil, dan kesimpulan. Salin dari naskah final, maks. 5.000 karakter.',
+            'abstrak' => 'Salin naskah abstrak yang ada di tugas akhir/skripsi Anda.',
             'keyword' => 'Istilah utama yang mewakili topik TA, umumnya 3–5 kata kunci, sama dengan yang tercantum di bawah abstrak.',
             'cover' => $this->usesSeparatePengesahan()
                 ? 'Halaman sampul naskah final.'

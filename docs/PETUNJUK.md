@@ -677,7 +677,7 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
 
    | Berkas | Isi |
    |---|---|
-   | **Abstrak** (teks) | Ringkasan TA: latar belakang, tujuan, metode, hasil, dan kesimpulan; maks. 5.000 karakter |
+   | **Abstrak** (teks) | Salin naskah abstrak yang ada di tugas akhir/skripsi Anda (maks. 5.000 karakter) |
    | **Kata kunci** (teks) | Istilah utama topik TA, umumnya 3–5 kata kunci dipisah koma, sama dengan yang tercantum di bawah abstrak |
    | **Cover & lembar pengesahan (PDF)** | **Satu PDF** berisi halaman sampul, lalu lembar pengesahan yang sudah ditandatangani |
    | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
