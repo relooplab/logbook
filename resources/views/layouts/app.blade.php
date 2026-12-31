@@ -50,8 +50,6 @@
         .icon-sm { font-size: 16px; }
         .icon-md { font-size: 20px; }
         .icon-lg { font-size: 24px; }
-        #sidebar-collapse-icon { transition: transform .2s ease; }
-        html.sidebar-collapsed #sidebar-collapse-icon { transform: rotate(180deg); }
     </style>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>
@@ -74,9 +72,17 @@
             html.sidebar-collapsed #sidebar { width: 72px; }
             html.sidebar-collapsed #main-wrap { margin-left: 72px; }
             html.sidebar-collapsed .sidebar-label { display: none; }
-            html.sidebar-collapsed #sidebar nav a { justify-content: center; }
+            /* Rel ciut: ikon tetap di tengah dengan tinggi baris dipadatkan. */
+            html.sidebar-collapsed #sidebar nav { padding-top: 36px; }
+            html.sidebar-collapsed #sidebar nav a,
+            html.sidebar-collapsed #sidebar nav button[data-program-group-toggle] { height: 36px; justify-content: center; }
+            html.sidebar-collapsed #sidebar nav button[data-program-group-toggle] { padding-inline: 0; }
+            html.sidebar-collapsed #sidebar nav .space-y-0\.5 > * + * { margin-top: 0; }
+            html.sidebar-collapsed #sidebar nav > div[data-program-wrap] { margin-top: 0; padding-bottom: 0; }
+            html.sidebar-collapsed #sidebar nav > div[data-program-wrap] > .sidebar-program-head { display: none; }
             html.sidebar-collapsed #sidebar [data-program-group] { margin-left: 0; border-left-width: 0; }
-            html.sidebar-collapsed #sidebar .pgm-kp > div > span.sidebar-label { display: none; }
+            /* Tombol ciutkan pindah ke tengah atas rel (24 px = (72 - 24) / 2) agar tidak menonjol keluar sidebar. */
+            html.sidebar-collapsed #sidebar-collapse-btn { top: 6px; right: auto; left: 24px; }
         }
         /* ===== Perbaikan mobile ===== */
         /* Dropdown notifikasi & profil agar tidak overflow di layar kecil */
@@ -233,7 +239,7 @@
                             $__headingSize = $modeA ? 'text-sm font-medium normal-case' : 'text-xs font-medium uppercase tracking-wider';
                             $__hasMenu = ! ($__finished && $programCount > 1);
                         @endphp
-                        <div class="{{ $__isKp ? 'pgm-kp' : '' }} {{ $programCount > 1 ? 'mt-2.5' : '' }} {{ $__hasMenu ? 'pb-2' : '' }}">
+                        <div class="{{ $__isKp ? 'pgm-kp' : '' }} {{ $programCount > 1 ? 'mt-2.5' : '' }} {{ $__hasMenu ? 'pb-2' : '' }}" data-program-wrap>
                             @if ($programCount > 1 && $__hasMenu)
                                 <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="1" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
                                     class="flex h-11 w-full items-center gap-2.5 rounded-lg pl-1.5 pr-3 text-left {{ $__headingColor }} transition-colors hover:bg-bg-hover">
@@ -247,7 +253,7 @@
                                     <x-icon name="chevron-down" class="icon-sm sidebar-label ml-auto shrink-0 text-text-secondary transition-transform" data-program-chevron="{{ $p->jenis }}" />
                                 </button>
                             @else
-                                <div class="flex h-11 items-center gap-2.5 pl-1.5 pr-3 {{ $__headingColor }}">
+                                <div class="sidebar-program-head flex h-11 items-center gap-2.5 pl-1.5 pr-3 {{ $__headingColor }}">
                                     @if ($modeA && ! $__finished)
                                         <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-brand-light" aria-hidden="true"><x-icon :name="$__isKp ? 'building' : 'graduation-cap'" class="icon-sm" /></span>
                                     @endif
@@ -779,6 +785,14 @@
         var collapseBtn = document.getElementById('sidebar-collapse-btn');
         if (!collapseBtn) return;
         var root = document.documentElement;
+        // Label tombol mengikuti keadaan: "Ciutkan sidebar" saat terbuka, "Buka sidebar" saat ciut.
+        function syncCollapseButton() {
+            var collapsed = root.classList.contains('sidebar-collapsed');
+            var text = collapsed ? 'Buka sidebar' : 'Ciutkan sidebar';
+            collapseBtn.title = text;
+            collapseBtn.setAttribute('aria-label', text);
+            collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
         // Saat collapsed (ikon saja), label dipakai sebagai nama aksesibel dan tooltip.
         function syncTitles() {
             var collapsed = root.classList.contains('sidebar-collapsed');
@@ -807,6 +821,7 @@
                 }
             });
         }
+        syncCollapseButton();
         syncTitles();
 
         // Tooltip ditaruh di body agar tidak terpotong area gulir sidebar.
@@ -839,6 +854,7 @@
             hideTip();
             var collapsed = root.classList.toggle('sidebar-collapsed');
             localStorage.setItem('lbta-sidebar-collapsed', collapsed ? '1' : '0');
+            syncCollapseButton();
             syncTitles();
         });
 
