@@ -99,6 +99,11 @@
 
     @include('logbook.partials.wizard.stepper', ['steps' => $steps, 'ariaLabel' => 'Langkah pengisian entri logbook'])
 
+    @if (!empty($combinedStatus))
+        <p class="mb-4 rounded-lg bg-bg-panel px-3 py-2 text-xs text-text-secondary" data-status-combined
+            data-workflow="{{ $workflowLabel ?? 'Draf' }}" role="status" aria-live="polite">{{ $combinedStatus }}</p>
+    @endif
+
     <form method="POST" action="{{ route('logbook.store') }}" enctype="multipart/form-data" id="logbook-form"
         class="form-workspace-grid form-workspace-grid--single" data-workspace-form="logbook">
         @csrf
@@ -334,7 +339,7 @@
                     <button type="button" class="wizard-prev btn-ghost px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
                         @if ($draft)
-                            <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
+                            <a href="{{ route('logbook.pdf-viewer', ['logbook' => $draft, 'from' => 'create-logbook']) }}" target="_blank" rel="noopener noreferrer"
                                 class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
                         @endif
                         <button type="button" data-draft-save-trigger

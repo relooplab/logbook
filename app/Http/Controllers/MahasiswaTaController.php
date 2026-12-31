@@ -63,7 +63,7 @@ class MahasiswaTaController extends Controller
         $canSetSelesai = $completion->canSetSelesai($user, $mahasiswaTa);
 
         $entries = $mahasiswaTa->entries()
-            ->with('comments')
+            ->with(['comments' => fn ($q) => $q->visibleTo($user)])
             ->when($isDosenViewer, fn ($q) => $q->excludeUnsentDrafts())
             ->orderByDesc('created_at')
             ->get();
@@ -93,7 +93,7 @@ class MahasiswaTaController extends Controller
 
         // Statistik & streak, timeline, heatmap (aktivitas 12 bulan).
         $stats = $this->dashboardService->buildStats($mahasiswaTa, $entries);
-        $timeline = $this->dashboardService->buildTimeline($mahasiswaTa, $entries);
+        $timeline = $this->dashboardService->buildTimeline($mahasiswaTa, $entries, $user);
         $heatmap = $this->dashboardService->buildHeatmap($mahasiswaTa, $entries);
 
         // Health indicator (self-awareness).

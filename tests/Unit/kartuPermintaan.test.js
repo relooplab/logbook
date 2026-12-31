@@ -7,6 +7,7 @@ import {
   requestCommentSnippet,
   requestCountLabel,
   requestProgress,
+  finishButtonState,
   resolveActiveRequest,
 } from '../../resources/js/student/requestCards.js';
 import * as requestCards from '../../resources/js/student/requestCards.js';
@@ -385,4 +386,11 @@ test('status muat ulang terpisah dan tidak menghapus galat aksi lain', async () 
     clearConflictBanner: true,
     clearSaveConflict: false,
   });
+});
+
+test('finishButtonState emas bila belum semua ditanggapi, hijau bila semua selesai', () => {
+  assert.equal(finishButtonState({ answered: 0, total: 2, allDone: false }), 'pending');
+  assert.equal(finishButtonState({ answered: 1, total: 2, allDone: false }), 'pending');
+  assert.equal(finishButtonState({ answered: 2, total: 2, allDone: true }), 'done');
+  assert.equal(finishButtonState({ answered: 0, total: 0, allDone: false }), 'done');
 });

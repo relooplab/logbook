@@ -53,7 +53,7 @@ test('kartu basi ber-id mempertahankan status dan aksinya; kartu tanpa anotasi m
   assert.equal(perm.canEdit(staleDosen), false);
   assert.equal(perm.canDelete(staleDosen), false);
   assert.equal(perm.canResolve(staleDosen), true);
-  assert.equal(perm.canReply(staleDosen), true);
+  assert.equal(perm.canReply(staleDosen), false);
 
   const staleOwn = mapped.find((a) => a.id === 6);
   assert.equal(staleOwn.comment, 'Teks kartu tanpa anotasi');
@@ -93,7 +93,7 @@ test('permissions mahasiswa mengikuti server: pemilik, anggota kelompok, resolve
   const own = { id: 3, userId: 10, isDosen: false, resolutionStatus: 'open' };
   const otherStudent = { id: 4, userId: 11, isDosen: false, resolutionStatus: 'open' };
 
-  assert.equal(owner.canReply(dosenOpen), true);
+  assert.equal(owner.canReply(dosenOpen), false);
   assert.equal(owner.canResolve(dosenOpen), true);
   assert.equal(owner.canResolve(dosenResolved), false);
   assert.equal(owner.canEdit(own), true);

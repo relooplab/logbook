@@ -96,6 +96,13 @@ export function requestCountLabel(progress) {
   return `${answered} dari ${total} permintaan ditanggapi`;
 }
 
+/** Warna tombol selesai: emas bila masih ada permintaan belum ditanggapi, hijau bila semua selesai. */
+export function finishButtonState(progress = {}) {
+  const total = Number(progress?.total ?? 0);
+  const allDone = progress?.allDone === true;
+  return total > 0 && !allDone ? 'pending' : 'done';
+}
+
 export function requestCommentSnippet(text, maxLength = 60) {
   const single = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (!single) return '';

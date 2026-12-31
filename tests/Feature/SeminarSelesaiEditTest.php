@@ -382,7 +382,7 @@ class SeminarSelesaiEditTest extends TestCase
         $this->assertStringNotContainsString('Ikuti Otomatis', $html2, 'Label lama tidak boleh muncul lagi.');
         $this->assertStringContainsString(route('seminar-submission.ikuti-otomatis', $sub), $html2);
         // Tombol pelepas penahanan kini berlabel "Selesai"
-        $this->assertSame(1, preg_match('/task_alt<\/span>\s*Selesai/', $html2), 'Tombol pelepas penahanan harus berlabel Selesai.');
+        $this->assertSame(1, preg_match('/data-icon="circle-check-big"[^>]*>.*?<\/svg>\s*Selesai/s', $html2), 'Tombol pelepas penahanan harus berlabel Selesai.');
     }
 
     public function test_batas_persis_selesai_pada_h_plus_1_tengah_malam(): void

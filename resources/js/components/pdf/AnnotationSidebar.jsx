@@ -56,6 +56,7 @@ function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) 
 function HighlightCard({
   annotation: a, isActive, canReview, canDiscuss, currentUserId, markerNumber, onOpen, onReply,
   onToggleResolve, onDelete, onEdit, permissions, renderCardExtra, cardProps, drafts, globalBusy = false,
+  readOnly = false,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -106,11 +107,12 @@ function HighlightCard({
   const type = TYPE_META[a.type] || TYPE_META.area;
   const Icon = type.icon;
   const status = STATUS_META[a.resolutionStatus] || STATUS_META.open;
-  const showReply = typeof permissions?.canReply === 'function' ? !!permissions.canReply(a) : canDiscuss;
-  const defaultCanEdit = currentUserId != null && a.userId != null && String(currentUserId) === String(a.userId);
-  const canEdit = typeof permissions?.canEdit === 'function' ? !!permissions.canEdit(a) : defaultCanEdit;
-  const canResolve = typeof permissions?.canResolve === 'function' ? !!permissions.canResolve(a) : true;
-  const canDelete = typeof permissions?.canDelete === 'function' ? !!permissions.canDelete(a) : true;
+  const locked = !!readOnly;
+  const showReply = !locked && (typeof permissions?.canReply === 'function' ? !!permissions.canReply(a) : canDiscuss);
+  const defaultCanEdit = !locked && currentUserId != null && a.userId != null && String(currentUserId) === String(a.userId);
+  const canEdit = !locked && (typeof permissions?.canEdit === 'function' ? !!permissions.canEdit(a) : defaultCanEdit);
+  const canResolve = !locked && (typeof permissions?.canResolve === 'function' ? !!permissions.canResolve(a) : true);
+  const canDelete = !locked && (typeof permissions?.canDelete === 'function' ? !!permissions.canDelete(a) : true);
   const showMore = canEdit || canDelete;
   const author = a.user || (a.isDosen ? 'Dosen' : 'Mahasiswa');
   const who = a.isDosen ? 'd' : 'm';
@@ -228,7 +230,7 @@ function HighlightCard({
       )}
 
       <div className="annotation-card__body">
-        {draft.editing ? (
+        {draft.editing && !locked ? (
           <div onClick={(e) => e.stopPropagation()}>
             <textarea
               rows={3}
@@ -281,7 +283,7 @@ function HighlightCard({
 
       <AnnotationConversation annotation={a} currentUserId={currentUserId} />
 
-      {draft.replying ? (
+      {draft.replying && !locked ? (
         <div className="annotation-card__reply-form" onClick={(e) => e.stopPropagation()}>
           <textarea
             rows={2}
@@ -319,7 +321,7 @@ function HighlightCard({
             </button>
           </div>
         </div>
-      ) : (
+      ) : !locked ? (
         <div className="annotation-card__acts" onClick={(e) => e.stopPropagation()}>
           {showReply && (
             <button
@@ -389,7 +391,7 @@ function HighlightCard({
             </span>
           ) : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -414,6 +416,7 @@ export default function AnnotationSidebar({
   emptyHint,
   noteDrafts,
   busy = false,
+  readOnly = false,
 }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all | text | area
@@ -422,6 +425,7 @@ export default function AnnotationSidebar({
   const [filterOpen, setFilterOpen] = useState(false);
   const internalDrafts = useNoteDrafts();
   const drafts = noteDrafts || internalDrafts;
+  const allowReply = !readOnly && canReply;
 
   const numbers = useMemo(() => markerNumbers(annotations), [annotations]);
 
@@ -483,6 +487,7 @@ export default function AnnotationSidebar({
       cardProps={cardProps}
       drafts={drafts}
       globalBusy={busy}
+      readOnly={readOnly}
     />
   );
 
@@ -510,7 +515,7 @@ export default function AnnotationSidebar({
               {label}
             </button>
           ))}
-          {canReply && unrespondedCount > 0 && (
+          {allowReply && unrespondedCount > 0 && (
             <button type="button" aria-pressed={statusFilter === 'unresponded'} onClick={() => setStatusFilter('unresponded')} className={chip(statusFilter === 'unresponded')}>
               Belum dibalas
             </button>
@@ -555,7 +560,7 @@ export default function AnnotationSidebar({
             <b>{annotations.length === 0 ? 'Belum ada catatan' : 'Tidak ada yang cocok'}</b>
             <p>
               {annotations.length === 0
-                ? (emptyHint || 'Blok tulisan atau seret kotak di PDF untuk menandai.')
+                ? (emptyHint || (readOnly ? 'Belum ada catatan pada dokumen ini.' : 'Blok tulisan atau seret kotak di PDF untuk menandai.'))
                 : 'Coba ubah kata kunci atau filter.'}
             </p>
           </div>

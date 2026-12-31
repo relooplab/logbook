@@ -190,7 +190,7 @@ class LogbookHistoryRedesignTest extends TestCase
         $entry = $this->entry($program, ['review_opened_at' => now()]);
         $this->actingAs($program->mahasiswa)->get(route('logbook.index'))
             ->assertOk()->assertSee('Sudah')->assertSee(route('logbook.show', $entry), false)
-            ->assertSee('+ Entri Revisi')->assertDontSee('history-metrics', false);
+            ->assertSee('Jawab Revisi')->assertDontSee('history-metrics', false);
     }
 
     public function test_history_query_count_does_not_grow_with_rows(): void

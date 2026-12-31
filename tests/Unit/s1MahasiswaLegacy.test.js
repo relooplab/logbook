@@ -62,7 +62,7 @@ test('UI memuat kartu legacyRequest dan tab awal dari helper murni', () => {
   assert.match(student, /whitespace-pre-wrap/);
   assert.match(student, /break-words/);
   assert.match(student, /Buka PDF sebelumnya/);
-  assert.match(student, /Tandai di PDF baru/);
+  assert.match(student, /Tandai di PDF/);
   assert.match(student, /import \{[\s\S]*initialPanelTab[\s\S]*requestTabCount[\s\S]*\} from '\.\/student\/workspaceTabs\.js'/);
   assert.match(student, /defaultPanelTab=\{/);
   assert.match(student, /panelTabRequest=/);

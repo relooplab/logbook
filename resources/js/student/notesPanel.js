@@ -80,7 +80,8 @@ export function studentNotePermissions({ canEdit = false, userId = null, isProgr
     && !a.isDosen;
   const hasAnnotation = (a) => a?.hasAnnotation !== false;
   const writable = !!canEdit;
-  const canReply = writable && !!isProgramOwner;
+  // Mahasiswa tidak lagi membalas di PDF: jawaban lewat Kirim Perbaikan.
+  const canReply = false;
   const canResolveBase = writable && !!isProgramOwner;
   const canManage = (a) => writable && ownAnnotation(a) && hasAnnotation(a);
 

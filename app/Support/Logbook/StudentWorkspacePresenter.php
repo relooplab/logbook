@@ -25,6 +25,7 @@ class StudentWorkspacePresenter
     {
         $entry = $entry->fresh() ?? $entry;
         $entry->loadMissing('mahasiswaTa', 'parentEntry');
+        $parentEntry = $entry->parentEntry;
 
         $projection = $this->rounds->projection($entry, $user);
         $mode = $entry->jenis === LogbookEntry::JENIS_REVISI || $entry->parent_entry_id
@@ -33,13 +34,17 @@ class StudentWorkspacePresenter
         $canEdit = $user->can('update', $entry) && $entry->isEditable() && $entry->submitted_at === null;
         $isProgramOwner = $entry->mahasiswaTa !== null
             && (int) $entry->mahasiswaTa->user_id === (int) $user->id;
-        $rows = $this->evidence->publicRows($entry);
+        $rows = $this->evidence->publicRows($entry, null, $user);
         $currentVersion = $this->evidence->currentFileVersion($entry);
 
         $memberIds = $this->evidence->memberIds($entry);
         $commentQuery = $entry->comments()
+            ->visibleTo($user)
             ->fileType(PdfComment::FILE_TYPE_DRAFT)
-            ->with('user', 'replies.user');
+            ->with([
+                'user',
+                'replies' => fn ($q) => $q->visibleTo($user)->with('user'),
+            ]);
         $commentQuery = $this->evidence->filterCommentsForVersion($commentQuery, $entry, $currentVersion, PdfComment::FILE_TYPE_DRAFT);
         $comments = $commentQuery->orderBy('id')->get()
             ->filter(fn (PdfComment $c) => in_array((int) $c->user_id, $memberIds, true)
@@ -53,7 +58,7 @@ class StudentWorkspacePresenter
             }
         }
 
-        $annotations = $comments->map(function (PdfComment $c) use ($rowsByAnnotation) {
+        $annotations = $comments->map(function (PdfComment $c) use ($rowsByAnnotation, $user) {
             $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
             $payload = $this->evidence->viewerPayload($c);
             if (is_array($payload) && isset($payload['body'][0]) && is_array($payload['body'][0])) {
@@ -73,7 +78,7 @@ class StudentWorkspacePresenter
                 'payload' => $payload,
                 'resolution_status' => $status,
                 'reply' => (string) ($c->reply ?? ''),
-                'replies' => method_exists($c, 'repliesForViewer') ? $c->repliesForViewer() : [],
+                'replies' => method_exists($c, 'repliesForViewer') ? $c->repliesForViewer($user) : [],
                 'is_dosen' => (bool) ($c->user?->isDosen() ?? false),
                 'created_at' => $c->created_at?->toIso8601String(),
                 'row' => $rowsByAnnotation[(int) $c->id] ?? null,
@@ -104,6 +109,12 @@ class StudentWorkspacePresenter
             'canEdit' => $canEdit,
             'isProgramOwner' => $isProgramOwner,
             'hasFile' => filled($entry->lampiran_path),
+            'parentPdf' => ($mode === 'revision' && $parentEntry && filled($parentEntry->lampiran_path))
+                ? route('logbook.pdf', ['logbook' => $parentEntry, 'v' => (int) ($parentEntry->file_version ?? 1)])
+                : null,
+            'parentFileName' => ($mode === 'revision' && $parentEntry)
+                ? ($parentEntry->lampiran_original_name ?: 'Berkas sebelumnya.pdf')
+                : null,
             'legacyRequest' => $legacyRequest,
             'display' => [
                 'fileName' => $entry->lampiran_original_name

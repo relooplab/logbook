@@ -156,7 +156,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->getContent();
         $this->assertStringContainsString('Simpan Draf', $freshHtml);
         $this->assertStringContainsString('<p data-draf-saved-at class="hidden"></p>', $freshHtml);
-        $this->assertStringNotContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
+        $this->assertStringContainsString('Belum ada simpanan — mulai mengisi', $freshHtml);
         $this->assertStringNotContainsString('Disimpan di server', $freshHtml);
 
         // Kirim tanpa upload ulang: file draf dipakai, tanpa baris baru.
@@ -1418,6 +1418,33 @@ class RevisionWorkflowTest extends AuditSmokeTest
             ->assertSee($showUrl, false);
     }
 
+    private function viewerField(string $html, string $field): mixed
+    {
+        $pattern = '/\b'.preg_quote($field, '/').':\s*("(?:[^"\\\\]|\\\\.)*"|true|false|null)/';
+        $this->assertSame(1, preg_match($pattern, $html, $matches), $field);
+
+        return json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function test_viewer_honors_explicit_internal_return_to_and_rejects_external(): void
+    {
+        $origin = '/logbook/create-revisi?draft_id=64&program=ta&step=1';
+        $response = $this->actingAs($this->mhs)->get(route('logbook.pdf-viewer', [
+            'logbook' => $this->entrySubmitted->id,
+            'return_to' => $origin,
+        ]))->assertOk();
+        $html = $response->getContent();
+        $this->assertSame(url($origin), $this->viewerField($html, 'returnUrl'));
+        $this->assertSame('Kembali ke Kirim Perbaikan', $this->viewerField($html, 'backLabel'));
+        $this->assertFalse($this->viewerField($html, 'fromCreateRevisi'));
+
+        $external = $this->actingAs($this->mhs)->get(route('logbook.pdf-viewer', [
+            'logbook' => $this->entrySubmitted->id,
+            'return_to' => 'https://evil.example/logbook/create-revisi',
+        ]))->assertOk();
+        $this->assertSame(route('logbook.show', $this->entrySubmitted), $this->viewerField($external->getContent(), 'returnUrl'));
+    }
+
     public function test_create_revisi_supports_step_and_autopull_deep_link(): void
     {
         $this->entrySubmitted->update(['status' => LogbookEntry::STATUS_REVISI, 'reviewed_at' => now()]);
@@ -1802,6 +1829,7 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'page_number' => 1,
             'comment' => 'Perjelas bagian ini.',
             'resolution_status' => PdfComment::STATUS_OPEN,
+            'published_at' => now(),
         ]);
 
         $this->assertTrue($answer->fresh()->needsFollowUpAnswer());
@@ -1895,11 +1923,17 @@ class RevisionWorkflowTest extends AuditSmokeTest
             'comment' => 'Jelaskan sumber data pada halaman ini.',
             'resolution_status' => PdfComment::STATUS_OPEN,
             'is_resolved' => false,
+            // Komentar lama yang sudah terbit tetap bisa dibuka/dijawab.
+            'published_at' => now(),
         ]);
 
         $this->actingAs($this->mhs)
             ->postJson(route('pdf-comments.resolve', $comment))
-            ->assertJsonPath('resolution_status', PdfComment::STATUS_ADDRESSED);
+            ->assertForbidden();
+        $this->assertSame(PdfComment::STATUS_OPEN, $comment->fresh()->resolution_status);
+
+        // Status "addressed" datang dari Kirim Perbaikan, bukan dari viewer.
+        $comment->update(['resolution_status' => PdfComment::STATUS_ADDRESSED]);
 
         $this->actingAs($this->dosen)
             ->postJson(route('pdf-comments.resolve', $comment))

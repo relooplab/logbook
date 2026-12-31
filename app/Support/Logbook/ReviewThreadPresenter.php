@@ -38,6 +38,38 @@ class ReviewThreadPresenter
      */
     public function build(array $ctx): array
     {
+        $viewer = $ctx['viewer'] ?? null;
+        if (! $viewer && isset($ctx['viewer_id'])) {
+            $viewer = \App\Models\User::find((int) $ctx['viewer_id']);
+        }
+        $publication = app(\App\Services\Logbook\PdfCommentPublicationService::class);
+        if ($viewer && ! $publication->canSeeUnpublished($viewer)) {
+            if (($ctx['comments'] ?? null) instanceof Collection) {
+                $ctx['comments'] = $ctx['comments']->filter(
+                    fn ($comment) => $comment instanceof PdfComment && $publication->canSeeComment($comment, $viewer)
+                );
+            }
+            if (is_array($ctx['rows_by_entry'] ?? null)) {
+                foreach ($ctx['rows_by_entry'] as $entryKey => $entryRows) {
+                    if (is_array($entryRows)) {
+                        $ctx['rows_by_entry'][$entryKey] = $publication->rowsForViewer($entryRows, $viewer);
+                    }
+                }
+            }
+            if (($ctx['source_requests'] ?? null) instanceof Collection) {
+                $ctx['source_requests'] = $ctx['source_requests']
+                    ->filter(fn ($request) => $request instanceof LogbookReviewRequest && $request->published_at !== null)
+                    ->values();
+            }
+            if (($ctx['requests_by_point'] ?? null) instanceof Collection) {
+                $ctx['requests_by_point'] = $ctx['requests_by_point']->map(
+                    fn ($group) => collect($group)
+                        ->filter(fn ($request) => $request instanceof LogbookReviewRequest && $request->published_at !== null)
+                        ->values()
+                );
+            }
+        }
+
         /** @var LogbookEntry $entry */
         $entry = $ctx['entry'];
         $entryId = (int) $entry->id;
@@ -293,6 +325,16 @@ class ReviewThreadPresenter
         }
         $dosenText = trim((string) ($row['komentar_dosen'] ?? '')) !== ''
             ? (string) $row['komentar_dosen'] : null;
+        if ($dosenText !== null) {
+            $viewer = $ctx['viewer'] ?? null;
+            $sourceId = (int) ($row['komentar_comment_id'] ?? 0);
+            if ($sourceId > 0 && $viewer && ! app(\App\Services\Logbook\PdfCommentPublicationService::class)->canSeeUnpublished($viewer)) {
+                $source = $ctx['comments']->get($sourceId);
+                if (! $source || ! $source->isVisibleTo($viewer)) {
+                    $dosenText = null;
+                }
+            }
+        }
 
         return [
             'row_id' => isset($row['row_id']) && trim((string) $row['row_id']) !== '' ? (string) $row['row_id'] : null,

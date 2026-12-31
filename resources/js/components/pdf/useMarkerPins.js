@@ -6,7 +6,7 @@ import { markerNumbers } from './shellModel.js';
  * koordinat ternormalisasi anotasi. Elemen DOM dipakai ulang (tidak dihapus
  * dan dibuat ulang saat redraw) agar fokus keyboard pada penanda tidak hilang.
  */
-export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null }) {
+export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null, ariaLabelFor = null, focusable = false }) {
   useEffect(() => {
     const scope = scopeSelector ? document.querySelector(scopeSelector) : null;
     if (!scope || !Array.isArray(items) || items.length === 0) return undefined;
@@ -26,7 +26,7 @@ export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null })
         const raw = labelFor ? labelFor(item, number) : number;
         const label = String(raw ?? number);
         const key = String(item.id ?? '');
-        map.set(key, { key, label, pageEl, item });
+        map.set(key, { key, label, pageEl, item, number });
       });
       return map;
     };
@@ -40,12 +40,12 @@ export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null })
         if (desired.has(key) && !existing.has(key)) existing.set(key, el);
         else el.remove();
       });
-      desired.forEach(({ key, label, pageEl, item }) => {
+      desired.forEach(({ key, label, pageEl, item, number }) => {
         let pin = existing.get(key);
         if (!pin) {
           pin = document.createElement('button');
           pin.type = 'button';
-          pin.tabIndex = -1;
+          pin.tabIndex = focusable ? 0 : -1;
           pin.className = 'annotation-pin annotation-pin--dom';
           pin.dataset.markerFor = key;
           pin.addEventListener('click', (event) => {
@@ -55,7 +55,7 @@ export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null })
           });
         }
         if (pin.textContent !== label) pin.textContent = label;
-        const aria = `Catatan #${label}`;
+        const aria = ariaLabelFor ? ariaLabelFor(item, number) : `Catatan #${label}`;
         if (pin.getAttribute('aria-label') !== aria) pin.setAttribute('aria-label', aria);
         const x2 = Number.isFinite(Number(item.x2)) ? Number(item.x2) : 0.9;
         const y1 = Number.isFinite(Number(item.y1)) ? Number(item.y1) : 0;
@@ -91,5 +91,5 @@ export function useMarkerPins({ scopeSelector, items, onOpen, labelFor = null })
       window.removeEventListener('resize', schedule);
       scope.querySelectorAll('.annotation-pin--dom').forEach((el) => el.remove());
     };
-  }, [scopeSelector, items, onOpen, labelFor]);
+  }, [scopeSelector, items, onOpen, labelFor, ariaLabelFor, focusable]);
 }

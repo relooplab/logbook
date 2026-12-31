@@ -767,9 +767,11 @@ class FullReviewG1aTest extends TestCase
             'pos_x' => 0.1, 'pos_y' => 0.1, 'x2' => 0.2, 'y2' => 0.2,
         ])->assertCreated()->json();
 
+        // Komentar dosen saat entri submitted adalah draf: mahasiswa menembak ID
+        // draf mendapat 404, dan tidak bisa membalas PDF.
         $this->actingAs($this->mhs)->postJson(route('pdf-comments.reply', $dosenJson['id']), [
             'reply' => 'Baik, terima kasih.',
-        ])->assertOk()->assertJsonPath('resolution_status', PdfComment::STATUS_ADDRESSED);
+        ])->assertNotFound();
 
         $this->actingAs($this->dosen)->postJson(route('pdf-comments.resolve', $dosenJson['id']))
             ->assertOk()->assertJsonPath('resolution_status', PdfComment::STATUS_RESOLVED);

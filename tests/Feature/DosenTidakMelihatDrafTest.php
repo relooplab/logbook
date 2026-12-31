@@ -533,7 +533,7 @@ class DosenTidakMelihatDrafTest extends TestCase
         ]);
         $this->actingAs($this->mhs)->postJson(route('pdf-comments.reply', $dosenComment->id), [
             'reply' => 'Tanggapan mahasiswa.',
-        ])->assertOk();
+        ])->assertForbidden();
         Notification::assertNotSentTo([$this->dosen1, $this->dosen2, $this->dosen3], ActivityNotification::class);
 
         // Ack balasan dosen pada draf tidak mengirim notifikasi ke dosen.

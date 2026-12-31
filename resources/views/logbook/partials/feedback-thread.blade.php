@@ -39,7 +39,9 @@
         <ol class="relative border-l-2 border-border ml-2 space-y-5 pt-1">
             @foreach ($thread['nodes'] as $node)
                 @php
-                    $openComments = $node->comments->where('resolution_status', '!=', \App\Models\PdfComment::STATUS_RESOLVED);
+                    $openComments = $node->comments
+                        ->filter(fn ($comment) => $comment->isVisibleTo(auth()->user()))
+                        ->where('resolution_status', '!=', \App\Models\PdfComment::STATUS_RESOLVED);
                     $doneItems = $node->actionItems->where('is_done', true)->count();
                     $totalItems = $node->actionItems->count();
                     $isRevision = $node->jenis === \App\Models\LogbookEntry::JENIS_REVISI;

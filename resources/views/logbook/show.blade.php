@@ -7,6 +7,12 @@
     $user = auth()->user();
     $program = $logbook->mahasiswaTa;
     $owner = $user->isMahasiswa() && $logbook->mahasiswaTa?->isMember($user);
+    $studentRequests = $studentRequests ?? [];
+    $hasStudentRequests = ! empty($studentRequests);
+    $canSendRepair = $owner && ! $logbook->isLockedByActiveRevision()
+        && ($logbook->status === 'revisi' || $logbook->needsFollowUpAnswer());
+    $studentRevisionDetail = $owner && $logbook->jenis === 'logbook' && $logbook->status === 'revisi';
+    $repairUrl = $canSendRepair ? route('logbook.create-revisi', ['parent_entry_id' => $logbook->id, 'program' => $program?->jenis]) : null;
     $canReview = $user->can('review', $logbook);
     $canReopen = $user->can('reopen', $logbook);
     $reviewToken = $reviewToken ?? null;
@@ -37,9 +43,41 @@
         $backUrl = route('logbook.index', array_filter(['program' => $logbook->mahasiswaTa?->jenis]));
         $backLabel = '← Kembali ke Logbook';
     }
+    $backLabelPlain = preg_replace('/^←\s*/u', '', $backLabel);
 @endphp
 
 <div class="detail-workspace space-y-6">
+    @if ($studentRevisionDetail)
+        <header class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <a href="{{ $backUrl }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><x-icon name="arrow-left" class="icon-sm" aria-hidden="true" />{{ $backLabelPlain }}</a>
+                @if ($canDiscuss)
+                    <a href="{{ route('chat.start', ['user' => $chatRecipient->id, 'ta' => $logbook->mahasiswa_ta_id, 'entry' => $logbook->id]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-control bg-bg-surface px-3 text-sm font-medium text-text-primary hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><x-icon name="message-circle" class="icon-sm" aria-hidden="true" /> Diskusikan entri ini</a>
+                @endif
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                @include('partials.status-badge', ['status' => $logbook->status])
+            </div>
+            <div class="space-y-1">
+                <h1 class="font-heading font-semibold text-page text-text-primary">{{ $logbook->topik ?: 'Perbaikan laporan '.($program?->isKp() ? 'Kerja Praktik' : 'Tugas Akhir') }}</h1>
+                <p class="text-sm text-text-secondary break-words">{{ $logbook->reviewDosen()?->name ?? $logbook->dosen?->name ?? 'Dosen' }}@if ($logbook->tanggal_tampil) · {{ $logbook->tanggal_tampil->translatedFormat('d M Y') }}@endif</p>
+            </div>
+        </header>
+        @if ($canSendRepair && ! $hasStudentRequests)
+            <section data-student-revision-banner aria-label="Tindak lanjut revisi" class="flex flex-col gap-4 rounded-2xl border border-status-pending/40 bg-status-pending/10 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex min-w-0 items-start gap-3">
+                    <x-icon name="circle-alert" class="icon-md mt-0.5 shrink-0 text-text-primary" aria-hidden="true" />
+                    <div class="min-w-0">
+                        <h2 class="font-heading text-base font-semibold text-text-primary">Tindak Lanjut Revisi</h2>
+                        <p class="mt-1 text-sm text-text-secondary">Periksa Pesan Dosen dan dokumen yang tersedia, lalu buka formulir perbaikan.</p>
+                    </div>
+                </div>
+                <a href="{{ $repairUrl }}" class="btn-primary inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-center text-sm font-semibold hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto">
+                    Kirim Perbaikan <x-icon name="arrow-right" class="icon-sm" aria-hidden="true" />
+                </a>
+            </section>
+        @endif
+    @else
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="font-heading font-semibold text-page text-text-primary">{{ $logbook->jenis === 'revisi' ? 'Revisi' : 'Sesi '.$logbook->sesi_ke }}</h1>
@@ -53,13 +91,25 @@
         </div>
     </div>
 
+    @endif
+
     @include('logbook.partials.review.workspace', ['reviewWorkspace' => $reviewWorkspace ?? null])
 
-    <div class="detail-workspace-grid detail-workspace-grid--balanced">
+    <div class="detail-workspace-grid detail-workspace-grid--balanced{{ $studentRevisionDetail ? ' detail-workspace-grid--student-revision' : '' }}">
     <div class="space-y-4 min-w-0">
     <div class="space-y-5">
 
-        @include('logbook.partials.review.summary', ['logbook' => $logbook])
+        @if ($studentRevisionDetail && $hasStudentRequests)
+            @include('logbook.partials.review.revision-request-card', [
+                'requests' => $studentRequests,
+                'pdfViewerUrl' => route('logbook.pdf-viewer', $logbook),
+                'bannerAttr' => true,
+                'showCta' => $canSendRepair,
+                'repairUrl' => $repairUrl,
+            ])
+        @else
+            @include('logbook.partials.review.summary', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail])
+        @endif
         @if (($otherPendingRevisions ?? collect())->isNotEmpty())
             @php $canReviewOther = auth()->user()->can('review', $logbook); @endphp
             <div class="rounded-xl border border-status-pending/40 bg-status-pending/10 p-4 text-sm" role="alert">
@@ -80,7 +130,7 @@
         @endif
         @include('logbook.partials.review.thread', ['logbook' => $logbook])
         @include('logbook.partials.review.feedback', ['logbook' => $logbook])
-        @include('logbook.partials.review.notes', ['logbook' => $logbook])
+        @include('logbook.partials.review.notes', ['logbook' => $logbook, 'studentDetailUi' => $studentRevisionDetail, 'compactNotes' => $studentRevisionDetail && $hasStudentRequests])
         @include('logbook.partials.review.context', ['logbook' => $logbook, 'useFeedbackButtons' => $canReview && $logbook->status === 'submitted' && empty($reviewWorkspace), 'lastFeedback' => $lastFeedback ?? null])
 
     </div>
@@ -89,15 +139,20 @@
     {{-- ===== Kolom kanan: aksi (sticky) ===== --}}
     <aside class="detail-workspace-panel space-y-4" aria-label="Dokumen dan tindakan">
         @include('logbook.partials.review.mini', ['logbook' => $logbook])
-        @include('logbook.partials.review.documents', ['logbook' => $logbook])
-        @include('logbook.partials.review.actions', ['logbook' => $logbook])
+        @if ($studentRevisionDetail)
+            @include('logbook.partials.review.actions', ['logbook' => $logbook, 'studentDetailUi' => true])
+            @include('logbook.partials.review.documents', ['logbook' => $logbook, 'studentDetailUi' => true])
+        @else
+            @include('logbook.partials.review.documents', ['logbook' => $logbook])
+            @include('logbook.partials.review.actions', ['logbook' => $logbook])
+        @endif
         @if ($owner && $logbook->isEditable())
             <div class="card p-5 space-y-2">
                 <h2 class="font-heading font-semibold text-text-primary mb-1">Tindakan</h2>
                 <a href="{{ route('logbook.edit', $logbook) }}" class="block text-center px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Edit</a>
                 <form method="POST" action="{{ route('logbook.submit', $logbook) }}">
                     @csrf
-                    <button type="submit" class="w-full px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Kirim</button>
+                    <button type="submit" class="btn-primary w-full px-4 py-2 rounded-xl text-sm font-medium hover:opacity-90">Kirim</button>
                 </form>
                 <form method="POST" action="{{ route('logbook.destroy', $logbook) }}"
                     onsubmit="return confirm('Hapus entri ini? Tindakan tidak dapat dibatalkan.');">
@@ -108,8 +163,8 @@
             </div>
         @endif
 
-        @if ($owner && !$logbook->isLockedByActiveRevision() && ($logbook->status === 'revisi' || $logbook->needsFollowUpAnswer()))
-            <a href="{{ route('logbook.create-revisi', ['parent_entry_id' => $logbook->id, 'program' => $logbook->mahasiswaTa?->jenis]) }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
+        @if ($canSendRepair && ! $studentRevisionDetail)
+            <a href="{{ $repairUrl }}" class="btn-primary block text-center px-4 py-2 rounded-xl text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
         @endif
 
         @if ($logbook->status === \App\Models\LogbookEntry::STATUS_ARCHIVED)

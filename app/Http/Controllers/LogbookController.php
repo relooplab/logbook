@@ -17,10 +17,12 @@ use App\Notifications\ActivityNotification;
 use App\Services\AchievementService;
 use App\Services\ArchiveLogbookReview;
 use App\Services\Logbook\LogbookEvidenceService;
+use App\Services\Logbook\PdfCommentPublicationService;
 use App\Services\Logbook\OperationFingerprint;
 use App\Services\Logbook\RevisionChain;
 use App\Services\LogbookReviewTransition;
 use App\Services\StorageUsageService;
+use App\Support\Logbook\ViewerReturnTo;
 use App\Support\ProgramContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -155,7 +157,10 @@ class LogbookController extends Controller
         $draft = null;
         $draftId = $request->query('draft_id');
         if ($draftId) {
-            $candidate = LogbookEntry::with(['mahasiswaTa', 'comments.user'])->find($draftId);
+            $candidate = LogbookEntry::with([
+                'mahasiswaTa',
+                'comments' => fn ($q) => $q->visibleTo($request->user())->with('user'),
+            ])->find($draftId);
             $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswaTa_id)->exists();
             abort_unless($candidate && $candidate->jenis === LogbookEntry::JENIS_REVISI && $ownsDraft, 404);
             abort_unless($request->user()->can('update', $candidate), 403);
@@ -185,14 +190,20 @@ class LogbookController extends Controller
         $parents = $ta->entries()
             ->whereIn('status', [LogbookEntry::STATUS_REVISI, LogbookEntry::STATUS_REVISION_IN_PROGRESS])
             ->whereDoesntHave('revisionChildren')
-            ->with(['comments.user', 'parentEntry'])
+            ->with([
+                'comments' => fn ($q) => $q->visibleTo($request->user())->with('user'),
+                'parentEntry',
+            ])
             ->latest('reviewed_at')
             ->get();
 
         // Induk milik draf yang dilanjutkan ikut ditampilkan (terkunci untuk
         // induk lain, tapi valid sebagai jawaban draf ini).
         if ($draft?->parentEntry && ! $parents->firstWhere('id', $draft->parentEntry->id)) {
-            $draft->parentEntry->loadMissing(['comments.user', 'parentEntry']);
+            $draft->parentEntry->loadMissing('parentEntry');
+            $draft->parentEntry->load([
+                'comments' => fn ($q) => $q->visibleTo($request->user())->with('user'),
+            ]);
             $parents->push($draft->parentEntry);
         }
 
@@ -207,10 +218,17 @@ class LogbookController extends Controller
             : null;
 
         $parentComments = collect();
+        $parentRequests = [];
         if ($selectedParent) {
             $parentComments = $selectedParent->comments()
+                ->visibleTo($request->user())
                 ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
                 ->get();
+            // Permintaan yang sudah terbit untuk induk ini, dengan aturan
+            // proyeksi yang sama dengan viewer PDF mahasiswa. Ini hanya
+            // konteks baca; penilaian draf/internal tidak ikut.
+            $parentRequests = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)
+                ->configFor($selectedParent, $request->user())['requests'] ?? [];
         }
 
         // Pilihan penerima revisi: pembimbing 1/2 ATAU dosen penguji 1/2.
@@ -303,7 +321,7 @@ class LogbookController extends Controller
             ->values();
 
         return view('logbook.create-revisi', compact(
-            'ta', 'parents', 'selectedParentId', 'selectedParent', 'parentComments', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
+            'ta', 'parents', 'selectedParentId', 'selectedParent', 'parentComments', 'parentRequests', 'dosenOptions', 'defaultRecipientId', 'activeRevision',
             'draft', 'defaultTanggal', 'defaultPesan', 'draftLampiran', 'draftBoot', 'draftAnnotationPages', 'requestedStep', 'autoPullOnLoad',
             'hasRevisionTarget', 'resumeDraft', 'deletableEntries', 'workflowLabel', 'combinedStatus', 'workspace'
         ));
@@ -350,7 +368,7 @@ class LogbookController extends Controller
         if ($user->isMahasiswa()) {
             $ta = ProgramContext::resolve($user, $request);
             $query = $ta
-                ? $ta->entries()->with('comments')
+                ? $ta->entries()->with(['comments' => fn ($q) => $q->visibleTo($user)])
                 : LogbookEntry::query()->whereRaw('1 = 0');
         } elseif ($user->isDosen()) {
             // Semua entry dari TA yang dibimbing dosen ini.
@@ -461,7 +479,10 @@ class LogbookController extends Controller
         // Muat seluruh entri program sekaligus (tanpa konten PDF — hanya path)
         // agar rantai parent -> revision dapat dibangun di memori tanpa N+1.
         $all = $ta->entries()
-            ->with(['mahasiswaTa', 'dosen', 'actionItems', 'comments.user'])
+            ->with([
+                'mahasiswaTa', 'dosen', 'actionItems',
+                'comments' => fn ($q) => $q->visibleTo($user)->with('user'),
+            ])
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
@@ -641,18 +662,20 @@ class LogbookController extends Controller
         $this->authorize('view', $logbook);
         $isDosenViewer = $request->user()->isDosen() && ! $request->user()->isAdmin();
 
+        $viewer = $request->user();
         $logbook->load([
-            'mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'mahasiswaTa.pembimbing2', 'dosen', 'comments.user',
+            'mahasiswaTa.mahasiswa', 'mahasiswaTa.pembimbing1', 'mahasiswaTa.pembimbing2', 'dosen',
             'parentEntry.parentEntry', 'revisionChildren',
             'actionItems', 'reviewOpener',
         ]);
+        $logbook->load(['comments' => fn ($q) => $q->visibleTo($viewer)->with('user')]);
 
         $visibleAncestors = $logbook->visibleAncestorChain($request->user());
         if ($logbook->parentEntry && (int) ($visibleAncestors[0]->id ?? 0) !== (int) $logbook->parentEntry->id) {
             $logbook->setRelation('parentEntry', null);
         }
-        if ($visibleAncestors !== []) {
-            $visibleAncestors[0]->loadMissing('comments.user');
+        foreach ($visibleAncestors as $visibleAncestor) {
+            $visibleAncestor->load(['comments' => fn ($q) => $q->visibleTo($viewer)->with('user')]);
         }
 
         if ($isDosenViewer) {
@@ -712,7 +735,27 @@ class LogbookController extends Controller
         $reviewMatrix = $projection['review'] ?? null;
         $reviewIsReviewer = $request->user()->can('review', $logbook);
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken'));
+        $publication = app(PdfCommentPublicationService::class);
+        if (! $publication->canSeeUnpublished($viewer)) {
+            $logbook->setAttribute('riwayat_perbaikan', $publication->rowsForViewer(
+                $logbook->riwayat_perbaikan ?? [],
+                $viewer
+            ));
+        }
+
+        // Permintaan terstruktur yang sudah terbit untuk pemilik entri saat
+        // status revisi. Dipakai kartu "Permintaan perbaikan" di detail agar
+        // mahasiswa membaca butir wajib sebelum membuka PDF.
+        $studentRequests = [];
+        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK
+            && $logbook->status === LogbookEntry::STATUS_REVISI
+            && $viewer->isMahasiswa()
+            && $logbook->mahasiswaTa?->isMember($viewer)) {
+            $studentRequests = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)
+                ->configFor($logbook, $viewer)['requests'] ?? [];
+        }
+
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentRequests'));
     }
 
     // ---------------------------------------------------------------- edit
@@ -809,7 +852,8 @@ class LogbookController extends Controller
         $replyText = trim((string) ($validated['reply'] ?? ''));
         if ($replyText === '') {
             unset($rows[$validated['index']]['dosen_reply'], $rows[$validated['index']]['dosen_reply_at'],
-                $rows[$validated['index']]['dosen_reply_ack'], $rows[$validated['index']]['dosen_reply_ack_at']);
+                $rows[$validated['index']]['dosen_reply_ack'], $rows[$validated['index']]['dosen_reply_ack_at'],
+                $rows[$validated['index']][PdfCommentPublicationService::DRAFT_REPLY_KEY]);
         } else {
             // Balasan baru menggugurkan tanda tindak lanjut yang lama.
             if (trim((string) ($rows[$validated['index']]['dosen_reply'] ?? '')) !== $replyText) {
@@ -817,16 +861,15 @@ class LogbookController extends Controller
             }
             $rows[$validated['index']]['dosen_reply'] = $replyText;
             $rows[$validated['index']]['dosen_reply_at'] = now()->toIso8601String();
+            $rows[$validated['index']][PdfCommentPublicationService::DRAFT_REPLY_KEY] = true;
         }
         $logbook->update(['riwayat_perbaikan' => array_values($rows)]);
+        $savedAt = $logbook->fresh()->updated_at?->toIso8601String();
 
-        // Panggil mahasiswa: notifikasi deep-link ke baris yang dibalas.
-        if ($replyText !== '' && ($owner = $logbook->mahasiswaTa?->mahasiswa)) {
-            $this->bestEffort(fn () => $owner->notify(new ActivityNotification(
-                'Dosen membalas jawaban baris '.($validated['index'] + 1).': "'.mb_strimwidth($replyText, 0, 120, '…').'"',
-                route('logbook.show', $logbook).'#jawaban-baris-'.$validated['index'],
-                'Balasan Jawaban',
-            )));
+        // PDF catatan perbaikan tersimpan harus memakai versi aman (tanpa draf).
+        $freshForExport = $logbook->fresh();
+        if (filled($freshForExport?->catatan_perbaikan_path) && ! empty($freshForExport->riwayat_perbaikan)) {
+            $this->bestEffort(fn () => app(\App\Services\Logbook\CatatanPerbaikanExporter::class)->generate($freshForExport));
         }
 
         // Opsional: tandai anotasi sumber selesai (terverifikasi milik
@@ -843,7 +886,7 @@ class LogbookController extends Controller
 
         return response()->json([
             'ok' => true,
-            'saved_at' => $logbook->fresh()->updated_at?->toIso8601String(),
+            'saved_at' => $savedAt,
             'source_resolved' => $sourceResolved,
         ]);
     }
@@ -914,7 +957,12 @@ class LogbookController extends Controller
         $rows = collect($logbook->riwayat_perbaikan ?? [])
             ->map(fn ($row) => is_array($row) ? $row : [])
             ->values()->all();
-        abort_if(! array_key_exists($validated['index'], $rows) || empty($rows[$validated['index']]['dosen_reply']), 404);
+        abort_if(
+            ! array_key_exists($validated['index'], $rows)
+            || empty($rows[$validated['index']]['dosen_reply'])
+            || ! empty($rows[$validated['index']][PdfCommentPublicationService::DRAFT_REPLY_KEY]),
+            404
+        );
 
         $rows[$validated['index']]['dosen_reply_ack'] = true;
         $rows[$validated['index']]['dosen_reply_ack_at'] = now()->toIso8601String();
@@ -1302,7 +1350,7 @@ class LogbookController extends Controller
         $source = Storage::disk('local')->path($logbook->{$field});
         abort_unless(is_file($source), 404, 'File PDF tidak ditemukan.');
 
-        $commentQuery = $logbook->comments()->fileType($type);
+        $commentQuery = $logbook->comments()->fileType($type)->visibleTo($request->user());
         $commentQuery = $this->lbEvidence()->filterCommentsForVersion($commentQuery, $logbook, null, $type);
         $comments = $commentQuery->with('user')->orderBy('page_number')->get();
 
@@ -1592,7 +1640,7 @@ class LogbookController extends Controller
             return $this->show($request, $logbook);
         }
 
-        $logbook->load('comments.user');
+        $logbook->load(['comments' => fn ($q) => $q->visibleTo($request->user())->with('user')]);
 
         // Edge non-PDF: institusi bisa mengizinkan doc/docx — viewer hanya untuk PDF.
         // Beri tahu view agar menampilkan unduhan, bukan kanvas kosong.
@@ -1601,11 +1649,15 @@ class LogbookController extends Controller
         $isDraftPdf = ! $logbook->lampiran_path || str_ends_with(strtolower($draftName), '.pdf');
         $isCatatanPdf = ! $logbook->catatan_perbaikan_path || str_ends_with(strtolower($catatanName), '.pdf');
 
+        // Konteks kembali eksplisit dari halaman non-detail (wizard/edit).
+        // return_to tervalidasi menang atas fallback from= lama.
+        $viewerReturn = ViewerReturnTo::resolve($request);
+
         // Konteks kembali ke wizard create-revisi (?from=create-revisi):
         // fallback tab-sama harus mendarat lagi di wizard langkah 3 dengan
         // autopull, bukan di halaman edit (konteks wizard hilang).
-        $fromCreateRevisi = $request->query('from') === 'create-revisi' && $request->user()->can('update', $logbook);
-        $fromCreateLogbook = $request->query('from') === 'create-logbook' && $request->user()->can('update', $logbook);
+        $fromCreateRevisi = ! $viewerReturn && $request->query('from') === 'create-revisi' && $request->user()->can('update', $logbook);
+        $fromCreateLogbook = ! $viewerReturn && $request->query('from') === 'create-logbook' && $request->user()->can('update', $logbook);
         $wizardParentId = null;
         $wizardDraftId = null;
         $wizardReturnUrl = null;
@@ -1654,7 +1706,7 @@ class LogbookController extends Controller
             }
         }
 
-        return view('logbook.pdf-viewer', compact('logbook', 'isDraftPdf', 'isCatatanPdf', 'wizardParentId', 'wizardDraftId', 'wizardReturnUrl', 'parentPdfUrl', 'parentCommentsUrl', 'parentTitle', 'parentEntryId'));
+        return view('logbook.pdf-viewer', compact('logbook', 'isDraftPdf', 'isCatatanPdf', 'viewerReturn', 'wizardParentId', 'wizardDraftId', 'wizardReturnUrl', 'parentPdfUrl', 'parentCommentsUrl', 'parentTitle', 'parentEntryId'));
     }
 
     /**
@@ -1698,8 +1750,12 @@ class LogbookController extends Controller
         $returnUrl = null;
         $returnLabel = null;
         $wizard = null;
+        $viewerReturn = ViewerReturnTo::resolve($request);
 
-        if ($request->boolean('quick_review') && $canReview) {
+        if ($viewerReturn) {
+            $returnUrl = $viewerReturn['url'];
+            $returnLabel = $viewerReturn['label'];
+        } elseif ($request->boolean('quick_review') && $canReview) {
             $returnUrl = route('quick-review.index', ['item' => $logbook->id]);
             $returnLabel = 'Kembali ke peninjauan';
         } elseif ($request->query('from') === 'create-revisi' && $user->can('update', $logbook)) {
@@ -1758,13 +1814,17 @@ class LogbookController extends Controller
         }
         $type = $request->query('type', PdfComment::FILE_TYPE_DRAFT);
         $service = $this->lbEvidence();
-        $commentQuery = $logbook->comments()->fileType($type);
+        $commentQuery = $logbook->comments()->fileType($type)->visibleTo($request->user());
         $commentQuery = $service->filterCommentsForVersion($commentQuery, $logbook, $version, $type);
         $comments = $commentQuery
-            ->with('user', 'replies.user', 'entry.mahasiswaTa.mahasiswa')
+            ->with([
+                'user',
+                'replies' => fn ($q) => $q->visibleTo($request->user())->with('user'),
+                'entry.mahasiswaTa.mahasiswa',
+            ])
             ->orderBy('created_at')
             ->get()
-            ->map(function (PdfComment $c) use ($service) {
+            ->map(function (PdfComment $c) use ($service, $request) {
                 $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
                 // Pakai payload tersimpan bila ada (membawa `native`: tipe +
                 // multi-rect presisi highlight teks), aman & tervalidasi untuk
@@ -1787,7 +1847,7 @@ class LogbookController extends Controller
                     'payload' => $payload,
                     'resolution_status' => $status,
                     'reply' => $c->reply,
-                    'replies' => $c->repliesForViewer(),
+                    'replies' => $c->repliesForViewer($request->user()),
                     'is_dosen' => (bool) ($c->user ? $c->user->isDosen() : false),
                     'created_at' => $c->created_at,
                 ];
@@ -1862,7 +1922,7 @@ class LogbookController extends Controller
             'saved_at' => now()->toIso8601String(),
             'content_version' => (int) ($fresh->content_version ?? 1),
             'file_version' => (int) ($fresh->file_version ?? 1),
-            'rows' => $this->lbEvidence()->publicRows($fresh),
+            'rows' => $this->lbEvidence()->publicRows($fresh, null, auth()->user()),
         ], $extra);
     }
 
@@ -2162,7 +2222,7 @@ class LogbookController extends Controller
             'file_version' => (int) ($comment->file_version ?? $fresh->file_version ?? 1),
             'operation_id' => $comment->operation_id,
             'content_version' => (int) ($fresh->content_version ?? 1),
-            'row' => $row ? $this->lbEvidence()->publicRow($row, $fresh, $comment) : null,
+            'row' => $row ? $this->lbEvidence()->publicRow($row, $fresh, $comment, false, auth()->user()) : null,
         ], $this->lbUrls($fresh));
     }
 
@@ -2901,10 +2961,11 @@ class LogbookController extends Controller
                             // berlaku; bukan milik mahasiswa, versi lama, atau resolved.
                             $validIds = $parent->comments()
                                 ->with('user')
+                                ->visibleTo($request->user())
                                 ->whereIn('id', $commentIds->all())
                                 ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
                                 ->get()
-                                ->filter(fn (PdfComment $c) => $service->isSourceCommentValid($c, $parent))
+                                ->filter(fn (PdfComment $c) => $service->isSourceCommentValid($c, $parent, true))
                                 ->map(fn (PdfComment $c) => (int) $c->id)
                                 ->values()
                                 ->all();
@@ -3656,17 +3717,23 @@ class LogbookController extends Controller
             $this->generateCatatanPerbaikanPdf($entry->fresh());
         }
         if (! $result['existing']) {
-            if ($entry->submitted_at !== null) {
+            $isDraftComment = $comment->getAttribute('published_at') === null;
+            if ($entry->submitted_at !== null || $isDraftComment) {
                 $this->bestEffort(fn () => PdfCommentCreated::dispatch($comment));
             }
             foreach ($result['notify'] ?? [] as $id) {
-                if ($id !== $userId && ($u = User::find($id))) {
-                    $this->bestEffort(fn () => $u->notify(new ActivityNotification(
-                        'Komentar baru pada PDF entri Anda: '.$comment->comment,
-                        route('logbook.show', $entry),
-                        'Komentar PDF Baru',
-                    )));
+                if ($id === $userId || ! ($u = User::find($id))) {
+                    continue;
                 }
+                // Draf hanya untuk dosen/admin; mahasiswa/anggota kelompok tidak diberi tahu.
+                if ($isDraftComment && ! ($u->isDosen() || $u->isAdmin())) {
+                    continue;
+                }
+                $this->bestEffort(fn () => $u->notify(new ActivityNotification(
+                    'Komentar baru pada PDF entri Anda: '.$comment->comment,
+                    route('logbook.show', $entry),
+                    'Komentar PDF Baru',
+                )));
             }
         }
 
@@ -3695,7 +3762,7 @@ class LogbookController extends Controller
 
                 $memberIds = $service->memberIds($entry);
                 $commentsQuery = $entry->comments()
-                    ->with(['replies' => fn ($q) => $q->select('id', 'pdf_comment_id', 'body')])
+                    ->with(['replies' => fn ($q) => $q->visibleTo($request->user())->select('id', 'pdf_comment_id', 'body', 'published_at')])
                     ->where('file_type', PdfComment::FILE_TYPE_DRAFT)
                     ->whereIn('user_id', $memberIds)
                     ->where('resolution_status', '!=', PdfComment::STATUS_RESOLVED)
@@ -3795,7 +3862,7 @@ class LogbookController extends Controller
             'skipped_resolved' => $result['skipped_resolved'],
             'skipped_empty' => $result['skipped_empty'],
             'skipped_answered' => $result['skipped_answered'],
-            'rows' => $service->publicRows($entry),
+            'rows' => $service->publicRows($entry, null, $request->user()),
             'content_version' => (int) ($entry->content_version ?? 1),
             'file_version' => (int) ($entry->file_version ?? 1),
         ]);

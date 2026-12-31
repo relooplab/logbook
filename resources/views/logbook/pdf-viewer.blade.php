@@ -3,7 +3,14 @@
 <div id="pdf-viewer-root" class="h-full"></div>
 @endsection @section("scripts")
 <script>
-    @php $fromWizard = in_array(request()->query('from'), ['create-revisi', 'create-logbook']) && auth()->user()->can('update', $logbook); @endphp
+    @php
+        $viewerReturn = $viewerReturn ?? \App\Support\Logbook\ViewerReturnTo::resolve(request());
+        $returnToUrl = $viewerReturn['url'] ?? null;
+        $returnToLabel = $viewerReturn['label'] ?? null;
+        $fromWizard = ! $viewerReturn && in_array(request()->query('from'), ['create-revisi', 'create-logbook']) && auth()->user()->can('update', $logbook);
+        $canReplyPdf = auth()->user()->isDosen() && auth()->user()->can('isReviewer', $logbook);
+        $studentPdfViewer = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)->configFor($logbook, auth()->user());
+    @endphp
     window.PDF_VIEWER_DATA = {
         updateUrl: @json(url("/pdf-comments/{id}")),
         parentPdfUrl: @json($parentPdfUrl ?? null),
@@ -32,7 +39,9 @@
         resolveUrl: @json(url("/pdf-comments/{id}/resolve")),
         replyUrl: @json(url("/pdf-comments/{id}/reply")),
         deleteUrl: @json(url("/pdf-comments/{id}")),
-        canReply: @json($logbook->mahasiswaTa?->user_id === auth()->user()->id),
+        canReply: @json($canReplyPdf),
+        readOnly: @json($studentPdfViewer['readOnly']),
+        repairRequests: @json($studentPdfViewer['requests']),
         currentUserId: @json(auth()->id()),
         burnUrl: @json(route("logbook.pdf.burn", ["logbook" => $logbook, "type" => "__TYPE__"])),
         buildFeedbackUrl: @if (auth()->user()->can('review', $logbook))
@@ -51,7 +60,7 @@
             null
         @endif ,
         canReview: @json(auth()->user()->can('review', $logbook)),
-        canDiscuss: @json($logbook->mahasiswaTa?->user_id === auth()->id() || auth()->user()->can('isReviewer', $logbook)),
+        canDiscuss: @json($canReplyPdf),
         isOwner: @json(auth()->user()->isMahasiswa() && $logbook->mahasiswaTa?->isMember(auth()->user())),
         canAnnotate: @json(auth()->user()->can('view', $logbook)),
         canPullAnnotations: @json(auth()->user()->can('update', $logbook)),
@@ -60,7 +69,9 @@
         entryKind: @json($logbook->jenis),
         isDraftPdf: @json($isDraftPdf ?? true),
         isCatatanPdf: @json($isCatatanPdf ?? true),
-        returnUrl: @if(request()->boolean('quick_review') && auth()->user()->can('review', $logbook))
+        returnUrl: @if($returnToUrl)
+            @json($returnToUrl)
+        @elseif(request()->boolean('quick_review') && auth()->user()->can('review', $logbook))
             @json(route('quick-review.index', ['item' => $logbook->id]))
         @elseif(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
             @json($wizardReturnUrl ?? route('logbook.create-revisi'))
@@ -69,13 +80,16 @@
         @else
             @json(route('logbook.show', $logbook))
         @endif ,
-        returnLabel: @if(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
+        returnLabel: @if($returnToLabel)
+            @json($returnToLabel)
+        @elseif(request()->query('from') === 'create-revisi' && auth()->user()->can('update', $logbook))
             @json('Kembali & Lengkapi')
         @elseif(request()->query('from') === 'create-logbook' && auth()->user()->can('update', $logbook))
             @json('Kembali & Salin')
         @else
             @json('Kembali & lengkapi')
         @endif ,
+        backLabel: @json($returnToLabel),
         fromCreateRevisi: @json($fromWizard),
         wizardParentId: @json($wizardParentId ?? null),
         wizardDraftId: @json($wizardDraftId ?? null),

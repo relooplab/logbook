@@ -390,3 +390,7 @@ body:not(.landing):not(.auth-page) :where(a, button, input, select, textarea, su
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Utilitas kompatibilitas dari branch review (dipetakan ke token AM2) ---------- */
+.border-border-control { border-color: rgb(var(--am-control)); }
+.brand-soft-text { color: rgb(var(--brand)); }

@@ -55,7 +55,7 @@
                     <label class="block text-sm font-medium">Jawaban <span class="font-normal text-text-secondary">(urutan: Halaman → Komentar → Perbaikan → Status)</span></label>
                     <div class="flex flex-wrap items-center gap-2">
                         @if ($logbook->lampiran_path)
-                            <a href="{{ route('logbook.pdf-viewer', $logbook) }}" class="px-3 py-1.5 rounded-xl border border-brand/40 bg-brand/10 text-brand text-xs font-semibold hover:bg-brand/20">Buka PDF</a>
+                            <a href="{{ route('logbook.pdf-viewer', ['logbook' => $logbook, 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request())]) }}" class="px-3 py-1.5 rounded-xl border border-brand/40 bg-brand/10 text-brand text-xs font-semibold hover:bg-brand/20">Buka PDF</a>
                         @endif
                         <button type="button" id="tarik-anotasi" data-url="{{ route('logbook.annotations.pull', $logbook) }}" class="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-bg-hover disabled:opacity-50 min-h-11">Salin ke Jawaban <span data-isi-count></span></button>
                     </div>
@@ -101,7 +101,7 @@
                                     <td class="py-1.5 px-1 text-xs" data-card-source>
                                         @if ($linkedA)
                                             @if ($logbook->lampiran_path)
-                                                <a href="{{ route('logbook.pdf-viewer', $logbook) }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">Anotasi hal. {{ $linkedPage ?: '—' }}</a>
+                                                <a href="{{ route('logbook.pdf-viewer', ['logbook' => $logbook, 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request())]) }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline">Anotasi hal. {{ $linkedPage ?: '—' }}</a>
                                             @else
                                                 Anotasi hal. {{ $linkedPage ?: '—' }}
                                             @endif

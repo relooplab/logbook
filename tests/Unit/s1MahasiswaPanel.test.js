@@ -57,6 +57,18 @@ test('mahasiswa memakai helper panel dan data tab opsional untuk tombol', () => 
   assert.match(css, /\.annotation-room__panel-btn-label--mobile\s*\{[^}]*display:\s*inline/);
 });
 
+test('panel ponsel membatasi fokus ke bottom sheet dan tab mendukung panah', () => {
+  assert.match(shell, /const panelSheetOpen = narrow && panelOpen/);
+  assert.match(shell, /if \(panelSheetOpen && panelRef\.current\) return panelRef\.current/);
+  assert.match(shell, /inert=\{panelSheetOpen \? true : undefined\}/);
+  assert.match(shell, /ref=\{panelRef\} className="annotation-room__panel"/);
+  assert.match(shell, /aria-controls="annotation-room-panel-body"/);
+  assert.match(shell, /id="annotation-room-panel-body"/);
+  assert.match(shell, /tabIndex=\{active\?\.id === tab\.id \? 0 : -1\}/);
+  assert.match(shell, /const toggleCount = active \? \(active\.count \?\? null\) : panelCount/);
+  assert.match(css, /@media \(max-width: 370px\)[\s\S]*\.annotation-room__tab \{[\s\S]*white-space: normal/);
+});
+
 test('layar dosen dan viewer tidak mengirim data tulisan tombol yang baru', () => {
   assert.doesNotMatch(review, /buttonLabel/);
   assert.doesNotMatch(viewer, /buttonLabel/);

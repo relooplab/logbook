@@ -112,6 +112,22 @@
 .annotation-room .bg-brand-fill:hover,
 .annotation-room .hover\:bg-brand-fill-hover:hover { color: rgb(var(--room-on-brand)); }
 .annotation-room__btn--primary:hover:not(:disabled) { filter: brightness(1.06); background: rgb(var(--brand)); }
+.annotation-room__btn--primary[data-finish-state="pending"] {
+    background: rgb(var(--status-pending));
+    color: rgb(var(--room-on-brand));
+}
+.annotation-room__btn--primary[data-finish-state="pending"]:hover:not(:disabled) {
+    background: rgb(var(--status-pending));
+    filter: brightness(1.06);
+}
+.annotation-room__btn--primary[data-finish-state="done"] {
+    background: rgb(var(--status-success));
+    color: rgb(var(--room-on-brand));
+}
+.annotation-room__btn--primary[data-finish-state="done"]:hover:not(:disabled) {
+    background: rgb(var(--status-success));
+    filter: brightness(1.06);
+}
 
 .annotation-room__btn:hover:not(:disabled),
 .annotation-room__icon-btn:hover:not(:disabled) { background: rgb(var(--bg-hover)); }
@@ -348,6 +364,22 @@
 .annotation-banner--pending { border-color: rgb(var(--status-pending) / .4); background: rgb(var(--status-pending) / .1); }
 .annotation-banner--info { border-color: rgb(var(--brand) / .35); background: rgb(var(--brand) / .08); }
 
+/* ---------- Rail permintaan (ruang revisi) ---------- */
+.annotation-room__rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 280px;
+    min-height: 0;
+    overflow-y: auto;
+    background: rgb(var(--bg-surface));
+    border-right: 1px solid rgb(var(--border));
+    z-index: 4;
+}
+@media (max-width: 1279px) {
+    .annotation-room__rail { display: none; }
+}
+
 /* ---------- Area utama: PDF + panel kanan ---------- */
 .annotation-room__main {
     position: relative;
@@ -406,11 +438,18 @@
     min-height: 46px;
     padding: 4px 6px;
     border-radius: 12px;
-    background: rgb(var(--bg-surface));
+    background: rgb(var(--bg-surface) / .75);
     border: 1px solid rgb(var(--border));
     box-shadow: 0 10px 30px rgb(0 0 0 / .22);
     overflow: visible;
     scrollbar-width: none;
+}
+/* Teks sekunder di kapsul tetap >= 4.5:1 di atas latar 75% (halaman putih). */
+.annotation-room__capsule .pdf-tools__total,
+.annotation-room__capsule .pdf-tools__zoom-select,
+.annotation-room__capsule .pdf-tools__count,
+.annotation-room__capsule .pdf-tools__search-input::placeholder {
+    color: color-mix(in srgb, rgb(var(--text-secondary)) 60%, rgb(var(--text-primary)));
 }
 .annotation-room__capsule::-webkit-scrollbar { display: none; }
 .annotation-room__capsule > .pdf-tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; align-items: center; min-width: 0; max-width: 100%; }
@@ -424,6 +463,55 @@
 }
 
 /* ---------- Panel kanan ---------- */
+.annotation-room__resizer {
+    position: relative;
+    flex: none;
+    width: 10px;
+    background: rgb(var(--room-stage));
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    z-index: 5;
+}
+.annotation-room__resizer::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    background: rgb(var(--text-secondary) / .38);
+    transition: width 120ms ease, background-color 120ms ease;
+}
+.annotation-room__resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 24px;
+    transform: translateX(-50%);
+}
+@media (hover: hover) {
+    .annotation-room__resizer:hover::before {
+        width: 3px;
+        background: rgb(var(--brand));
+    }
+}
+.annotation-room__resizer:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: -2px;
+    border-radius: 4px;
+}
+.annotation-room__resizer:focus-visible::before,
+.annotation-room__resizer[data-dragging="true"]::before {
+    width: 3px;
+    background: rgb(var(--brand));
+}
+@media (prefers-reduced-motion: reduce) {
+    .annotation-room__resizer::before { transition: none; }
+}
 .annotation-room__panel {
     display: flex;
     flex-direction: column;
@@ -432,7 +520,7 @@
     max-width: 100%;
     min-height: 0;
     background: rgb(var(--bg-surface));
-    border-left: 1px solid rgb(var(--border));
+    border-left: 0;
     z-index: 4;
 }
 .annotation-room__panel-head {
@@ -1012,6 +1100,10 @@ details:not([open]) > .annotation-card__menu { display: none; }
     cursor: pointer;
     font-family: var(--font-sans, 'Geist', ui-sans-serif, system-ui, sans-serif);
 }
+.annotation-room .annotation-pin--dom:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 3px;
+}
 
 /* ---------- Ponsel / tablet: panel bottom sheet, kapsul bawah ---------- */
 @media (max-width: 960px) {
@@ -1162,6 +1254,19 @@ details:not([open]) > .annotation-card__menu { display: none; }
 @media (max-width: 370px) {
     .annotation-room__header { padding: 0 6px; gap: 4px; }
     .annotation-room__title-text small { max-width: 110px; }
+    .annotation-room__panel-head { padding-left: 8px; padding-right: 4px; gap: 2px; }
+    .annotation-room__tabs { overflow-x: visible; gap: 0; }
+    .annotation-room__tab {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 6px 4px 10px;
+        align-items: center;
+        text-align: left;
+        line-height: 1.2;
+        white-space: normal;
+    }
+    .annotation-room__tab > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    .annotation-room__tab-count { flex: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1179,3 +1284,118 @@ details:not([open]) > .annotation-card__menu { display: none; }
 .annotation-room__panel-body blockquote { overflow-wrap: anywhere; }
 .annotation-room__panel-body pre,
 .annotation-room__panel-body .whitespace-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- Header pane perbandingan ---------- */
+.compare-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 1px 6px 1px 12px;
+    border-bottom: 1px solid rgb(var(--border));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+.compare-pane-head__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.compare-pane-head--old {
+    background: rgb(var(--bg-panel));
+    border-bottom-color: rgb(var(--border));
+    color: rgb(var(--text-secondary));
+}
+.compare-pane-head--new {
+    padding-right: 12px;
+    background: rgb(var(--brand-light));
+    border-bottom-color: rgb(var(--brand) / .35);
+    color: rgb(var(--brand));
+}
+
+/* ---------- Tooltip blok komentar dosen di Berkas sebelumnya ---------- */
+/* Latar sengaja tembus pandang (72%) agar teks PDF di belakang tetap terlihat
+   samar; kontras teks utama > 6:1 dan eyebrow > 4.5:1 di atas halaman putih. */
+.parent-comment-tooltip {
+    position: fixed;
+    z-index: 120;
+    width: 18rem;
+    max-width: calc(100vw - 1rem);
+    padding: 10px 12px 11px;
+    border: 1px solid rgb(var(--border) / .72);
+    border-radius: 10px;
+    background: rgb(var(--bg-surface) / .72);
+    color: rgb(var(--text-primary));
+    text-align: start;
+    pointer-events: none;
+    box-shadow: 0 12px 32px rgb(0 0 0 / .18), 0 2px 8px rgb(0 0 0 / .10);
+    animation: parent-comment-tooltip-in 140ms ease-out;
+}
+.parent-comment-tooltip__head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 6px;
+    min-width: 0;
+}
+.parent-comment-tooltip__num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: rgb(var(--brand));
+    color: rgb(var(--room-on-brand));
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.parent-comment-tooltip__eyebrow {
+    min-width: 0;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, rgb(var(--text-secondary)) 40%, rgb(var(--text-primary)));
+}
+.parent-comment-tooltip__text {
+    margin: 0;
+    font-size: .875rem;
+    line-height: 1.5;
+    font-weight: 400;
+    color: rgb(var(--text-primary));
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+}
+@keyframes parent-comment-tooltip-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .parent-comment-tooltip { animation: none; }
+}
+@media (forced-colors: active) {
+    .parent-comment-tooltip {
+        background: Canvas;
+        color: CanvasText;
+        border-color: CanvasText;
+        box-shadow: none;
+    }
+    .parent-comment-tooltip__num {
+        background: Highlight;
+        color: HighlightText;
+    }
+    .parent-comment-tooltip__eyebrow,
+    .parent-comment-tooltip__text { color: CanvasText; }
+}

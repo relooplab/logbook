@@ -227,7 +227,7 @@ class JawabanReplyTest extends AuditSmokeTest
             ->assertSee('detail-workspace-grid--balanced', false);
     }
 
-    public function test_row_reply_notifies_owner_with_deep_link(): void
+    public function test_row_reply_is_draft_and_does_not_notify_owner_before_decision(): void
     {
         Notification::fake();
 
@@ -236,12 +236,9 @@ class JawabanReplyTest extends AuditSmokeTest
             'reply' => 'Sumber sudah cukup.',
         ])->assertOk();
 
-        Notification::assertSentTo(
-            $this->mhs,
-            ActivityNotification::class,
-            fn ($n) => str_contains($n->message, 'baris 2')
-                && str_ends_with($n->url, '#jawaban-baris-1')
-        );
+        $rows = $this->entrySubmitted->fresh()->riwayat_perbaikan;
+        $this->assertTrue((bool) ($rows[1]['dosen_reply_draft'] ?? false));
+        Notification::assertNotSentTo($this->mhs, ActivityNotification::class);
 
         // Anchor tersedia di kartu utas.
         $this->actingAs($this->dosen)->get(route('logbook.show', $this->entrySubmitted))
@@ -477,6 +474,14 @@ class JawabanReplyTest extends AuditSmokeTest
         ])->assertOk();
         $after = $this->entrySubmitted->fresh()->riwayat_perbaikan;
         $this->assertArrayNotHasKey('dosen_reply_ack', $after[0]);
+
+        // Balasan draf belum boleh di-ack mahasiswa (404) sampai keputusan menerbitkannya.
+        $this->actingAs($this->mhs)->postJson(route('logbook.jawaban-ack', $this->entrySubmitted), [
+            'index' => 0,
+        ])->assertNotFound();
+        $publishedRows = $this->entrySubmitted->fresh()->riwayat_perbaikan;
+        unset($publishedRows[0]['dosen_reply_draft']);
+        $this->entrySubmitted->update(['riwayat_perbaikan' => $publishedRows]);
 
         // Ack ulang lalu kirim-ulang mahasiswa: ack dipertahankan.
         $this->actingAs($this->mhs)->postJson(route('logbook.jawaban-ack', $this->entrySubmitted), [

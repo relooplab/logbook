@@ -91,7 +91,7 @@
         <p class="mb-4 text-sm text-text-secondary">Program:
             <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-brand/10 text-brand">{{ $ta->jenisLabel() }}</span>
             @if ($draft)
-                <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-status-pending/10 text-status-pending">Melanjutkan draf #{{ $draft->id }}</span>
+                <span class="{{ ($initialStep ?? 1) <= 2 ? 'hidden' : '' }} px-2 py-0.5 rounded-md text-xs font-medium bg-status-pending/10 text-status-pending" data-wizard-draft-badge>Melanjutkan draf #{{ $draft->id }}</span>
             @endif
         </p>
         @if (!empty($resumeDraft))
@@ -126,12 +126,17 @@
     @endif
 
     @if (($deletableEntries ?? collect())->count() > 1 || !empty($draft))
-        <div class="mb-5">
+        <div class="{{ ($initialStep ?? 1) <= 2 ? 'hidden' : '' }} mb-5" data-wizard-draft-banner>
             @include('logbook.partials.wizard.draft-manager', ['entries' => $deletableEntries ?? collect(), 'wizard' => 'revisi', 'currentDraftId' => $draft?->id, 'programJenis' => $ta?->jenis, 'formId' => 'bulk-delete-form-revisi'])
         </div>
     @endif
 
     @include('logbook.partials.wizard.stepper', ['steps' => $steps, 'ariaLabel' => 'Langkah pengisian entri revisi'])
+
+    @if (!empty($combinedStatus))
+        <p class="mb-4 rounded-lg bg-bg-panel px-3 py-2 text-xs text-text-secondary" data-status-combined
+            data-workflow="{{ $workflowLabel ?? 'Draf' }}" role="status" aria-live="polite">{{ $combinedStatus }}</p>
+    @endif
 
     <form method="POST" action="{{ route('logbook.store-revisi') }}" enctype="multipart/form-data" id="revisi-form"
         class="form-workspace-grid form-workspace-grid--single" data-workspace-form="revisi">
@@ -152,10 +157,28 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">1. Pilih Sesi yang Dijawab</h2>
-                        <p class="text-caption text-text-secondary">Revisi menjawab permintaan dosen pada satu entri — pilih entri yang dijawab, lalu tentukan penerima.</p>
+                        <p class="text-caption text-text-secondary">Baca permintaan dosen, lalu siapkan satu PDF revisi untuk semua butir.</p>
+                        @if ($summaryLine !== '')
+                            <p class="mt-1 text-xs font-medium text-brand" data-revisi-kartu>{{ $summaryLine }}</p>
+                        @endif
                     </div>
                 </div>
 
+                @if ($selectedParent && ! empty($parentRequests))
+                    <div class="mt-4" data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'>
+                        @include('logbook.partials.review.revision-request-card', [
+                            'requests' => $parentRequests,
+                            'pdfViewerUrl' => route('logbook.pdf-viewer', [
+                                'logbook' => $selectedParent,
+                                'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request()),
+                            ]),
+                            'isWizard' => true,
+                            'contextLabel' => 'Untuk Sesi '.$selectedParent->sesi_ke.($selectedParent->topik ? ' · '.$selectedParent->topik : ''),
+                        ])
+                    </div>
+                @endif
+
+                <div class="mt-4 space-y-4">
                 <div class="form-field">
                     <label class="form-field-label" for="parent_entry_id">Entri yang dijawab</label>
                     <div class="form-field-body">
@@ -177,7 +200,7 @@
                         @error('parent_entry_id')
                             <p class="form-field-error">{{ $message }}</p>
                         @enderror
-                        @if ($selectedParent)
+                        @if ($selectedParent && empty($parentRequests))
                             <div data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'
                                 class="mt-3 space-y-2 rounded-xl border border-border bg-bg-panel p-3">
                                 <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
@@ -221,6 +244,7 @@
                         @enderror
                     </div>
                 </div>
+                </div>
 
                 <div class="form-actions">
                     <div class="form-actions-end">
@@ -241,49 +265,64 @@
                     </span>
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">2. Upload File</h2>
-                        <p class="text-caption text-text-secondary">Unggah file jawaban, lalu tandai di PDF pada halaman yang sama.</p>
+                        <p class="text-caption text-text-secondary">{{ $typesLabel }}, Maksimum {{ $maxMb }}MB</p>
                     </div>
                 </div>
 
-                <div class="mt-4 space-y-5">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">File Revisi</p>
-                        <div class="mt-3">
-                            <div class="form-field">
-                                <label class="form-field-label" for="tanggal_pengiriman">Tanggal revisi</label>
-                                <div class="form-field-body">
-                                    <input type="date" name="tanggal_pengiriman" id="tanggal_pengiriman" required
-                                        value="{{ $defaultTanggal }}" class="form-control">
-                                    <p class="form-field-hint">Dihitung sejak draf dibuat; dapat diubah sebelum dikirim ke dosen.</p>
-                                    @error('tanggal_pengiriman')
-                                        <p class="form-field-error">{{ $message }}</p>
-                                    @enderror
+                <div class="mt-8">
+                    <div class="hidden" aria-hidden="true">
+                        @if ($selectedParent && $selectedParent->lampiran_path)
+                            <div class="mt-4 rounded-xl border border-border bg-bg-panel p-4" data-previous-file>
+                                <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Berkas sebelumnya</p>
+                                <div class="mt-2 flex flex-wrap items-center gap-3">
+                                    <x-icon name="file-text" class="icon-md shrink-0 text-brand" aria-hidden="true" />
+                                    <div class="min-w-0 flex-1">
+                                        <p class="break-words text-sm font-medium text-text-primary">{{ $selectedParent->lampiran_original_name ?: 'Berkas sesi sebelumnya' }}</p>
+                                        <p class="text-xs text-text-secondary">PDF lama · Sesi {{ $selectedParent->sesi_ke }}@if ($selectedParent->lampiran_size) · {{ number_format($selectedParent->lampiran_size / 1024, 0, ',', '.') }} KiB @endif</p>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <a href="{{ route('logbook.pdf-viewer', ['logbook' => $selectedParent, 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request())]) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover">Buka PDF</a>
+                                        <a href="{{ route('logbook.pdf', $selectedParent) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-brand hover:underline">Buka di browser</a>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="form-field form-field--stack">
-                                <label class="form-field-label" for="lampiran">File Perbaikan/Draf</label>
-                                <div class="form-field-body">
-                                    @if ($draftLampiran)
-                                        <div class="mb-3 flex items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2">
-                                            <x-icon name="file-text" class="icon-md text-brand" />
-                                            <div class="min-w-0 flex-1">
-                                                <p class="truncate text-sm font-medium text-text-primary">{{ $draftLampiran['name'] }}</p>
-                                                <p class="text-xs text-text-secondary">Sudah diunggah — biarkan bila tidak diganti.</p>
-                                            </div>
-                                            <a href="{{ $draftLampiran['url'] }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline">Lihat</a>
-                                        </div>
-                                    @endif
-                                    <x-file-upload input="lampiran" title="Upload File Revisi" :hint="$fileHint"
-                                        :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" dropzone />
-                                    @if ($draftLampiran)
-                                        <div id="file-replace-impact" class="hidden" data-file-replace
-                                            data-impact-template="Mengganti PDF dengan {name} mempertahankan teks {count} kartu, menandai semuanya Perlu anotasi, dan melepas tautan serta koordinat lama. Tandai ulang lokasinya pada PDF baru; koordinat versi lama tidak dipakai."
-                                            data-impact-empty="Mengganti PDF dengan {name}: belum ada kartu tersimpan, jadi tidak ada teks yang perlu ditandai ulang pada PDF baru."></div>
-                                    @endif
-                                </div>
+                        @endif
+
+                        <div class="form-field">
+                            <label class="form-field-label" for="tanggal_pengiriman">Tanggal revisi</label>
+                            <div class="form-field-body">
+                                <input type="hidden" name="tanggal_pengiriman" id="tanggal_pengiriman"
+                                    value="{{ $defaultTanggal }}">
+                                <p class="form-field-hint">Dihitung sejak draf dibuat; dapat diubah sebelum dikirim ke dosen.</p>
+                                @error('tanggal_pengiriman')
+                                    <p class="form-field-error">{{ $message }}</p>
+                                @enderror
                             </div>
                         </div>
+                        <div class="form-field form-field--stack">
+                            <label class="form-field-label" for="lampiran">File Perbaikan/Draf</label>
+                            <div class="form-field-body">
+                                @if ($draftLampiran)
+                                    <div class="mb-3 flex items-center gap-3 rounded-xl border border-border bg-bg-panel px-3 py-2">
+                                        <x-icon name="file-text" class="icon-md text-brand" aria-hidden="true" />
+                                        <div class="min-w-0 flex-1">
+                                            <p class="truncate text-sm font-medium text-text-primary">{{ $draftLampiran['name'] }}</p>
+                                            <p class="text-xs text-text-secondary">Sudah diunggah — biarkan bila tidak diganti.</p>
+                                        </div>
+                                        <a href="{{ $draftLampiran['url'] }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline">Lihat</a>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                        @if ($draftLampiran)
+                            <div id="file-replace-impact" class="hidden" data-file-replace
+                                data-impact-template="Mengganti PDF dengan {name} mempertahankan teks {count} kartu, menandai semuanya Perlu anotasi, dan melepas tautan serta koordinat lama. Tandai ulang lokasinya pada PDF baru; koordinat versi lama tidak dipakai."
+                                data-impact-empty="Mengganti PDF dengan {name}: belum ada kartu tersimpan, jadi tidak ada teks yang perlu ditandai ulang pada PDF baru."></div>
+                        @endif
                     </div>
+
+                    <x-file-upload input="lampiran" title="Upload File Revisi" :hint="$fileHint"
+                        :accept="$accept" :max-mb="$maxMb" :types="$allowedTypes" :required="empty($draftLampiran)" dropzone />
                 </div>
 
                 <div class="form-actions">
@@ -310,14 +349,22 @@
 
             {{-- ===== STEP 3: Tanggapi permintaan (ruang kerja PDF) ===== --}}
             <section class="card form-workspace-card wizard-panel hidden p-6" data-panel="3" id="workspace-panel">
-                <div class="form-card-head">
-                    <span class="icon-chip h-10 w-10" aria-hidden="true">
-                        <x-icon name="wrench" class="icon-md text-brand" />
-                    </span>
-                    <div class="min-w-0">
-                        <h2 class="font-heading font-semibold text-text-primary">3. Tanggapi Permintaan</h2>
-                        <p class="text-caption text-text-secondary">Tanggapi semua permintaan wajib putaran aktif: pilih permintaan, lihat konteks lama, tandai bagian terkait di PDF baru, lalu tulis tanggapan.</p>
+                <div class="form-card-head items-start justify-between gap-3">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <span class="icon-chip h-10 w-10" aria-hidden="true">
+                            <x-icon name="wrench" class="icon-md text-brand" />
+                        </span>
+                        <div class="min-w-0">
+                            <h2 class="font-heading font-semibold text-text-primary">3. Tanggapi Permintaan</h2>
+                            <p class="text-caption text-text-secondary">Tanggapi semua permintaan dan tandai bagian terkait di PDF baru, lalu tulis tanggapan.</p>
+                        </div>
                     </div>
+                    @if ($ws)
+                        <button type="button" id="workspace-open-room-btn"
+                            class="btn-primary inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold">
+                            Buka Ruang Anotasi
+                        </button>
+                    @endif
                 </div>
 
                 @if ($riwayatErrors->isNotEmpty())
@@ -472,10 +519,6 @@
                 <div class="form-actions">
                     <button type="button" class="wizard-prev btn-ghost px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
-                        @if ($draft)
-                            <a href="{{ route('logbook.pdf-viewer', $draft) }}" target="_blank" rel="noopener noreferrer"
-                                class="text-xs font-semibold text-brand hover:underline" data-anotasi-open>Buka viewer terpisah</a>
-                        @endif
                         <button type="button" data-draft-save-trigger
                             class="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium">
                             <x-icon name="save" class="icon-sm" /> Simpan Draf
@@ -497,6 +540,9 @@
                     <div class="min-w-0">
                         <h2 class="font-heading font-semibold text-text-primary">4. Review Ringkasan</h2>
                         <p class="text-caption text-text-secondary">Periksa ringkasan berikut sebelum revisi dikirim.</p>
+                        @if ($summaryLine !== '')
+                            <p class="mt-1 text-xs font-medium text-brand" id="review-jumlah">{{ $summaryLine }}</p>
+                        @endif
                     </div>
                 </div>
 
@@ -516,10 +562,7 @@
                     </div>
 
                     <div class="rounded-xl border border-border bg-bg-panel p-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Ringkasan Perbaikan</p>
-                            <span class="text-xs text-text-secondary" id="review-jumlah" role="status" aria-live="polite">{{ $summaryLine ?: '0 tanggapan' }}</span>
-                        </div>
+                        <p class="text-xs font-semibold uppercase tracking-widest text-text-secondary">Ringkasan Perbaikan</p>
                         <div class="mt-2 space-y-2" id="review-kartu-list" data-review-list></div>
                         <p class="mt-2 text-sm text-text-secondary" id="review-kartu-empty"></p>
                     </div>
@@ -556,8 +599,6 @@
                 <div class="form-actions">
                     <button type="button" class="wizard-prev btn-ghost min-h-11 px-4 py-2 text-sm font-medium">← Kembali</button>
                     <div class="form-actions-end">
-                        <p id="kirim-hint" class="hidden w-full text-right text-xs text-status-danger" role="status" aria-live="polite"></p>
-                        <button type="button" class="text-xs font-semibold text-brand hover:underline" data-goto-step="3">Periksa tanggapan di langkah 3 →</button>
                         <button type="submit" name="submit" value="1" id="btn-kirim"
                             class="btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50" aria-describedby="kirim-hint">
                             <span data-kirim-label>Kirim ke Dosen</span>
@@ -565,6 +606,7 @@
                         </button>
                     </div>
                 </div>
+                <p id="kirim-hint" class="hidden mt-2 text-right text-xs text-status-danger" role="status" aria-live="polite"></p>
                 <p id="kirim-terkirim" data-kirim-terkirim class="mt-2 hidden text-right text-xs" role="status">
                     <a data-lihat-terkirim class="font-semibold text-brand underline" rel="noopener"></a>
                 </p>
@@ -751,7 +793,7 @@
         var list = document.getElementById('review-kartu-list');
         var emptyEl = document.getElementById('review-kartu-empty');
         var view = workspaceState && workspaceState.list;
-        if (list && view) list.innerHTML = view.html || '';
+        if (list && view) list.innerHTML = view.bodyHtml || view.html || '';
         if (emptyEl && view) {
             emptyEl.textContent = view.isEmpty ? (view.emptyMessage || '') : '';
             emptyEl.classList.toggle('hidden', !view.isEmpty);
@@ -936,7 +978,9 @@
                     hint.appendChild(document.createTextNode(reason.message));
                 }
             });
-            hint.appendChild(document.createTextNode('.'));
+            var lastNode = hint.lastChild;
+            var lastText = lastNode && lastNode.textContent ? String(lastNode.textContent) : '';
+            if (!/[.!?]\s*$/.test(lastText)) hint.appendChild(document.createTextNode('.'));
         }
         if (feedbackText) {
             if (reasons.length) hint.appendChild(document.createTextNode(' '));
@@ -963,9 +1007,12 @@
     }
     function renderSteps() {
         panels.forEach(function (p) { p.classList.toggle('hidden', parseInt(p.dataset.panel) !== currentStep); });
+        document.querySelectorAll('[data-wizard-draft-banner], [data-wizard-draft-badge]').forEach(function (el) {
+            el.classList.toggle('hidden', currentStep <= 2);
+        });
         stepButtons.forEach(function (b) {
             var n = parseInt(b.dataset.step);
-            var state = (n === currentStep) ? 'active' : (stepComplete(n) ? 'completed' : 'upcoming');
+            var state = (n === currentStep) ? 'active' : (n < currentStep ? 'completed' : 'upcoming');
             b.dataset.state = state;
             if (state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
         });
@@ -1111,6 +1158,10 @@
     if (lanjutBtn) lanjutBtn.addEventListener('click', function () {
         if (draftEntryId && fileValid()) { showStep(3); return; }
         saveDraftAndOpenWorkspace();
+    });
+    var openRoomBtn = document.getElementById('workspace-open-room-btn');
+    if (openRoomBtn) openRoomBtn.addEventListener('click', function () {
+        window.dispatchEvent(new CustomEvent('lb-workspace-open-room'));
     });
 
     window.addEventListener('lb-workspace-state', function (event) {

@@ -1,5 +1,6 @@
 @php
     // Kartu ringkasan identitas + pesan/ringkasan + penanda (dipakai show & quick-review).
+    $studentDetailUi = $studentDetailUi ?? false;
     $reviewUser = auth()->user();
     $reviewProgram = $logbook->mahasiswaTa;
     $reviewerRole = ($logbook->dosen && $reviewProgram)
@@ -17,7 +18,7 @@
     $reviewStudent = $reviewProgram?->mahasiswa;
 @endphp
 <section class="card p-4 sm:p-5" aria-label="{{ $logbook->jenis === 'revisi' ? 'Ringkasan revisi' : 'Ringkasan logbook bimbingan' }}">
-    @php $menungguHari = $logbook->submitted_at ? max(0, (int) $logbook->submitted_at->diffInDays(now())) : null; @endphp
+    @php $menungguHari = ($logbook->status === 'submitted' && $logbook->submitted_at) ? max(0, (int) $logbook->submitted_at->diffInDays(now())) : null; @endphp
     <div class="revision-summary detail-workspace-card">
         <div class="min-w-0">
             <div class="flex items-center gap-2">
@@ -27,7 +28,7 @@
                     <span class="avatar h-7 w-7 shrink-0 text-xs" aria-hidden="true">{{ $reviewStudent?->initials() ?? 'M' }}</span>
                 @endif
                 <div class="min-w-0">
-                    <p class="font-heading font-semibold text-sm text-text-primary truncate leading-tight">
+                    <p class="font-heading font-semibold text-sm text-text-primary {{ $studentDetailUi ? 'break-words' : 'truncate' }} leading-tight">
                         @if ($canViewProgram && $reviewProgram->mahasiswa)
                             <a href="{{ route($reviewProgram->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $reviewProgram) }}" class="text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ $reviewProgram->mahasiswa->name }}</a>
                         @else
@@ -36,24 +37,25 @@
                         @if ($reviewStudent?->nim)<span class="ml-1.5 font-mono text-xs font-normal text-text-secondary">{{ $reviewStudent->nim }}</span>@endif
                     </p>
                 </div>
-                <div class="ml-auto flex shrink-0 items-center gap-2">@include('partials.status-badge', ['status' => $logbook->status]) @if($logbook->revision_round)<p class="text-xs text-text-secondary">Revisi ke-{{ $logbook->revision_round }}</p>@endif</div>
+                @unless($studentDetailUi)<div class="ml-auto flex shrink-0 items-center gap-2">@include('partials.status-badge', ['status' => $logbook->status]) @if($logbook->revision_round)<p class="text-xs text-text-secondary">Revisi ke-{{ $logbook->revision_round }}</p>@endif</div>@endunless
             </div>
         </div>
         <dl class="revision-summary-fields text-sm">
-            <div><dt class="text-xs text-text-secondary">Topik</dt><dd class="font-medium mt-0.5">{{ $logbook->topik ?? ($logbook->jenis === 'revisi' ? 'Revisi' : '—') }}</dd><dd class="mt-0.5 text-xs text-text-secondary">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd></div>
+            <div><dt class="text-xs text-text-secondary">Topik</dt><dd class="font-medium mt-0.5">{{ $logbook->topik ?? ($logbook->jenis === 'revisi' ? 'Revisi' : '—') }}</dd>@unless($studentDetailUi)<dd class="mt-0.5 text-xs text-text-secondary">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd>@endunless</div>
+            @if ($studentDetailUi)<div><dt class="text-xs text-text-secondary">Tanggal Bimbingan</dt><dd class="font-medium mt-0.5">{{ $logbook->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }}</dd></div>@endif
             <div><dt class="text-xs text-text-secondary">Penerima</dt><dd class="font-medium mt-0.5">{{ $reviewerLabel ?? '—' }}</dd></div>
-            @if ($menungguHari > 0)
+            @if ($menungguHari !== null && $menungguHari > 0)
                 <div><dt class="text-xs text-text-secondary">Menunggu review</dt><dd class="font-medium mt-0.5">{{ $menungguHari }} hari</dd></div>
             @endif
         </dl>
         @if ($reviewProgram?->judul_ta)
-            <p class="border-t border-border pt-2 text-xs text-text-secondary truncate" title="{{ $reviewProgram->judul_ta }}"><span class="font-semibold">Judul TA:</span> {{ $reviewProgram->judul_ta }}</p>
+            <p class="border-t border-border pt-2 text-text-secondary {{ $studentDetailUi ? 'text-sm break-words' : 'text-xs truncate' }}" @unless($studentDetailUi) title="{{ $reviewProgram->judul_ta }}" @endunless><span class="font-semibold">Judul TA:</span> {{ $reviewProgram->judul_ta }}</p>
         @endif
     </div>
     @if (collect($logbook->riwayat_perbaikan ?? [])->isNotEmpty())
         <div class="mt-4">
             <h3 class="text-sm font-semibold text-text-secondary mb-1">Pesan untuk Dosen</h3>
-            <div class="text-sm whitespace-pre-wrap">{{ $logbook->progres_kendala ?: '—' }}</div>
+            <div class="text-sm whitespace-pre-wrap">{{ $logbook->progres_kendala ?: ($studentDetailUi ? 'Belum ada pesan untuk dosen.' : '—') }}</div>
         </div>
     @else
         <div class="mt-4">

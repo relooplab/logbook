@@ -24,11 +24,13 @@
 <body>
     @php
         $inst = \App\Models\Institution::forUser($logbook->mahasiswaTa?->pembimbing1);
-        $hasStatusColumn = collect($riwayat)->contains(
+        $hasStatusColumn = collect($riwayat instanceof \Illuminate\Support\Collection ? $riwayat->all() : (is_array($riwayat) ? $riwayat : []))->contains(
             fn ($r) => is_array($r) && \App\Models\LogbookEntry::perbaikanStatus($r) !== null
         );
         $exportRows = $riwayat instanceof \Illuminate\Support\Collection ? $riwayat->all() : (is_array($riwayat) ? $riwayat : []);
-        $exportComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)->reviewComments($logbook, $exportRows);
+        $exportViewer = array_key_exists('viewer', get_defined_vars()) ? $viewer : auth()->user();
+        $exportRows = app(\App\Services\Logbook\PdfCommentPublicationService::class)->rowsForViewer($exportRows, $exportViewer);
+        $exportComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)->reviewComments($logbook, $exportRows, $exportViewer);
     @endphp
     <h1>CATATAN PERBAIKAN</h1>
     <h2>{{ $logbook->mahasiswaTa?->mahasiswa?->name }} · {{ $logbook->mahasiswaTa?->mahasiswa?->nim }}</h2>
@@ -66,7 +68,7 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($riwayat as $i => $r)
+            @forelse ($exportRows as $i => $r)
                 <tr>
                     <td>{{ $i + 1 }}</td>
                     <td>{{ $r['halaman'] ?? '—' }}</td>

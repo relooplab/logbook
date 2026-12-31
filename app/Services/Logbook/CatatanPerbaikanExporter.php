@@ -25,6 +25,8 @@ class CatatanPerbaikanExporter
                 'logbook' => $logbook,
                 'riwayat' => $logbook->riwayat_perbaikan,
                 'pesan' => $logbook->progres_kendala,
+                // PDF tersimpan dilihat mahasiswa: selalu versi tanpa draf.
+                'viewer' => null,
             ]);
 
             $output = $pdf->output();

@@ -368,10 +368,13 @@ class AkhirTahap1ServerTest extends TestCase
         $entry = $this->entry();
         $addressed = $this->annotate($entry, $this->dosen, 'Perbaiki penulisan rumus.', 2);
         $resolved = $this->annotate($entry, $this->dosen, 'Catatan yang sudah selesai.', 3);
+        // Simulasikan komentar lama yang sudah terbit sebelum aturan satu paket.
+        PdfComment::whereKey($addressed['id'])->update(['published_at' => now()]);
+        PdfComment::whereKey($resolved['id'])->update(['published_at' => now()]);
 
-        $this->actingAs($this->mhs)
-            ->postJson(route('pdf-comments.resolve', $addressed['id']))
-            ->assertOk()->assertJsonPath('resolution_status', PdfComment::STATUS_ADDRESSED);
+        // Mahasiswa tidak lagi menandai komentar di entri terkirim; status
+        // "addressed" datang dari Kirim Perbaikan atau data lama.
+        PdfComment::whereKey($addressed['id'])->update(['resolution_status' => PdfComment::STATUS_ADDRESSED]);
         $this->actingAs($this->dosen)
             ->postJson(route('pdf-comments.resolve', $resolved['id']))
             ->assertOk()->assertJsonPath('resolution_status', PdfComment::STATUS_RESOLVED);

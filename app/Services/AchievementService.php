@@ -213,11 +213,14 @@ class AchievementService
         if ($entryIds->isEmpty()) {
             return false;
         }
-        $total = PdfComment::whereIn('logbook_entry_id', $entryIds)->count();
+        $total = PdfComment::whereIn('logbook_entry_id', $entryIds)
+            ->whereNotNull('published_at')
+            ->count();
         if ($total === 0) {
             return false;
         }
         $unresolved = PdfComment::whereIn('logbook_entry_id', $entryIds)
+            ->whereNotNull('published_at')
             ->whereIn('resolution_status', [PdfComment::STATUS_OPEN, PdfComment::STATUS_ADDRESSED])
             ->count();
 

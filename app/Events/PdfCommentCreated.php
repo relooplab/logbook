@@ -22,16 +22,25 @@ class PdfCommentCreated implements ShouldBroadcast
     public function broadcastOn(): array
     {
         $channels = [];
-        $ownerId = $this->comment->entry->mahasiswaTa?->user_id;
-        if ($ownerId) {
+        $isDraft = $this->comment->getAttribute('published_at') === null;
+        $entry = $this->comment->entry;
+        $ownerId = $entry?->mahasiswaTa?->user_id;
+        if ($ownerId && (! $isDraft || $this->isDosenOrAdmin($ownerId))) {
             $channels[] = new PrivateChannel('user.'.$ownerId);
         }
-        $dosen = $this->comment->entry->reviewDosen();
-        if ($dosen) {
+        $dosen = $entry?->reviewDosen();
+        if ($dosen && (! $isDraft || $dosen->isDosen() || $dosen->isAdmin())) {
             $channels[] = new PrivateChannel('user.'.$dosen->id);
         }
 
         return $channels;
+    }
+
+    private function isDosenOrAdmin(int $userId): bool
+    {
+        $user = \App\Models\User::find($userId);
+
+        return $user !== null && ($user->isDosen() || $user->isAdmin());
     }
 
     public function broadcastAs(): string

@@ -565,6 +565,48 @@ class FullReviewG2aTest extends TestCase
         $this->assertSame('Teks kartu menang.', PdfComment::findOrFail($ann['id'])->comment);
     }
 
+    public function test_g2a_revision_start_lists_published_requests_before_upload(): void
+    {
+        // Induk terkirim dengan dua permintaan dosen yang sudah terbit.
+        $e0 = $this->makeDraft('Topik pratinjau permintaan');
+        $this->annotate($e0, $this->mhs, 'Pertanyaan mahasiswa di tabel.', 12);
+        $this->actingAs($this->mhs)->postJson(route('logbook.submit', $e0), $this->versions($e0))->assertOk();
+        $e0 = $e0->fresh();
+
+        $this->addDosenRequest($e0, 12, 'Perbaiki satuan konsentrasi pada tabel.', 'Perbaiki satuan konsentrasi menjadi mol/L.');
+        $this->addDosenRequest($e0, 12, 'Cantumkan sumber data pada tabel.', 'Cantumkan sumber untuk setiap kolom tabel.');
+        $token = $this->actingAs($this->dosen)->getJson(route('logbook.review-data', $e0->id))->assertOk()->json('entry.review_token');
+        $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $e0->id), [
+            'feedback_dosen' => 'Perbaiki satuan dan sumber data tabel.',
+            'review_token' => $token,
+        ])->assertOk();
+        $e0 = $e0->fresh();
+        $this->assertCount(2, LogbookReviewRequest::where('logbook_entry_id', $e0->id)->get());
+
+        $html = $this->actingAs($this->mhs)
+            ->get(route('logbook.create-revisi', ['parent_entry_id' => $e0->id, 'program' => 'ta']))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-parent-requests', $html);
+        $this->assertStringContainsString('Permintaan perbaikan', $html);
+        $this->assertStringContainsString('2 permintaan', $html);
+        $this->assertStringContainsString('Perbaiki satuan konsentrasi pada tabel.', $html);
+        $this->assertStringContainsString('Cantumkan sumber data pada tabel.', $html);
+        $this->assertStringContainsString('data-parent-request="', $html);
+        $this->assertStringContainsString(route('logbook.pdf-viewer', $e0), $html);
+        $this->assertStringNotContainsString('Tidak ada feedback teks.', $html);
+
+        // Detail entri memakai kartu permintaan yang sama dan aside dokumen asal.
+        $detailHtml = $this->actingAs($this->mhs)
+            ->get(route('logbook.show', $e0))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString('data-student-revision-banner', $detailHtml);
+        $this->assertStringContainsString('Permintaan perbaikan', $detailHtml);
+        $this->assertStringContainsString('Perbaiki satuan konsentrasi pada tabel.', $detailHtml);
+        $this->assertStringContainsString('Dokumen asal', $detailHtml);
+        $this->assertStringContainsString('Kirim Perbaikan', $detailHtml);
+    }
+
     public function test_g2a_export_contains_new_cards_for_logbook_and_revision(): void
     {
         // Logbook baru: anotasi -> kartu -> catatan PDF bisa diunduh & memuat teks.

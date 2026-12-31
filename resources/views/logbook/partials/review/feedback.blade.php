@@ -23,10 +23,15 @@
             foreach ($logbook->visibleAncestorChain(auth()->user()) as $supportAncestor) {
                 $supportChainIds[] = $supportAncestor->id;
             }
+            $feedbackViewer = auth()->user();
             $supportingComments = \App\Models\PdfComment::whereIn('logbook_entry_id', $supportChainIds)
+                ->visibleTo($feedbackViewer)
                 ->whereNull('payload')
                 ->whereIn('resolution_status', [\App\Models\PdfComment::STATUS_OPEN, \App\Models\PdfComment::STATUS_ADDRESSED])
-                ->with(['user', 'replies.user'])
+                ->with([
+                    'user',
+                    'replies' => fn ($q) => $q->visibleTo($feedbackViewer)->with('user'),
+                ])
                 ->orderBy('logbook_entry_id')
                 ->orderBy('id')
                 ->get()

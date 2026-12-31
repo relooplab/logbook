@@ -159,6 +159,24 @@ html:not(.dark) .landing-footer .text-status-pending { color: #7d5f16; }
     }
 }
 
+/* Detail entri mahasiswa: beri ruang lebih pada Jawaban, tanpa mengubah grid reviewer. */
+.detail-workspace-grid--student-revision {
+    grid-template-columns: minmax(0, 1fr);
+}
+.detail-workspace-grid--student-revision .detail-workspace-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+}
+.detail-workspace-grid--student-revision .revision-summary-fields > div:nth-child(3) {
+    grid-column: 1 / -1;
+}
+@container (min-width: 920px) {
+    .detail-workspace-grid--student-revision {
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    }
+}
+
 /* Workspace detail: metadata stays compact, narrative text gets the width. */
 .revision-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .revision-summary-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
@@ -388,11 +406,30 @@ select.form-control { padding-right: 34px; }
 }
 
 .upload-field:focus-within { border-color: rgb(var(--brand)); }
+.upload-field--dragover {
+    border-color: rgb(var(--brand));
+    background: rgb(var(--brand) / .08);
+    box-shadow: 0 0 0 3px rgb(var(--brand) / .16);
+}
 .upload-field--filled { border-style: solid; border-color: rgb(var(--border)); background: rgb(var(--bg-surface)); }
 .upload-field--invalid { border-color: rgb(var(--status-danger) / .6); }
+.upload-drop-hint { opacity: .9; }
 
 .upload-field--dropzone {
-    min-height: 164px;
+    min-height: 133px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+.upload-field--dropzone [data-upload-empty] { width: 100%; justify-content: center; }
+.upload-field--dropzone [data-upload-empty] .icon-chip,
+.upload-field--dropzone [data-upload-empty] .upload-row-text { display: none; }
+.upload-field--dropzone [data-upload-selected] { width: 100%; }
+.upload-field--dropzone .upload-row.hidden { display: none; }
+
+.upload-field--dropzone {
+    min-height: 133px;
     display: flex;
     align-items: center;
     justify-content: center;

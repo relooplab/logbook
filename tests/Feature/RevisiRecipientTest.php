@@ -288,7 +288,7 @@ class RevisiRecipientTest extends TestCase
 
         $this->actingAs($this->mahasiswa)->get(route('logbook.create'))
             ->assertOk()
-            ->assertSee('Kirim kepada (penerima logbook)')
+            ->assertSee('Penerima')
             ->assertSee('Pembimbing 1 & Penguji 2 — Pembimbing Satu')
             ->assertSee('Penguji 1 — Penguji Satu')
             ->assertSee('value="'.$this->pembimbing->id.'" selected', false)

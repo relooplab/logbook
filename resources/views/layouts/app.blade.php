@@ -5,7 +5,7 @@
     $active = fn ($name) => request()->routeIs($name)
         ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand'
         : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
-    $navLink = 'relative flex items-center gap-3 px-3 h-11 rounded-lg text-sm font-medium transition-colors';
+    $navLink = 'relative flex items-center gap-3 px-3 h-11 rounded-lg text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
     // Label grup sidebar (dipakai dengan pola text-xs uppercase tracking-widest).
     $groupLabel = 'px-3 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-text-secondary sidebar-label';
     // Badge "belum dibaca" untuk dosen pada menu Agenda Seminar/Sidang.
@@ -103,6 +103,14 @@
         }
         /* Tombol aksi header agar tidak overflow */
         .header-actions { flex-wrap: wrap; }
+        @media (prefers-reduced-motion: reduce) {
+            #sidebar, #main-wrap, #sidebar-collapse-icon, .progress-bar { transition: none !important; }
+        }
+        /* Fokus keyboard yang terlihat pada seluruh kontrol shell. */
+        #sidebar button:focus-visible, #sidebar a:focus-visible,
+        #main-wrap button:focus-visible, #main-wrap a:focus-visible, #main-wrap input:focus-visible {
+            outline: 2px solid rgb(var(--brand)); outline-offset: 2px;
+        }
     </style>
     @yield('head')
 </head>
@@ -111,15 +119,15 @@
 <div class="flex min-h-screen">
 
     {{-- Overlay (mobile only, shown while sidebar drawer is open) --}}
-    <div id="sidebar-overlay" class="hidden fixed inset-0 bg-black/50 z-30 md:hidden"></div>
+    <div id="sidebar-overlay" aria-hidden="true" class="hidden fixed inset-0 bg-black/50 z-30 md:hidden"></div>
 
     {{-- ===================== SIDEBAR (fixed kiri) ===================== --}}
     <aside id="sidebar" class="fixed left-0 top-0 h-screen w-[252px] bg-bg-surface border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0 transition-all duration-200 ease-in-out">
-        <button type="button" id="sidebar-collapse-btn" title="Ciutkan/lebarkan sidebar" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50">
+        <button type="button" id="sidebar-collapse-btn" title="Ciutkan sidebar" aria-label="Ciutkan sidebar" aria-controls="sidebar" aria-expanded="true" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
             <x-icon name="chevron-left" class="icon-sm" id="sidebar-collapse-icon" />
         </button>
         <div class="flex justify-end px-3 pt-2 md:hidden">
-            <button type="button" id="sidebar-close-btn" title="Tutup menu" class="p-1.5 rounded-lg text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+            <button type="button" id="sidebar-close-btn" title="Tutup menu" aria-label="Tutup menu" class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                 <x-icon name="x" class="icon-md" />
             </button>
         </div>
@@ -172,6 +180,12 @@
                 @php
                     $programs = \App\Support\ProgramContext::programs($user);
                     $currentProgram = \App\Support\ProgramContext::resolve($user, request());
+                    $detailProgram = request()->routeIs('logbook.show') && isset($logbook) ? $logbook->mahasiswaTa : null;
+                    if ($detailProgram?->isMember($user)) {
+                        $currentProgram = $detailProgram;
+                    } else {
+                        $detailProgram = null;
+                    }
                     $kp = $user->allPrograms()->where('jenis', 'kp')->first();
                     $hasTa = (bool) $user->mahasiswaTa;
                     $hasKp = (bool) $kp;
@@ -193,7 +207,7 @@
                     @php $multiplePrograms = $programs->count() > 1; @endphp
                     @foreach ($programs as $p)
                         @if ($multiplePrograms)
-                        <button type="button" data-program-group-toggle="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
+                        <button type="button" data-program-group-toggle="{{ $p->jenis }}" @if($detailProgram?->id === $p->id) data-current-entry-program @endif data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}" aria-expanded="true" aria-controls="program-group-{{ $p->jenis }}"
                             class="{{ $groupLabel }} w-full flex items-center justify-between text-left hover:text-text-primary transition-colors">
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
@@ -231,13 +245,14 @@
                         @endif
                         <div id="program-group-{{ $p->jenis }}" class="space-y-0.5" data-program-group="{{ $p->jenis }}" data-default-open="{{ $currentProgram && $currentProgram->jenis === $p->jenis ? '1' : '0' }}">
                         @php
-                            $__routeProgram = request('program');
+                            $__routeProgram = $detailProgram?->jenis ?? request('program');
                             $__routeMt = request()->route('mahasiswaTa');
                             $__routeMtId = is_object($__routeMt) ? $__routeMt->id : $__routeMt;
                             $__onProgram = $__routeProgram ? $__routeProgram === $p->jenis : ($__routeMtId ? (int) $__routeMtId === $p->id : ($currentProgram && $currentProgram->id === $p->id));
                             $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
-                        <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.index') }}">
+                        @php $entryProgramActive = $detailProgram?->id === $p->id; @endphp
+                        <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" @if($entryProgramActive)aria-current="page"@endif class="{{ $navLink }} {{ $pActive($entryProgramActive ? 'logbook.show' : 'logbook.index') }}">
                             <x-icon name="book-open" class="icon-md" />
                             <span class="sidebar-label">Logbook</span>
                         </a>
@@ -438,7 +453,7 @@
     <div id="main-wrap" class="flex-1 md:ml-[252px] min-w-0 transition-all duration-200 ease-in-out">
         <header class="sticky top-0 z-30 h-[66px] bg-bg-surface border-b border-border px-3 md:px-9 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-3">
             <div class="flex items-center gap-2 md:gap-3 min-w-0">
-                <button type="button" id="sidebar-open-btn" title="Buka menu" aria-label="Buka menu" aria-expanded="false" aria-controls="sidebar" class="md:hidden p-2 rounded-lg bg-bg-panel text-text-secondary hover:text-text-primary shrink-0">
+                <button type="button" id="sidebar-open-btn" title="Buka menu" aria-label="Buka menu" aria-expanded="false" aria-controls="sidebar" class="md:hidden p-2 rounded-lg bg-bg-panel text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand shrink-0">
                     <x-icon name="menu" class="icon-md" />
                 </button>
                 @yield('header-title', '')

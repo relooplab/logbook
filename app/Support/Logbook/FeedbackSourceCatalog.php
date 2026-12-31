@@ -99,8 +99,12 @@ class FeedbackSourceCatalog
             $memberIds = $ta->allMembers()->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
         }
 
-        $comments = PdfComment::with(['user', 'replies.user'])
+        $comments = PdfComment::with([
+            'user',
+            'replies' => fn ($q) => $q->visibleTo($viewer)->with('user'),
+        ])
             ->whereIn('logbook_entry_id', $entryIds)
+            ->visibleTo($viewer)
             ->orderBy('page_number')
             ->orderBy('id')
             ->get()
@@ -191,6 +195,8 @@ class FeedbackSourceCatalog
 
         // 3. Tanggapan dosen per baris jawaban mahasiswa (kontrak lama).
         $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
+        $rows = app(\App\Services\Logbook\PdfCommentPublicationService::class)
+            ->rowsForViewer($rows, $viewer);
         $rowComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)
             ->reviewComments($entry, $rows, $viewer);
         foreach ($rows as $index => $row) {

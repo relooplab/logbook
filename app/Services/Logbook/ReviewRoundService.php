@@ -1206,6 +1206,8 @@ class ReviewRoundService
         $comments = $commentIds === []
             ? collect()
             : PdfComment::with('user')->whereIn('id', array_values(array_unique($commentIds)))->get()->keyBy('id');
+        $publication = app(PdfCommentPublicationService::class);
+        $comments = $comments->filter(fn (PdfComment $comment) => $publication->canSeeComment($comment, $viewer));
 
         // Normalkan salinan lokal baris kartu format lama (komentar_comment_id
         // yang menunjuk anotasi mahasiswa sah) tanpa mengubah data tersimpan.
@@ -1221,7 +1223,7 @@ class ReviewRoundService
                 if ($commentId <= 0) {
                     continue;
                 }
-                $this->evidence->publicRow($row, $e, $comments->get($commentId), true);
+                $this->evidence->publicRow($row, $e, $comments->get($commentId), true, $viewer);
                 $rowsByEntry[$eid][$index] = $row;
             }
         }
@@ -1362,7 +1364,7 @@ class ReviewRoundService
                         continue;
                     }
                     $ann = $this->commentForRow($row, $comments);
-                    $public = $this->evidence->publicRow($row, $e, $ann, true);
+                    $public = $this->evidence->publicRow($row, $e, $ann, true, $viewer);
                     $annValid = $public['tautan_valid'] ?? false;
                     $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                     $location = $locationAvailable ? [
@@ -1483,7 +1485,7 @@ class ReviewRoundService
                     continue;
                 }
                 $ann = $this->commentForRow($row, $comments);
-                $public = $this->evidence->publicRow($row, $e, $ann, true);
+                $public = $this->evidence->publicRow($row, $e, $ann, true, $viewer);
                 $annValid = $public['tautan_valid'] ?? false;
                 $locationAvailable = $annValid && $ann && $ann->page_number !== null;
                 $location = $locationAvailable ? [
@@ -1493,7 +1495,9 @@ class ReviewRoundService
                     'x2' => $ann->x2 !== null ? (float) $ann->x2 : null,
                     'y2' => $ann->y2 !== null ? (float) $ann->y2 : null,
                 ] : null;
-                $rowText = (string) (($row['perbaikan'] ?? '') !== '' ? $row['perbaikan'] : ($row['komentar_dosen'] ?? ''));
+                $rowText = (string) (($row['perbaikan'] ?? '') !== ''
+                    ? $row['perbaikan']
+                    : ($public['komentar_dosen'] ?? ''));
                 $response = array_merge($public, [
                     'entry_id' => (int) $e->id,
                     'entry_jenis' => $e->jenis,
@@ -1611,7 +1615,7 @@ class ReviewRoundService
         )) : 0;
         if ($legacyRequest) {
             $required = 1;
-            $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? [], $comments) ? 1 : 0;
+            $answered = $this->entryHasValidResponseRow($entry, $rowsByEntry[(int) $entry->id] ?? [], $comments, $viewer) ? 1 : 0;
             $claimCounts = ['Sudah' => 0, 'Sebagian' => 0, 'Belum' => 0];
             foreach ($rowsByEntry[(int) $entry->id] ?? [] as $row) {
                 if (! LogbookEntry::isPerbaikanRowComplete($row)) {
@@ -1722,6 +1726,7 @@ class ReviewRoundService
             }
             $threadData = app(ReviewThreadPresenter::class)->build([
                 'entry' => $entry,
+                'viewer' => $viewer,
                 'viewer_id' => (int) $viewer->id,
                 'cycle' => $cycle,
                 'source_entry' => $sourceEntry,
@@ -1775,7 +1780,7 @@ class ReviewRoundService
     }
 
     /** Minimal satu baris entri ini punya tautan anotasi sah + teks tidak kosong. */
-    private function entryHasValidResponseRow(LogbookEntry $entry, array $rows, Collection $comments): bool
+    private function entryHasValidResponseRow(LogbookEntry $entry, array $rows, Collection $comments, ?User $viewer = null): bool
     {
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -1785,7 +1790,7 @@ class ReviewRoundService
                 continue;
             }
             $ann = $this->commentForRow($row, $comments);
-            $public = $this->evidence->publicRow($row, $entry, $ann, true);
+            $public = $this->evidence->publicRow($row, $entry, $ann, true, $viewer);
             if ($public['tautan_valid'] ?? false) {
                 return true;
             }

@@ -288,7 +288,7 @@ class DashboardController extends Controller
             : collect();
         // Hanya delapan entri terbaru yang dipakai oleh ringkasan aktivitas.
         if ($ta) {
-            $entries->take(8)->load('comments');
+            $entries->take(8)->load(['comments' => fn ($q) => $q->visibleTo($user)]);
         }
 
         $approved = $entries->where('jenis', LogbookEntry::JENIS_LOGBOOK)->where('status', LogbookEntry::STATUS_APPROVED)->count();
@@ -317,7 +317,7 @@ class DashboardController extends Controller
         $stats = $this->dashboardService->buildStats($ta, $entries);
 
         // ---- Timeline aktivitas ----
-        $timeline = $this->dashboardService->buildTimeline($ta, $entries);
+        $timeline = $this->dashboardService->buildTimeline($ta, $entries, $user);
 
         // ---- Heatmap data (aktivitas per hari, 12 bulan) ----
         $heatmap = $this->dashboardService->buildHeatmap($ta, $entries);

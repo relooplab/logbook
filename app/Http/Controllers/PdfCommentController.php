@@ -31,7 +31,7 @@ class PdfCommentController extends Controller
             'entry_id' => $fresh->id,
             'content_version' => (int) ($fresh->content_version ?? 1),
             'file_version' => (int) ($fresh->file_version ?? 1),
-            'rows' => $this->evidence()->publicRows($fresh),
+            'rows' => $this->evidence()->publicRows($fresh, null, auth()->user()),
         ], 409));
     }
 
@@ -76,6 +76,16 @@ class PdfCommentController extends Controller
     public function resolve(Request $request, PdfComment $comment): JsonResponse
     {
         $this->authorize('view', $comment->entry);
+        abort_unless($comment->isVisibleTo($request->user()), 404);
+        // Entri terkirim hanya bisa dibaca mahasiswa, termasuk status komentarnya.
+        abort_if(
+            $request->user()->isMahasiswa()
+            && ! ($request->user()->can('update', $comment->entry)
+                && $comment->entry->isEditable()
+                && $comment->entry->submitted_at === null),
+            403,
+            'Entri yang sudah dikirim hanya bisa dibaca.'
+        );
 
         $status = $comment->resolution_status ?: ($comment->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
         $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($request->user(), $comment->entry);
@@ -113,20 +123,31 @@ class PdfCommentController extends Controller
 
     public function reply(Request $request, PdfComment $comment): JsonResponse
     {
+        $user = $request->user();
         $this->authorize('view', $comment->entry);
+        // Komentar draf tidak ada bagi non-dosen: perlakukan seperti 404.
+        abort_unless($comment->isVisibleTo($user), 404);
 
-        $isOwner = $comment->entry->mahasiswaTa?->user_id === $request->user()->id;
-        $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($request->user(), $comment->entry);
+        if ($user->isMahasiswa()) {
+            abort(403, 'Jawab lewat Kirim Perbaikan. Untuk bertanya, pakai Diskusikan entri ini.');
+        }
+
+        $isOwner = $comment->entry->mahasiswaTa?->user_id === $user->id;
+        $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($user, $comment->entry);
         abort_unless($isOwner || $isReviewer, 403, 'Hanya mahasiswa pemilik atau dosen reviewer yang dapat membalas komentar.');
 
         $validated = $request->validate([
             'reply' => ['required', 'string', 'max:2000'],
         ]);
 
-        $comment->replies()->create([
-            'user_id' => $request->user()->id,
+        $reply = $comment->replies()->create([
+            'user_id' => $user->id,
             'body' => $validated['reply'],
         ]);
+
+        // Draf bila utas sedang direview; dosen tetap bisa membalas.
+        $isDraftReply = $reply->getAttribute('published_at') === null;
+
         // Kolom legacy tetap menampung balasan mahasiswa pertama untuk konsumen lama.
         if ($isOwner && ! $comment->reply) {
             $comment->update(['reply' => $validated['reply']]);
@@ -151,7 +172,8 @@ class PdfCommentController extends Controller
             )));
         }
 
-        if ($isReviewer && ($owner = $comment->entry->mahasiswaTa?->mahasiswa)) {
+        // Balasan draf tidak mengirim notifikasi ke mahasiswa.
+        if ($isReviewer && ! $isDraftReply && ($owner = $comment->entry->mahasiswaTa?->mahasiswa)) {
             $this->bestEffort(fn () => $owner->notify(new \App\Notifications\ActivityNotification(
                 'Dosen menanggapi komentar PDF Anda: "'.mb_strimwidth($validated['reply'], 0, 120, '…').'"',
                 route('logbook.pdf-viewer', $comment->entry).'#highlight-'.$comment->id,
@@ -165,7 +187,7 @@ class PdfCommentController extends Controller
         return response()->json([
             'ok' => true,
             'reply' => $comment->reply,
-            'replies' => $comment->repliesForViewer(),
+            'replies' => $comment->repliesForViewer($user),
             'resolution_status' => $comment->resolution_status,
             'content_version' => (int) ($freshEntry->content_version ?? 1),
             'file_version' => (int) ($freshEntry->file_version ?? 1),
@@ -179,6 +201,7 @@ class PdfCommentController extends Controller
     public function update(Request $request, PdfComment $comment): JsonResponse
     {
         $this->authorize('view', $comment->entry);
+        abort_unless($comment->isVisibleTo($request->user()), 404);
 
         $validated = $request->validate([
             'comment' => ['required', 'string', 'max:2000'],
@@ -199,6 +222,7 @@ class PdfCommentController extends Controller
                 $fresh = PdfComment::with('user')->whereKey($comment->id)->lockForUpdate()->firstOrFail();
 
                 abort_unless($request->user()->can('view', $entry), 403);
+                abort_unless($fresh->isVisibleTo($request->user()), 404);
                 abort_unless($request->user()->id === $fresh->user_id, 403, 'Hanya penulis komentar yang dapat mengubahnya.');
 
                 $memberIds = $service->memberIds($entry);
@@ -267,7 +291,7 @@ class PdfCommentController extends Controller
             'payload' => $service->viewerPayload($freshComment),
             'content_version' => (int) ($result['entry']->content_version ?? 1),
             'file_version' => (int) ($result['entry']->file_version ?? 1),
-            'row' => $result['row'] ? $service->publicRow($result['row'], $result['entry'], $freshComment) : null,
+            'row' => $result['row'] ? $service->publicRow($result['row'], $result['entry'], $freshComment, false, $request->user()) : null,
         ], [
             'viewer_url' => route('logbook.pdf-viewer', $result['entry']),
             'edit_url' => route('logbook.edit', $result['entry']),
@@ -278,6 +302,7 @@ class PdfCommentController extends Controller
     public function destroy(Request $request, PdfComment $comment): JsonResponse
     {
         $this->authorize('view', $comment->entry);
+        abort_unless($comment->isVisibleTo($request->user()), 404);
 
         $validated = $request->validate([
             'content_version' => ['sometimes', 'integer', 'min:1'],
@@ -296,6 +321,7 @@ class PdfCommentController extends Controller
                 if (! $fresh) {
                     return ['entry' => $entry, 'deleted' => false, 'changed' => false];
                 }
+                abort_unless($fresh->isVisibleTo($request->user()), 404);
 
                 $memberIds = $service->memberIds($entry);
                 $isStudentAnnotation = $fresh->file_type === PdfComment::FILE_TYPE_DRAFT
