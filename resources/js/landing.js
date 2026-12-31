@@ -32,14 +32,44 @@ if ('IntersectionObserver' in window) {
     $$('[data-reveal]').forEach((el) => el.classList.add('is-in'));
 }
 
+/* ---------- Motion sekali-jalan: alur & motif footer ---------- */
+function onceVisible(element, play) {
+    if (!element) return;
+    if (!('IntersectionObserver' in window)) { play(); return; }
+    const observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        play();
+    }, { threshold: .35 });
+    observer.observe(element);
+}
+const footerBand = $('.lp-footer-band');
+onceVisible(footerBand, () => footerBand.classList.add('play'));
+
 /* ---------- Alur TA / KP ---------- */
 const journey = $('[data-journey]');
 if (journey) {
     const buttons = $$('[data-journey-track]', journey);
     const panels = $$('[data-journey-panel]', journey);
+    // Urutan menyala: satu per satu sampai "Saat ini", sisanya serentak.
+    panels.forEach((panel) => {
+        const steps = $$('.lp-step', panel);
+        const current = steps.findIndex((step) => step.classList.contains('is-current'));
+        steps.forEach((step, index) => step.style.setProperty('--s', Math.min(index, current + 1)));
+    });
+    onceVisible($('.lp-journey', journey), () => {
+        if (journey.classList.contains('played')) return;
+        journey.classList.add('played');
+        panels.find((panel) => !panel.hidden)?.classList.add('play');
+    });
     const showTrack = (key) => {
         buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.journeyTrack === key)));
-        panels.forEach((panel) => { panel.hidden = panel.dataset.journeyPanel !== key; });
+        journey.classList.add('played');
+        panels.forEach((panel) => {
+            panel.hidden = panel.dataset.journeyPanel !== key;
+            panel.classList.remove('play');
+            panel.classList.add('swap');
+        });
     };
     buttons.forEach((button) => button.addEventListener('click', () => showTrack(button.dataset.journeyTrack)));
 }
@@ -51,7 +81,25 @@ if (rolesSection) {
     const panels = $$('[data-role-panel]', rolesSection);
     const copies = $$('[data-role-copy]', rolesSection);
 
-    const select = (key, focus = false) => {
+    // Penanda tab yang bergeser.
+    const tablist = tabs[0]?.parentElement;
+    const ink = document.createElement('span');
+    ink.className = 'lp-tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    const moveInk = () => {
+        const tab = tabs.find((item) => item.getAttribute('aria-selected') === 'true');
+        if (!tab) return;
+        ink.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop + tab.offsetHeight - 2}px) scaleX(${tab.offsetWidth / 100})`;
+    };
+    if (tablist) {
+        tablist.append(ink);
+        tablist.classList.add('has-ink');
+        moveInk();
+        if ('ResizeObserver' in window) new ResizeObserver(moveInk).observe(tablist);
+        document.fonts?.ready.then(moveInk);
+    }
+
+    const select = (key, focus = false, animate = true) => {
         tabs.forEach((tab) => {
             const active = tab.dataset.roleTab === key;
             tab.setAttribute('aria-selected', String(active));
@@ -60,6 +108,10 @@ if (rolesSection) {
         });
         panels.forEach((panel) => { panel.hidden = panel.dataset.rolePanel !== key; });
         copies.forEach((copy) => { copy.hidden = copy.dataset.roleCopy !== key; });
+        if (!animate) return;
+        ink.classList.add('is-ready');
+        [...panels, ...copies].forEach((item) => item.classList.add('swap'));
+        moveInk();
     };
 
     tabs.forEach((tab, index) => {
@@ -77,7 +129,14 @@ if (rolesSection) {
     });
 
     const activeTab = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? tabs[0];
-    if (activeTab) select(activeTab.dataset.roleTab);
+    if (activeTab) select(activeTab.dataset.roleTab, false, false);
 }
+
+/* ---------- Ganti tema: ikon bersilang, warna langsung ---------- */
+$$('[data-theme-toggle]').forEach((button) => button.addEventListener('click', () => {
+    button.classList.add('is-animated');
+    root.classList.add('theme-swap');
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => root.classList.remove('theme-swap')));
+}, true));
 
 root.classList.add('landing-ready');

@@ -550,11 +550,59 @@ html { scroll-padding-top: 5rem; }
 html.landing-js [data-reveal] {
   opacity: 0;
   transform: translateY(12px);
-  transition: opacity .5s var(--lp-ease), transform .5s var(--lp-ease);
-  transition-delay: calc(var(--i, 0) * 70ms);
+  filter: blur(4px);
+  transition: opacity .3s ease-out, transform .3s ease-out, filter .3s ease-out;
+  transition-delay: calc(var(--i, 0) * 100ms);
 }
-html.landing-js [data-reveal].is-in { opacity: 1; transform: none; }
-html:not(.landing-js) [data-reveal] { opacity: 1; transform: none; }
+html.landing-js [data-reveal].is-in { opacity: 1; transform: none; filter: none; }
+html:not(.landing-js) [data-reveal] { opacity: 1; transform: none; filter: none; }
+
+/* ---------- Motion beranda ---------- */
+@keyframes lp-rise { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
+@keyframes lp-fade-in { from { opacity: 0; } }
+@keyframes lp-step-in { from { opacity: .15; transform: translateY(8px); } }
+@keyframes lp-pop { from { opacity: 0; scale: .25; filter: blur(4px); } }
+@keyframes lp-dither { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes lp-drop { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Hero: berurutan, sekali saat halaman dibuka (tanpa bergantung pada JS). */
+.lp-hero-inner > * { animation: lp-rise .3s ease-out both; animation-delay: calc(var(--d, 0) * 100ms); }
+.lp-hero-inner > .lp-display { --d: 1; }
+.lp-hero-inner > .lp-hero-lead { --d: 2; }
+.lp-hero-inner > .lp-hero-actions { --d: 3; }
+.lp-hero-inner > .lp-hero-preview { --d: 4; }
+
+/* Pixel Dither terbentuk per baris piksel dari bawah. */
+.lp-hero::before { animation: lp-dither .6s steps(14, end) both; }
+html.landing-js .lp-footer-band:not(.play)::before { clip-path: inset(100% 0 0 0); }
+html.landing-js .lp-footer-band.play::before { animation: lp-dither .6s steps(14, end) both; }
+
+/* Alur: tahap menyala satu per satu sampai "Saat ini". */
+html.landing-js [data-journey]:not(.played) .lp-step { opacity: .15; }
+[data-journey-panel].play .lp-step { animation: lp-step-in .3s ease-out both; animation-delay: calc(var(--s, 0) * 100ms); }
+[data-journey-panel].play .lp-step:is(.is-done, .is-current) .lp-step-icon { animation: lp-pop .3s cubic-bezier(.2, 0, 0, 1) both; animation-delay: calc(var(--s, 0) * 100ms); }
+[data-journey-panel].swap, [data-role-panel].swap, [data-role-copy].swap { animation: lp-fade-in .15s ease-out; }
+
+/* Tab peran: penanda bergeser. */
+.lp-tab-ink { position: absolute; top: 0; left: 0; width: 100px; height: 2px; background: var(--lp-text); transform-origin: left; pointer-events: none; }
+.lp-tab-ink.is-ready { transition: transform .25s ease-out; }
+.lp-tabs.has-ink { position: relative; }
+.lp-tabs.has-ink button[aria-selected='true']::after { display: none; }
+
+/* Ikon tema: bersilang halus, hanya setelah diklik. */
+.lp-icon-btn[data-theme-toggle] { position: relative; }
+.lp-icon-btn[data-theme-toggle] .icon { position: absolute; inset: 0; margin: auto; display: block !important; }
+.lp-icon-btn[data-theme-toggle] .icon.hidden { opacity: 0; scale: .25; filter: blur(4px); }
+.lp-icon-btn[data-theme-toggle].is-animated .icon { transition: opacity .3s cubic-bezier(.2, 0, 0, 1), scale .3s cubic-bezier(.2, 0, 0, 1), filter .3s cubic-bezier(.2, 0, 0, 1); }
+/* Warna halaman berganti serentak, tanpa transisi yang saling menyusul. */
+html.theme-swap body *:not([data-theme-toggle] .icon), html.theme-swap body *::before, html.theme-swap body *::after { transition: none !important; }
+
+#landing-mobile-nav:not([hidden]) { animation: lp-drop .2s ease-out; }
+
+/* FAQ terbuka halus di browser yang mendukung; lainnya instan. */
+html { interpolate-size: allow-keywords; }
+.lp-faq-list details::details-content { height: 0; overflow: hidden; transition: height .15s ease-out, content-visibility .15s allow-discrete; }
+.lp-faq-list details[open]::details-content { height: auto; transition-duration: .25s; }
 
 /* ---------- Tablet ---------- */
 @media (max-width: 960px) {
@@ -660,7 +708,11 @@ html:not(.landing-js) [data-reveal] { opacity: 1; transform: none; }
 
 /* ---------- Gerak dikurangi ---------- */
 @media (prefers-reduced-motion: reduce) {
-  html.landing-js [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+  html.landing-js [data-reveal] { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
+  .lp-hero-inner > *, .lp-hero::before, .lp-step, .lp-step-icon, #landing-mobile-nav, [data-journey-panel], [data-role-panel], [data-role-copy] { animation: none !important; }
+  .lp-footer-band::before { animation: none !important; clip-path: none !important; }
+  html.landing-js [data-journey] .lp-step { opacity: 1; }
+  .lp-tab-ink.is-ready, .lp-icon-btn[data-theme-toggle] .icon, .lp-faq-list details::details-content { transition: none !important; }
   .lp-switch button, .lp-tabs button, .lp-btn { transition: none; }
   html { scroll-behavior: auto; }
 }

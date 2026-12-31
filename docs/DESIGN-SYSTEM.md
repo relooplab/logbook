@@ -311,6 +311,10 @@ Gunakan nilai ini sebagai batas atas, bukan kewajiban animasi:
 | Hover warna | 120 ms |
 | Dialog muncul | 350 ms |
 | Dialog menutup | 150 ms |
+| Hero beranda, kartu, dan tahap alur (sekali, jeda 100 ms) | 300 ms |
+| Penanda tab beranda bergeser | 250 ms |
+| Pergantian isi tab | 150 ms |
+| Pixel Dither terbentuk (14 langkah, sekali) | 600 ms |
 
 - Hormati `prefers-reduced-motion`; hilangkan pergeseran/pembesaran dan gunakan perubahan instan.
 - Jangan menganimasikan seluruh halaman saat berganti tema; perubahan warna harus langsung atau sangat singkat.
