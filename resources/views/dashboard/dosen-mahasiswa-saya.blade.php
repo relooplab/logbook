@@ -10,7 +10,7 @@
 <div class="min-w-0 space-y-4">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading text-2xl font-bold text-text-primary">Mahasiswa Saya</h1>
+            <h1 class="font-heading text-page font-semibold text-text-primary">Mahasiswa Saya</h1>
             <p class="mt-0.5 text-sm text-text-secondary">Kelola mahasiswa yang Anda bimbing atau uji pada TA/KP.</p>
         </div>
         <a href="{{ route('dashboard') }}" class="btn-ghost px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">← Dashboard</a>
@@ -31,7 +31,7 @@
         @foreach (['total' => ['Total Mahasiswa', 'users-round'], 'pembimbing' => ['Dibimbing', 'graduation-cap'], 'penguji' => ['Diuji', 'user-check'], 'aktif' => ['Aktif', 'circle-check'], 'nonaktif' => ['Nonaktif', 'circle-pause']] as $key => [$label, $icon])
             <div class="card flex items-center gap-3 px-3 py-3 sm:px-4">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-brand-light text-brand" aria-hidden="true"><x-icon :name="$icon" class="icon-md" /></span>
-                <div class="min-w-0"><div class="text-xl font-bold tabular-nums leading-tight text-text-primary">{{ $metrics[$key] }}</div><div class="text-xs text-text-secondary">{{ $label }}</div></div>
+                <div class="min-w-0"><div class="text-xl font-semibold tabular-nums leading-tight text-text-primary">{{ $metrics[$key] }}</div><div class="text-xs text-text-secondary">{{ $label }}</div></div>
             </div>
         @endforeach
     </div>

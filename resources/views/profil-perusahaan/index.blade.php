@@ -4,12 +4,12 @@
 <div class="max-w-2xl">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
-            <h1 class="text-xl font-bold">Profil Perusahaan KP</h1>
+            <h1 class="text-page font-semibold">Profil Perusahaan KP</h1>
             <p class="text-sm text-text-secondary mt-1">
                 {{ $mahasiswaTa->mahasiswa?->name }} — {{ $mahasiswaTa->tempat_kp ?: "Tempat KP" }}
             </p>
         </div>
-        <a href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">← Dashboard</a>
+        <a href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">← Dashboard</a>
     </div>
 
     @if (session("success"))
@@ -74,7 +74,7 @@
             @enderror
         </div>
         <div class="flex flex-wrap gap-2 pt-2">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
         </div>
     </form>
 </div>

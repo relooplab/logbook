@@ -1,6 +1,6 @@
 @extends("layouts.app") @section("title", "Kelola Admin") @section("content")
 <div class="space-y-4">
-    <h1 class="text-xl font-bold">Kelola Admin</h1>
+    <h1 class="text-page font-semibold">Kelola Admin</h1>
     <p class="text-sm text-text-secondary">Kelola akun admin operasional. Halaman ini hanya dapat diakses oleh System Admin.</p>
 
     <div class="grid lg:grid-cols-3 gap-4">
@@ -21,13 +21,13 @@
                             <td class="py-3 px-4">
                                 {{ $u->name }}
                                 @if ($u->id === auth()->id())
-                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-brand/10 text-brand ml-1">Anda</span>
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-brand/10 text-brand ml-1">Anda</span>
                                 @endif
                                 @if ($u->institution)
-                                    <span class="block text-[10px] text-text-secondary mt-0.5">{{ $u->institution->institution_name }}</span>
+                                    <span class="block text-xs text-text-secondary mt-0.5">{{ $u->institution->institution_name }}</span>
                                 @endif
                                 @if ($u->adminScopes->isNotEmpty())
-                                    <span class="block text-[10px] text-brand mt-0.5">{{ $u->adminScopes->count() }} scope</span>
+                                    <span class="block text-xs text-brand mt-0.5">{{ $u->adminScopes->count() }} scope</span>
                                 @endif
                             </td>
                             <td class="py-3 px-4 table-col-nim">{{ $u->nim ?? "—" }}</td>
@@ -100,7 +100,7 @@
                 </div>
 
                 <button
-                    class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Simpan</button>
+                    class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Simpan</button>
             </form>
         </div>
     </div>
@@ -113,8 +113,8 @@
                     name="password" required minlength="6"
                     class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm"> </div>
             <div class="flex justify-end gap-2 mt-4"> <button type="button" id="reset-cancel"
-                    class="px-3 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-white text-sm">Batal</button> <button
-                    class="px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm">Reset</button> </div>
+                    class="px-3 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-on-accent text-sm">Batal</button> <button
+                    class="px-3 py-2 rounded-xl bg-brand text-on-accent text-sm">Reset</button> </div>
         </form>
     </div>
 </div>

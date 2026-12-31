@@ -15,19 +15,19 @@
     {{-- Ringkasan --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div class="card px-4 py-3">
-            <p class="text-2xl font-bold text-text-primary">{{ $summary['total'] }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $summary['total'] }}</p>
             <p class="text-xs text-text-secondary mt-0.5">Total Rangkaian</p>
         </div>
         <div class="card px-4 py-3">
-            <p class="text-2xl font-bold text-text-primary">{{ $summary['menunggu'] }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $summary['menunggu'] }}</p>
             <p class="text-xs text-text-secondary mt-0.5">Menunggu Review</p>
         </div>
         <div class="card px-4 py-3">
-            <p class="text-2xl font-bold text-text-primary">{{ $summary['diminta'] }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $summary['diminta'] }}</p>
             <p class="text-xs text-text-secondary mt-0.5">Revisi Diminta</p>
         </div>
         <div class="card px-4 py-3">
-            <p class="text-2xl font-bold text-text-primary">{{ $summary['selesai'] }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $summary['selesai'] }}</p>
             <p class="text-xs text-text-secondary mt-0.5">Selesai</p>
         </div>
     </div>

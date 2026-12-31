@@ -6,7 +6,7 @@
 <div class="max-w-2xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Afiliasi Institusi</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Afiliasi Institusi</h1>
             <p class="text-sm text-text-secondary mt-0.5">Kelola perguruan tinggi tempat Anda aktif (dosen)</p>
         </div>
         <a href="{{ route('profile.index') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Profil</a>
@@ -25,7 +25,7 @@
                         <div class="flex items-center gap-2">
                             <span class="font-medium">{{ $aff['university']->name }}</span>
                             @if ($aff['is_primary'])
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand">Utama</span>
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand">Utama</span>
                             @endif
                         </div>
                         @if ($aff['status'] === 'active')
@@ -108,7 +108,7 @@
                 </div>
             </div>
 
-            <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan Afiliasi</button>
+            <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan Afiliasi</button>
         </form>
     </div>
 @endsection

@@ -83,13 +83,13 @@ class PetunjukPublicTest extends TestCase
     public function test_login_page_links_to_guide_after_register(): void
     {
         $html = $this->get(route('login'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#Belum punya akun\?.*?Daftar</a>.*?\|.*?href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*>Panduan</a>#s', $html);
+        $this->assertMatchesRegularExpression('#Belum punya akun\?.*?Daftar</a>.*?·.*?href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*>Panduan</a>#s', $html);
     }
 
     public function test_register_page_links_to_guide_after_login(): void
     {
         $html = $this->get(route('register'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#Sudah punya akun\?.*?Masuk</a>.*?\|.*?href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*>Panduan</a>#s', $html);
+        $this->assertMatchesRegularExpression('#Sudah punya akun\?.*?Masuk</a>.*?·.*?href="'.preg_quote(route('petunjuk.public'), '#').'"[^>]*>Panduan</a>#s', $html);
     }
 
     public function test_landing_header_has_guide_after_roles(): void

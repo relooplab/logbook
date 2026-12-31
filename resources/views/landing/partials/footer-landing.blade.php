@@ -41,9 +41,9 @@
                 <div class="lp-footer-group lp-footer-services">
                     <h3>Layanan ReLoop</h3>
                     <ul>
-                        <li><a href="https://pdf.reloop.id" target="_blank" rel="noopener noreferrer">pdf.reloop.id <x-icon name="arrow-up-right" /></a></li>
-                        <li><a href="https://learn.reloop.id" target="_blank" rel="noopener noreferrer">learn.reloop.id <x-icon name="arrow-up-right" /></a></li>
-                        <li><a href="https://drop.reloop.id" target="_blank" rel="noopener noreferrer">drop.reloop.id <x-icon name="arrow-up-right" /></a></li>
+                        <li><a href="https://pdf.reloop.id" target="_blank" rel="noopener noreferrer">PDF Editor</a></li>
+                        <li><a href="https://learn.reloop.id" target="_blank" rel="noopener noreferrer">Learn</a></li>
+                        <li><a href="https://drop.reloop.id" target="_blank" rel="noopener noreferrer">File Drop</a></li>
                     </ul>
                 </div>
 

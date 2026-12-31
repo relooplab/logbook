@@ -6,7 +6,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Jadwalkan Bimbingan</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Jadwalkan Bimbingan</h1>
             <p class="text-sm text-text-secondary mt-0.5">Pilih dosen untuk membuka link jadwal bimbingan atau menghubungi mereka</p>
         </div>
     </div>
@@ -25,7 +25,7 @@
                 <div class="card p-5 flex flex-col gap-4">
                     <div class="flex items-start gap-4">
                         <div
-                            class="h-14 w-14 rounded-full overflow-hidden bg-brand text-[#0b1420] flex items-center justify-center text-lg font-bold flex-shrink-0">
+                            class="h-14 w-14 rounded-full overflow-hidden bg-brand text-on-accent flex items-center justify-center text-lg font-semibold flex-shrink-0">
                             @if ($d->photoUrl())
                                 <img src="{{ $d->photoUrl() }}" class="h-full w-full object-cover" alt="Foto {{ $d->name }}">
                             @else

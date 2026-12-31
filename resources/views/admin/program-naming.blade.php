@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-6">
     <div>
-        <h1 class="font-heading font-bold text-2xl text-text-primary">Penamaan Program (TA/KP)</h1>
+        <h1 class="font-heading font-semibold text-page text-text-primary">Penamaan Program (TA/KP)</h1>
         <p class="text-sm text-text-secondary mt-0.5">Kustomisasi nama program & label fase per prodi/departemen. Kosongkan untuk memakai nama default.</p>
     </div>
 
@@ -70,7 +70,7 @@
                                                         </div>
                                                     </div>
 
-                                                    <button type="submit" class="px-4 py-2 rounded-lg bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Simpan</button>
+                                                    <button type="submit" class="px-4 py-2 rounded-lg bg-brand text-on-accent text-sm font-medium hover:opacity-90">Simpan</button>
                                                 </form>
                                             @endforeach
                                         </div>
@@ -121,7 +121,7 @@
                                                             </div>
                                                         </div>
 
-                                                        <button type="submit" class="px-4 py-2 rounded-lg bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Simpan</button>
+                                                        <button type="submit" class="px-4 py-2 rounded-lg bg-brand text-on-accent text-sm font-medium hover:opacity-90">Simpan</button>
                                                     </form>
                                                 @endforeach
                                             </div>

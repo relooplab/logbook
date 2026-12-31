@@ -6,7 +6,7 @@
 <div class="max-w-2xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Kuota Dosen</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Kuota Dosen</h1>
             <p class="text-sm text-text-secondary mt-0.5">{{ $user->name }} · {{ $user->email }}</p>
         </div>
         <a href="{{ route('admin.users') }}" class="px-4 py-2 rounded-control bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Daftar Pengguna</a>
@@ -42,7 +42,7 @@
             </div>
 
             <div class="flex gap-2 pt-2">
-                <button type="submit" class="px-4 py-2 rounded-control bg-brand text-[#0b1420] text-sm font-semibold hover:bg-brand-hover transition-colors">Simpan Kuota</button>
+                <button type="submit" class="px-4 py-2 rounded-control bg-brand text-on-accent text-sm font-semibold hover:bg-brand-hover transition-colors">Simpan Kuota</button>
                 <a href="{{ route('admin.users') }}" class="px-4 py-2 rounded-control bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Batal</a>
             </div>
         </form>

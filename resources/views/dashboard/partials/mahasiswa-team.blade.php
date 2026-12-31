@@ -25,7 +25,7 @@
         <ul class="space-y-3">
             @foreach ([['Pembimbing 1', $ta->pembimbing1], ['Pembimbing 2', $ta->pembimbing2]] as [$label, $lecturer])
                 <li class="flex min-w-0 items-center gap-3">
-                    <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ $lecturer ? 'bg-brand-light text-text-primary' : 'border border-dashed border-border text-text-secondary' }} text-xs font-bold" aria-hidden="true">{{ $lecturer ? $initials($lecturer->name) : '–' }}</span>
+                    <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ $lecturer ? 'bg-brand-light text-text-primary' : 'border border-dashed border-border text-text-secondary' }} text-xs font-semibold" aria-hidden="true">{{ $lecturer ? $initials($lecturer->name) : '–' }}</span>
                     <div class="min-w-0 flex-1">
                         @if ($lecturer)
                             <a href="{{ route('profile.show', $lecturer) }}" class="flex min-h-[44px] items-center break-words text-sm font-semibold text-text-primary hover:text-brand hover:underline lg:min-h-0 {{ $focusRing }}">{{ $lecturer->name }}</a>

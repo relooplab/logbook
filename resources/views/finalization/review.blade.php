@@ -403,7 +403,7 @@
         <div class="fr-shell min-w-0">
             <aside class="fr-list min-w-0" aria-label="Daftar mahasiswa">
                 <div class="fr-list-head border-b border-border px-4 pt-4 pb-3">
-                    <h1 class="font-heading text-lg font-bold text-text-primary">Review Finalisasi</h1>
+                    <h1 class="font-heading text-page font-semibold text-text-primary">Review Finalisasi</h1>
                     <p class="mt-0.5 text-xs text-text-secondary">Cukup satu keputusan dosen untuk tiap berkas.</p>
                 </div>
                 <div class="fr-group-tabs flex gap-0.5 border-b border-border px-2" role="tablist" aria-label="Kelompok mahasiswa">

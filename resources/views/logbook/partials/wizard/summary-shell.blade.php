@@ -49,9 +49,9 @@
                     <x-icon name="save" class="icon-sm" /> Simpan Draf
                 </button>
                 @if (!empty($draftSavedAt))
-                    <p class="mt-1 text-[11px] text-text-secondary" data-draf-saved-at>Terakhir disimpan {{ $draftSavedAt }}</p>
+                    <p class="mt-1 text-xs text-text-secondary" data-draf-saved-at>Terakhir disimpan {{ $draftSavedAt }}</p>
                 @else
-                    <p class="mt-1 hidden text-[11px] text-text-secondary" data-draf-saved-at></p>
+                    <p class="mt-1 hidden text-xs text-text-secondary" data-draf-saved-at></p>
                 @endif
                 <p class="mt-2 hidden text-xs" data-draft-status role="status" aria-live="polite"></p>
             </div>

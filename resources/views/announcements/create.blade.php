@@ -1,6 +1,6 @@
 @extends("layouts.app") @section("title", "Buat Pengumuman") @section("content")
 <div class="max-w-2xl">
-    <h1 class="text-xl font-bold mb-4">Buat Pengumuman</h1>
+    <h1 class="text-page font-semibold mb-4">Buat Pengumuman</h1>
     <form method="POST" action="{{ route("announcements.store") }}"
         class="bg-bg-surface rounded-xl border border-border p-6 space-y-4"> @csrf <div> <label
                 class="block text-sm font-medium mb-1" for="title">Judul</label> <input type="text" name="title"
@@ -27,7 +27,7 @@
                 @endforeach
             </div>
         </div> <button
-            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Kirim
+            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Kirim
             Pengumuman</button>
     </form>
 </div>

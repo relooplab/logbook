@@ -3,11 +3,11 @@
     // Desain sidebar: satu warna brand konteks (--brand) untuk state aktif,
     // ikon netral untuk non-aktif. Pill aktif + batang kiri = penanda "di sini".
     $active = fn ($name) => request()->routeIs($name)
-        ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand'
+        ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand'
         : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
-    $navLink = 'relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors';
-    // Label grup sidebar (dipakai dengan pola text-[10px] uppercase tracking-widest).
-    $groupLabel = 'px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-text-secondary sidebar-label';
+    $navLink = 'relative flex items-center gap-3 px-3 h-11 rounded-lg text-sm font-medium transition-colors';
+    // Label grup sidebar (dipakai dengan pola text-xs uppercase tracking-widest).
+    $groupLabel = 'px-3 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-text-secondary sidebar-label';
     // Badge "belum dibaca" untuk dosen pada menu Agenda Seminar/Sidang.
     $unreadSeminarCount = 0;
     if ($user?->isDosen()) {
@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
     <style>
         .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; }
@@ -70,8 +70,8 @@
     <style>
         .progress-bar { transition: width .4s ease; }
         @media (min-width: 768px) {
-            html.sidebar-collapsed #sidebar { width: 5rem; }
-            html.sidebar-collapsed #main-wrap { margin-left: 5rem; }
+            html.sidebar-collapsed #sidebar { width: 72px; }
+            html.sidebar-collapsed #main-wrap { margin-left: 72px; }
             html.sidebar-collapsed .sidebar-label { display: none; }
             html.sidebar-collapsed #sidebar nav a { justify-content: center; }
         }
@@ -114,7 +114,7 @@
     <div id="sidebar-overlay" class="hidden fixed inset-0 bg-black/50 z-30 md:hidden"></div>
 
     {{-- ===================== SIDEBAR (fixed kiri) ===================== --}}
-    <aside id="sidebar" class="fixed left-0 top-0 h-screen w-60 bg-bg-base border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0 transition-all duration-200 ease-in-out">
+    <aside id="sidebar" class="fixed left-0 top-0 h-screen w-[252px] bg-bg-surface border-r border-border flex flex-col z-40 -translate-x-full md:translate-x-0 transition-all duration-200 ease-in-out">
         <button type="button" id="sidebar-collapse-btn" title="Ciutkan/lebarkan sidebar" class="hidden md:flex absolute -right-3 top-5 w-6 h-6 rounded-full bg-bg-surface border border-border items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover z-50">
             <x-icon name="chevron-left" class="icon-sm" id="sidebar-collapse-icon" />
         </button>
@@ -131,7 +131,7 @@
             @endphp
         @endauth
 
-        <nav class="sidebar-scroll flex-1 px-3 space-y-1 overflow-y-auto mt-1">
+        <nav class="sidebar-scroll flex-1 px-2.5 space-y-0.5 overflow-y-auto mt-1" style="overscroll-behavior: contain;">
             <div class="{{ $groupLabel }}">Ringkasan</div>
             <a href="{{ route('dashboard') }}" class="{{ $navLink }} {{ $active('dashboard') }}">
                 <x-icon name="layout-dashboard" class="icon-md" />
@@ -152,7 +152,7 @@
 
             @if ($user->isMahasiswa())
             <a href="{{ route('scheduling.index') }}" class="{{ $navLink }} {{ $active('scheduling.*') }}">
-                <x-icon name="calendar" class="icon-md text-status-info" />
+                <x-icon name="calendar" class="icon-md" />
                 <span class="sidebar-label">Jadwalkan Bimbingan</span>
             </a>
             @php
@@ -162,7 +162,7 @@
             @endphp
             @if ($seminarProgram)
             <a href="{{ route('seminar-submission.index') }}" class="{{ $navLink }} {{ $active('seminar-submission.*') }}">
-                <x-icon name="presentation" class="icon-md text-status-info" />
+                <x-icon name="presentation" class="icon-md" />
                 <span class="sidebar-label">Seminar/sidang</span>
             </a>
             @endif
@@ -198,15 +198,15 @@
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
                                 @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
                                 @endif
                             </span>
                             <x-icon name="chevron-down" class="icon-sm sidebar-label transition-transform" data-program-chevron="{{ $p->jenis }}" />
@@ -216,15 +216,15 @@
                             <span class="inline-flex items-center gap-2">
                                 {{ $p->isKp() ? 'Kerja Praktik' : 'Tugas Akhir' }}
                                 @if ($p->status_ta === \App\Models\MahasiswaTa::STATUS_AKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-brand/10 text-brand normal-case tracking-normal">aktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_PENDING_APPROVAL)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-pending/10 text-status-pending normal-case tracking-normal">menunggu</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_DITOLAK)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">ditolak</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_NONAKTIF)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-status-danger/10 text-status-danger normal-case tracking-normal">nonaktif</span>
                                 @elseif ($p->status_ta === \App\Models\MahasiswaTa::STATUS_TAMAT)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
+                                    <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-text-secondary/10 text-text-secondary normal-case tracking-normal">tamat</span>
                                 @endif
                             </span>
                         </div>
@@ -235,7 +235,7 @@
                             $__routeMt = request()->route('mahasiswaTa');
                             $__routeMtId = is_object($__routeMt) ? $__routeMt->id : $__routeMt;
                             $__onProgram = $__routeProgram ? $__routeProgram === $p->jenis : ($__routeMtId ? (int) $__routeMtId === $p->id : ($currentProgram && $currentProgram->id === $p->id));
-                            $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+                            $pActive = fn ($name) => (request()->routeIs($name) && $__onProgram) ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
                         <a href="{{ route('logbook.index', ['program' => $p->jenis]) }}" class="{{ $navLink }} {{ $pActive('logbook.index') }}">
                             <x-icon name="book-open" class="icon-md" />
@@ -248,14 +248,14 @@
                         @php
                             $__jawabActive = (request()->routeIs('logbook.create-revisi') && $__onProgram)
                                 || (request()->routeIs('logbook.index') && (request('status') === 'revisi') && $__onProgram);
-                            $__jawabCls = $__jawabActive ? 'bg-brand/10 text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-1 before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+                            $__jawabCls = $__jawabActive ? 'bg-brand-light text-brand font-semibold before:content-[""] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-[3px] before:rounded-full before:bg-brand' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
                         @endphp
                         <a href="{{ route('logbook.index', array_filter(['program' => $p->jenis, 'status' => 'revisi'])) }}" class="{{ $navLink }} {{ $__jawabCls }}">
                             <x-icon name="notebook-pen" class="icon-md" />
                             <span class="sidebar-label">Kirim Perbaikan</span>
                             @php $pendingThreads = \App\Models\LogbookEntry::pendingRevisionThreadsFor($p); @endphp
                             @if ($pendingThreads->isNotEmpty())
-                                <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $pendingThreads->count() }}</span>
+                                <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $pendingThreads->count() }}</span>
                             @endif
                         </a>
                         @if ($p->inCompletionStage())
@@ -269,7 +269,7 @@
                                 <x-icon name="circle-check-big" class="icon-md" />
                                 <span class="sidebar-label">Finalisasi {{ $p->jenisLabelLengkap() }}</span>
                                 @if ($__finalizationRejected > 0)
-                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-status-danger">{{ $__finalizationRejected }}</span>
+                                    <span class="ml-auto rounded-full bg-status-danger/15 px-1.5 py-0.5 text-xs font-semibold text-status-danger">{{ $__finalizationRejected }}</span>
                                 @endif
                             </a>
                         @endif
@@ -312,7 +312,7 @@
                     <x-icon name="calendar-days" class="icon-md" />
                     <span class="sidebar-label">Agenda Seminar/Sidang</span>
                     @if (!empty($unreadSeminarCount))
-                        <span class="ml-auto rounded-full bg-status-danger text-[#0b1420] text-[10px] font-bold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
+                        <span class="ml-auto rounded-full bg-status-danger text-on-accent text-xs font-semibold px-1.5 py-0.5">{{ $unreadSeminarCount }}</span>
                     @endif
                 </a>
                 <a href="{{ route('quick-review.index') }}" class="{{ $navLink }} {{ $active('quick-review.*') }}">
@@ -355,13 +355,13 @@
                     <x-icon name="circle-check-big" class="icon-md" />
                     <span class="sidebar-label">Finalisasi</span>
                     @if ($pendingFinalizationCount > 0)
-                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-[10px] font-bold text-status-pending">{{ $pendingFinalizationCount }}</span>
+                        <span class="ml-auto rounded-full bg-status-pending/15 px-1.5 py-0.5 text-xs font-semibold text-status-pending">{{ $pendingFinalizationCount }}</span>
                     @endif
                 </a>
             @endif
 
             @if ($showAdminMenu)
-                <div class="px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
+                <div class="px-3 pt-4 pb-1 text-xs uppercase tracking-widest text-text-secondary sidebar-label">Administrasi</div>
                 @if ($user->isAdmin())
                     <a href="{{ route('affiliation-approval.index') }}" class="{{ $navLink }} {{ $active('affiliation-approval.*') }}">
                         <x-icon name="user-plus" class="icon-md" />
@@ -435,10 +435,10 @@
     </aside>
 
     {{-- ===================== MAIN CONTENT ===================== --}}
-    <div id="main-wrap" class="flex-1 md:ml-60 min-w-0 transition-all duration-200 ease-in-out">
-        <header class="sticky top-0 z-30 h-16 bg-bg-base/80 backdrop-blur border-b border-border px-3 md:px-8 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-3">
+    <div id="main-wrap" class="flex-1 md:ml-[252px] min-w-0 transition-all duration-200 ease-in-out">
+        <header class="sticky top-0 z-30 h-[66px] bg-bg-surface border-b border-border px-3 md:px-9 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-3">
             <div class="flex items-center gap-2 md:gap-3 min-w-0">
-                <button type="button" id="sidebar-open-btn" title="Buka menu" class="md:hidden p-2 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary shrink-0">
+                <button type="button" id="sidebar-open-btn" title="Buka menu" aria-label="Buka menu" aria-expanded="false" aria-controls="sidebar" class="md:hidden p-2 rounded-lg bg-bg-panel text-text-secondary hover:text-text-primary shrink-0">
                     <x-icon name="menu" class="icon-md" />
                 </button>
                 @yield('header-title', '')
@@ -455,24 +455,24 @@
                 </span>
                 <span class="hidden sm:flex flex-col min-w-0 leading-tight">
                     @if ($headerFirst !== '')
-                        <span class="font-heading font-extrabold text-sm md:text-base text-text-primary truncate">{{ $headerFirst }}</span>
-                        <span class="text-[9px] md:text-[10px] font-semibold text-brand truncate">{{ $headerLast }}</span>
+                        <span class="font-heading font-semibold text-sm md:text-base text-text-primary truncate">{{ $headerFirst }}</span>
+                        <span class="text-xs md:text-xs font-semibold text-brand truncate">{{ $headerLast }}</span>
                     @else
-                        <span class="font-heading font-extrabold text-sm md:text-base text-text-primary truncate">{{ $headerLast }}</span>
+                        <span class="font-heading font-semibold text-sm md:text-base text-text-primary truncate">{{ $headerLast }}</span>
                     @endif
                 </span>
             </a>
             <div class="flex items-center justify-end gap-3">
                 <div class="relative hidden md:block">
                     <input type="text" id="global-search-input" placeholder="Cari (Ctrl+K)…" aria-label="Pencarian global"
-                        class="w-56 rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand/40">
+                        class="w-56 h-10 rounded-lg border border-control bg-bg-base px-3.5 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand/40">
                     <div id="global-search-results" class="hidden absolute right-0 mt-2 w-80 bg-bg-surface rounded-card shadow-lg border border-border overflow-hidden"></div>
                 </div>
 
                 <div class="relative">
                     <button type="button" id="notif-bell" class="relative p-2.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary" title="Notifikasi" aria-label="Notifikasi" aria-expanded="false">
-                        <x-icon name="bell" class="icon-md text-status-info" />
-                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 h-4 w-4 rounded-full bg-status-danger text-[10px] text-white items-center justify-center"></span>
+                        <x-icon name="bell" class="icon-md" />
+                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 h-4 w-4 rounded-full bg-status-danger text-xs text-on-accent items-center justify-center"></span>
                     </button>
                     <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-bg-surface rounded-card shadow-lg border border-border overflow-hidden">
                         <div class="flex items-center justify-between px-4 py-2.5 border-b border-border">
@@ -530,7 +530,7 @@
             </div>
         </header>
 
-        <main class="px-4 py-6 md:px-8 md:py-8">
+        <main class="px-4 py-6 md:px-9 md:py-9">
             @if (session('success'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-success/10 text-status-success border border-status-success/20 flex items-start gap-2.5">
                     <x-icon name="circle-check" class="icon-md mt-0.5 text-status-success" /><span>{{ session('success') }}</span>
@@ -543,13 +543,13 @@
             @endif
             @if (session('warning'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-pending/10 text-status-pending border border-status-pending/20 flex items-start gap-2.5">
-                    <x-icon name="info" class="icon-md mt-0.5 text-status-info" /><span>{{ session('warning') }}</span>
+                    <x-icon name="info" class="icon-md mt-0.5 text-status-pending" /><span>{{ session('warning') }}</span>
                 </div>
             @endif
             @if (session('import_errors'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-pending/10 text-status-pending border border-status-pending/20">
                     <div class="flex items-start gap-2.5 font-medium">
-                        <x-icon name="info" class="icon-md mt-0.5 text-status-info" />
+                        <x-icon name="info" class="icon-md mt-0.5 text-status-pending" />
                         <span>Sebagian baris dilewati saat import:</span>
                     </div>
                     <ul class="mt-2 ml-8 list-disc space-y-1 text-sm">
@@ -569,7 +569,7 @@
                             Anda punya {{ $pendingApprovals->count() }} mahasiswa yang menunggu persetujuan. Mohon diproses sebelum melewati {{ config('app.dosen_pending_approval_deadline_days', 4) }} hari agar akses tidak terkunci.
                         </p>
                         <a href="{{ route('approval.index') }}"
-                            class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-semibold hover:opacity-90">Keputusan Persetujuan →</a>
+                            class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-semibold hover:opacity-90">Keputusan Persetujuan →</a>
                     </div>
                 </div>
             @endif
@@ -677,7 +677,7 @@
                         return '<a href="' + esc(n.url || '{{ route("notifications.index") }}') + '" class="flex items-start gap-2 px-4 py-2.5 border-b border-border hover:bg-bg-hover ' + (unread ? 'bg-brand/5' : '') + '">' +
                             '<span class="mt-1 h-2 w-2 rounded-full flex-shrink-0 ' + (unread ? 'bg-brand' : 'bg-text-secondary/40') + '"></span>' +
                             '<span class="min-w-0"><span class="block text-xs leading-snug text-text-primary">' + esc(n.message) + '</span>' +
-                            '<span class="block text-[10px] text-text-secondary">' + esc(n.created_at) + '</span></span></a>';
+                            '<span class="block text-xs text-text-secondary">' + esc(n.created_at) + '</span></span></a>';
                     }).join('') +
                     '<a href="{{ route("notifications.index") }}" class="block px-4 py-2 text-center text-xs text-brand hover:underline">Lihat semua</a>';
                 });
@@ -709,17 +709,27 @@
         function openSidebar() {
             sidebar.classList.remove('-translate-x-full');
             overlay.classList.remove('hidden');
+            if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
+            var first = sidebar.querySelector('a, button');
+            if (first) first.focus();
         }
-        function closeSidebar() {
+        function closeSidebar(restoreFocus) {
             sidebar.classList.add('-translate-x-full');
             overlay.classList.add('hidden');
+            if (openBtn) {
+                openBtn.setAttribute('aria-expanded', 'false');
+                if (restoreFocus) openBtn.focus();
+            }
         }
         if (openBtn) openBtn.addEventListener('click', openSidebar);
-        if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
-        overlay.addEventListener('click', closeSidebar);
+        if (closeBtn) closeBtn.addEventListener('click', function () { closeSidebar(true); });
+        overlay.addEventListener('click', function () { closeSidebar(true); });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closeSidebar(true);
+        });
         sidebar.querySelectorAll('a').forEach(function (a) {
             a.addEventListener('click', function () {
-                if (window.matchMedia('(max-width: 767px)').matches) closeSidebar();
+                if (window.matchMedia('(max-width: 767px)').matches) closeSidebar(false);
             });
         });
         window.addEventListener('resize', function () {
@@ -740,8 +750,10 @@
                 if (!label) return;
                 if (collapsed) {
                     if (!a.getAttribute('title')) a.setAttribute('title', label.textContent.trim());
+                    a.setAttribute('data-tip', label.textContent.trim());
                 } else {
                     a.removeAttribute('title');
+                    a.removeAttribute('data-tip');
                 }
             });
         }
@@ -818,19 +830,19 @@
                     .then(function (d) {
                         var html = '';
                         if (d.users.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">Mahasiswa/Dosen</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">Mahasiswa/Dosen</p>';
                             d.users.forEach(function (u) {
-                                html += '<a href="' + esc(u.url) + '" class="flex items-center gap-2 px-4 py-2 hover:bg-bg-hover text-sm"><span class="w-6 h-6 rounded-full bg-brand-light text-brand flex items-center justify-center text-[10px] font-bold">' + esc((u.name || '?').charAt(0)) + '</span><span class="min-w-0"><span class="block text-text-primary truncate">' + esc(u.name) + '</span><span class="block text-xs text-text-secondary">' + esc(u.nim || '') + '</span></span></a>';
+                                html += '<a href="' + esc(u.url) + '" class="flex items-center gap-2 px-4 py-2 hover:bg-bg-hover text-sm"><span class="w-6 h-6 rounded-full bg-brand-light text-brand flex items-center justify-center text-xs font-semibold">' + esc((u.name || '?').charAt(0)) + '</span><span class="min-w-0"><span class="block text-text-primary truncate">' + esc(u.name) + '</span><span class="block text-xs text-text-secondary">' + esc(u.nim || '') + '</span></span></a>';
                             });
                         }
                         if (d.entries.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">Entri</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">Entri</p>';
                             d.entries.forEach(function (e) {
                                 html += '<a href="' + esc(e.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><x-icon name="file-text" class="icon-sm align-text-bottom" /> ' + esc(e.title) + ' <span class="text-xs text-text-secondary">' + esc(e.student || '') + '</span></a>';
                             });
                         }
                         if (d.files.length) {
-                            html += '<p class="px-4 py-1 text-[10px] uppercase tracking-wider text-text-secondary">File Workspace</p>';
+                            html += '<p class="px-4 py-1 text-xs uppercase tracking-wider text-text-secondary">File Workspace</p>';
                             d.files.forEach(function (f) {
                                 html += '<a href="' + esc(f.url) + '" class="block px-4 py-2 hover:bg-bg-hover text-sm text-text-primary"><x-icon name="folder" class="icon-sm align-text-bottom" /> ' + esc(f.name) + '</a>';
                             });

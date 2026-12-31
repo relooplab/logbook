@@ -6,7 +6,7 @@
 <div class="max-w-3xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Persetujuan Afiliasi Dosen</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Persetujuan Afiliasi Dosen</h1>
             <p class="text-sm text-text-secondary mt-0.5">Setujui / tolak dosen yang ingin bergabung ke institusi berlangganan Anda</p>
         </div>
     </div>
@@ -30,7 +30,7 @@
                     <div class="rounded-xl border border-border bg-bg-surface p-3 text-sm text-text-secondary">
                         🔗 {{ $req->university?->name }}
                         @if ($req->prodi)
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand ml-2">{{ $req->prodi->name }}</span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand ml-2">{{ $req->prodi->name }}</span>
                         @endif
                     </div>
 
@@ -45,7 +45,7 @@
 
                     <form method="POST" action="{{ route('affiliation-approval.approve', [$req->user_id, $req->university_id]) }}">
                         @csrf
-                        <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Setujui</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Setujui</button>
                     </form>
                 </div>
             @endforeach

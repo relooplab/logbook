@@ -8,7 +8,7 @@
     <div class="chat-workspace grid min-w-0 gap-4 md:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:gap-5">
         <section class="card flex min-h-0 min-w-0 flex-col overflow-hidden {{ $conversation ? 'hidden md:flex' : 'flex' }}" aria-label="Daftar percakapan">
             <div class="border-b border-border p-4">
-                <div class="flex items-center justify-between gap-3"><h2 class="font-heading text-base font-bold">Percakapan</h2><span class="font-mono text-xs text-text-secondary" aria-label="{{ $counts['semua'] }} kontak">{{ $counts['semua'] }}</span></div>
+                <div class="flex items-center justify-between gap-3"><h2 class="font-heading text-base font-semibold">Percakapan</h2><span class="font-mono text-xs text-text-secondary" aria-label="{{ $counts['semua'] }} kontak">{{ $counts['semua'] }}</span></div>
                 <form method="GET" action="{{ route('chat.index') }}" class="mt-3 flex gap-2">
                     <label for="chat-search" class="sr-only">Cari nama atau NIM</label>
                     <input id="chat-search" name="search" type="search" value="{{ $search }}" placeholder="{{ $user->isDosen() ? 'Cari nama mahasiswa atau NIM...' : 'Cari nama atau NIM...' }}" class="min-w-0 flex-1 rounded-control border border-border bg-bg-panel px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand/50">
@@ -35,7 +35,7 @@
             @else
                 <div class="flex h-full flex-col items-center justify-center p-8 text-center">
                     <span class="icon-chip h-14 w-14"><x-icon name="messages-square" class="text-3xl" /></span>
-                    <h2 class="mt-4 font-heading text-lg font-bold">Pilih percakapan</h2>
+                    <h2 class="mt-4 font-heading text-lg font-semibold">Pilih percakapan</h2>
                     <p class="mt-2 max-w-sm text-sm text-text-secondary">Pilih {{ $user->isDosen() ? 'mahasiswa' : 'kontak' }} dari daftar di sebelah kiri untuk memulai atau melanjutkan percakapan.</p>
                 </div>
             @endif

@@ -71,7 +71,7 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h3 class="max-w-full min-w-0 truncate text-sm font-semibold text-text-primary" title="{{ $student?->name }}">{{ $student?->name ?? '—' }}</h3>
-                            @if ($student?->nim)<span class="max-w-full truncate font-mono text-[11px] text-text-secondary" title="{{ $student->nim }}">{{ $student->nim }}</span>@endif
+                            @if ($student?->nim)<span class="max-w-full truncate font-mono text-xs text-text-secondary" title="{{ $student->nim }}">{{ $student->nim }}</span>@endif
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5">
                             <span class="badge {{ $ta->isKp() ? 'badge-neutral' : 'badge-info' }}">{{ $ta->jenisLabel() }}</span>

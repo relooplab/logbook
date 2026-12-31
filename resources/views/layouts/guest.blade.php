@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
     <style>
         .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; }
@@ -44,7 +44,7 @@
         </div>
         <footer class="mt-6 border-t border-border pt-4 text-center">
         <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
-            <span class="font-heading font-bold text-text-primary">@if ($appName === 'Logbook')<span class="text-accent-blue">Log</span><span class="text-status-pending">book</span>@else{{ $appName }}@endif</span>
+            <span class="font-heading font-semibold text-text-primary">@if ($appName === 'Logbook')<span class="text-accent-blue">Log</span><span class="text-status-pending">book</span>@else{{ $appName }}@endif</span>
             <span class="text-xs text-text-secondary">v{{ $version }}</span>
         </div>
         <div class="mt-2 flex flex-wrap items-center justify-center gap-3 text-xs leading-5 text-text-secondary">

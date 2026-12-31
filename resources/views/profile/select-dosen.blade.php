@@ -6,7 +6,7 @@
 <div class="max-w-2xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Pilih Dosen</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Pilih Dosen</h1>
             <p class="text-sm text-text-secondary mt-0.5">Pilih dosen pembimbing dan penguji untuk program Anda</p>
         </div>
         <a href="{{ route('profile.index') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Profil</a>
@@ -23,7 +23,7 @@
         <div class="card p-6 text-sm">
             <p class="font-semibold text-text-primary mb-1">Belum ada dosen terdaftar dari {{ $affiliation?->name ?? 'perguruan tinggi Anda' }}</p>
             <p class="text-text-secondary">Pilih perguruan tinggi lain di halaman profil, atau hubungi admin institusi untuk mendaftarkan dosen.</p>
-            <a href="{{ route('profile.index') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Atur Afiliasi di Profil</a>
+            <a href="{{ route('profile.index') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Atur Afiliasi di Profil</a>
         </div>
     @else
     <div class="card p-6">
@@ -106,7 +106,7 @@
             </div>
 
             <div class="flex flex-wrap gap-2 pt-2">
-                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Kirim Permintaan</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Kirim Permintaan</button>
                 <a href="{{ route('profile.index') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Batal</a>
             </div>
         </form>

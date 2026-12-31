@@ -7,13 +7,13 @@
 <div class="space-y-4">
     <x-page-header subtitle="Detail Mahasiswa" :title="$mahasiswaTa->mahasiswa?->name ?? 'Mahasiswa'">
         <x-slot:actions>
-            <a href="{{ url()->previous() }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">← Kembali</a>
+            <a href="{{ url()->previous() }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">← Kembali</a>
         </x-slot:actions>
     </x-page-header>
     {{-- Kartu profil mahasiswa --}} <div
         class="bg-bg-surface rounded-xl border border-border p-6 flex flex-wrap items-center gap-4">
         <div
-            class="h-16 w-16 rounded-full overflow-hidden bg-brand text-[#0b1420] flex items-center justify-center text-xl font-bold flex-shrink-0">
+            class="h-16 w-16 rounded-full overflow-hidden bg-brand text-on-accent flex items-center justify-center text-xl font-semibold flex-shrink-0">
             @if ($mahasiswaTa->mahasiswa?->photoUrl())
                 <img src="{{ $mahasiswaTa->mahasiswa->photoUrl() }}" class="h-full w-full object-cover" alt="Foto">
             @else
@@ -50,12 +50,12 @@
             @endif
         </div>
         <div class="text-center">
-            <div class="text-2xl font-bold text-brand">{{ $approved }}/{{ $target }}</div>
+            <div class="text-2xl font-semibold text-brand">{{ $approved }}/{{ $target }}</div>
             <div class="text-xs text-text-secondary">sesi disetujui</div>
         </div>
         <div class="flex flex-wrap gap-2"> <a
                 href="{{ route("chat.start", ["user" => $mahasiswaTa->user_id, "ta" => $mahasiswaTa->id]) }}"
-                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><x-icon name="message-square" class="icon-sm align-text-bottom" /> Chat</a> <a
+                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm"><x-icon name="message-square" class="icon-sm align-text-bottom" /> Chat</a> <a
                 href="{{ route("workspace.index", $mahasiswaTa) }}"
                 class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-bg-hover text-sm"><x-icon name="folder" class="icon-sm align-text-bottom text-accent-teal" />
                 Workspace</a>
@@ -147,7 +147,7 @@
                             </select>
                         </label>
                         <div class="sm:col-span-2">
-                            <button class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-medium hover:opacity-90">Simpan Penguji</button>
+                            <button class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-medium hover:opacity-90">Simpan Penguji</button>
                         </div>
                     </form>
                 </div>
@@ -166,7 +166,7 @@
                                 <option value="{{ $key }}" @selected(old('fase', $mahasiswaTa->fase) === $key)>{{ $faseLabels[$key] ?? $key }}</option>
                             @endforeach
                         </select>
-                        <button type="submit" class="px-2 py-1 rounded-xl bg-brand text-[#0b1420] text-xs">Update</button>
+                        <button type="submit" class="px-2 py-1 rounded-xl bg-brand text-on-accent text-xs">Update</button>
                     </div>
                     @error('fase')
                         <p class="text-xs text-status-danger">{{ $message }}</p>
@@ -302,7 +302,7 @@
             <h2 class="font-heading font-semibold text-text-primary mb-3">Progres Bimbingan</h2>
             <div class="flex items-end justify-between mb-1 text-sm">
                 <span class="text-text-secondary">{{ $approved }} / {{ $target }} sesi disetujui</span>
-                <span class="font-bold text-text-primary">{{ $percent }}%</span>
+                <span class="font-semibold text-text-primary">{{ $percent }}%</span>
             </div>
             <div class="h-3 rounded-full bg-bg-panel overflow-hidden">
                 <div class="progress-bar h-full rounded-full bg-brand" style="width:{{ $percent }}%"></div>

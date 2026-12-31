@@ -7,7 +7,7 @@
     {{-- Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Persetujuan Dosen</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Persetujuan Dosen</h1>
             <p class="text-sm text-text-secondary mt-0.5">Setujui mahasiswa yang memilih Anda sebagai dosen</p>
         </div>
         <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border text-center">← Dashboard</a>
@@ -35,8 +35,8 @@
                 @enderror
             </div>
             <div class="flex items-end">
-                <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center justify-center gap-1.5">
-                    <x-icon name="plus" class="icon-sm text-accent-orange" /> Tambah
+                <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 inline-flex items-center justify-center gap-1.5">
+                    <x-icon name="plus" class="icon-sm" /> Tambah
                 </button>
             </div>
         </form>
@@ -60,7 +60,7 @@
                     <div class="bg-bg-panel rounded-xl border border-border p-5">
                         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                             <div class="flex items-start gap-3">
-                                <div class="w-10 h-10 rounded-full bg-brand-light text-brand flex items-center justify-center text-xs font-bold shrink-0">
+                                <div class="w-10 h-10 rounded-full bg-brand-light text-brand flex items-center justify-center text-xs font-semibold shrink-0">
                                     @if ($m?->photoUrl())
                                         <img src="{{ $m->photoUrl() }}" class="h-full w-full object-cover rounded-full" alt="{{ $m->name }}">
                                     @else
@@ -117,7 +117,7 @@
                                 <p class="text-xs text-text-secondary mt-1">Fase yang dipilih mahasiswa — dapat disesuaikan.</p>
                             </div>
                             <div class="sm:col-span-2 flex flex-wrap gap-2 pt-1">
-                                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
                                     <x-icon name="circle-check" class="icon-sm text-status-success" /> Setujui & Assign
                                 </button>
                             </div>
@@ -177,7 +177,7 @@
                         <div class="flex flex-wrap gap-2">
                             <form method="POST" action="{{ route('approval.penguji.approve', $change) }}">
                                 @csrf
-                                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
                                     <x-icon name="circle-check" class="icon-sm text-status-success" /> Setujui
                                 </button>
                             </form>

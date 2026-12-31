@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#14161c">
+    <meta name="theme-color" content="#090909">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <title>@yield('title', $appName . ' — Bimbingan Tugas Akhir & Kerja Praktik')</title>
     <meta name="description" content="@yield('description', 'Catat bimbingan, kelola revisi, dan pantau perjalanan Tugas Akhir atau Kerja Praktik dalam satu tempat bersama mahasiswa dan dosen.')">
@@ -28,7 +28,7 @@
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
     <style>
         .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; } .icon-md { font-size: 20px; } .icon-lg { font-size: 24px; }

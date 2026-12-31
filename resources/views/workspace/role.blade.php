@@ -13,7 +13,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Workspace</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Workspace</h1>
             <p class="text-sm text-text-secondary mt-0.5">
                 @if ($isDosen)
                     File pribadi & workspace bimbingan Anda
@@ -49,7 +49,7 @@
                     <div class="h-1.5 rounded-full bg-bg-panel overflow-hidden">
                         <div class="h-full rounded-full {{ $personalPct >= 90 ? 'bg-status-danger' : ($personalPct >= 70 ? 'bg-status-pending' : 'bg-brand') }}" style="width: {{ $personalPct }}%"></div>
                     </div>
-                    <p class="text-[10px] text-text-secondary mt-0.5">{{ $personalPct }}% kuota workspace pribadi terpakai</p>
+                    <p class="text-xs text-text-secondary mt-0.5">{{ $personalPct }}% kuota workspace pribadi terpakai</p>
                 </div>
             @endif
 
@@ -78,7 +78,7 @@
                     <p id="personal-progress-text" class="text-xs text-text-secondary mt-1">0%</p>
                 </div>
                 <button type="submit" id="personal-upload-btn" disabled
-                    class="mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 disabled:opacity-40">Upload</button>
+                    class="mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-40">Upload</button>
                 @error('files.*')
                     <p class="text-status-danger text-xs mt-1">{{ $message }}</p>
                 @enderror

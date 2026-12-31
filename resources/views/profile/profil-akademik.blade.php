@@ -6,7 +6,7 @@
 <div class="profile-workspace space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Profil Akademik</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Profil Akademik</h1>
             <p class="text-sm text-text-secondary mt-0.5">Ringkasan program (TA/KP) dan dosen Anda</p>
         </div>
         <a href="{{ route('dashboard') }}" class="btn-secondary px-4 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">← Dashboard</a>
@@ -49,7 +49,7 @@
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Permintaan Anda ditolak dosen{{ $ta->alasan_ditolak ? ': "'.$ta->alasan_ditolak.'"' : '' }}. Silakan pilih dosen lain.
             </p>
-            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Pilih Dosen</a>
+            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Pilih Dosen</a>
         @elseif ($ta)
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Program TA Anda berstatus <span class="font-medium">{{ ucfirst($ta->status_ta) }}</span>.
@@ -58,7 +58,7 @@
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Belum ada program TA. Mulai dengan memilih dosen pembimbing untuk program TA Anda.
             </p>
-            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Pilih Dosen</a>
+            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Pilih Dosen</a>
         @endif
     </div>
 
@@ -129,7 +129,7 @@
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Permintaan Anda ditolak dosen{{ $kp->alasan_ditolak ? ': "'.$kp->alasan_ditolak.'"' : '' }}. Silakan pilih dosen lain.
             </p>
-            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Pilih Dosen</a>
+            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Pilih Dosen</a>
         @elseif ($kp)
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Program KP Anda berstatus <span class="font-medium">{{ ucfirst($kp->status_ta) }}</span>.
@@ -138,7 +138,7 @@
             <p class="text-sm text-text-secondary bg-bg-panel border border-border rounded-xl px-4 py-3">
                 Belum ada program KP. Mulai dengan memilih dosen pembimbing untuk program KP Anda.
             </p>
-            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Pilih Dosen</a>
+            <a href="{{ route('profile.select-dosen') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Pilih Dosen</a>
         @endif
     </div>
     </div>

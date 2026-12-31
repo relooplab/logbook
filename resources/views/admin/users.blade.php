@@ -11,7 +11,7 @@
     {{-- Header + tabs --}}
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold">Kelola Pengguna</h1>
+            <h1 class="text-page font-semibold">Kelola Pengguna</h1>
             <p class="text-sm text-text-secondary">
                 @if ($isSystemAdmin)
                     System Admin: kelola semua pengguna lintas institusi, paket, dan struktur direktori.
@@ -52,19 +52,19 @@
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="bg-bg-surface rounded-xl border border-border p-3">
             <p class="text-xs text-text-secondary">Total</p>
-            <p class="text-2xl font-bold text-text-primary">{{ $counts['total'] ?? 0 }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $counts['total'] ?? 0 }}</p>
         </div>
         <div class="bg-bg-surface rounded-xl border border-border p-3">
             <p class="text-xs text-text-secondary">Dosen</p>
-            <p class="text-2xl font-bold text-text-primary">{{ $counts['dosen'] ?? 0 }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $counts['dosen'] ?? 0 }}</p>
         </div>
         <div class="bg-bg-surface rounded-xl border border-border p-3">
             <p class="text-xs text-text-secondary">Mahasiswa</p>
-            <p class="text-2xl font-bold text-text-primary">{{ $counts['mahasiswa'] ?? 0 }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $counts['mahasiswa'] ?? 0 }}</p>
         </div>
         <div class="bg-bg-surface rounded-xl border border-border p-3">
             <p class="text-xs text-text-secondary">Ditolak</p>
-            <p class="text-2xl font-bold text-text-primary">{{ $counts['ditolak'] ?? 0 }}</p>
+            <p class="text-2xl font-semibold text-text-primary">{{ $counts['ditolak'] ?? 0 }}</p>
         </div>
     </div>
 
@@ -106,7 +106,7 @@
             <option value="latest" @selected(request('sort', 'latest') === 'latest')>Terbaru</option>
             <option value="name" @selected(request('sort') === 'name')>Nama (A-Z)</option>
         </select>
-        <button class="w-full sm:w-auto px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-semibold">Cari</button>
+        <button class="w-full sm:w-auto px-3 py-2 rounded-xl bg-brand text-on-accent text-sm font-semibold">Cari</button>
         <a href="{{ route('admin.users', request()->only('tab')) }}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Reset</a>
         <a href="{{ route('admin.users.export', request()->query()) }}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border inline-flex items-center gap-1.5">
             <x-icon name="download" class="icon-sm" /> Export CSV
@@ -123,7 +123,7 @@
                     <option value="reject">Tolak</option>
                     <option value="delete">Hapus</option>
                 </select>
-                <button type="button" id="bulk-apply" class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-sm font-semibold">Terapkan</button>
+                <button type="button" id="bulk-apply" class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-sm font-semibold">Terapkan</button>
                 <button type="button" id="bulk-cancel" class="px-3 py-1.5 rounded-xl bg-bg-hover text-text-primary text-sm">Batal</button>
             </div>
             <form id="bulk-form" method="POST" action="{{ route('admin.users.bulk') }}">
@@ -156,7 +156,7 @@
                                     {{ $u->name }}
                                     @php $uUniv = $u->primaryUniversity(); @endphp
                                     @if ($uUniv)
-                                        <span class="block text-[10px] text-text-secondary mt-0.5">{{ $uUniv->name }}</span>
+                                        <span class="block text-xs text-text-secondary mt-0.5">{{ $uUniv->name }}</span>
                                     @endif
                                 </td>
                                 <td class="py-3 px-4 table-col-nim font-mono">{{ $u->nim ?? '—' }}</td>
@@ -164,9 +164,9 @@
                                     <div class="flex items-center gap-1.5">
                                         <span>{{ $u->email }}</span>
                                         @if ($u->email_verified_at)
-                                            <span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-status-success/10 text-status-success" title="Email terverifikasi">✓</span>
+                                            <span class="inline-block px-1.5 py-0.5 rounded text-xs bg-status-success/10 text-status-success" title="Email terverifikasi">✓</span>
                                         @else
-                                            <span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-status-pending/10 text-status-pending" title="Email belum diverifikasi">!</span>
+                                            <span class="inline-block px-1.5 py-0.5 rounded text-xs bg-status-pending/10 text-status-pending" title="Email belum diverifikasi">!</span>
                                         @endif
                                     </div>
                                 </td>
@@ -191,15 +191,15 @@
                                     <td class="py-3 px-4 text-xs">
                                         @php $q = $quotaMap->get($u->id); @endphp
                                         @if ($q && $q['has_override'])
-                                            <span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-accent-purple/10 text-accent-purple">override</span>
+                                            <span class="inline-block px-1.5 py-0.5 rounded text-xs bg-accent-purple/10 text-accent-purple">override</span>
                                             <span class="text-text-primary">{{ $q['override_mb'] }} MB</span>
                                         @elseif ($q && $q['effective_mb'] !== null)
                                             <span class="text-text-secondary">{{ $q['effective_mb'] }} MB</span>
-                                            <span class="block text-[10px] text-text-secondary/70" title="{{ $q['legend'] ?? '' }}">{{ $q['note'] ?? 'ikut paket/pool' }}</span>
+                                            <span class="block text-xs text-text-secondary/70" title="{{ $q['legend'] ?? '' }}">{{ $q['note'] ?? 'ikut paket/pool' }}</span>
                                         @else
                                             <span class="text-text-secondary italic">{{ $q['note'] ?? '—' }}</span>
                                             @if (! empty($q['legend'] ?? ''))
-                                                <span class="block text-[10px] text-text-secondary/70" title="{{ $q['legend'] }}">{{ $q['legend'] }}</span>
+                                                <span class="block text-xs text-text-secondary/70" title="{{ $q['legend'] }}">{{ $q['legend'] }}</span>
                                             @endif
                                         @endif
                                     </td>
@@ -286,7 +286,7 @@
                         @endforeach
                     </div>
                 </div>
-                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
             </form>
 
             @if ($me->hasRole('admin') && ! $isSystemAdmin && $me->adminScopes->isNotEmpty())
@@ -304,7 +304,7 @@
                             <div id="sub-scope-list" class="space-y-2"></div>
                             <button type="button" id="add-sub-scope" class="mt-2 text-xs text-brand hover:underline">+ Tambah scope</button>
                         </div>
-                        <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan Admin</button>
+                        <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan Admin</button>
                     </form>
                 </div>
             @endif
@@ -323,8 +323,8 @@
                 <input type="password" name="password" required minlength="6" class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
             </div>
             <div class="flex justify-end gap-2 mt-4">
-                <button type="button" id="reset-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-white text-sm">Batal</button>
-                <button class="px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm">Reset</button>
+                <button type="button" id="reset-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-on-accent text-sm">Batal</button>
+                <button class="px-3 py-2 rounded-xl bg-brand text-on-accent text-sm">Reset</button>
             </div>
         </form>
     </div>
@@ -343,8 +343,8 @@
                     class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm" placeholder="Kosongkan = ikut paket/pool">
             </div>
             <div class="flex justify-end gap-2 mt-4">
-                <button type="button" id="quota-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-white text-sm">Batal</button>
-                <button class="px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm">Simpan Kuota</button>
+                <button type="button" id="quota-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-on-accent text-sm">Batal</button>
+                <button class="px-3 py-2 rounded-xl bg-brand text-on-accent text-sm">Simpan Kuota</button>
             </div>
         </form>
     </div>
@@ -364,8 +364,8 @@
                     class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm" placeholder="10 digit angka">
             </div>
             <div class="flex justify-end gap-2 mt-4">
-                <button type="button" id="nidn-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-white text-sm">Batal</button>
-                <button class="px-3 py-2 rounded-xl bg-brand text-[#0b1420] text-sm">Simpan</button>
+                <button type="button" id="nidn-cancel" class="px-3 py-2 rounded-xl bg-status-danger hover:status-danger/90 text-on-accent text-sm">Batal</button>
+                <button class="px-3 py-2 rounded-xl bg-brand text-on-accent text-sm">Simpan</button>
             </div>
         </form>
     </div>

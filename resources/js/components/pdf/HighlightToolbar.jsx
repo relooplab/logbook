@@ -100,7 +100,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
         <span className="text-xs font-semibold text-text-primary">
           Tandaan #{meta.id} · Hal. {meta.page}
         </span>
-        <span className="text-[10px] px-1.5 py-0.5 rounded text-white shrink-0" style={{ backgroundColor: status.bg }}>
+        <span className="text-xs px-1.5 py-0.5 rounded text-white shrink-0" style={{ backgroundColor: status.bg }}>
           {status.label}
         </span>
       </div>
@@ -124,13 +124,13 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
             placeholder="Ubah komentar… lalu Enter"
             className="w-full resize max-h-48 max-w-full rounded-md border border-border bg-bg-surface px-2.5 py-1.5 text-sm placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand"
           />
-          <p className="text-[11px] text-text-secondary">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
+          <p className="text-xs text-text-secondary">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
           <div className="mt-1 flex gap-2">
             <button
               type="button"
               onClick={handleEditSave}
               disabled={busy === 'edit' || !editText.trim()}
-              className="px-2.5 py-1 rounded-md bg-brand text-white text-xs font-semibold disabled:opacity-50"
+              className="px-2.5 py-1 rounded-md bg-brand text-on-accent text-xs font-semibold disabled:opacity-50"
             >
               {busy === 'edit' ? 'Menyimpan…' : 'Simpan'}
             </button>
@@ -171,7 +171,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
               type="button"
               onClick={handleReply}
               disabled={busy === 'reply' || !draft.trim()}
-              className="px-2.5 py-1 rounded-md bg-brand text-white text-xs font-semibold disabled:opacity-50"
+              className="px-2.5 py-1 rounded-md bg-brand text-on-accent text-xs font-semibold disabled:opacity-50"
             >
               {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
@@ -189,7 +189,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
           type="button"
           onClick={handleResolve}
           disabled={busy === 'resolve'}
-          className="px-2.5 py-1 rounded-md bg-sand text-white text-xs font-semibold disabled:opacity-50"
+          className="px-2.5 py-1 rounded-md bg-sand text-on-accent text-xs font-semibold disabled:opacity-50"
         >
           {busy === 'resolve' ? '…' : resolveButtonLabel(meta, canReview)}
         </button>
@@ -207,7 +207,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
           type="button"
           onClick={handleDelete}
           disabled={busy === 'delete'}
-          className="px-2.5 py-1 rounded-md bg-status-danger text-white text-xs font-semibold disabled:opacity-50"
+          className="px-2.5 py-1 rounded-md bg-status-danger text-on-accent text-xs font-semibold disabled:opacity-50"
         >
           {busy === 'delete' ? '…' : 'Hapus'}
         </button>

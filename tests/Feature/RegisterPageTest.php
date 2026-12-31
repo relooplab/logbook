@@ -23,7 +23,7 @@ class RegisterPageTest extends TestCase
 
         $response->assertOk()
             ->assertSee('id="role-input" value="mahasiswa"', false)
-            ->assertSee('>Daftar</button>', false);
+            ->assertSee('>Daftar akun</button>', false);
     }
 
     public function test_register_page_hints_identity_filled_after_verification(): void

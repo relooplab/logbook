@@ -12,7 +12,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Workspace Saya</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Workspace Saya</h1>
             <p class="text-sm text-text-secondary mt-0.5">File pribadi milik Anda</p>
         </div>
         <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Dashboard</a>
@@ -35,7 +35,7 @@
                 class="w-full sm:w-auto rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
         </div>
         <div class="flex gap-2 w-full sm:w-auto">
-            <button type="submit" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Cari</button>
+            <button type="submit" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Cari</button>
             <a href="{{ route('workspace.personal') }}" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border text-center">Reset</a>
         </div>
     </form>
@@ -67,7 +67,7 @@
                 <p id="progress-text" class="text-xs text-text-secondary mt-1">0%</p>
             </div>
             <button type="submit" id="upload-btn" disabled
-                class="mt-3 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 disabled:opacity-40">Upload</button>
+                class="mt-3 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-40">Upload</button>
             @error('files.*')
                 <p class="text-status-danger text-xs mt-1">{{ $message }}</p>
             @enderror
@@ -140,7 +140,7 @@
                 <div class="mt-1 h-1.5 rounded-full bg-bg-panel overflow-hidden">
                     <div class="h-full rounded-full {{ $pct >= 90 ? 'bg-status-danger' : ($pct >= 70 ? 'bg-status-pending' : 'bg-brand') }}" style="width: {{ $pct }}%"></div>
                 </div>
-                <p class="text-[10px] text-text-secondary mt-0.5">{{ $pct }}% kuota terpakai</p>
+                <p class="text-xs text-text-secondary mt-0.5">{{ $pct }}% kuota terpakai</p>
             @endif
         </div>
     @endif

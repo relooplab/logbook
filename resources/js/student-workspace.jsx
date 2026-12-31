@@ -234,7 +234,7 @@ function CardExtra({
           <p>Teks anotasi: {row.anotasi_text}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'card')}
-              className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+              className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-on-accent disabled:opacity-50">Pakai teks kartu</button>
             <button type="button" disabled={busy} onClick={() => onResolveConflict?.(card, 'annotation')}
               className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
           </div>
@@ -1938,7 +1938,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <p>Teks anotasi: {row.anotasi_text}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'card')}
-                    className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Pakai teks kartu</button>
+                    className="min-h-11 rounded-md bg-brand px-2 py-1 text-xs font-semibold text-on-accent disabled:opacity-50">Pakai teks kartu</button>
                   <button type="button" disabled={anyBusy} onClick={() => resolveTextConflict(card, 'annotation')}
                     className="min-h-11 rounded-md bg-bg-surface px-2 py-1 text-xs font-semibold disabled:opacity-50">Pakai teks anotasi</button>
                 </div>
@@ -1952,7 +1952,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                   Tandai untuk baris ini
                 </button>
               )}
-              <span className="text-[11px] text-text-secondary">Tandai lokasi pada PDF untuk melengkapi.</span>
+              <span className="text-xs text-text-secondary">Tandai lokasi pada PDF untuk melengkapi.</span>
             </div>
           </div>
         );
@@ -1990,7 +1990,7 @@ function StudentWorkspaceApp({ initialConfig }) {
                 <p className="whitespace-pre-wrap break-words text-sm font-medium text-text-primary">
                   {legacyRequest.text}
                 </p>
-                <p className="text-[11px] text-text-secondary">
+                <p className="text-xs text-text-secondary">
                   {legacyRequestAttribution(legacyRequest)}
                 </p>
                 {legacyRequest.viewer_url && (

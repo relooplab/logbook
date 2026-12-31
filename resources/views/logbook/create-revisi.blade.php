@@ -106,7 +106,7 @@
     @if (!($hasRevisionTarget ?? true))
         <div class="card mx-auto max-w-xl p-8 text-center sm:p-10">
             <x-icon name="circle-check" class="icon-lg text-status-success" />
-            <h2 class="mt-3 font-heading text-xl font-bold text-text-primary">Tidak ada yang perlu direvisi</h2>
+            <h2 class="mt-3 font-heading text-xl font-semibold text-text-primary">Tidak ada yang perlu direvisi</h2>
             <p class="mt-2 text-sm text-text-secondary">Semua sesi sudah beres. Bila dosen minta revisi nanti, halaman ini bisa dipakai menjawab.</p>
             <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
                 @if (!empty($resumeDraft))
@@ -347,7 +347,7 @@
                                             <p class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">{{ $legacyRequest['text'] ?? '' }}</p>
                                             <span class="badge {{ $legacyDone ? 'badge-success' : 'badge-pending' }}">{{ $legacyDone ? 'Ditanggapi' : 'Belum lengkap' }}</span>
                                         </div>
-                                        <p class="mt-1 min-w-0 break-words text-[11px] text-text-secondary">{{ $legacyAttribution }}</p>
+                                        <p class="mt-1 min-w-0 break-words text-xs text-text-secondary">{{ $legacyAttribution }}</p>
                                     </div>
                                 @elseif (count($requiredRequests) > 0)
                                     @foreach ($requiredRequests as $item)
@@ -368,7 +368,7 @@
                                             </div>
                                             @if ($showReqInstruction)
                                                 <div class="mt-2 max-w-[85%] rounded-xl rounded-tl-sm border border-border bg-bg-panel px-3 py-2" data-workspace-instruction>
-                                                    <p class="text-[11px] font-semibold text-text-secondary">Balasan dosen</p>
+                                                    <p class="text-xs font-semibold text-text-secondary">Balasan dosen</p>
                                                     <p class="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-primary">{{ $reqInstruction }}</p>
                                                 </div>
                                             @endif

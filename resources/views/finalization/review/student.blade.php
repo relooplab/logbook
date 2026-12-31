@@ -13,7 +13,7 @@
     $studentName = $ta->mahasiswa?->name ?? 'Mahasiswa';
     $card = 'rounded-control border border-border bg-bg-surface';
     $buttonBase = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control px-3.5 text-sm font-semibold transition-colors '.$focusRing;
-    $buttonPrimary = $buttonBase.' bg-brand text-[#0b1420] hover:opacity-90';
+    $buttonPrimary = $buttonBase.' bg-brand text-on-accent hover:opacity-90';
     $buttonGhost = $buttonBase.' border border-border bg-bg-surface text-text-primary hover:bg-bg-hover';
     $buttonDanger = $buttonBase.' border border-status-danger/40 bg-status-danger/10 text-status-danger hover:bg-status-danger/20';
     $inputClass = 'w-full rounded-control border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary '.$focusRing;
@@ -42,7 +42,7 @@
             <x-icon name="arrow-left" class="icon-md" />
         </button>
         <div class="min-w-0 flex-1">
-            <h2 class="font-heading text-lg font-bold leading-snug text-text-primary fr-wrap" data-student-name>{{ $studentName }}</h2>
+            <h2 class="font-heading text-lg font-semibold leading-snug text-text-primary fr-wrap" data-student-name>{{ $studentName }}</h2>
             <p class="mt-0.5 text-sm text-text-secondary fr-wrap">{{ $ta->judul_ta ?: $ta->tempat_kp ?: 'Judul belum diisi' }}</p>
             <p class="mt-1 text-xs text-text-secondary fr-wrap">
                 {{ $ta->jenisLabel() }} · Anda {{ $row['role_label'] }}
@@ -550,7 +550,7 @@
             aria-labelledby="fr-confirm-title-{{ $row['id'] }}"
             aria-describedby="fr-confirm-desc-{{ $row['id'] }}">
         <div class="space-y-3">
-            <h2 id="fr-confirm-title-{{ $row['id'] }}" class="font-heading text-base font-bold text-text-primary" data-confirm-title>Setujui berkas {{ $studentName }}?</h2>
+            <h2 id="fr-confirm-title-{{ $row['id'] }}" class="font-heading text-base font-semibold text-text-primary" data-confirm-title>Setujui berkas {{ $studentName }}?</h2>
             <p class="text-sm text-text-primary fr-wrap" data-confirm-files>{{ implode(', ', $row['dialog_labels']) }}</p>
             @if ($row['show_complete_notice'])
                 <p class="rounded-control border-l-4 border-status-pending bg-status-pending/10 px-3 py-2 text-sm text-text-primary" data-confirm-complete>

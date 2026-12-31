@@ -111,7 +111,7 @@
 @endphp
 <div class="w-full min-w-0 space-y-5">
     <header class="min-w-0">
-        <h1 id="finalisasi-heading" class="font-heading text-[30px] font-bold leading-[38px] text-text-primary">Finalisasi {{ $jenisLabel }}</h1>
+        <h1 id="finalisasi-heading" class="font-heading text-[30px] font-semibold leading-[38px] text-text-primary">Finalisasi {{ $jenisLabel }}</h1>
         @unless ($isFinished)
             <p class="mt-1 text-[15px] leading-6 text-text-secondary" data-final-intro>
                 Unggah {{ $isKp ? 'laporan' : 'naskah' }} final yang siap dijilid (camera-ready) untuk persetujuan dosen.
@@ -134,7 +134,7 @@
             <div class="flex items-start gap-3">
                 <x-icon name="circle-check-big" class="icon-md text-status-success" />
                 <div class="min-w-0">
-                    <h2 class="font-heading text-lg font-bold text-status-success">Selesai</h2>
+                    <h2 class="font-heading text-lg font-semibold text-status-success">Selesai</h2>
                     <p class="mt-1 text-sm text-text-primary">
                         @if ($mahasiswaTa->selesai_at)
                             Program {{ $jenisLabel }} dinyatakan selesai pada
@@ -164,7 +164,7 @@
     @if ($finalization->nilai)
         <div class="card p-5">
             <h2 class="font-heading text-sm font-semibold text-text-primary">Nilai Akhir</h2>
-            <p class="mt-1 font-heading text-3xl font-bold text-brand">{{ number_format($finalization->nilai, 2) }}</p>
+            <p class="mt-1 font-heading text-3xl font-semibold text-brand">{{ number_format($finalization->nilai, 2) }}</p>
         </div>
     @endif
 
@@ -312,10 +312,10 @@
                     <div class="mt-5 flex items-center gap-4">
                         <div class="relative h-[72px] w-[72px] shrink-0" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $totalItems }}" aria-valuenow="{{ $approvedCount }}" aria-label="Progres persetujuan berkas finalisasi">
                             <svg viewBox="0 0 72 72" class="h-full w-full -rotate-90" aria-hidden="true">
-                                <circle cx="36" cy="36" r="28" fill="none" class="stroke-text-secondary/25" stroke-width="6"/>
+                                <circle cx="36" cy="36" r="28" fill="none" class="stroke-control" stroke-width="6"/>
                                 <circle cx="36" cy="36" r="28" fill="none" class="stroke-status-success" stroke-width="6" stroke-linecap="round" style="{{ $ringStyle }}"/>
                             </svg>
-                            <span class="absolute inset-0 flex items-center justify-center font-heading text-[16px] font-bold leading-none text-text-primary">{{ $approvedCount }}/{{ $totalItems }}</span>
+                            <span class="absolute inset-0 flex items-center justify-center font-heading text-[16px] font-semibold leading-none text-text-primary">{{ $approvedCount }}/{{ $totalItems }}</span>
                         </div>
                         <div class="h-14 w-px bg-border"></div>
                         <div class="min-w-0">

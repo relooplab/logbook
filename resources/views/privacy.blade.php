@@ -16,7 +16,7 @@
             <span aria-hidden="true">›</span>
             <span>Kebijakan Privasi</span>
         </nav>
-        <h1 id="privacy-title" class="font-heading text-2xl font-bold text-text-primary">Kebijakan Privasi</h1>
+        <h1 id="privacy-title" class="font-heading text-page font-semibold text-text-primary">Kebijakan Privasi</h1>
         <p class="mt-1 text-sm text-text-secondary">Tanggal berlaku: 19 Desember 2026 · <a href="{{ route('terms') }}" class="hover:text-brand hover:underline">Ketentuan Layanan</a></p>
 
         <div class="petunjuk-prose mt-6">

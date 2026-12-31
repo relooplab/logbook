@@ -14,7 +14,7 @@
                     <x-icon name="users" class="icon-md text-accent-blue" />
                 </span>
             </div>
-            <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['mahasiswa'] }}</div>
+            <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['mahasiswa'] }}</div>
             <div class="text-sm text-text-secondary mt-1">Mahasiswa</div>
         </div>
         <div class="p-5 rounded-card bg-bg-surface border border-border">
@@ -23,7 +23,7 @@
                     <x-icon name="graduation-cap" class="icon-md text-accent-purple" />
                 </span>
             </div>
-            <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['dosen'] }}</div>
+            <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['dosen'] }}</div>
             <div class="text-sm text-text-secondary mt-1">Dosen</div>
         </div>
         <div class="p-5 rounded-card bg-bg-surface border border-border">
@@ -32,16 +32,16 @@
                     <x-icon name="archive" class="icon-md" />
                 </span>
             </div>
-            <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['ta'] }}</div>
+            <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['ta'] }}</div>
             <div class="text-sm text-text-secondary mt-1">Data TA</div>
         </div>
         <div class="p-5 rounded-card bg-bg-surface border border-border">
             <div class="flex items-center justify-between mb-3">
                 <span class="icon-chip w-10 h-10">
-                    <x-icon name="list-checks" class="icon-md text-status-pending" />
+                    <x-icon name="list-checks" class="icon-md text-status-info" />
                 </span>
             </div>
-            <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['menunggu_review'] }}</div>
+            <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['menunggu_review'] }}</div>
             <div class="text-sm text-text-secondary mt-1">Menunggu Review</div>
         </div>
     </div>
@@ -53,7 +53,7 @@
             @csrf
             <div class="w-full sm:w-auto">
                 <label class="block text-xs text-text-secondary mb-1">File Excel (nama, nim, email, pembimbing1_nidn, pembimbing2_nidn)</label>
-                <input type="file" name="file" accept=".xlsx,.xls,.csv" required class="text-sm w-full sm:w-auto">
+                <input type="file" name="file" accept=".xlsx,.xls,.csv" required class="form-control text-sm w-full sm:w-auto">
             </div>
             <div class="w-full sm:w-auto">
                 <label class="block text-xs text-text-secondary mb-1">Pembimbing Default</label>
@@ -63,7 +63,7 @@
                     @endforeach
                 </select>
             </div>
-            <button class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium">Import</button>
+            <button class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium">Import</button>
             @error('file')
                 <p class="text-status-danger text-xs w-full">{{ $message }}</p>
             @enderror

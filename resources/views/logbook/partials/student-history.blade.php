@@ -2,8 +2,8 @@
     @php $actionLinks = '';
     if (auth()->user()?->isMahasiswa()) {
         $actionLinks = '
-        <a href="' . route('logbook.create', array_filter(['program' => request('program')])) . '" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-            <x-icon name="plus" class="icon-sm text-accent-orange" /> Buat Sesi
+        <a href="' . route('logbook.create', array_filter(['program' => request('program')])) . '" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
+            <x-icon name="plus" class="icon-sm" /> Buat Sesi
         </a>
         <a href="' . route('logbook.create-revisi', array_filter(['program' => request('program')])) . '" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Jawab Revisi</a>';
     } @endphp
@@ -23,7 +23,7 @@
                 @endif
             </p>
             @if (!empty($pendingRevisionAction['url']))
-                <a href="{{ $pendingRevisionAction['url'] }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-[#0b1420] hover:opacity-90">{{ $pendingRevisionAction['label'] ?? 'Kirim Perbaikan' }} →</a>
+                <a href="{{ $pendingRevisionAction['url'] }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-on-accent hover:opacity-90">{{ $pendingRevisionAction['label'] ?? 'Kirim Perbaikan' }} →</a>
             @endif
             @if (($pendingRevisionThreads ?? collect())->count() > 1)
                 <ul class="mt-3 space-y-1 text-sm">
@@ -72,13 +72,13 @@
                 class="w-full sm:w-auto rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
         </div>
         <div class="flex gap-2 w-full sm:w-auto">
-            <button type="submit" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Cari</button>
+            <button type="submit" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Cari</button>
             <a href="{{ route('logbook.index', array_filter(['program' => request('program')])) }}" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border text-center">Reset</a>
         </div>
         @if (auth()->user()->isMahasiswa())
             <div class="w-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
                 <button type="submit" form="bulk-delete-form" id="bulk-delete-btn" disabled
-                    class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 disabled:opacity-40 disabled:cursor-not-allowed">
+                    class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 disabled:bg-bg-panel disabled:text-text-secondary disabled:cursor-not-allowed">
                     Hapus terpilih (<span id="bulk-delete-count">0</span>)
                 </button>
                 <span class="text-xs text-text-secondary">Hanya draf / revisi sedang dikerjakan yang bisa dipilih.</span>

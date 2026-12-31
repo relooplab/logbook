@@ -23,40 +23,17 @@ class BrandingTest extends TestCase
         \Illuminate\Support\Facades\Cache::forget('institution.active');
     }
 
-    public function test_login_header_shows_two_tone_logbook_tagline_without_byline(): void
-    {
-        $response = $this->get(route('login'));
-
-        $response->assertOk()
-            ->assertSee('<span class="text-accent-blue">Log</span><span class="text-status-pending">book</span>', false)
-            ->assertSee('Aplikasi pencatatan &amp; monitoring bimbingan Tugas Akhir mahasiswa', false)
-            ->assertDontSee('text-text-secondary/70">by', false)
-            // Nama ReLoop Lab tetap ada satu kali di footer copyright.
-            ->assertSee('>ReLoop Lab</a>', false)
-            ->assertDontSee('Campus Logbook Management');
-    }
-
-    public function test_register_header_matches_login_header(): void
-    {
-        $response = $this->get(route('register'));
-
-        $response->assertOk()
-            ->assertSee('<span class="text-accent-blue">Log</span><span class="text-status-pending">book</span>', false)
-            ->assertSee('Aplikasi pencatatan &amp; monitoring bimbingan Tugas Akhir mahasiswa', false)
-            ->assertDontSee('text-text-secondary/70">by', false)
-            ->assertSee('>ReLoop Lab</a>', false)
-            ->assertDontSee('Campus Logbook Management');
-    }
-
-    public function test_login_and_register_share_unified_footer(): void
+    public function test_login_and_register_show_compact_brand_and_legal_footer(): void
     {
         foreach ([route('login'), route('register')] as $url) {
             $this->get($url)
                 ->assertOk()
-                ->assertDontSee('Kirim Masukan')
+                ->assertSee('class="auth-brand"', false)
+                ->assertSee('<span>Logbook</span>', false)
+                ->assertSeeInOrder(['Kebijakan Privasi', 'Ketentuan Layanan', 'class="auth-version"'], false)
                 ->assertSee('Ada kendala? Hubungi', false)
-                ->assertSee('aria-label="GitHub Logbook (tab baru)"', false)
-                ->assertSee('aria-label="LinkedIn Reloop Lab (tab baru)"', false);
+                ->assertDontSee('Kirim Masukan')
+                ->assertDontSee('Campus Logbook Management');
         }
     }
 

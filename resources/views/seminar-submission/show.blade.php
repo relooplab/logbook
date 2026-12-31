@@ -13,7 +13,7 @@
 <div class="detail-workspace space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Detail {{ $submission->jenisLabel() }}</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Detail {{ $submission->jenisLabel() }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary">
                 <span class="font-medium text-text-primary">{{ $submission->mahasiswaTa->mahasiswa?->name }}</span>
                 <span>{{ $submission->tanggal?->translatedFormat('d M Y') ?? '—' }} · {{ $submission->waktu?->format('H:i') ?? '—' }}</span>
@@ -62,7 +62,7 @@
                     <div class="mt-4 rounded-xl border border-border bg-bg-panel p-4 flex flex-wrap items-center justify-between gap-3 min-w-0">
                         <div class="min-w-0"><p class="text-xs text-text-secondary">Link pertemuan</p><p class="text-sm text-status-info truncate" title="{{ $meetingLink }}">{{ $meetingLink }}</p></div>
                         <div class="flex flex-wrap gap-2">
-                            <a href="{{ $meetingLink }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 detail-workspace-card">
+                            <a href="{{ $meetingLink }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 detail-workspace-card">
                                 <x-icon name="external-link" class="icon-sm" /> Buka Tautan
                             </a>
                         </div>
@@ -254,7 +254,7 @@
                 <section class="card p-5 detail-workspace-card">
                     <h2 class="font-heading font-semibold text-text-primary mb-2">Setelah Seminar</h2>
                     <p class="text-sm text-text-secondary mb-3">Setelah sidang/seminar berlangsung, catat hasilnya ke Riwayat Sidang. Pembimbing & penguji akan mengisi nilai.</p>
-                    <a href="{{ route('dosen-sidang.index', ['submission' => $submission->id]) }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Catat Hasil Sidang / Seminar</a>
+                    <a href="{{ route('dosen-sidang.index', ['submission' => $submission->id]) }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Catat Hasil Sidang / Seminar</a>
                 </section>
             @endif
         </aside>

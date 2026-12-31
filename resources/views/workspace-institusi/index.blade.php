@@ -6,11 +6,11 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-xl font-bold">Workspace Institusi</h1>
+            <h1 class="text-page font-semibold">Workspace Institusi</h1>
             <p class="text-sm text-text-secondary">Workspace berbagi file di level universitas/fakultas/departemen/prodi.</p>
         </div>
         @if ($user->isAdmin())
-            <a href="#buat" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium">+ Buat Workspace</a>
+            <a href="#buat" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium">+ Buat Workspace</a>
         @endif
     </div>
 
@@ -44,7 +44,7 @@
                         <option value="custom">Custom (dosen tertentu)</option>
                     </select>
                 </div>
-                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Buat</button>
+                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Buat</button>
             </form>
         </div>
     @endif

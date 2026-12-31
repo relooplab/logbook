@@ -96,7 +96,7 @@
 
 @if ($itemDecisions->isNotEmpty())
     <div class="mt-2 rounded-control border border-border bg-bg-base px-3 py-2" data-decision-history>
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-secondary">Riwayat keputusan</p>
+        <p class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Riwayat keputusan</p>
         <ul class="mt-1 space-y-0.5 text-xs text-text-secondary">
             @foreach ($itemDecisions as $decision)
                 <li>

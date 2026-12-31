@@ -21,7 +21,7 @@
                 @foreach ($agendaItems as $agenda)
                     <li class="flex min-w-0 items-start gap-3 rounded-control bg-bg-panel p-3">
                         <div class="flex w-12 shrink-0 flex-col items-center justify-center rounded-control bg-brand-light px-2 py-1.5 text-center text-brand">
-                            <span class="text-xl font-extrabold leading-none tabular-nums">{{ $agenda->tanggal->translatedFormat('d') }}</span>
+                            <span class="text-xl font-semibold leading-none tabular-nums">{{ $agenda->tanggal->translatedFormat('d') }}</span>
                             <span class="mt-0.5 text-xs font-semibold uppercase leading-none">{{ $agenda->tanggal->translatedFormat('M') }}</span>
                         </div>
                         <div class="min-w-0 flex-1">

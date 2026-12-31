@@ -10,7 +10,7 @@
 @endphp
 <div class="profile-workspace space-y-6">
     <header>
-        <h1 class="font-heading text-2xl font-bold">Profil Mahasiswa</h1>
+        <h1 class="font-heading text-page font-semibold">Profil Mahasiswa</h1>
         <p class="mt-1 text-sm text-text-secondary">Kelola informasi pribadi, akademik, dan keamanan akun Anda.</p>
     </header>
 

@@ -1089,7 +1089,7 @@ function PdfViewerApp() {
           <div className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm">
             <p className="font-semibold">File ini bukan PDF sehingga tidak bisa dianotasi di sini.</p>
             <p className="text-text-secondary">Unduh file asli, perbaiki, lalu unggah ulang sebagai PDF bila perlu anotasi.</p>
-            <a href={pdfUrl} download className="rounded-lg bg-brand px-4 py-2 font-semibold text-[#0b1420] hover:opacity-90">
+            <a href={pdfUrl} download className="rounded-lg bg-brand px-4 py-2 font-semibold text-on-accent hover:opacity-90">
               Unduh file asli
             </a>
           </div>

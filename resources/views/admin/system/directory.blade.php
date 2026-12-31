@@ -6,7 +6,7 @@
 <div class="space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold">Kelola Struktur Direktori</h1>
+            <h1 class="text-page font-semibold">Kelola Struktur Direktori</h1>
             <p class="text-sm text-text-secondary">Tambah universitas, fakultas, departemen, dan prodi. Struktur ini dipakai untuk afiliasi dosen/mahasiswa & langganan direktori.</p>
         </div>
         <a href="{{ route('admin.system.directory-subscriptions') }}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm font-medium transition-colors">
@@ -20,7 +20,7 @@
             @forelse ($universities as $univ)
                 <div class="bg-bg-surface rounded-xl border border-border p-5">
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-brand-light text-brand">Universitas</span>
+                        <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-brand-light text-brand">Universitas</span>
                         <h2 class="font-heading font-semibold text-text-primary">{{ $univ->name }}</h2>
                         <span class="text-xs text-text-secondary">#{{ $univ->id }}</span>
                         <a href="{{ route('admin.system.directory.universities.edit', $univ) }}" class="text-xs text-brand hover:underline ml-1">Edit</a>
@@ -29,7 +29,7 @@
                     @forelse ($univ->faculties as $faculty)
                         <div class="mt-4 ml-4 border-l border-border pl-4">
                             <div class="flex items-center gap-2">
-                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-bg-panel">Fakultas</span>
+                                <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-bg-panel">Fakultas</span>
                                 <h3 class="font-medium text-text-primary">{{ $faculty->name }}</h3>
                                 <span class="text-xs text-text-secondary">#{{ $faculty->id }}</span>
                                 <a href="{{ route('admin.system.directory.faculties.edit', $faculty) }}" class="text-xs text-brand hover:underline ml-1">Edit</a>
@@ -38,7 +38,7 @@
                             @foreach ($faculty->departments as $dept)
                                 <div class="mt-3 ml-4 border-l border-border pl-4">
                                     <div class="flex items-center gap-2">
-                                        <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-bg-panel">Departemen</span>
+                                        <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-bg-panel">Departemen</span>
                                         <h4 class="text-sm font-semibold text-text-secondary">{{ $dept->name }}</h4>
                                         <span class="text-xs text-text-secondary">#{{ $dept->id }}</span>
                                         <a href="{{ route('admin.system.directory.departments.edit', $dept) }}" class="text-xs text-brand hover:underline ml-1">Edit</a>
@@ -48,7 +48,7 @@
                                         <ul class="mt-2 ml-4 space-y-1">
                                             @foreach ($dept->studyPrograms as $prodi)
                                                 <li class="flex items-center gap-2 text-sm">
-                                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-bg-panel">Prodi</span>
+                                                    <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-bg-panel">Prodi</span>
                                                     <span class="text-text-primary">{{ $prodi->name }}</span>
                                                     @if ($prodi->code)
                                                         <span class="text-xs text-text-secondary">({{ $prodi->code }})</span>
@@ -121,7 +121,7 @@
                     @error('name')<p class="text-xs text-status-danger mt-1">{{ $message }}</p>@enderror
                 </div>
 
-                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-medium">+ Tambah Universitas</button>
+                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-medium">+ Tambah Universitas</button>
 
                 <p class="text-xs text-text-secondary">Nama duplikat akan otomatis di-merge (mengikuti entri yang sudah ada).</p>
             </form>

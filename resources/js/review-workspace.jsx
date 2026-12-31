@@ -432,7 +432,7 @@ function PdfPane({
         </PdfLoader>
       )}
       {readOnly && (
-        <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-bg-panel/90 px-2 py-0.5 text-[11px] font-semibold text-text-secondary">
+        <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-bg-panel/90 px-2 py-0.5 text-xs font-semibold text-text-secondary">
           Versi lama · hanya baca
         </span>
       )}
@@ -3363,7 +3363,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 data-annotation-only
                 disabled={savedAnnotationBusy}
                 onClick={() => saveAnnotationAsNote(savedAnnotationNotice)}
-                className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 {savedAnnotationBusy ? 'Menyimpan…' : 'Catatan saja'}
               </button>
@@ -3379,7 +3379,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             </div>
           )}
           {savedAnnotationErrorText && (
-            <p role="alert" data-annotation-notice-error className="mt-1 text-[11px] text-status-danger">{savedAnnotationErrorText}</p>
+            <p role="alert" data-annotation-notice-error className="mt-1 text-xs text-status-danger">{savedAnnotationErrorText}</p>
           )}
         </div>
       )}
@@ -3395,13 +3395,13 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 disabled={newPointBusy}
                 aria-pressed={newPoint.decision === d}
                 onClick={() => setNewPoint((prev) => ({ ...prev, decision: d }))}
-                className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-50 ${newPoint.decision === d ? 'bg-brand text-white' : 'bg-bg-surface'}`}
+                className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-50 ${newPoint.decision === d ? 'bg-brand text-on-accent' : 'bg-bg-surface'}`}
               >
                 {d === 'perlu_perbaikan' ? 'Perlu perbaikan' : 'Catatan (informatif)'}
               </button>
             ))}
           </div>
-          <label htmlFor="new-point-note" className="mt-2 block text-[11px] text-text-secondary">
+          <label htmlFor="new-point-note" className="mt-2 block text-xs text-text-secondary">
             Catatan / instruksi (wajib) — Tinjau nanti tidak menerbitkan tugas.
           </label>
           <textarea
@@ -3416,7 +3416,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button type="button" disabled={annotationBusy || newPointBusy} onClick={saveNewPoint}
               aria-busy={newPointBusy || undefined}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent disabled:opacity-50">
               Simpan permintaan
             </button>
             <button type="button" disabled={newPointBusy}
@@ -3430,7 +3430,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
               Batal
             </button>
           </div>
-          {newPointErrorText && <p role="alert" className="mt-1 text-[11px] text-status-danger">{newPointErrorText}</p>}
+          {newPointErrorText && <p role="alert" className="mt-1 text-xs text-status-danger">{newPointErrorText}</p>}
         </div>
       )}
     </>
@@ -3445,7 +3445,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
     <section className="space-y-3 rounded-lg border border-border bg-bg-surface p-3" aria-label="Keputusan peninjauan" data-decision-bar>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-heading text-sm font-semibold text-text-primary">Keputusan Peninjauan</h3>
-        <span className="text-[11px] text-text-secondary">{progressText}</span>
+        <span className="text-xs text-text-secondary">{progressText}</span>
       </div>
 
       {state === 'blocked' && (
@@ -3499,7 +3499,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         >
           <Archive className="h-3.5 w-3.5" /> Arsipkan
         </button>
-        <span className="text-[11px] text-text-secondary">Penilaian tanggapan bukan keputusan akhir dan tidak mengubah status entri.</span>
+        <span className="text-xs text-text-secondary">Penilaian tanggapan bukan keputusan akhir dan tidak mengubah status entri.</span>
       </div>
     </section>
   );
@@ -3643,7 +3643,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           )}
           <button type="button" data-draft-conflict-open onClick={openDraftConflictFromRoom}
             disabled={decisionBusy || approvePreparing}
-            className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
+            className="min-h-9 shrink-0 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
             Lihat draf
           </button>
         </div>
@@ -3660,7 +3660,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         </div>
       )}
       {!compare.available && (entry.parent_entry_id != null || entry.jenis === 'revisi' || documents.length > 1) && (
-        <p className="text-[11px] text-text-secondary">{compare.reason}</p>
+        <p className="text-xs text-text-secondary">{compare.reason}</p>
       )}
       {locationNotice && (
         <p role="status" data-location-notice className="rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs text-text-primary">
@@ -3674,7 +3674,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       )}
       {pointFlowNotice}
       {!pendingAnnotation && annotationBusy && (
-        <p className="text-[11px] text-text-secondary" role="status">Menyimpan anotasi…</p>
+        <p className="text-xs text-text-secondary" role="status">Menyimpan anotasi…</p>
       )}
     </>
   );
@@ -3764,7 +3764,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         type="button"
         data-tool="retry-comments"
         onClick={() => loadComments()}
-        className="mt-2 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        className="mt-2 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
       >
         Coba lagi
       </button>
@@ -3782,7 +3782,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
               type="button"
               data-tool="reload-locked-notes"
               onClick={() => loadComments()}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent"
             >
               Muat ulang catatan
             </button>
@@ -3824,20 +3824,20 @@ function ReviewWorkspaceApp({ initialConfig }) {
             return (
               <>
                 {locked && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-status-danger" data-note-lock={a.id}>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-status-danger" data-note-lock={a.id}>
                     <span>{LOCKED_NOTE_MESSAGE}</span>
                     <button
                       type="button"
                       data-tool="reload-locked-note"
                       onClick={() => loadComments()}
-                      className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white"
+                      className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent"
                     >
                       Muat ulang catatan
                     </button>
                   </div>
                 )}
                 {stateInfo && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]" data-note-state-for={a.id}>
+                  <div className="flex flex-wrap items-center gap-2 text-xs" data-note-state-for={a.id}>
                     <button
                       type="button"
                       data-note-state-toggle={stateInfo.state}
@@ -3892,7 +3892,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
         <div className={`min-h-0 flex-1 grid gap-2 overflow-hidden ${isNarrow ? 'grid-cols-1' : 'grid-cols-2'}`} data-compare-mode={isNarrow ? 'single' : 'dual'}>
           {(!isNarrow || showingOld) && (
             <div className="flex min-h-0 min-w-0 flex-col">
-              <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi lama (hanya baca) · {oldDoc?.file_name || `berkas v${oldDoc?.file_version ?? 1}`}</p>
+              <p className="mb-1 text-xs font-semibold text-text-secondary">Versi lama (hanya baca) · {oldDoc?.file_name || `berkas v${oldDoc?.file_version ?? 1}`}</p>
               <PdfPane
                 docKey={oldId}
                 url={oldDoc.has_file ? oldDoc.pdf_url : null}
@@ -3916,7 +3916,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           )}
           {(!isNarrow || !showingOld) && (
             <div className="flex min-h-0 min-w-0 flex-col">
-              <p className="mb-1 text-[11px] font-semibold text-text-secondary">Versi baru · {currentDoc?.file_name || `berkas v${currentDoc?.file_version ?? 1}`}</p>
+              <p className="mb-1 text-xs font-semibold text-text-secondary">Versi baru · {currentDoc?.file_name || `berkas v${currentDoc?.file_version ?? 1}`}</p>
               <PdfPane
                 docKey={Number(entryId)}
                 url={currentDoc?.has_file ? currentDoc.pdf_url : null}
@@ -3944,7 +3944,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col" data-single-mode>
           {showingOld && (
-            <p className="mb-1 text-[11px] text-text-secondary">Versi lama · hanya baca</p>
+            <p className="mb-1 text-xs text-text-secondary">Versi lama · hanya baca</p>
           )}
           <PdfPane
             docKey={showingOld ? oldId : Number(entryId)}
@@ -3971,7 +3971,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
       )}
 
       {activeTargets && comparePaneVisible && (
-        <div className="shrink-0 rounded-lg border border-border bg-bg-panel p-2 text-[11px] text-text-secondary" role="status">
+        <div className="shrink-0 rounded-lg border border-border bg-bg-panel p-2 text-xs text-text-secondary" role="status">
           <p className="font-semibold text-text-primary">Arah tiap versi untuk tanggapan aktif</p>
           <p>Versi lama: {activeTargets.old.available ? `Hal. ${activeTargets.old.page ?? '—'} · v${activeTargets.old.doc?.file_version ?? '—'}` : `tidak tersedia — ${activeTargets.old.reason} · teks tersimpan: ${activeTargets.old.text}`}</p>
           <p>Versi baru: {activeTargets.new.available ? `Hal. ${activeTargets.new.page ?? '—'} · v${activeTargets.new.doc?.file_version ?? '—'}` : `belum tersedia — ${activeTargets.new.reason} · teks tersimpan: ${activeTargets.new.text}`}</p>
@@ -4064,7 +4064,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" autoFocus data-leave-cancel disabled={decisionBusy || approvePreparing}
                     onClick={() => { if (decisionBusyRef.current || approvePreparingRef.current) return; setDialog(null); setNavIntent(null); }}
-                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Batal, kembali mengedit</button>
+                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Batal, kembali mengedit</button>
                   <button type="button" data-leave-continue disabled={decisionBusy || approvePreparing} onClick={leaveWithoutSaving}
                     className="rounded-md bg-status-danger/15 px-3 py-1.5 text-xs font-semibold text-status-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">Lanjut tanpa menyimpan</button>
                 </div>
@@ -4114,14 +4114,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
                       {target.kind === 'card' && (
                         <button type="button" data-blocked-lihat onClick={() => viewBlockedTarget(target)}
                           disabled={decisionBusy || approvePreparing}
-                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent disabled:opacity-50">
                           Lihat di PDF
                         </button>
                       )}
                       {target.kind === 'note' && (
                         <button type="button" data-blocked-lihat onClick={() => viewBlockedTarget(target)}
                           disabled={decisionBusy || approvePreparing}
-                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">
+                          className="mt-1 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent disabled:opacity-50">
                           Lihat di catatan
                         </button>
                       )}
@@ -4199,14 +4199,14 @@ function ReviewWorkspaceApp({ initialConfig }) {
                         Kembali
                       </button>
                       <button type="button" data-confirm-approve disabled={decisionBusy || approvePreparing} onClick={confirmApprove}
-                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-on-accent disabled:opacity-50">
                         Tetap setujui
                       </button>
                     </>
                   ) : (
                     <>
                       <button type="button" data-confirm-approve disabled={decisionBusy || approvePreparing} onClick={confirmApprove}
-                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                        className="rounded-md bg-status-success px-3 py-1.5 text-xs font-semibold text-on-accent disabled:opacity-50">
                         Ya, setujui tanpa meninjau {confirmDialogPendingCount} permintaan
                       </button>
                       <button type="button" disabled={decisionBusy || approvePreparing}
@@ -4304,7 +4304,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                     <div className="flex flex-wrap gap-1.5">
                       <button type="button" data-draft-use-server aria-disabled={draftRequestBusy} onClick={useServerDraft}
                         disabled={approvePreparing || decisionBusy}
-                        className={`min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
+                        className={`min-h-9 rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${draftRequestBusy ? 'opacity-50' : ''} disabled:opacity-50`}>
                         Pakai draf terbaru
                       </button>
                       <button type="button" data-draft-overwrite aria-disabled={draftRequestBusy} onClick={overwriteWithLocalDraft}
@@ -4320,7 +4320,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                         </button>
                       )}
                     </div>
-                    <p className="text-[11px] text-text-secondary">Memakai draf terbaru akan mengganti teks dan alasan arsip yang belum Anda simpan.</p>
+                    <p className="text-xs text-text-secondary">Memakai draf terbaru akan mengganti teks dan alasan arsip yang belum Anda simpan.</p>
                   </div>
                 )}
                 {templateOpen && (
@@ -4360,7 +4360,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
                 )}
                 <div className="sticky bottom-0 -mb-5 mt-2 flex flex-wrap gap-3 bg-bg-surface pb-5 pt-2">
                   <button type="button" data-submit-revisi disabled={decisionBusy || approvePreparing} onClick={submitRevisi}
-                    className="min-h-10 rounded-lg bg-brand px-3.5 text-sm font-semibold text-[#0b1420] disabled:opacity-50">
+                    className="min-h-10 rounded-lg bg-brand px-3.5 text-sm font-semibold text-on-accent disabled:opacity-50">
                     {decisionBusy ? 'Mengirim…' : 'Kirim Permintaan Revisi'}
                   </button>
                   <button type="button" disabled={decisionBusy || approvePreparing}
@@ -4443,7 +4443,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
             <div className="min-w-0">
               <h3 className="font-heading text-sm font-semibold text-text-primary">{mode === 'quick' ? 'Ruang anotasi PDF ditutup' : 'Dokumen PDF'}</h3>
               <p className="mt-1 text-xs text-text-secondary" data-review-summary-text>{summaryText} · {progressText}</p>
-              <p className="mt-1 text-[11px] text-text-secondary">Tidak ada penilaian, draf, atau keputusan yang dikirim karena membuka/menutup ruang.</p>
+              <p className="mt-1 text-xs text-text-secondary">Tidak ada penilaian, draf, atau keputusan yang dikirim karena membuka/menutup ruang.</p>
             </div>
             <button
               ref={reopenRef}

@@ -6,7 +6,7 @@
 <div class="max-w-xl space-y-4">
     <div>
         <a href="{{ route('admin.system.directory-subscriptions') }}" class="text-sm text-brand hover:underline">&larr; Kembali ke Langganan Direktori</a>
-        <h1 class="text-xl font-bold mt-2">Edit Langganan Direktori</h1>
+        <h1 class="text-page font-semibold mt-2">Edit Langganan Direktori</h1>
     </div>
 
     <div class="bg-bg-surface rounded-xl border border-border p-5">
@@ -18,7 +18,7 @@
 
         <div class="mb-5 p-4 rounded-lg bg-bg-panel border border-border">
             <div class="flex flex-wrap items-center gap-3">
-                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-brand-light text-brand">{{ $subscription->scopeLabel() }}</span>
+                <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-brand-light text-brand">{{ $subscription->scopeLabel() }}</span>
                 <span class="text-text-primary font-medium">{{ $subscription->scopeName() }}</span>
                 <span class="text-xs text-text-secondary">#{{ $subscription->scope_id }}</span>
             </div>
@@ -54,7 +54,7 @@
             </div>
 
             <div class="flex items-center gap-3 pt-2">
-                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Simpan</button>
+                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Simpan</button>
                 <a href="{{ route('admin.system.directory-subscriptions') }}" class="px-4 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm">Batal</a>
             </div>
         </form>

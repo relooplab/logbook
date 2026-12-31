@@ -8,6 +8,8 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/app.js',
+                'resources/css/auth.css',
+                'resources/js/auth.js',
                 'resources/js/pdf-viewer.jsx',
                 'resources/js/student-workspace.jsx',
                 'resources/js/review-workspace.jsx',

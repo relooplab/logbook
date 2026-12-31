@@ -1,8 +1,8 @@
 @extends("layouts.app") @section("title", "Persetujuan Dosen") @section("content")
 <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-xl font-bold">Persetujuan Registrasi Dosen ({{ $pending->count() }})</h1> <a
-            href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">←
+        <h1 class="text-page font-semibold">Persetujuan Registrasi Dosen ({{ $pending->count() }})</h1> <a
+            href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">←
             Dashboard</a>
     </div>
     <p class="text-sm text-text-secondary">Dosen yang mendaftar mandiri perlu disetujui sebelum dapat masuk ke aplikasi.</p>
@@ -21,10 +21,10 @@
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <form method="POST" action="{{ route("admin.approve-dosen.approve", $d) }}"> @csrf <button
-                            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Setujui</button>
+                            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Setujui</button>
                     </form>
                     <form method="POST" action="{{ route("admin.approve-dosen.reject", $d) }}"> @csrf <button
-                            class="px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-white text-sm">Tolak</button>
+                            class="px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-on-accent text-sm">Tolak</button>
                     </form>
                 </div>
             </div>

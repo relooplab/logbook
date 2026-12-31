@@ -6,7 +6,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Agenda Seminar/Sidang</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Agenda Seminar/Sidang</h1>
             <p class="text-sm text-text-secondary mt-0.5">{{ $tab === 'past' ? 'Riwayat jadwal seminar/sidang mahasiswa yang Anda bimbing/uji, diurutkan dari yang terbaru.' : 'Jadwal & bahan seminar/sidang mahasiswa yang Anda bimbing/uji, diurutkan dari jadwal terdekat.' }}</p>
         </div>
         <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Dashboard</a>
@@ -16,9 +16,9 @@
     <div class="card p-4 flex flex-wrap items-center gap-3">
         <div class="flex gap-1">
             <a href="{{ route('dosen.seminar-jadwal', array_filter(['tab' => 'upcoming', 'jenis' => $jenis, 'q' => $q ?? null, 'peran' => $peran ?? null])) }}"
-                class="px-3 py-1.5 rounded-lg text-sm font-medium {{ $tab !== 'past' ? 'bg-brand text-[#0b1420]' : 'bg-bg-hover text-text-secondary hover:bg-border' }}">Akan Datang</a>
+                class="px-3 py-1.5 rounded-lg text-sm font-medium {{ $tab !== 'past' ? 'bg-brand text-on-accent' : 'bg-bg-hover text-text-secondary hover:bg-border' }}">Akan Datang</a>
             <a href="{{ route('dosen.seminar-jadwal', array_filter(['tab' => 'past', 'jenis' => $jenis, 'q' => $q ?? null, 'peran' => $peran ?? null])) }}"
-                class="px-3 py-1.5 rounded-lg text-sm font-medium {{ $tab === 'past' ? 'bg-brand text-[#0b1420]' : 'bg-bg-hover text-text-secondary hover:bg-border' }}">Riwayat</a>
+                class="px-3 py-1.5 rounded-lg text-sm font-medium {{ $tab === 'past' ? 'bg-brand text-on-accent' : 'bg-bg-hover text-text-secondary hover:bg-border' }}">Riwayat</a>
         </div>
         <form method="GET" action="{{ route('dosen.seminar-jadwal') }}" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="tab" value="{{ $tab }}">
@@ -64,25 +64,25 @@
                                     <div class="flex flex-wrap items-center gap-2">
                                         <p class="font-semibold text-text-primary">{{ $sub->jenisLabel() }}</p>
                                         @if (!$isRead)
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-status-danger/15 text-status-danger">Baru</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-status-danger/15 text-status-danger">Baru</span>
                                         @endif
                                         @if ($sub->isSelesai())
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-success/15 text-status-success">Selesai</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-success/15 text-status-success">Selesai</span>
                                         @elseif ($sub->selesai_dikecualikan)
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-bg-hover text-text-secondary">Belum selesai (ditahan)</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-bg-hover text-text-secondary">Belum selesai (ditahan)</span>
                                         @elseif ($hasSidang)
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-success/15 text-status-success">Sudah Dinilai</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-success/15 text-status-success">Sudah Dinilai</span>
                                         @elseif ($sub->selesaiOtomatisPada())
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-pending/15 text-status-pending">
                                                 Otomatis selesai {{ $sub->selesaiOtomatisPada()->translatedFormat('d M') }}
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">Menunggu</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-pending/15 text-status-pending">Menunggu</span>
                                         @endif
                                         @if ($sub->isMenungguPersetujuanEdit())
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-status-pending/15 text-status-pending">Minta izin edit</span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-status-pending/15 text-status-pending">Minta izin edit</span>
                                         @elseif ($sub->isEditApproved())
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-info/15 text-status-info">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-info/15 text-status-info">
                                                 Edit disetujui s/d {{ $sub->editApprovalExpiresAt()?->translatedFormat('d M Y') }}
                                             </span>
                                         @endif
@@ -132,7 +132,7 @@
                                 @endif
 
                                 <a href="{{ route('seminar-submission.show', $sub) }}"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-semibold hover:opacity-90">
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-semibold hover:opacity-90">
                                     @if ($sub->materi_path || $sub->materi_workspace_file_id)
                                         <x-icon name="folder-open" class="icon-sm" /> Lihat Bahan
                                     @else

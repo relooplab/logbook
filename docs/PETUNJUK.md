@@ -20,7 +20,7 @@ Panduan langkah demi langkah untuk **mahasiswa** dan **dosen** yang baru mendaft
 
 1. Buka halaman **Daftar**.
 2. Pilih peran: kartu **Mahasiswa** ("Catat logbook bimbingan TA/KP") atau **Dosen** ("Bimbing & nilai mahasiswa").
-3. Isi **Nama**, **Email**, **Kata Sandi**, dan **Konfirmasi Kata Sandi**, lalu klik **Daftar**.
+3. Isi **Nama**, **Email**, **Kata sandi**, dan **Konfirmasi kata sandi**, lalu klik **Daftar akun**.
 
 ![Form daftar dengan peran Mahasiswa terpilih](../public/images/petunjuk/u01b-daftar-mahasiswa.webp)
 
@@ -56,7 +56,7 @@ Setelah masuk pertama kali, lanjutkan ke langkah pertama dosen: [C1. Lengkapi af
 ### A2. Lupa kata sandi dan keluar
 
 1. Di halaman **Masuk**, klik **Lupa kata sandi?**.
-2. Masukkan email akun Anda, lalu klik **Kirim Tautan Reset**.
+2. Masukkan email akun Anda, lalu klik **Kirim tautan reset**.
 3. Buka email dan ikuti tautan untuk membuat kata sandi baru.
 
 ![Halaman lupa kata sandi](../public/images/petunjuk/u03-lupa-password.webp)

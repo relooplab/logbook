@@ -4,7 +4,7 @@
 <div class="max-w-4xl">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Logbook Harian KP</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Logbook Harian KP</h1>
             <p class="text-sm text-text-secondary mt-1">
                 {{ $mahasiswaTa->mahasiswa?->name }} — {{ $mahasiswaTa->tempat_kp ?: 'Tempat KP' }}
                 @if ($mahasiswaTa->periode_mulai)
@@ -14,7 +14,7 @@
         </div>
         @if ($mahasiswaTa->isMember(auth()->user()))
             <a href="{{ route('logbook-harian.create', $mahasiswaTa) }}"
-                class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">+ Tambah Catatan</a>
+                class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">+ Tambah Catatan</a>
         @endif
     </div>
 

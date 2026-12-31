@@ -1,6 +1,6 @@
 @extends("layouts.app") @section("title", "Data Sidang") @section("content")
 <div class="space-y-4">
-    <h1 class="text-xl font-bold">Data Sidang</h1>
+    <h1 class="text-page font-semibold">Data Sidang</h1>
     <div class="grid lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 bg-bg-surface rounded-xl border border-border overflow-x-auto">
             <table class="w-full text-sm">
@@ -64,7 +64,7 @@
                     <option value="lulus_revisi">Lulus + Revisi</option>
                     <option value="mengulang">Mengulang</option>
                 </select> <button
-                    class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Simpan</button>
+                    class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Simpan</button>
                 <p class="text-xs text-text-secondary">Sidang Akhir dengan hasil Lulus/Lulus+Revisi otomatis menandai
                     mahasiswa <b>tamat</b>.</p>
             </form>

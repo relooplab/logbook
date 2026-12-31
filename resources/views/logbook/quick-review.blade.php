@@ -5,7 +5,7 @@
 @if (!$entry)
     <div class="card mx-auto max-w-2xl p-8 text-center sm:p-12">
         <x-icon name="circle-check-big" class="icon-lg text-status-success" />
-        <h1 class="mt-3 font-heading text-2xl font-bold text-text-primary">Quick Review</h1>
+        <h1 class="mt-3 font-heading text-page font-semibold text-text-primary">Quick Review</h1>
         <p class="mt-2 text-sm text-text-secondary">Tidak ada item yang menunggu review.</p>
         <a href="{{ route('dashboard') }}" class="btn-primary mt-5 inline-flex px-5 py-2.5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Kembali ke Dashboard</a>
     </div>
@@ -19,7 +19,7 @@
             && $qrViewer->isDosen() && ($entry->mahasiswaTa?->isPembimbing($qrViewer) || $entry->mahasiswaTa?->isPenguji($qrViewer));
     @endphp
     <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="font-heading text-2xl font-bold text-text-primary">Quick Review</h1><span class="badge badge-info">{{ $queueIndex + 1 }} dari {{ $queueCount }}</span></div><p class="mt-1 text-sm text-text-secondary">{{ $isRevision ? 'Revisi' : 'Logbook sesi '.$entry->sesi_ke }} · {{ $student?->name ?? 'Mahasiswa' }}</p></div>
+        <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="font-heading text-page font-semibold text-text-primary">Quick Review</h1><span class="badge badge-info">{{ $queueIndex + 1 }} dari {{ $queueCount }}</span></div><p class="mt-1 text-sm text-text-secondary">{{ $isRevision ? 'Revisi' : 'Logbook sesi '.$entry->sesi_ke }} · {{ $student?->name ?? 'Mahasiswa' }}</p></div>
         <div class="flex flex-wrap items-center gap-2">
             @if ($qrCanDiscuss)
                 <a href="{{ route('chat.start', ['user' => $qrChatRecipient->id, 'ta' => $entry->mahasiswa_ta_id, 'entry' => $entry->id]) }}" class="inline-flex items-center gap-2 rounded-xl border border-brand/40 bg-brand/10 px-4 py-2 text-sm font-medium text-brand hover:bg-brand/20">Diskusikan entri ini</a>

@@ -6,7 +6,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Riwayat Seminar/Sidang</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Riwayat Seminar/Sidang</h1>
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary">
                 <span class="font-medium text-text-primary">{{ $program->mahasiswa?->name ?? $program->judul_ta }}</span>
                 <span>Fase saat ini: <span class="text-text-primary">{{ $program->faseLabel() }}</span></span>
@@ -36,7 +36,7 @@
                     <x-icon :name="$ikon" class="icon-md" />
                     <span class="text-xs">{{ $label }}</span>
                 </div>
-                <p class="mt-2 font-heading font-bold text-2xl text-text-primary">{{ $nilai }}</p>
+                <p class="mt-2 font-heading font-semibold text-2xl text-text-primary">{{ $nilai }}</p>
             </div>
         @endforeach
     </div>
@@ -73,16 +73,16 @@
                                 <span class="font-semibold text-text-primary">{{ $submission->jenisLabel() }}</span>
                                 <span class="badge {{ $submission->status === \App\Models\SeminarSubmission::STATUS_SUBMITTED ? 'badge-info' : 'badge-warning' }}">{{ $submission->statusLabel() }}</span>
                                 @if ($submission->isSelesai())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-success/15 text-status-success">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-success/15 text-status-success">
                                         Selesai
                                     </span>
                                 @elseif ($sudahLewat)
-                                    <span class="text-[11px] text-text-secondary">· kegiatan sudah lewat</span>
+                                    <span class="text-xs text-text-secondary">· kegiatan sudah lewat</span>
                                 @endif
                                 @if ($submission->isMenungguPersetujuanEdit())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-pending/15 text-status-pending">Menunggu izin dosen</span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-pending/15 text-status-pending">Menunggu izin dosen</span>
                                 @elseif ($submission->isEditApproved())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-status-info/15 text-status-info">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-status-info/15 text-status-info">
                                         Izin edit s/d {{ $submission->editApprovalExpiresAt()?->translatedFormat('d M Y') }}
                                     </span>
                                 @endif

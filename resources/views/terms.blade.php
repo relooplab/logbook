@@ -16,7 +16,7 @@
             <span aria-hidden="true">›</span>
             <span>Ketentuan Layanan</span>
         </nav>
-        <h1 id="terms-title" class="font-heading text-2xl font-bold text-text-primary">Ketentuan Layanan</h1>
+        <h1 id="terms-title" class="font-heading text-page font-semibold text-text-primary">Ketentuan Layanan</h1>
         <p class="mt-1 text-sm text-text-secondary">Tanggal berlaku: 19 Desember 2026</p>
 
         <div class="petunjuk-prose mt-6">

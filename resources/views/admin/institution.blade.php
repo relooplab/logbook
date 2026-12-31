@@ -1,7 +1,7 @@
 @extends("layouts.app") @section("title", "Profil Institusi") @section("content")
 <div class="max-w-3xl space-y-6">
     <div>
-        <h1 class="text-xl font-bold">Profil Institusi</h1>
+        <h1 class="text-page font-semibold">Profil Institusi</h1>
         <p class="text-sm text-text-secondary">Informasi ini dipakai untuk kop dokumen resmi (rekap bimbingan), pengirim
             email, dan identitas aplikasi.</p>
     </div>
@@ -80,7 +80,7 @@
                 </div>
             </div>
             <div class="flex items-center gap-3 pt-2"> <button
-                    class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+                    class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
             </div>
         </form>
     </div>

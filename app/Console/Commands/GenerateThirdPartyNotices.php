@@ -24,7 +24,7 @@ class GenerateThirdPartyNotices extends Command
 
     /** Aset yang dimuat dari CDN saat runtime (tidak didistribusikan bersama kode). */
     private const CDN = [
-        ['Plus Jakarta Sans', 'Tokotype', 'OFL-1.1', 'Google Fonts', 'https://fonts.google.com/specimen/Plus+Jakarta+Sans'],
+        ['Geist', 'Vercel', 'OFL-1.1', 'Google Fonts', 'https://vercel.com/font'],
         ['Geist Mono', 'Vercel', 'OFL-1.1', 'Google Fonts', 'https://vercel.com/font?type=mono'],
         ['Pusher JS 7.2', 'Pusher Ltd', 'MIT', 'js.pusher.com', 'https://github.com/pusher/pusher-js'],
     ];

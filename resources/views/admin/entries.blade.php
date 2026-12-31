@@ -2,7 +2,7 @@
 @php $reviewTokens = $reviewTokens ?? []; @endphp
 <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-xl font-bold">Review Massal Entri</h1> <a href="{{ route("logbook.index") }}"
+        <h1 class="text-page font-semibold">Review Massal Entri</h1> <a href="{{ route("logbook.index") }}"
             class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-bg-hover text-sm">Lihat sebagai
             Dosen</a>
     </div> {{-- Filter --}} <form method="GET" action="{{ route("admin.entries") }}"
@@ -24,7 +24,7 @@
                 name="keyword" value="{{ request("keyword") }}" placeholder="Topik / nama / isi"
                 class="w-full sm:w-auto rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm"> </div>
         <div class="flex gap-2 w-full sm:w-auto"> <button
-                class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Cari</button> <a
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Cari</button> <a
                 href="{{ route("admin.entries") }}"
                 class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-bg-hover hover:bg-bg-hover text-sm text-center">Reset</a>
         </div>
@@ -73,11 +73,11 @@
         <div class="mt-4 bg-bg-surface rounded-xl border border-border p-4 flex flex-wrap items-center gap-3"> <span
                 class="text-sm text-text-secondary">Aksi massal untuk entri terpilih:</span> <button type="button"
                 data-action="approve"
-                class="bulk-btn px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Setujui</button>
+                class="bulk-btn px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Setujui</button>
             <button type="button" data-action="revisi"
-                class="bulk-btn px-3 py-2 rounded-xl bg-status-pending hover:bg-status-pending/90 text-white text-sm">Tandai
+                class="bulk-btn px-3 py-2 rounded-xl bg-status-pending hover:bg-status-pending/90 text-on-accent text-sm">Tandai
                 Revisi</button> <button type="button" data-action="delete"
-                class="bulk-btn px-3 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-white text-sm">Hapus</button>
+                class="bulk-btn px-3 py-2 rounded-xl bg-status-danger hover:bg-status-danger/90 text-on-accent text-sm">Hapus</button>
         </div>
     </form>
     @php
@@ -120,7 +120,7 @@
                                 <input type="hidden" name="ids[]" value="{{ (int) $bulkEntryId }}">
                                 <input type="hidden" name="versions[{{ (int) $bulkEntryId }}]" value="{{ $bulkResult['review_token'] }}">
                                 <input type="hidden" name="confirmations[{{ (int) $bulkEntryId }}]" value="1">
-                                <button type="submit" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Konfirmasi Setujui Entri #{{ (int) $bulkEntryId }}</button>
+                                <button type="submit" class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Konfirmasi Setujui Entri #{{ (int) $bulkEntryId }}</button>
                             </form>
                         @endif
                     </li>

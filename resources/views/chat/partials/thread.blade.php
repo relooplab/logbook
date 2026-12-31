@@ -9,8 +9,8 @@
 @endphp
 <header class="flex min-w-0 flex-wrap items-center gap-3 border-b border-border p-3 sm:p-4">
     <a href="{{ route('chat.index') }}" class="btn-ghost inline-flex h-9 w-9 items-center justify-center md:hidden" aria-label="Kembali ke daftar percakapan"><x-icon name="arrow-left" class="icon-sm" /></a>
-    <span class="avatar h-10 w-10 shrink-0 overflow-hidden font-bold" aria-hidden="true">@if ($other->photoUrl())<img src="{{ $other->photoUrl() }}" alt="" class="h-full w-full object-cover">@else{{ $other->initials() }}@endif</span>
-    <div class="min-w-0 flex-1"><h2 class="truncate text-sm font-bold">{{ $other->name }}</h2>@if ($ta)<p class="truncate text-xs text-text-secondary">{{ $ta->jenisLabel() }} · {{ $user->isDosen() ? $ta->dosenRoleLabel($user) : 'Dosen' }} · {{ $ta->faseLabel() }}</p>@endif @if ($other->nim || $other->nidn)<p class="font-mono text-[11px] text-text-secondary">{{ $other->nim ? 'NIM '.$other->nim : 'NIDN '.$other->nidn }}</p>@endif</div>
+    <span class="avatar h-10 w-10 shrink-0 overflow-hidden font-semibold" aria-hidden="true">@if ($other->photoUrl())<img src="{{ $other->photoUrl() }}" alt="" class="h-full w-full object-cover">@else{{ $other->initials() }}@endif</span>
+    <div class="min-w-0 flex-1"><h2 class="truncate text-sm font-semibold">{{ $other->name }}</h2>@if ($ta)<p class="truncate text-xs text-text-secondary">{{ $ta->jenisLabel() }} · {{ $user->isDosen() ? $ta->dosenRoleLabel($user) : 'Dosen' }} · {{ $ta->faseLabel() }}</p>@endif @if ($other->nim || $other->nidn)<p class="font-mono text-xs text-text-secondary">{{ $other->nim ? 'NIM '.$other->nim : 'NIDN '.$other->nidn }}</p>@endif</div>
     @if ($user->isAdmin() || $user->hasDirectRelation($other))<a href="{{ route('profile.show', $other) }}" class="btn-ghost rounded-control px-2 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat Profil</a>@endif
     @if ($ta && $user->isDosen() && $ta->user_id === $other->id)<a href="{{ route($ta->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $ta) }}" class="btn-ghost rounded-control px-2 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Lihat Program</a>@endif
 </header>
@@ -36,7 +36,7 @@
             @endforeach
             <p class="message-body whitespace-pre-wrap break-words">{{ $m->body }}</p>
             @if ($mine && $m->isEditable() && $m->body !== '')<button type="button" data-edit="{{ $m->id }}" class="edit-link mt-1 text-xs font-semibold text-brand underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Edit</button>@endif
-            @if ($m->edited_at)<span class="ml-1 text-[11px] text-text-secondary">· diedit</span>@endif
+            @if ($m->edited_at)<span class="ml-1 text-xs text-text-secondary">· diedit</span>@endif
         </div></div>
     @empty
         <div class="flex h-full flex-col items-center justify-center text-center text-text-secondary"><x-icon name="message-circle" class="text-3xl" /><p class="mt-2 font-semibold text-text-primary">Belum ada percakapan.</p><p class="mt-1 text-sm">Mulai percakapan dengan mengirim pesan pertama.</p></div>

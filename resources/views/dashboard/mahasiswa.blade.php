@@ -113,7 +113,7 @@
             <ol class="mt-3 divide-y divide-border">
                 @foreach ($steps as $i => [$label, $state, $topic])
                     <li class="flex items-start gap-3 py-3">
-                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $state === 'done' ? 'border-status-success bg-status-success/15 text-status-success' : ($state === 'todo' ? 'border-border text-text-secondary' : 'border-brand bg-brand/10 text-brand') }}" aria-hidden="true">@if ($state === 'done')<x-icon name="check" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
+                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold {{ $state === 'done' ? 'border-status-success bg-status-success/15 text-status-success' : ($state === 'todo' ? 'border-border text-text-secondary' : 'border-brand bg-brand/10 text-brand') }}" aria-hidden="true">@if ($state === 'done')<x-icon name="check" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm {{ $state === 'todo' ? 'text-text-secondary' : 'font-semibold text-text-primary' }}">{{ $label }}</p>
                             <p class="text-xs text-text-secondary">{{ match ($state) { 'done' => 'Selesai', 'now' => 'Sekarang', 'wait' => 'Menunggu dosen', default => 'Berikutnya' } }} · <a href="{{ route('petunjuk.show', $topic) }}" class="inline-flex min-h-[44px] items-center font-semibold text-brand hover:underline lg:min-h-0 {{ $focusRing }}">Petunjuk {{ strtoupper($topic) }}</a></p>

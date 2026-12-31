@@ -130,12 +130,12 @@
 @endphp
 <section class="min-w-0 rounded-card border p-5 sm:p-6 {{ $bgClass }} {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}">
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs font-bold uppercase tracking-wider {{ $eyebrowClass }}">{{ $eyebrow }}</p>
+        <p class="text-xs font-semibold uppercase tracking-wider {{ $eyebrowClass }}">{{ $eyebrow }}</p>
         @if ($ta && ! $rejectedProgram)
             <span class="rounded-full border border-border bg-bg-panel px-2.5 py-0.5 text-xs font-semibold text-text-primary">{{ $ta->jenisLabel() }} · {{ $ta->faseLabel() }}</span>
         @endif
     </div>
-    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-extrabold leading-tight text-text-primary sm:text-2xl">{{ $title }}</h2>
+    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-semibold leading-tight text-text-primary sm:text-2xl">{{ $title }}</h2>
     @if ($desc)
         <p class="mt-2 max-w-3xl break-words text-sm text-text-secondary">{{ $desc }}</p>
     @endif

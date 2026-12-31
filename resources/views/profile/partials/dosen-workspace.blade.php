@@ -8,7 +8,7 @@
 @endphp
 <div class="profile-workspace space-y-6">
     <header>
-        <h1 class="font-heading text-2xl font-bold">Profil</h1>
+        <h1 class="font-heading text-page font-semibold">Profil</h1>
         <p class="mt-1 text-sm text-text-secondary">Kelola informasi pribadi, kontak, dan akun.</p>
     </header>
     <div class="profile-workspace-grid">

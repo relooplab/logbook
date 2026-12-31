@@ -31,7 +31,7 @@
     @if ($onboarding)
         <section class="card min-w-0 p-4 sm:p-6" aria-labelledby="onboarding-heading">
             <p class="text-xs font-semibold uppercase tracking-wider text-brand">Langkah awal dosen</p>
-            <h2 id="onboarding-heading" class="mt-1 font-heading text-xl font-bold text-text-primary">Siap menerima mahasiswa bimbingan</h2>
+            <h2 id="onboarding-heading" class="mt-1 font-heading text-xl font-semibold text-text-primary">Siap menerima mahasiswa bimbingan</h2>
             <p class="mt-1 text-sm text-text-secondary">Tiga langkah dari Petunjuk C1–C3. Setelah ada permintaan bimbingan, dashboard menampilkan kotak masuk dan daftar mahasiswa.</p>
             @php
                 $nowIndex = collect($onboarding)->search(fn ($step) => ! $step['done']);
@@ -43,7 +43,7 @@
                     @endphp
                     <li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap" data-onboarding-step="{{ $step['topic'] }}" data-state="{{ $state }}">
                         <span @class([
-                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold',
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
                             'border-status-success bg-status-success/10 text-status-success' => $state === 'done',
                             'border-brand bg-brand/10 text-brand' => $state === 'now',
                             'border-border text-text-secondary' => $state === 'todo',
@@ -74,7 +74,7 @@
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider text-brand">Kotak masuk</p>
-                        <h2 id="inbox-heading" class="font-heading text-lg font-bold text-text-primary">{{ $inboxTotal > 0 ? $inboxTotal.' hal menunggu keputusan Anda' : 'Tidak ada yang menunggu keputusan Anda' }}</h2>
+                        <h2 id="inbox-heading" class="font-heading text-lg font-semibold text-text-primary">{{ $inboxTotal > 0 ? $inboxTotal.' hal menunggu keputusan Anda' : 'Tidak ada yang menunggu keputusan Anda' }}</h2>
                     </div>
                     @if ($inboxCounts['review'] > 0)
                         <a href="{{ route('quick-review.index') }}" class="btn-primary inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-semibold sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
@@ -138,7 +138,7 @@
                         $daysLeft = (int) now()->startOfDay()->diffInDays($event->tanggal->copy()->startOfDay(), false);
                     @endphp
                     <a href="{{ route('seminar-submission.show', $event) }}" class="flex min-w-0 items-center gap-3 border-t border-border py-2.5 first-of-type:border-0 first-of-type:pt-0 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-                        <span class="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-control bg-brand/10 text-brand" aria-hidden="true"><span class="text-base font-bold leading-5">{{ $date->format('d') }}</span><span class="text-[10px]">{{ $date->translatedFormat('M') }}</span></span>
+                        <span class="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-control bg-brand/10 text-brand" aria-hidden="true"><span class="text-base font-semibold leading-5">{{ $date->format('d') }}</span><span class="text-xs">{{ $date->translatedFormat('M') }}</span></span>
                         <span class="min-w-0 flex-1">
                             <span class="block truncate text-sm font-semibold text-text-primary">{{ $event->jenisLabel() }}</span>
                             <span class="block truncate text-xs text-text-secondary">{{ $event->mahasiswaTa?->mahasiswa?->name ?? 'Mahasiswa' }}</span>

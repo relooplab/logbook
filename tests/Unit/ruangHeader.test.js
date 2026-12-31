@@ -122,7 +122,7 @@ test('header dosen hanya summaryText; progressText tetap di panel keputusan dan 
   const headerActions = review.slice(start, end);
   assert.match(headerActions, /data-review-summary-text[^>]*>\{summaryText\}/);
   assert.doesNotMatch(headerActions, /progressText/);
-  assert.match(review, /text-\[11px\] text-text-secondary">\{progressText\}/);
+  assert.match(review, /text-xs text-text-secondary">\{progressText\}/);
   assert.match(review, /data-review-summary-text[^>]*>\{summaryText\} · \{progressText\}/);
 });
 

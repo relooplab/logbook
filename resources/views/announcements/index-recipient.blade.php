@@ -1,6 +1,6 @@
 @extends("layouts.app") @section("title", "Pengumuman") @section("content")
 <div class="space-y-4 max-w-3xl">
-    <h1 class="text-xl font-bold">Pengumuman</h1>
+    <h1 class="text-page font-semibold">Pengumuman</h1>
     @if ($announcements->isEmpty())
         <div class="px-4 py-10 rounded-lg bg-bg-surface border border-border text-center text-text-secondary"> Belum ada
             pengumuman. </div>
@@ -23,7 +23,7 @@
                 </div>
                 @if ($unread)
                     <form method="POST" action="{{ route("announcements.read", $a) }}" class="mt-3"> @csrf <button
-                            class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-xs">Tandai
+                            class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-xs">Tandai
                             Dibaca</button> </form>
                 @endif
             </div>

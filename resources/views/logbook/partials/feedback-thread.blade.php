@@ -246,8 +246,8 @@
         <div class="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-2">
             @if ($thread['action'])
                 <a href="{{ $thread['action']['url'] }}"
-                    class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
-                    <x-icon name="notebook-pen" class="icon-sm text-accent-orange" /> {{ $thread['action']['label'] }}
+                    class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90 inline-flex items-center gap-1.5">
+                    <x-icon name="notebook-pen" class="icon-sm" /> {{ $thread['action']['label'] }}
                 </a>
             @elseif ($thread['actionInfo'])
                 <span class="text-sm text-text-secondary">{{ $thread['actionInfo'] }}</span>

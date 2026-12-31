@@ -170,7 +170,7 @@ function renderLegacyBlock(legacy, rows, pageById) {
     + `<p class="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium text-text-primary">${escapeHtml(legacy.text ?? '')}</p>`
     + `<span class="flex flex-wrap items-center gap-1.5">${badge}</span>`
     + '</div>'
-    + `<p class="mt-1 min-w-0 break-words text-[11px] text-text-secondary">${escapeHtml(legacyRequestAttribution(legacy))}</p>`
+    + `<p class="mt-1 min-w-0 break-words text-xs text-text-secondary">${escapeHtml(legacyRequestAttribution(legacy))}</p>`
     + answers
     + '</div>';
 }

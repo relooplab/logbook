@@ -86,7 +86,7 @@
                 @endforeach
                 <div class="flex flex-wrap items-center gap-2 pt-2">
                     <button type="submit" id="{{ $btnId }}" disabled
-                        class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                        class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 disabled:bg-bg-panel disabled:text-text-secondary disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                         Hapus terpilih (<span id="{{ $countId }}" role="status">0</span>)
                     </button>
                     <span class="text-xs text-text-secondary">File draf yang dihapus ikut terhapus dan tidak bisa dikembalikan.</span>

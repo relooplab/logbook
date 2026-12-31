@@ -6,10 +6,10 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">Antrean Review Bahan</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">Antrean Review Bahan</h1>
             <p class="text-sm text-text-secondary mt-0.5">Bahan mahasiswa yang belum Anda tinjau. Anda tetap dapat mengakses dashboard kapan saja.</p>
         </div>
-        <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">← Ke Dashboard</a>
+        <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">← Ke Dashboard</a>
     </div>
 
     {{-- Logbook / Revisi --}}
@@ -73,7 +73,7 @@
                               class="mt-1 w-full rounded-lg border border-border bg-bg-surface px-2 py-1.5 text-xs text-text-primary"></textarea>
                     <p id="batch-dialog-error" class="hidden mt-1 text-xs text-status-danger" role="alert"></p>
                     <div class="mt-2 flex flex-wrap gap-2">
-                        <button type="button" id="batch-confirm-ok" class="rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white">Ya, lanjutkan</button>
+                        <button type="button" id="batch-confirm-ok" class="rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-on-accent">Ya, lanjutkan</button>
                         <button type="button" id="batch-confirm-cancel" class="rounded-xl bg-bg-surface px-3 py-1.5 text-xs font-semibold">Batal</button>
                     </div>
                 </div>
@@ -93,7 +93,7 @@
                             <div class="min-w-0 flex-1">
                                 <p class="font-medium text-text-primary">@include('logbook.partials.student-identity', ['entry' => $entry])</p>
                                 <p class="text-xs text-text-secondary">{{ $entry->jenis === 'revisi' ? 'Revisi' : 'Logbook sesi '.$entry->sesi_ke }} · {{ $entry->topik ?: '' }}</p>
-                                <p class="text-[11px] text-text-secondary mt-0.5">
+                                <p class="text-xs text-text-secondary mt-0.5">
                                     <x-icon name="clock" style="font-size:12px;vertical-align:-2px" />
                                     Dikirim {{ $dikirim?->translatedFormat('d M Y H:i') ?? '—' }}
                                     @if ($dikirim)
@@ -110,7 +110,7 @@
                             @if ($entry->review_opened_by && (int) $entry->review_opened_by !== (int) auth()->id() && $entry->reviewOpener)
                                 <span class="badge badge-neutral" title="Dibuka {{ $entry->reviewOpener->name }} {{ $entry->review_opened_at?->diffForHumans() ?? '' }} — koordinasi agar keputusan tidak ganda">Dibuka {{ \Illuminate\Support\Str::limit($entry->reviewOpener->name, 14) }}</span>
                             @endif
-                            <a href="{{ route('logbook.show', $entry) }}" class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-medium hover:opacity-90">Tinjau →</a>
+                            <a href="{{ route('logbook.show', $entry) }}" class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-medium hover:opacity-90">Tinjau →</a>
                         </div>
                     @endforeach
                 </div>
@@ -168,7 +168,7 @@
                         <div class="min-w-0 flex-1">
                             <p class="font-medium text-text-primary">@include('seminar-submission.partials.student-identity', ['submission' => $sub])</p>
                             <p class="text-xs text-text-secondary">{{ $sub->jenisLabel() }} · jadwal {{ optional($sub->tanggal)->translatedFormat('d M Y') ?: '—' }}</p>
-                            <p class="text-[11px] text-text-secondary mt-0.5">
+                            <p class="text-xs text-text-secondary mt-0.5">
                                 <x-icon name="clock" style="font-size:12px;vertical-align:-2px" />
                                 Dikirim {{ $sub->created_at?->translatedFormat('d M Y H:i') ?? '—' }}
                                 @if ($sub->created_at)
@@ -176,7 +176,7 @@
                                 @endif
                             </p>
                         </div>
-                        <a href="{{ route('seminar-submission.show', $sub) }}" class="px-3 py-1.5 rounded-xl bg-brand text-[#0b1420] text-xs font-medium hover:opacity-90">Baca & Tandai Dibaca →</a>
+                        <a href="{{ route('seminar-submission.show', $sub) }}" class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-medium hover:opacity-90">Baca & Tandai Dibaca →</a>
                     </div>
                 @endforeach
             </div>

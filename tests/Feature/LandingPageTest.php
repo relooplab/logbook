@@ -294,6 +294,10 @@ class LandingPageTest extends TestCase
             ->assertSee('href="https://pdf.reloop.id"', false)
             ->assertSee('href="https://learn.reloop.id"', false)
             ->assertSee('href="https://drop.reloop.id"', false)
+            ->assertSeeInOrder(['PDF Editor', 'Learn', 'File Drop'])
+            ->assertDontSee('>pdf.reloop.id', false)
+            ->assertSee('>PDF Editor</a>', false)
+            ->assertSee('aria-label="GitHub Logbook (tab baru)"', false)
             ->assertSee('href="https://www.instagram.com/relooplab"', false)
             ->assertSee('aria-label="Instagram ReLoop Lab (tab baru)"', false)
             ->assertSee('href="https://www.linkedin.com/company/relooplab"', false)
@@ -420,8 +424,10 @@ class LandingPageTest extends TestCase
         $this->assertStringContainsString('.lp-hero-preview', $landing);
         $this->assertStringNotContainsString('.lp-hero-preview', $app);
 
-        $this->get(route('login'))->assertOk()->assertSee('landing-social-link', false)->assertDontSee('build/assets/landing-', false);
-        $this->get(route('register'))->assertOk()->assertSee('landing-social-link', false);
+        // Halaman autentikasi punya bundle sendiri, tidak memuat CSS beranda.
+        foreach ([route('login'), route('register')] as $url) {
+            $this->get($url)->assertOk()->assertDontSee('build/assets/landing-', false);
+        }
     }
 
     /** CSS hasil build untuk entri Vite tertentu (lewat manifest, bukan glob). */

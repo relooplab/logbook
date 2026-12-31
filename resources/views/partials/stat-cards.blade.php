@@ -5,7 +5,7 @@
                 <x-icon name="zap" class="icon-sm text-accent-orange" />
             </span>
         </div>
-        <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['streak'] }}<span class="text-sm font-medium text-text-secondary"> minggu</span></div>
+        <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['streak'] }}<span class="text-sm font-medium text-text-secondary"> minggu</span></div>
         <div class="text-xs text-text-secondary mt-1">Streak konsistensi</div>
     </div>
     <div class="p-4 rounded-card bg-bg-panel border border-border">
@@ -14,7 +14,7 @@
                 <x-icon name="chart-column-increasing" class="icon-sm text-accent-blue" />
             </span>
         </div>
-        <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['ratioRevisi'] }}<span class="text-sm font-medium text-text-secondary">%</span></div>
+        <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['ratioRevisi'] }}<span class="text-sm font-medium text-text-secondary">%</span></div>
         <div class="text-xs text-text-secondary mt-1">Rasio revisi</div>
     </div>
     <div class="p-4 rounded-card bg-bg-panel border border-border">
@@ -23,7 +23,7 @@
                 <x-icon name="clock" class="icon-sm text-status-pending" />
             </span>
         </div>
-        <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgWait'] ?? '—' }}</div>
+        <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgWait'] ?? '—' }}</div>
         <div class="text-xs text-text-secondary mt-1">Rata-rata tunggu review (hari)</div>
     </div>
     <div class="p-4 rounded-card bg-bg-panel border border-border">
@@ -32,10 +32,10 @@
                 <x-icon name="messages-square" class="icon-sm text-accent-teal" />
             </span>
         </div>
-        <div class="font-mono font-bold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgResponse'] ?? '—' }}</div>
+        <div class="font-mono font-semibold text-[32px] leading-tight text-text-primary tabular-nums">{{ $stats['avgResponse'] ?? '—' }}</div>
         <div class="text-xs text-text-secondary mt-1">Rata-rata respons revisi (hari)</div>
         <div class="mt-2">
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success/10 text-status-success text-[10px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Baik</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success/10 text-status-success text-xs font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Baik</span>
         </div>
     </div>
 </div>

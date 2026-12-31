@@ -1,57 +1,56 @@
-@extends("layouts.guest")
-@section("title", "Daftar")
-@section("guest-content")
-    <h2 class="text-lg font-semibold mb-4 text-text-primary">Daftar Akun</h2>
+@extends('layouts.auth')
+@section('title', 'Daftar')
+@section('column-attributes', 'data-selected-role=mahasiswa')
+@section('auth-content')
+    <h1 class="auth-title">Daftar</h1>
     @if ($errors->any())
-        <div class="mb-4 px-3 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm">
+        <div class="auth-alert" role="alert">
             @foreach ($errors->all() as $e)
                 <p>{{ $e }}</p>
             @endforeach
         </div>
     @endif
 
-    {{-- ===== Pemilih peran: kartu role (Mahasiswa / Dosen) ===== --}}
-    <div id="role-cards" class="grid grid-cols-2 gap-2 mb-3" role="radiogroup" aria-label="Pilih peran pendaftaran">
-        <button type="button" data-role="mahasiswa" id="role-mahasiswa" role="radio" aria-checked="true"
-            class="role-card text-left rounded-xl border border-accent-blue bg-accent-blue/10 p-3 cursor-pointer transition-colors hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">
-            <span class="block text-sm font-semibold text-text-primary">Mahasiswa</span>
-            <span class="mt-0.5 block text-xs text-text-secondary">Catat logbook bimbingan TA/KP</span>
+    {{-- Pemilih peran: kartu Mahasiswa / Dosen. --}}
+    <div id="role-cards" class="auth-roles" role="radiogroup" aria-label="Pilih peran pendaftaran">
+        <button type="button" data-role="mahasiswa" id="role-mahasiswa" role="radio" aria-checked="true" class="auth-role">
+            <span class="auth-role-head"><x-icon name="graduation-cap" /> Mahasiswa</span>
+            <span class="auth-role-desc">Catat logbook bimbingan TA/KP</span>
+            <span class="auth-role-dot" aria-hidden="true"><x-icon name="check" /></span>
         </button>
-        <button type="button" data-role="dosen" id="role-dosen" role="radio" aria-checked="false"
-            class="role-card text-left rounded-xl border border-border bg-bg-panel p-3 cursor-pointer transition-colors hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-orange">
-            <span class="block text-sm font-semibold text-text-primary">Dosen</span>
-            <span class="mt-0.5 block text-xs text-text-secondary">Bimbing &amp; nilai mahasiswa</span>
+        <button type="button" data-role="dosen" id="role-dosen" role="radio" aria-checked="false" class="auth-role">
+            <span class="auth-role-head"><x-icon name="users" /> Dosen</span>
+            <span class="auth-role-desc">Bimbing &amp; nilai mahasiswa</span>
+            <span class="auth-role-dot" aria-hidden="true"><x-icon name="check" /></span>
         </button>
     </div>
-    <p id="role-hint" class="text-xs text-text-secondary mb-3">Setelah verifikasi email, isi NIM dan pilih dosen pembimbing Anda.</p>
+    <p id="role-hint" class="auth-role-hint">Setelah verifikasi email, isi NIM dan pilih dosen pembimbing Anda.</p>
 
-    <form method="POST" action="{{ route("register") }}" class="space-y-4" id="role-panels"> @csrf <input type="hidden" name="role"
-            id="role-input" value="mahasiswa">
-        <div> <label class="block text-sm font-medium mb-1" for="name">Nama</label> <input type="text" name="name"
-                id="name" required value="{{ old("name") }}" autocomplete="name"
-                class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-brand/40 focus:outline-none"> </div>
-        <div> <label class="block text-sm font-medium mb-1" for="email">Email</label> <input type="email"
-                name="email" id="email" required value="{{ old("email") }}" autocomplete="email"
-                class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-brand/40 focus:outline-none"> </div>
-        <div> <label class="block text-sm font-medium mb-1" for="password">Kata Sandi</label> <input type="password"
-                name="password" id="password" required minlength="6" autocomplete="new-password"
-                class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-brand/40 focus:outline-none"> </div>
-        <div> <label class="block text-sm font-medium mb-1" for="password_confirmation">Konfirmasi Kata Sandi</label> <input
-                type="password" name="password_confirmation" id="password_confirmation" required minlength="6" autocomplete="new-password"
-                class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-brand/40 focus:outline-none"> </div>
-
-        <button type="submit" id="submit-btn"
-            class="w-full rounded-xl bg-accent-blue hover:bg-accent-blue/85 text-[#0b1420] py-2 text-sm font-semibold transition-colors">Daftar</button>
-        <p class="block text-center text-sm text-text-secondary">Sudah punya akun? <a href="{{ route("login") }}"
-                class="text-brand hover:underline">Masuk</a>
-            <span aria-hidden="true" class="mx-1 text-border">|</span>
-            <a href="{{ route("petunjuk.public") }}" class="text-brand hover:underline">Panduan</a></p>
-        @if (!empty($adminContactEmail ?? null))
-        <p class="block text-center text-sm text-text-secondary">Ada kendala? Hubungi <a href="mailto:{{ $adminContactEmail }}" class="text-brand hover:underline">kami</a></p>
-        @endif
+    <form method="POST" action="{{ route('register') }}" class="auth-form auth-form--compact">
+        @csrf
+        <input type="hidden" name="role" id="role-input" value="mahasiswa">
+        <div class="auth-field">
+            <label for="name">Nama</label>
+            <input type="text" name="name" id="name" required value="{{ old('name') }}" autocomplete="name"
+                placeholder="Nama lengkap" class="auth-input">
+        </div>
+        <div class="auth-field">
+            <label for="email">Email</label>
+            <input type="email" name="email" id="email" required value="{{ old('email') }}" autocomplete="email"
+                placeholder="nama@kampus.ac.id" class="auth-input">
+        </div>
+        @include('auth.partials.password', ['id' => 'password', 'label' => 'Kata sandi', 'placeholder' => 'Masukkan kata sandi', 'autocomplete' => 'new-password', 'minlength' => 6, 'help' => 'Gunakan minimal 6 karakter.'])
+        @include('auth.partials.password', ['id' => 'password_confirmation', 'label' => 'Konfirmasi kata sandi', 'placeholder' => 'Ulangi kata sandi', 'autocomplete' => 'new-password', 'minlength' => 6])
+        <button type="submit" id="submit-btn" class="auth-submit">Daftar akun</button>
     </form>
-    @endsection
-    @section("guest-scripts")
+    <p class="auth-switch auth-switch--tight">Sudah punya akun? <a href="{{ route('login') }}">Masuk</a>
+        <span aria-hidden="true">·</span> <a href="{{ route('petunjuk.public') }}">Panduan</a></p>
+    @if (!empty($adminContactEmail ?? null))
+        <p class="auth-switch">Ada kendala? Hubungi <a href="mailto:{{ $adminContactEmail }}">kami</a></p>
+    @endif
+@endsection
+
+@section('auth-scripts')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var roleInput = document.getElementById('role-input');
@@ -62,50 +61,23 @@
 
             function setRole(role) {
                 roleInput.value = role;
-                var activeByRole = {
-                    'mahasiswa': ['border-accent-blue', 'bg-accent-blue/10'],
-                    'dosen': ['border-accent-orange', 'bg-accent-orange/10'],
-                };
-                var inactive = ['border-border', 'bg-bg-panel'];
-                var cards = roleCards.querySelectorAll('.role-card');
-                Array.prototype.forEach.call(cards, function (card) {
-                    var cardRole = card.dataset.role;
-                    var active = cardRole === role;
-                    activeByRole[cardRole].forEach(function (cls) { card.classList.remove(cls); });
-                    inactive.forEach(function (cls) { card.classList.remove(cls); });
-                    if (active) {
-                        activeByRole[cardRole].forEach(function (cls) { card.classList.add(cls); });
-                        card.setAttribute('aria-checked', 'true');
-                    } else {
-                        inactive.forEach(function (cls) { card.classList.add(cls); });
-                        card.setAttribute('aria-checked', 'false');
-                    }
+                roleCards.closest('.auth-column').dataset.selectedRole = role;
+                roleCards.querySelectorAll('.auth-role').forEach(function (card) {
+                    card.setAttribute('aria-checked', String(card.dataset.role === role));
                 });
-                if (roleHint) {
-                    roleHint.textContent = role === 'dosen'
-                        ? 'Setelah daftar, lengkapi afiliasi institusi dan NIDN Anda di halaman profil.'
-                        : 'Setelah verifikasi email, isi NIM dan pilih dosen pembimbing Anda.';
-                }
-                var submitBtn = document.getElementById('submit-btn');
-                if (submitBtn) {
-                    ['bg-accent-blue', 'hover:bg-accent-blue/85', 'bg-accent-orange', 'hover:bg-accent-orange/85']
-                        .forEach(function (cls) { submitBtn.classList.remove(cls); });
-                    (role === 'dosen'
-                        ? ['bg-accent-orange', 'hover:bg-accent-orange/85']
-                        : ['bg-accent-blue', 'hover:bg-accent-blue/85'])
-                        .forEach(function (cls) { submitBtn.classList.add(cls); });
-                }
+                roleHint.textContent = role === 'dosen'
+                    ? 'Setelah daftar, lengkapi afiliasi institusi dan NIDN Anda di halaman profil.'
+                    : 'Setelah verifikasi email, isi NIM dan pilih dosen pembimbing Anda.';
             }
 
-            // Event delegation: robust, tetap aktif untuk kartu baru.
             roleCards.addEventListener('click', function (e) {
-                var card = e.target.closest('.role-card');
+                var card = e.target.closest('.auth-role');
                 if (card) setRole(card.dataset.role);
             });
 
-            // Pertahankan role yang dipilih saat ada error validasi (old input).
+            // Pertahankan peran yang dipilih saat ada error validasi.
             var oldRole = @json(old('role', 'mahasiswa'));
             setRole(oldRole === 'dosen' ? 'dosen' : 'mahasiswa');
         });
     </script>
-    @endsection
+@endsection

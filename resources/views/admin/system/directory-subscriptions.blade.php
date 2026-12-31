@@ -6,7 +6,7 @@
 <div class="space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <h1 class="text-xl font-bold">Langganan Direktori</h1>
+            <h1 class="text-page font-semibold">Langganan Direktori</h1>
             <p class="text-sm text-text-secondary">Kelola langganan plan untuk node direktori (universitas/fakultas/departemen/prodi). Langganan di satu node otomatis meng-cover semua node di bawahnya.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -35,7 +35,7 @@
                     @forelse ($subscriptions as $sub)
                         <tr class="border-b border-border">
                             <td class="py-3 px-4">
-                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-bg-panel mr-1">{{ $sub->scopeLabel() }}</span>
+                                <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-bg-panel mr-1">{{ $sub->scopeLabel() }}</span>
                                 <div class="mt-1">
                                     <span class="text-text-primary font-medium">{{ $sub->scopeName() }}</span>
                                     <span class="text-xs text-text-secondary">#{{ $sub->scope_id }}</span>
@@ -58,9 +58,9 @@
                                             $sisaHari = (int) now()->startOfDay()->diffInDays($sub->ends_at->startOfDay(), false);
                                         @endphp
                                         @if ($sisaHari >= 0)
-                                            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-status-pending/10 text-status-pending">sisa {{ $sisaHari }} hari</span>
+                                            <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-status-pending/10 text-status-pending">sisa {{ $sisaHari }} hari</span>
                                         @else
-                                            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] bg-status-danger/10 text-status-danger">lewat {{ abs($sisaHari) }} hari</span>
+                                            <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-status-danger/10 text-status-danger">lewat {{ abs($sisaHari) }} hari</span>
                                         @endif
                                     @endif
                                 </div>
@@ -129,7 +129,7 @@
                     <input type="date" name="ends_at" class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
                 </div>
 
-                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Assign</button>
+                <button class="w-full px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Assign</button>
             </form>
         </div>
     </div>

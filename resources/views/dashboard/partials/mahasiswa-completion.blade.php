@@ -54,10 +54,10 @@
 @endphp
 <section class="min-w-0 rounded-card border bg-brand-light p-5 sm:p-6 {{ $toneClass }}" aria-labelledby="next-step-heading" data-next-step="{{ $nextStep }}" data-completion="{{ $c->finished ? 'selesai' : $f['tone'] }}">
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs font-bold uppercase tracking-wider {{ $c->finished ? 'text-status-success' : 'text-brand' }}">{{ $c->finished ? 'Selesai' : 'Menuju selesai · '.$done.' dari 4 langkah' }}</p>
+        <p class="text-xs font-semibold uppercase tracking-wider {{ $c->finished ? 'text-status-success' : 'text-brand' }}">{{ $c->finished ? 'Selesai' : 'Menuju selesai · '.$done.' dari 4 langkah' }}</p>
         <span class="rounded-full border border-border bg-bg-panel px-2.5 py-0.5 text-xs font-semibold text-text-primary">{{ $ta->jenisLabel() }} · {{ $ta->faseLabel() }}</span>
     </div>
-    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-extrabold leading-tight text-text-primary sm:text-2xl">{{ $heading }}</h2>
+    <h2 id="next-step-heading" class="mt-2 break-words font-heading text-[22px] font-semibold leading-tight text-text-primary sm:text-2xl">{{ $heading }}</h2>
     @if ($c->finished)
         <p class="mt-2 max-w-3xl break-words text-sm text-text-secondary">{{ $f['desc'] }}</p>
         @if ($f['note'])
@@ -71,7 +71,7 @@
                 @unless ($loop->last)
                     <span class="absolute bottom-0 left-[15px] top-9 w-0.5 sm:bottom-auto sm:left-10 sm:right-1 sm:top-[15px] sm:h-0.5 sm:w-auto {{ in_array($s['state'], ['done', 'skip'], true) ? 'bg-status-success' : 'bg-text-secondary/50' }}" aria-hidden="true"></span>
                 @endunless
-                <span class="relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {{ $dotClass($s['state']) }}" aria-hidden="true">@if ($dotIcon($s['state'], $s['key']))<x-icon :name="$dotIcon($s['state'], $s['key'])" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
+                <span class="relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold {{ $dotClass($s['state']) }}" aria-hidden="true">@if ($dotIcon($s['state'], $s['key']))<x-icon :name="$dotIcon($s['state'], $s['key'])" class="icon-sm" />@else{{ $i + 1 }}@endif</span>
                 <div class="min-w-0">
                     <p class="text-sm font-semibold leading-snug {{ $labelClass($s['state']) }}">{{ $s['label'] }}<span class="sr-only"> ({{ \App\Support\TaCompletion::STATE_LABELS[$s['state']] ?? $s['state'] }})</span></p>
                     <p class="mt-0.5 break-words text-xs leading-snug text-text-secondary">{{ $s['meta'] }}</p>
@@ -93,8 +93,8 @@
         @endif
     @else
         <div class="mt-5 rounded-card border p-4 sm:p-5 {{ $focusClass }}" data-completion-focus>
-            <p class="text-xs font-bold uppercase tracking-wider {{ $eyebrowClass }}">{{ $f['eyebrow'] }}</p>
-            <h3 class="mt-1 break-words text-base font-bold leading-snug text-text-primary sm:text-lg">{{ $f['title'] }}</h3>
+            <p class="text-xs font-semibold uppercase tracking-wider {{ $eyebrowClass }}">{{ $f['eyebrow'] }}</p>
+            <h3 class="mt-1 break-words text-base font-semibold leading-snug text-text-primary sm:text-lg">{{ $f['title'] }}</h3>
             @if ($f['desc'])
                 <p class="mt-1.5 max-w-3xl break-words text-sm text-text-secondary">{{ $f['desc'] }}</p>
             @endif

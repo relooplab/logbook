@@ -5,7 +5,7 @@
 @section('content')
 <div class="max-w-3xl space-y-6">
     <div>
-        <h1 class="text-xl font-bold">Pengaturan Autentikasi</h1>
+        <h1 class="text-page font-semibold">Pengaturan Autentikasi</h1>
         <p class="text-sm text-text-secondary">Atur apakah user yang baru registrasi wajib verifikasi email. Saat ON, form SMTP akan tampil dan harus diisi lengkap.</p>
     </div>
 
@@ -98,7 +98,7 @@
             </div>
 
             <div class="flex items-center gap-3 pt-2">
-                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
             </div>
         </form>
     </div>
@@ -142,7 +142,7 @@
             </label>
 
             <div class="flex items-center gap-3 pt-1">
-                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
             </div>
         </form>
     </div>
@@ -157,7 +157,7 @@
                 <input type="email" name="to" id="test-mail-to" required value="{{ old("to", auth()->user()->email) }}"
                     class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
             </div>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">
                 <x-icon name="send" class="icon-sm align-text-bottom" /> Kirim Email Uji
             </button>
         </form>
@@ -203,7 +203,7 @@
                             </div>
                         </div>
                         <div class="mt-3 flex items-center gap-3">
-                            <button type="submit" class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">Simpan</button>
+                            <button type="submit" class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">Simpan</button>
                             <form method="POST" action="{{ route('admin.system.plans.destroy', $plan) }}" class="inline" onsubmit="return confirm('Hapus paket ini?')">
                                 @csrf
                                 @method('DELETE')
@@ -250,7 +250,7 @@
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="import" value="1" class="rounded bg-bg-surface border-border"> Import</label>
                     </div>
                 </div>
-                <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">+ Tambah Paket</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">+ Tambah Paket</button>
             </form>
         </div>
     </div>

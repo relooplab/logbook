@@ -20,8 +20,8 @@
         @include('partials.logo-mark')
     </div>
     @if ($appName === 'Logbook')
-        <span class="font-heading font-extrabold text-2xl"><span class="text-accent-blue">Log</span><span class="text-status-pending">book</span></span>
+        <span class="font-heading font-semibold text-2xl"><span class="text-accent-blue">Log</span><span class="text-status-pending">book</span></span>
     @else
-        <span class="font-heading font-extrabold text-2xl text-text-primary">@if ($firstWords !== '')<span>{{ $firstWords }}</span> <span class="{{ $accent }}">{{ $lastWord }}</span>@else<span class="{{ $accent }}">{{ $lastWord }}</span>@endif</span>
+        <span class="font-heading font-semibold text-2xl text-text-primary">@if ($firstWords !== '')<span>{{ $firstWords }}</span> <span class="{{ $accent }}">{{ $lastWord }}</span>@else<span class="{{ $accent }}">{{ $lastWord }}</span>@endif</span>
     @endif
 </div>

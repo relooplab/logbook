@@ -1,107 +1,143 @@
 /* ============================================================
-   Logbook — Brand & UI tokens (light + dark)
-   Diadopsi dari brand guideline v1.0 (2026).
-   - Dark mode adalah tema utama; light mode pakai token sama.
-   - Token memakai CSS variables RGB-channel sehingga mendukung
-     opacity modifier (mis. bg-brand/10).
-   - Aksen dirotasi per konteks: mahasiswa=blue, dosen=orange,
-     kelompok=teal, admin=purple. Rotasi dilakukan dengan
-     menimpa alias `--brand` pada class konteks (.ctx-*).
+   Logbook — Academic Minimal design tokens (Design System v2)
+   Acuan: docs/DESIGN-SYSTEM.md + Figma "Academic Minimal / Logbook Design System v2".
+   - Dark mode adalah tema utama; light mode memakai token semantik yang sama.
+   - Token v2 memakai nama --am-* (triplet RGB agar mendukung opacity Tailwind).
+   - Nama lama (--bg-base, --brand, --status-*, dst.) dipertahankan sebagai
+     alias ke token v2 supaya seluruh utility yang sudah ada ikut berubah.
+   - Aksen peran: mahasiswa = student (biru), dosen = lecturer (emas).
+     Kelompok dan admin memakai aksen student (lihat board 11 Figma).
    ============================================================ */
 
 :root {
-  /* ----- Light mode ----- */
-  --bg-base: 245 245 243;      /* #f5f5f3 */
-  --bg-surface: 255 255 255;   /* #ffffff */
-  --bg-panel: 248 248 247;     /* #f8f8f7 */
-  --bg-hover: 238 238 236;     /* #eeeeec */
-  --border: 226 226 224;       /* #e2e2e0 */
+  color-scheme: light;
+  /* ----- Academic Minimal v2 · Light ----- */
+  --am-canvas: 250 250 250;          /* #fafafa */
+  --am-surface: 255 255 255;         /* #ffffff */
+  --am-raised: 240 241 243;          /* #f0f1f3 */
+  --am-hover: 231 232 235;           /* #e7e8eb — hover netral di atas raised */
+  --am-line: 222 223 227;            /* #dedfe3 */
+  --am-control: 119 121 129;         /* #777981 */
+  --am-text: 21 22 24;               /* #151618 */
+  --am-muted: 86 91 100;             /* #565b64 */
+  --am-on-accent: 255 255 255;       /* #ffffff */
 
-  --text-primary: 30 32 36;    /* #1e2024 */
-  --text-secondary: 107 114 128; /* #6b7280 */
+  --am-student: 36 88 172;           /* #2458ac */
+  --am-student-tint: 232 240 255;    /* #e8f0ff */
+  --am-student-hover: 24 70 142;     /* #18468e */
+  --am-lecturer: 129 75 10;          /* #814b0a */
+  --am-lecturer-tint: 255 241 217;   /* #fff1d9 */
+  --am-lecturer-hover: 105 59 5;     /* #693b05 */
 
-  /* Aksen (guideline) */
-  --accent-blue: 74 111 192;      /* #4a6fc0 */
-  --accent-orange: 193 127 62;    /* #c17f3e */
-  --accent-teal: 63 143 125;      /* #3f8f7d */
-  --accent-purple: 125 99 176;    /* #7d63b0 */
+  --am-success: 18 99 76;            /* #12634c */
+  --am-success-tint: 221 247 236;    /* #ddf7ec */
+  --am-warning: 135 64 8;            /* #874008 */
+  --am-warning-tint: 255 240 220;    /* #fff0dc */
+  --am-danger: 178 34 50;            /* #b22232 */
+  --am-danger-tint: 254 236 239;     /* #feecef */
+  --am-danger-hover: 149 21 37;      /* #951525 */
+  --am-info: 88 64 168;              /* #5840a8 */
+  --am-info-tint: 240 235 255;       /* #f0ebff */
+  --am-progress: 5 100 120;          /* #056478 */
+  --am-progress-tint: 220 247 252;   /* #dcf7fc */
 
-  /* Alias brand — default = accent-blue (mahasiswa) */
-  --brand: 74 111 192;
-  --brand-hover: 67 100 173;
-  --brand-light: 228 233 246;
-  --brand-fill: 74 111 192;
-  --brand-fill-hover: 64 98 176;
+  /* ----- Alias lama → token v2 ----- */
+  --bg-base: var(--am-canvas);
+  --bg-surface: var(--am-surface);
+  --bg-panel: var(--am-raised);
+  --bg-hover: var(--am-hover);
+  --border: var(--am-line);
+  --text-primary: var(--am-text);
+  --text-secondary: var(--am-muted);
+  --on-accent: var(--am-on-accent);
 
-  /* Alias sand — dipertahankan, dipetakan ke accent-orange */
-  --sand: 193 127 62;
-  --sand-light: 246 236 226;
+  --accent-blue: var(--am-student);
+  --accent-orange: var(--am-lecturer);
+  --accent-teal: var(--am-progress);
+  --accent-purple: var(--am-info);
 
-  /* Status (guideline) */
-  --status-success: 79 143 82;    /* #4f8f52 */
-  --status-danger: 193 93 79;     /* #c15d4f */
-  --status-info: 74 111 192;      /* #4a6fc0 */
-  --status-pending: 184 144 63;   /* #b8903f */
+  --brand: var(--am-student);
+  --brand-hover: var(--am-student-hover);
+  --brand-light: var(--am-student-tint);
+  --brand-fill: var(--am-student);
+  --brand-fill-hover: var(--am-student-hover);
 
-  --card-inverse: 30 32 36;
+  --sand: var(--am-lecturer);
+  --sand-light: var(--am-lecturer-tint);
 
-  --radius-card: 20px;
-  --radius-control: 10px;
-  --spacing-card: 24px;
+  --status-success: var(--am-success);
+  --status-danger: var(--am-danger);
+  --status-info: var(--am-info);
+  --status-pending: var(--am-warning);
+  --status-progress: var(--am-progress);
 
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;}
+  /* Tile dashboard (Bento Akademik) memakai tint v2. */
+  --tile-success: var(--am-success-tint);
+  --tile-pending: var(--am-warning-tint);
+
+  --card-inverse: var(--am-text);
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --spacing-card: 20px;
+
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+}
+
 .dark {
-  /* ----- Dark mode (tema utama) ----- */
-  --bg-base: 20 22 28;         /* #14161c */
-  --bg-surface: 26 29 37;      /* #1a1d25 */
-  --bg-panel: 32 35 44;        /* #20232c */
-  --bg-hover: 38 42 53;        /* #262a35 */
-  --border: 47 51 63;          /* #2f333f */
+  color-scheme: dark;
+  /* ----- Academic Minimal v2 · Dark ----- */
+  --am-canvas: 9 9 9;                /* #090909 */
+  --am-surface: 16 16 16;            /* #101010 */
+  --am-raised: 28 28 28;             /* #1c1c1c */
+  --am-hover: 34 34 34;              /* #222222 */
+  --am-line: 41 41 41;               /* #292929 */
+  --am-control: 116 116 116;         /* #747474 */
+  --am-text: 250 250 250;            /* #fafafa */
+  --am-muted: 166 166 166;           /* #a6a6a6 */
+  --am-on-accent: 16 18 23;          /* #101217 */
 
-  --text-primary: 242 243 245; /* #f2f3f5 */
-  --text-secondary: 154 161 173; /* #9aa1ad */
+  --am-student: 139 180 252;         /* #8bb4fc */
+  --am-student-tint: 21 33 52;       /* #152134 */
+  --am-student-hover: 163 197 255;   /* #a3c5ff */
+  --am-lecturer: 234 192 131;        /* #eac083 */
+  --am-lecturer-tint: 40 32 20;      /* #282014 */
+  --am-lecturer-hover: 246 208 151;  /* #f6d097 */
 
-  /* Aksen (guideline) */
-  --accent-blue: 109 143 217;    /* #6d8fd9 */
-  --accent-orange: 217 154 91;   /* #d99a5b */
-  --accent-teal: 95 172 157;     /* #5fac9d */
-  --accent-purple: 155 131 201;  /* #9b83c9 */
-
-  /* Alias brand — default = accent-blue */
-  --brand: 109 143 217;
-  --brand-hover: 98 129 195;
-  --brand-light: 42 52 82;
-  --brand-fill: 109 143 217;
-  --brand-fill-hover: 96 130 205;
-
-  --sand: 217 154 91;
-  --sand-light: 55 48 45;
-
-  /* Status (guideline) */
-  --status-success: 111 174 111;  /* #6fae6f */
-  --status-danger: 217 123 111;   /* #d97b6f */
-  --status-info: 123 163 224;     /* #7ba3e0 */
-  --status-pending: 217 179 95;   /* #d9b35f */
-
-  --card-inverse: 242 243 245;
+  --am-success: 116 207 171;         /* #74cfab */
+  --am-success-tint: 17 41 32;       /* #112920 */
+  --am-warning: 243 184 114;         /* #f3b872 */
+  --am-warning-tint: 50 33 18;       /* #322112 */
+  --am-danger: 255 153 153;          /* #ff9999 */
+  --am-danger-tint: 53 25 30;        /* #35191e */
+  --am-danger-hover: 255 179 179;    /* #ffb3b3 */
+  --am-info: 187 175 255;            /* #bbafff */
+  --am-info-tint: 36 30 56;          /* #241e38 */
+  --am-progress: 103 215 237;        /* #67d7ed */
+  --am-progress-tint: 16 43 50;      /* #102b32 */
 }
 
 /* ============================================================
-   Rotasi aksen per konteks — timpa alias --brand
+   Rotasi aksen per konteks
    ============================================================ */
-.ctx-dosen   { --brand: var(--accent-orange); --brand-hover: 195 139 82; --brand-light: 55 48 45; --brand-fill: var(--accent-orange); --brand-fill-hover: 195 139 82; }
-.ctx-kelompok{ --brand: var(--accent-teal);   --brand-hover: 86 155 141; --brand-light: 36 50 55; --brand-fill: var(--accent-teal);   --brand-fill-hover: 86 155 141; }
-.ctx-admin   { --brand: var(--accent-purple); --brand-hover: 140 118 181; --brand-light: 45 44 62; --brand-fill: var(--accent-purple); --brand-fill-hover: 140 118 181; }
-.ctx-mahasiswa { --brand: var(--accent-blue); --brand-hover: 98 129 195; --brand-light: 42 52 82; --brand-fill: var(--accent-blue); --brand-fill-hover: 96 130 205; }
-/* Variasi light untuk konteks */
-.light .ctx-dosen, html:not(.dark) .ctx-dosen { --brand-light: 246 236 226; }
-.light .ctx-kelompok, html:not(.dark) .ctx-kelompok { --brand-light: 226 238 236; }
-.light .ctx-admin, html:not(.dark) .ctx-admin { --brand-light: 236 232 243; }
-.light .ctx-mahasiswa, html:not(.dark) .ctx-mahasiswa { --brand-light: 228 233 246; }
+.ctx-mahasiswa {
+  --brand: var(--am-student); --brand-hover: var(--am-student-hover); --brand-light: var(--am-student-tint);
+  --brand-fill: var(--am-student); --brand-fill-hover: var(--am-student-hover);
+}
+.ctx-dosen {
+  --brand: var(--am-lecturer); --brand-hover: var(--am-lecturer-hover); --brand-light: var(--am-lecturer-tint);
+  --brand-fill: var(--am-lecturer); --brand-fill-hover: var(--am-lecturer-hover);
+}
+.ctx-kelompok,
+.ctx-admin {
+  --brand: var(--am-student); --brand-hover: var(--am-student-hover); --brand-light: var(--am-student-tint);
+  --brand-fill: var(--am-student); --brand-fill-hover: var(--am-student-hover);
+}
+
 /* ============================================================
-   Primitive utilities (komponen dari guideline)
+   Primitive utilities
    ============================================================ */
 
 body {
@@ -110,7 +146,7 @@ body {
 }
 
 .font-heading,
-h1, h2, h3, .font-heading {
+h1, h2, h3 {
   font-family: var(--font-heading);
 }
 
@@ -120,16 +156,18 @@ h1, h2, h3, .font-heading {
   font-family: var(--font-mono);
 }
 
-/* ---------- Badge status: dot + label ---------- */
+/* ---------- Badge: kapsul, ikon/titik + label ---------- */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  min-height: 32px;
+  padding: 6px 12px;
   border-radius: 999px;
-  font-size: 12px;
+  border: 1px solid transparent;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 18px;
   white-space: nowrap;
 }
 .badge::before {
@@ -140,55 +178,67 @@ h1, h2, h3, .font-heading {
   flex-shrink: 0;
   background: currentColor;
 }
-.badge-success { background: rgba(var(--status-success) / 0.14); color: rgb(var(--status-success)); }
-.badge-pending { background: rgba(var(--status-pending) / 0.14); color: rgb(var(--status-pending)); }
-.badge-danger  { background: rgba(var(--status-danger) / 0.14); color: rgb(var(--status-danger)); }
-.badge-info    { background: rgba(var(--status-info) / 0.14); color: rgb(var(--status-info)); }
-.badge-neutral { background: rgba(var(--text-secondary) / 0.14); color: rgb(var(--text-secondary)); }
-.badge-draft { background: transparent; color: rgb(var(--text-secondary)); border: 1px dashed rgb(var(--border)); }
+.badge > .icon { width: 16px; height: 16px; }
+.badge:has(> .icon)::before { display: none; }
+.badge-success { background: rgb(var(--am-success-tint)); color: rgb(var(--am-success)); }
+.badge-pending { background: rgb(var(--am-warning-tint)); color: rgb(var(--am-warning)); }
+.badge-danger  { background: rgb(var(--am-danger-tint)); color: rgb(var(--am-danger)); }
+.badge-info    { background: rgb(var(--am-info-tint)); color: rgb(var(--am-info)); }
+.badge-progress { background: rgb(var(--am-progress-tint)); color: rgb(var(--am-progress)); }
+.badge-neutral { background: rgb(var(--bg-panel)); color: rgb(var(--text-secondary)); }
+.badge-draft { background: rgb(var(--bg-panel)); color: rgb(var(--text-secondary)); border-color: rgb(var(--border)); }
 .badge-draft::before { border-radius: 2px; width: 6px; height: 6px; }
 
-/* ---------- Tombol hierarchy ---------- */
+/* ---------- Tombol ---------- */
 .btn-primary {
   background: rgb(var(--brand));
-  color: #0b1420;
-  border-radius: var(--radius-control);
-  transition: opacity .15s ease;
-}
-.btn-primary:hover { opacity: .9; }
-.btn-secondary {
-  background: rgb(var(--bg-hover));
-  color: rgb(var(--text-primary));
+  color: rgb(var(--on-accent));
   border: 1px solid transparent;
   border-radius: var(--radius-control);
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.btn-secondary:hover { background: rgb(var(--border)); }
-.btn-ghost {
-  background: transparent;
+.btn-primary:hover { background: rgb(var(--brand-hover)); }
+.btn-primary:focus-visible { outline: 2px solid rgb(var(--text-primary)); outline-offset: 2px; }
+.btn-secondary {
+  background: rgb(var(--bg-panel));
   color: rgb(var(--text-primary));
   border: 1px solid rgb(var(--border));
   border-radius: var(--radius-control);
+  font-weight: 600;
+  transition: background-color 120ms ease;
 }
-.btn-ghost:hover { background: rgb(var(--bg-hover)); }
-.btn-danger { background: rgb(var(--status-danger)); color: #fff; border-radius: var(--radius-control); }
-.btn-danger:hover { opacity: .9; }
-.btn-warning { background: rgb(var(--status-pending)); color: #1a1200; border-radius: var(--radius-control); }
+.btn-secondary:hover { background: rgb(var(--bg-hover)); }
+.btn-secondary:focus-visible { outline: 2px solid rgb(var(--text-primary)); outline-offset: 2px; }
+.btn-ghost {
+  background: rgb(var(--bg-surface));
+  color: rgb(var(--text-primary));
+  border: 1px solid rgb(var(--border));
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.btn-ghost:hover { background: rgb(var(--bg-panel)); }
+.btn-ghost:focus-visible { outline: 2px solid rgb(var(--text-primary)); outline-offset: 2px; }
+.btn-danger { background: rgb(var(--am-danger)); color: rgb(var(--on-accent)); border-radius: var(--radius-control); font-weight: 600; }
+.btn-danger:hover { background: rgb(var(--am-danger-hover)); }
+.btn-warning { background: rgb(var(--am-warning)); color: rgb(var(--on-accent)); border-radius: var(--radius-control); font-weight: 600; }
 
-/* ---------- Card (radius 20px) ---------- */
+/* ---------- Card ---------- */
 .card {
   background: rgb(var(--bg-surface));
   border: 1px solid rgb(var(--border));
   border-radius: var(--radius-card);
 }
 
-/* ---------- Icon chip (stat card): radius control, bg aksen 10% ---------- */
+/* ---------- Icon chip ---------- */
 .icon-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-control);
   flex-shrink: 0;
-  background: rgba(var(--brand) / 0.10);
+  background: rgb(var(--brand-light));
   color: rgb(var(--brand));
 }
 
@@ -207,11 +257,73 @@ h1, h2, h3, .font-heading {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: rgba(var(--brand) / 0.15);
-  border: 1px solid rgba(var(--brand) / 0.25);
+  background: rgb(var(--brand-light));
+  border: 1px solid rgb(var(--brand) / 0.25);
   color: rgb(var(--brand));
   font-weight: 600;
   flex-shrink: 0;
+}
+
+/* ---------- Tooltip saat sidebar diciutkan (muncul saat hover & fokus) ---------- */
+@media (min-width: 768px) {
+  html.sidebar-collapsed #sidebar nav a[data-tip],
+  html.sidebar-collapsed #sidebar nav button[data-tip] { position: relative; overflow: visible; }
+  html.sidebar-collapsed #sidebar nav [data-tip]:hover::after,
+  html.sidebar-collapsed #sidebar nav [data-tip]:focus-visible::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 60;
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: rgb(var(--bg-panel));
+    border: 1px solid rgb(var(--border));
+    color: rgb(var(--text-primary));
+    font-size: 12px;
+    font-weight: 500;
+  }
+}
+
+/* Tombol utama nonaktif: tetap terbaca, bukan sekadar transparan. */
+body:not(.landing):not(.auth-page) :is(button, a).bg-brand:disabled,
+body:not(.landing):not(.auth-page) :is(button, a).bg-brand[aria-disabled="true"],
+body:not(.landing):not(.auth-page) :is(button, a).bg-brand-fill:disabled {
+  background-color: rgb(var(--bg-panel)) !important;
+  color: rgb(var(--text-secondary)) !important;
+  opacity: 1 !important;
+}
+.btn-primary:disabled { background: rgb(var(--bg-panel)); color: rgb(var(--text-secondary)); }
+
+/* ---------- Bidang isian: batas kontrol terbaca (>=3:1) ---------- */
+body:not(.landing):not(.auth-page) :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not(:disabled):not([readonly]) {
+  border-color: rgb(var(--control));
+}
+@media (max-width: 639px) {
+  body:not(.landing):not(.auth-page) :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]) {
+    font-size: 16px;
+  }
+}
+
+/* ---------- Kontrol native mengikuti tema ---------- */
+body:not(.landing):not(.auth-page) :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: rgb(var(--brand));
+}
+body:not(.landing):not(.auth-page) input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgb(var(--control));
+  background: rgb(var(--bg-panel));
+  color: rgb(var(--text-primary));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+body:not(.landing):not(.auth-page) input[type="file"]::file-selector-button:hover {
+  background: rgb(var(--bg-hover));
 }
 
 /* ---------- Checkbox finalisasi (tema gelap/terang) ---------- */
@@ -219,13 +331,44 @@ h1, h2, h3, .font-heading {
   -webkit-appearance: none;
   appearance: none;
   background-color: rgb(var(--bg-base));
-  border: 1px solid rgba(var(--text-secondary) / 0.55);
+  border: 1px solid rgb(var(--control));
 }
 .fin-check:checked {
   background-color: rgb(var(--brand));
   border-color: rgb(var(--brand));
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b1420' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 12px 12px;
+}
+.dark .fin-check:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101217' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+}
+
+/* ---------- Fokus terlihat untuk kontrol aplikasi ---------- */
+body:not(.landing):not(.auth-page) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--brand));
+  outline-offset: 2px;
+}
+
+/* ---------- Bento Akademik: kartu lipat ponsel ---------- */
+.bento-mhs .bento-collapse-chevron { transition: transform .15s ease; }
+.bento-mhs .bento-collapse-toggle[aria-expanded="true"] .bento-collapse-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .bento-mhs .bento-collapse-chevron { transition: none; }
+}
+@media (min-width: 1024px) {
+  .bento-mhs .bento-collapse-body { display: block !important; }
+  .bento-mhs .bento-collapse-toggle { display: none !important; }
+}
+/* ---------- Hormati preferensi gerakan ---------- */
+@media (prefers-reduced-motion: reduce) {
+  body:not(.landing):not(.auth-page) *,
+  body:not(.landing):not(.auth-page) *::before,
+  body:not(.landing):not(.auth-page) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

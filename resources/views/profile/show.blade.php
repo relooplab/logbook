@@ -2,7 +2,7 @@
 <div class="profile-workspace space-y-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading text-2xl font-bold">Profil</h1>
+            <h1 class="font-heading text-page font-semibold">Profil</h1>
             <p class="mt-1 text-sm text-text-secondary">Informasi profil, kontak, dan akademik pengguna.</p>
         </div>
         <a href="{{ url()->previous() }}"
@@ -81,14 +81,14 @@
                             class="rounded-control bg-bg-panel px-3 py-2.5 hover:bg-bg-hover"><x-icon name="message-square" class="icon-sm align-text-bottom" /> WhatsApp:
                             {{ $profile->whatsapp }}
                             @if ($profile->bimbingan_via_whatsapp)
-                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
+                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
                             @endif
                         </a>
                     @endif
                     @if ($profile->telegram)
                         <span class="rounded-control bg-bg-panel px-3 py-2.5"><x-icon name="send" class="icon-sm align-text-bottom" /> Telegram: {{ $profile->telegram }}
                             @if ($profile->bimbingan_via_telegram)
-                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
+                                <span class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-brand/10 text-brand"><x-icon name="calendar" class="icon-xs align-text-bottom" /> Bimbingan</span>
                             @endif
                         </span>
                     @endif

@@ -199,6 +199,7 @@ html { scroll-padding-top: 5rem; }
 }
 .lp-icon-btn:hover { background: var(--lp-raised); }
 .lp-icon-btn:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
+.lp-header-github { margin-right: -8px; }
 .lp-menu-toggle { display: none; }
 .lp-mobile-nav { border-top: 1px solid var(--lp-line-soft); background: var(--lp-canvas); }
 .lp-mobile-inner {
@@ -236,7 +237,7 @@ html { scroll-padding-top: 5rem; }
 
 @media (max-width: 1023px) {
   .lp-nav { height: 64px; }
-  .lp-nav-links, .lp-header-cta, [data-theme-toggle] { display: none; }
+  .lp-nav-links, .lp-header-cta, .lp-header-github, [data-theme-toggle] { display: none; }
   .lp-menu-toggle { display: inline-flex; }
   .lp-header-actions { gap: 10px; }
   .lp-brand { font-size: 20px; }
@@ -542,8 +543,6 @@ html { scroll-padding-top: 5rem; }
 .lp-footer a { color: var(--lp-footer-link); font-size: 14px; line-height: 20px; text-decoration: none; transition: color .15s ease; }
 .lp-footer a:hover { color: var(--lp-text); }
 .lp-footer a:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 3px; }
-.lp-footer-services a { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 136px; }
-.lp-footer-services .icon { width: 14px; height: 14px; flex: none; color: var(--lp-muted); stroke-width: 1.8; }
 .lp-social-list a { display: inline-flex; align-items: center; gap: 10px; }
 .lp-social-list .icon { width: 18px; height: 18px; flex: none; color: var(--lp-muted); stroke-width: 1.75; }
 
@@ -657,7 +656,6 @@ html:not(.landing-js) [data-reveal] { opacity: 1; transform: none; }
   .lp-footer-social li { margin-top: 16px; }
   .lp-footer-info ul, .lp-footer-services ul { gap: 16px; }
   .lp-footer h3 { margin-bottom: 16px; }
-  .lp-footer-services a { width: 100%; max-width: 136px; }
 }
 
 /* ---------- Gerak dikurangi ---------- */

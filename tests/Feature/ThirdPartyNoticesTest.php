@@ -48,7 +48,7 @@ class ThirdPartyNoticesTest extends TestCase
         $notices = $this->notices();
 
         $this->assertStringContainsString('public/pdfjs/pdf.worker.min.mjs', $notices);
-        foreach (['Plus Jakarta Sans', 'Geist Mono', 'Pusher JS'] as $name) {
+        foreach (['Geist', 'Geist Mono', 'Pusher JS'] as $name) {
             $this->assertStringContainsString($name, $notices);
         }
     }

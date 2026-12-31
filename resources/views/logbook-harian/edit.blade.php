@@ -5,7 +5,7 @@
 @section('content')
 <div class="max-w-2xl">
     <div class="flex items-center justify-between mb-5">
-        <h1 class="font-heading font-bold text-2xl text-text-primary">Edit Catatan Harian KP</h1>
+        <h1 class="font-heading font-semibold text-page text-text-primary">Edit Catatan Harian KP</h1>
         <a href="{{ route('logbook-harian.index', $mahasiswaTa) }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Kembali</a>
     </div>
     <form method="POST" action="{{ route('logbook-harian.update', [$mahasiswaTa, $logbookHarian]) }}" enctype="multipart/form-data"
@@ -69,7 +69,7 @@
             </div>
         </div>
         <div class="flex flex-wrap gap-2 pt-2">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Simpan</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Simpan</button>
             <a href="{{ route('logbook-harian.index', $mahasiswaTa) }}" class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20">Batal</a>
         </div>
     </form>

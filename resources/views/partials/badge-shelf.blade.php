@@ -59,12 +59,12 @@
                 {{ $locked ? 'cursor-default bg-bg-panel border-border' : ($colors[0] . ' ' . $colors[1]) }}"
             title="{{ $name }}: {{ $desc }}">
             <span class="text-2xl {{ $locked ? 'opacity-50 grayscale' : '' }}">{{ $icon }}</span>
-            <span class="mt-1 text-[10px] font-medium leading-tight">{{ $name }}</span>
-            <span class="text-[9px] text-text-secondary">{{ $desc }}</span>
+            <span class="mt-1 text-xs font-medium leading-tight">{{ $name }}</span>
+            <span class="text-xs text-text-secondary">{{ $desc }}</span>
             @if (!$locked && $colors)
-                <span class="mt-1 text-[9px] {{ $colors[2] }}">Terbuka</span>
+                <span class="mt-1 text-xs {{ $colors[2] }}">Terbuka</span>
             @else
-                <span class="mt-1 text-[9px] text-text-secondary">Terkunci</span>
+                <span class="mt-1 text-xs text-text-secondary">Terkunci</span>
             @endif
         </div>
     @endforeach

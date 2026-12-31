@@ -16,7 +16,7 @@ Teks lisensi copyleft/Apache yang wajib disertakan tersedia di folder [`licenses
 
 | Komponen | Pembuat | Lisensi | Disajikan dari | Sumber |
 | --- | --- | --- | --- | --- |
-| Plus Jakarta Sans | Tokotype | OFL-1.1 | Google Fonts | https://fonts.google.com/specimen/Plus+Jakarta+Sans |
+| Geist | Vercel | OFL-1.1 | Google Fonts | https://vercel.com/font |
 | Geist Mono | Vercel | OFL-1.1 | Google Fonts | https://vercel.com/font?type=mono |
 | Pusher JS 7.2 | Pusher Ltd | MIT | js.pusher.com | https://github.com/pusher/pusher-js |
 

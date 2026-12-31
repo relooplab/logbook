@@ -77,7 +77,7 @@
                 @endif
             </p>
             @if (!empty($pendingRevisionAction['url']))
-                <a href="{{ $pendingRevisionAction['url'] }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-[#0b1420] hover:opacity-90">{{ $pendingRevisionAction['label'] ?? 'Kirim Perbaikan' }} →</a>
+                <a href="{{ $pendingRevisionAction['url'] }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-on-accent hover:opacity-90">{{ $pendingRevisionAction['label'] ?? 'Kirim Perbaikan' }} →</a>
             @endif
             @if (($pendingRevisionThreads ?? collect())->count() > 1)
                 <ul class="mt-3 space-y-1 text-sm">

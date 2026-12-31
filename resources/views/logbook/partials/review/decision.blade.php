@@ -96,9 +96,9 @@
                     class="inline-flex min-h-11 items-center px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">Buang Draf</button>
             </div>
             @if ($reviewDraft)
-                <p class="mt-1 text-[11px] text-text-secondary" data-draf-saved-at>Terakhir disimpan {{ $reviewDraft->updated_at?->diffForHumans() ?? 'baru saja' }}</p>
+                <p class="mt-1 text-xs text-text-secondary" data-draf-saved-at>Terakhir disimpan {{ $reviewDraft->updated_at?->diffForHumans() ?? 'baru saja' }}</p>
             @else
-                <p class="mt-1 hidden text-[11px] text-text-secondary" data-draf-saved-at></p>
+                <p class="mt-1 hidden text-xs text-text-secondary" data-draf-saved-at></p>
             @endif
         </div>
         <div id="archive-reason-wrap" class="space-y-2 {{ $reviewDecision === 'archive' ? '' : 'hidden' }}">

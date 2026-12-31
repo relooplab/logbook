@@ -23,7 +23,7 @@
             <input id="action-item-text" type="text" name="text" placeholder="Tulis yang dikerjakan..." maxlength="500" required
                 class="w-full min-w-0 rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
             <p id="action-item-error" class="hidden text-status-danger text-xs" role="alert"></p>
-            <div class="flex gap-2"><button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Tambah</button><button type="button" id="action-item-add-cancel" class="px-4 py-2 rounded-xl bg-bg-hover text-sm hover:bg-border">Batal</button></div>
+            <div class="flex gap-2"><button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Tambah</button><button type="button" id="action-item-add-cancel" class="px-4 py-2 rounded-xl bg-bg-hover text-sm hover:bg-border">Batal</button></div>
         </form>
         <template id="tpl-action-done"><x-icon name="circle-check" class="icon-sm" /></template>
         <template id="tpl-action-todo"><x-icon name="circle" class="icon-sm text-text-secondary" /></template>

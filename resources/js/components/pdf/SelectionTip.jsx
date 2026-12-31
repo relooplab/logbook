@@ -133,7 +133,7 @@ export default function SelectionTip({ onSave, onDirtyChange, initialComment = '
           type="button"
           title="atau tekan Enter"
           onClick={expandFromSelection}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-brand text-white text-sm font-semibold hover:opacity-90"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-brand text-on-accent text-sm font-semibold hover:opacity-90"
         >
           <Plus className="h-4 w-4" />
           Tambah komentar
@@ -149,7 +149,7 @@ export default function SelectionTip({ onSave, onDirtyChange, initialComment = '
             placeholder="Blok lalu Enter — tulis komentar… (Enter untuk simpan)"
             className="w-full resize max-h-64 min-h-[76px] max-w-full rounded-md border border-border bg-bg-surface px-3 py-2 text-sm placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-brand"
           />
-          <p className="text-[11px] text-text-secondary">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
+          <p className="text-xs text-text-secondary">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
           <div className="flex gap-2">
             <button
               type="button"
@@ -162,7 +162,7 @@ export default function SelectionTip({ onSave, onDirtyChange, initialComment = '
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 px-3 py-1.5 rounded-md bg-brand-fill hover:bg-brand-fill-hover text-white text-sm disabled:opacity-50"
+              className="flex-1 px-3 py-1.5 rounded-md bg-brand-fill hover:bg-brand-fill-hover text-on-accent text-sm disabled:opacity-50"
             >
               {saving ? 'Menyimpan…' : 'Simpan'}
             </button>

@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet">
     <style>
         .icon { display: inline-block; width: 1em; height: 1em; vertical-align: middle; flex-shrink: 0; }
         .icon-sm { font-size: 16px; }
@@ -43,12 +43,12 @@
             <div class="inline-flex w-16 h-16 rounded-2xl bg-status-danger/10 text-status-danger items-center justify-center mb-4">
                 <x-icon :name="$__env->yieldContent('icon', 'circle-alert')" class="icon-lg" />
             </div>
-            <p class="font-heading font-extrabold text-5xl text-text-primary tabular-nums">@yield('code', '500')</p>
+            <p class="font-heading font-semibold text-5xl text-text-primary tabular-nums">@yield('code', '500')</p>
             <h1 class="mt-2 text-lg font-semibold text-text-primary">@yield('title', 'Terjadi Kesalahan')</h1>
             <p class="mt-2 text-sm text-text-secondary">@yield('message', 'Maaf, terjadi sesuatu yang tidak terduga. Silakan coba lagi.')</p>
             <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
                 <a href="{{ route('dashboard') }}"
-                    class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-control bg-brand hover:bg-brand-hover text-[#0b1420] text-sm font-semibold">
+                    class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-control bg-brand hover:bg-brand-hover text-on-accent text-sm font-semibold">
                     <x-icon name="layout-dashboard" class="icon-sm text-accent-blue" /> Ke Dashboard
                 </a>
                 <a href="{{ url('/') }}"

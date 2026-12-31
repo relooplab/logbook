@@ -1,9 +1,9 @@
 @extends("layouts.app") @section("title", "Riwayat Sidang") @section("content")
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-xl font-bold">Riwayat Sidang ({{ $sidangs->count() }})</h1>
+        <h1 class="text-page font-semibold">Riwayat Sidang ({{ $sidangs->count() }})</h1>
         <div class="flex flex-wrap gap-2"> <a href="{{ route("dashboard.dosen.sidang-list.export") }}"
-                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm"><x-icon name="download" class="icon-sm align-text-bottom" /> Export PDF</a>
+                class="px-3 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm"><x-icon name="download" class="icon-sm align-text-bottom" /> Export PDF</a>
             <a href="{{ route("dashboard") }}" class="px-3 py-2 rounded-xl bg-bg-hover hover:bg-border text-text-primary text-sm">← Dashboard</a> </div>
     </div>
 
@@ -36,7 +36,7 @@
                                 <input type="text" name="catatan" value="{{ $g->catatan }}" class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
                             </div>
                             <div class="sm:col-span-2">
-                                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">{{ $g->filled_at ? 'Perbarui Nilai' : 'Simpan Nilai' }}</button>
+                                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">{{ $g->filled_at ? 'Perbarui Nilai' : 'Simpan Nilai' }}</button>
                             </div>
                         </form>
                     </div>
@@ -114,7 +114,7 @@
                 </div>
             </div>
             <div class="sm:col-span-2">
-                <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Simpan Riwayat</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Simpan Riwayat</button>
             </div>
         </form>
     </div>

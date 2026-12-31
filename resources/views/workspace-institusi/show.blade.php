@@ -6,7 +6,7 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-xl font-bold">{{ $workspace->name }}</h1>
+            <h1 class="text-page font-semibold">{{ $workspace->name }}</h1>
             <p class="text-sm text-text-secondary">{{ $workspace->scopeLabel() }} · {{ $workspace->scopeName() }}</p>
         </div>
         <a href="{{ route('workspace-institusi.index') }}" class="px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">← Kembali</a>
@@ -20,7 +20,7 @@
                 <input type="file" name="files[]" multiple required class="w-full text-sm" aria-describedby="inst-upload-hint">
                 <p id="inst-upload-hint" class="text-xs text-text-secondary">Semua jenis file · maks. 50 MB per file. File program/skrip/makro diberi label <strong>Berisiko</strong>.</p>
                 <input type="text" name="description" placeholder="Deskripsi (opsional)" class="w-full rounded-xl border border-border bg-bg-surface px-3 py-2 text-sm">
-                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-sm">Upload</button>
+                <button class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-sm">Upload</button>
             </form>
         </div>
 
@@ -45,7 +45,7 @@
                     </select>
                     <p class="text-xs text-text-secondary mt-1">Kosongkan jika mode sesama prodi. Multi-select untuk custom.</p>
                 </div>
-                <button class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm">Simpan Akses</button>
+                <button class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm">Simpan Akses</button>
             </form>
         </div>
     @endif

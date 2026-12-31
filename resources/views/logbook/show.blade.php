@@ -42,7 +42,7 @@
 <div class="detail-workspace space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="font-heading font-bold text-2xl text-text-primary">{{ $logbook->jenis === 'revisi' ? 'Revisi' : 'Sesi '.$logbook->sesi_ke }}</h1>
+            <h1 class="font-heading font-semibold text-page text-text-primary">{{ $logbook->jenis === 'revisi' ? 'Revisi' : 'Sesi '.$logbook->sesi_ke }}</h1>
             <p class="text-sm text-text-secondary mt-1">{{ $logbook->jenis === 'revisi' ? 'Review revisi mahasiswa dan berikan keputusan.' : 'Detail logbook bimbingan dan tindak lanjutnya.' }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -97,7 +97,7 @@
                 <a href="{{ route('logbook.edit', $logbook) }}" class="block text-center px-4 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Edit</a>
                 <form method="POST" action="{{ route('logbook.submit', $logbook) }}">
                     @csrf
-                    <button type="submit" class="w-full px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Kirim</button>
+                    <button type="submit" class="w-full px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Kirim</button>
                 </form>
                 <form method="POST" action="{{ route('logbook.destroy', $logbook) }}"
                     onsubmit="return confirm('Hapus entri ini? Tindakan tidak dapat dibatalkan.');">
@@ -109,7 +109,7 @@
         @endif
 
         @if ($owner && !$logbook->isLockedByActiveRevision() && ($logbook->status === 'revisi' || $logbook->needsFollowUpAnswer()))
-            <a href="{{ route('logbook.create-revisi', ['parent_entry_id' => $logbook->id, 'program' => $logbook->mahasiswaTa?->jenis]) }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
+            <a href="{{ route('logbook.create-revisi', ['parent_entry_id' => $logbook->id, 'program' => $logbook->mahasiswaTa?->jenis]) }}" class="block text-center px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Kirim Perbaikan</a>
         @endif
 
         @if ($logbook->status === \App\Models\LogbookEntry::STATUS_ARCHIVED)

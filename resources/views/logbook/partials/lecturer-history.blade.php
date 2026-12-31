@@ -8,7 +8,7 @@
     <section aria-label="Ringkasan riwayat" class="history-metrics">
         @foreach ($metrics as $key => $label)
             <div class="history-metric">
-                <span class="text-xl font-bold tabular-nums">{{ (int) $summary->$key }}</span>
+                <span class="text-xl font-semibold tabular-nums">{{ (int) $summary->$key }}</span>
                 <span class="text-xs text-text-secondary">{{ $label }}</span>
             </div>
         @endforeach

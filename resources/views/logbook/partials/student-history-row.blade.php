@@ -31,7 +31,7 @@
                 {{ $program?->mahasiswa?->name }}
             @endif
             @if ($entry->mahasiswaTa)
-                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded {{ $entry->mahasiswaTa->isKp() ? 'bg-brand/10 text-brand' : 'bg-bg-panel text-text-secondary' }}">{{ $entry->mahasiswaTa->jenisLabel() }}</span>
+                <span class="ml-1 text-xs px-1.5 py-0.5 rounded {{ $entry->mahasiswaTa->isKp() ? 'bg-brand/10 text-brand' : 'bg-bg-panel text-text-secondary' }}">{{ $entry->mahasiswaTa->jenisLabel() }}</span>
             @endif
         </td>
     @endif
@@ -42,14 +42,14 @@
         @else
             {{ ucfirst($entry->jenis) }}
             @if ($entry->parent_entry_id)
-                <a href="{{ route('logbook.show', $entry->parent_entry_id) }}" class="block text-[10px] text-brand hover:underline">↳ jawaban entri #{{ $entry->parent_entry_id }}</a>
+                <a href="{{ route('logbook.show', $entry->parent_entry_id) }}" class="block text-xs text-brand hover:underline">↳ jawaban entri #{{ $entry->parent_entry_id }}</a>
             @endif
         @endif
     </td>
     <td class="py-3 px-4">
         @if ($threadChild)<span class="text-text-secondary" aria-hidden="true">{{ $depthMark }}</span>@endif{{ $entry->topik ?? 'Revisi' }}
         @if (!$isMahasiswa && $entry->dosen)
-            <span class="block text-[10px] text-text-secondary">
+            <span class="block text-xs text-text-secondary">
                 → {{ $entry->mahasiswaTa?->dosenRoleLabel($entry->dosen) ?? 'Dosen' }}: {{ $entry->dosen->name }}
             </span>
         @endif
@@ -73,7 +73,7 @@
                     ->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->sort()->last();
             @endphp
             @if ($lastReplyAt)
-                <span class="block text-[10px] text-brand" title="{{ $lastReplyAt->translatedFormat('d M Y H:i') }}">Dosen membalas · {{ $lastReplyAt->diffForHumans() }}</span>
+                <span class="block text-xs text-brand" title="{{ $lastReplyAt->translatedFormat('d M Y H:i') }}">Dosen membalas · {{ $lastReplyAt->diffForHumans() }}</span>
             @endif
         </td>
     @endif

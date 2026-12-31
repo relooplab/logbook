@@ -46,7 +46,7 @@
     overflow: hidden;
     background: rgb(var(--rt-bg-surface));
     color: rgb(var(--rt-text-primary));
-    font-family: var(--font-sans, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
+    font-family: var(--font-sans, 'Geist', ui-sans-serif, system-ui, sans-serif);
     font-size: 14px;
     line-height: 1.5;
 }

@@ -11,7 +11,7 @@
 @endphp
 <div class="max-w-3xl">
     <div class="flex items-center justify-between mb-5">
-        <h1 class="font-heading font-bold text-2xl text-text-primary">Edit Entri</h1>
+        <h1 class="font-heading font-semibold text-page text-text-primary">Edit Entri</h1>
         @include('partials.status-badge', ['status' => $logbook->status])
     </div>
     <form method="POST" action="{{ route('logbook.update', $logbook) }}" enctype="multipart/form-data"
@@ -24,7 +24,7 @@
                 <input type="date" name="tanggal_pengiriman" id="tanggal_pengiriman" required
                     value="{{ old('tanggal_pengiriman', $logbook->tanggal_pengiriman?->format('Y-m-d') ?? now()->format('Y-m-d')) }}"
                     class="w-full rounded-xl border border-border bg-bg-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40">
-                <p class="text-[11px] text-text-secondary mt-1">Dihitung sejak draf dibuat; dapat diubah sebelum dikirim ke dosen.</p>
+                <p class="text-xs text-text-secondary mt-1">Dihitung sejak draf dibuat; dapat diubah sebelum dikirim ke dosen.</p>
                 @error('tanggal_pengiriman')
                     <p class="text-status-danger text-xs mt-1">{{ $message }}</p>
                 @enderror
@@ -62,7 +62,7 @@
                 </div>
                 <p class="text-xs text-text-secondary mb-2">1. Buka PDF dan tandai → 2. klik Salin → 3. lengkapi yang kosong. Kartu jawaban wajib berasal dari anotasi.</p>
                 <p id="tarik-anotasi-msg" class="hidden text-xs mb-2" role="status" aria-live="polite"></p>
-                <p class="text-[11px] text-text-secondary">Yang disalin hanya yang baru. Yang sudah ada tidak berubah.</p>
+                <p class="text-xs text-text-secondary">Yang disalin hanya yang baru. Yang sudah ada tidak berubah.</p>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm border border-border" id="tabel-perbaikan">
                         <thead>
@@ -153,11 +153,11 @@
                     <div class="flex items-center gap-1"> <a href="{{ route("logbook.pdf", $logbook) }}"
                             target="_blank" class="px-2 py-1 rounded-xl bg-bg-panel hover:bg-bg-hover text-xs">Lihat</a>
                         <label
-                            class="px-2 py-1 rounded-xl bg-brand hover:bg-brand-hover text-[#0b1420] text-xs cursor-pointer">
+                            class="px-2 py-1 rounded-xl bg-brand hover:bg-brand-hover text-on-accent text-xs cursor-pointer">
                             Ganti <input type="file" name="lampiran" accept="{{ $accept }}" class="hidden">
                         </label>
                         <button type="submit" form="form-hapus-lampiran"
-                            class="px-2 py-1 rounded-xl bg-status-danger hover:bg-status-danger/90 text-white text-xs">Hapus</button>
+                            class="px-2 py-1 rounded-xl bg-status-danger hover:bg-status-danger/90 text-on-accent text-xs">Hapus</button>
                     </div>
                 </div>
             @else
@@ -171,7 +171,7 @@
         <x-icon name="triangle-alert" class="icon-sm align-text-bottom" /> Mengganti atau menghapus file akan mengarsipkan versi lama dan tidak bisa dikembalikan. Komentar PDF
         pada file yang diganti akan otomatis ditandai selesai (resolve). </div>
     <div class="flex flex-wrap gap-2 pt-2">
-        <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-[#0b1420] text-sm font-medium hover:opacity-90">Simpan</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90">Simpan</button>
         <button type="submit" data-draft-save
             class="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-bg-hover">Simpan Draf</button>
         <a href="{{ route('logbook.show', $logbook) }}" class="px-4 py-2 rounded-xl bg-status-danger/10 text-status-danger text-sm font-medium hover:bg-status-danger/20">Batal</a>
