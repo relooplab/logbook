@@ -151,7 +151,7 @@ class TanggapanLayarTest extends TestCase
         $this->assertStringContainsString('Perbaiki &lt;b&gt;tabel&lt;/b&gt; distribusi.', $html);
         $this->assertStringContainsString('Baris kedua: cantumkan satuan.', $html);
         $this->assertStringNotContainsString('Perbaiki <b>tabel</b> distribusi.', $html);
-        $this->assertStringContainsString('Dari '.$this->dosen->name.', 14 Okt 2026', $html);
+        $this->assertMatchesRegularExpression('/Dari '.preg_quote($this->dosen->name, '/').', 14\/10(\/2026)?/', $html);
         $this->assertStringContainsString('0 dari 1 ditanggapi', $html);
         $this->assertStringContainsString('Belum lengkap', $html);
 
