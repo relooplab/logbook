@@ -82,9 +82,9 @@ class DetailWorkspaceTest extends AuditSmokeTest
         $response = $this->actingAs($this->mhs)->get(route('logbook.show', $this->entryDraft));
 
         $response->assertOk()
-            ->assertSee('detail-workspace-grid--balanced', false)
-            ->assertSee('Ringkasan logbook bimbingan')
-            ->assertSee('Ringkasan Perbaikan')
+            ->assertSee('data-student-detail', false)
+            ->assertDontSee('Ringkasan logbook bimbingan')
+            ->assertDontSee('Ringkasan Perbaikan')
             ->assertSee(route('logbook.edit', $this->entryDraft))
             ->assertSee(route('chat.start', ['user' => $this->dosen->id, 'ta' => $this->ta->id, 'entry' => $this->entryDraft->id]))
             ->assertDontSee('id="review-decision-form"', false);

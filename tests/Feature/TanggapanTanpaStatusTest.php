@@ -646,7 +646,8 @@ class TanggapanTanpaStatusTest extends TestCase
         $this->assertSame('1 tanggapan · 0 diterima dosen', ReviewSummaryPresenter::text($json['summary'], ['accepted' => 0], true));
 
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $draft))->assertOk()->getContent();
-        $this->assertStringContainsString('1 tanggapan', $html);
+        $this->assertStringContainsString('Satu tanggapan.', $html);
+        $this->assertStringNotContainsString('data-unanswered-request', $html);
 
         // Hanya permintaan informatif: terstruktur, bukan permintaan lama.
         $parentInfo = $this->makeParent('Feedback lama yang tidak dipakai sebagai permintaan lama.', 'Topik informatif');

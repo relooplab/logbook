@@ -596,14 +596,14 @@ class FullReviewG2aTest extends TestCase
         $this->assertStringContainsString(route('logbook.pdf-viewer', $e0), $html);
         $this->assertStringNotContainsString('Tidak ada feedback teks.', $html);
 
-        // Detail entri memakai kartu permintaan yang sama dan aside dokumen asal.
+        // Detail entri menampilkan permintaan yang sama.
         $detailHtml = $this->actingAs($this->mhs)
             ->get(route('logbook.show', $e0))
             ->assertOk()->getContent();
-        $this->assertStringContainsString('data-student-revision-banner', $detailHtml);
+        $this->assertStringContainsString('data-parent-requests', $detailHtml);
         $this->assertStringContainsString('Permintaan perbaikan', $detailHtml);
         $this->assertStringContainsString('Perbaiki satuan konsentrasi pada tabel.', $detailHtml);
-        $this->assertStringContainsString('Dokumen asal', $detailHtml);
+        $this->assertStringContainsString('Cantumkan sumber data pada tabel.', $detailHtml);
         $this->assertStringContainsString('Kirim Perbaikan', $detailHtml);
     }
 

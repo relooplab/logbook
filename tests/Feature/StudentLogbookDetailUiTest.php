@@ -42,13 +42,12 @@ class StudentLogbookDetailUiTest extends TestCase
 
         $response = $this->actingAs($student)->get(route('logbook.show', ['logbook' => $entry, 'program' => 'kp']));
         $response->assertOk()
-            ->assertSee('data-student-revision-banner', false)
-            ->assertSee('data-student-answer', false)
+            ->assertSee('data-student-detail', false)
+            ->assertSee('Sesi 7, '.$teacher->name)
             ->assertSee('Daftar isi diperbarui.')
-            ->assertSee('Judul tugas akhir yang harus terlihat lengkap')
             ->assertSee('Draf tugas akhir.pdf')
-            ->assertSee('Tanggal Bimbingan')
-            ->assertDontSee('Menunggu review')
+            ->assertDontSee('Judul tugas akhir yang harus terlihat lengkap')
+            ->assertDontSee('Menunggu Review')
             ->assertSee('href="'.route('logbook.index', ['program' => 'ta']).'" aria-current="page"', false)
             ->assertSee(route('logbook.create-revisi', ['parent_entry_id' => $entry->id, 'program' => 'ta']))
             ->assertDontSee('Balasan dosen yang belum terbit.')
@@ -60,19 +59,62 @@ class StudentLogbookDetailUiTest extends TestCase
             ->assertSee('id="sidebar-overlay" aria-hidden="true"', false)
             ->assertSee('prefers-reduced-motion: reduce', false)
             ->assertSee('focus-visible', false)
-            ->assertSee('btn-primary', false)
-            ->assertSee('aria-label="Perbaikan baris 1 halaman Hal. 1"', false)
-            ->assertSee('brand-soft-text', false)
-            ->assertSee('border-border-control', false)
-            ->assertSee('Buka di browser', false);
+            ->assertSee('btn-primary', false);
 
         $this->actingAs($teacher)->get(route('logbook.show', $entry))
-            ->assertOk()->assertDontSee('data-student-revision-banner', false)
+            ->assertOk()->assertDontSee('data-student-detail', false)
             ->assertSee('Jawaban Mahasiswa')->assertSee('Balasan dosen yang belum terbit.');
 
         $entry->update(['status' => 'submitted']);
         $this->actingAs($student)->get(route('logbook.show', $entry))->assertOk()
-            ->assertDontSee('data-student-revision-banner', false)->assertDontSee('data-student-answer', false)
+            ->assertSee('Menunggu Review')->assertDontSee('Kirim Perbaikan</a>', false)
             ->assertDontSee('Balasan dosen yang belum terbit.');
+    }
+
+    public function test_revision_names_the_parent_session_and_primary_action_follows_status(): void
+    {
+        $student = User::factory()->create();
+        $teacher = User::factory()->create();
+        $student->assignRole(Role::findOrCreate('mahasiswa', 'web'));
+        $teacher->assignRole(Role::findOrCreate('dosen', 'web'));
+        $program = MahasiswaTa::create([
+            'user_id' => $student->id, 'jenis' => 'ta', 'status_ta' => 'aktif', 'pembimbing_1_id' => $teacher->id,
+        ]);
+        $parent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $program->id, 'jenis' => 'logbook', 'sesi_ke' => 7, 'dosen_id' => $teacher->id,
+            'topik' => 'Daftar isi', 'tanggal_bimbingan' => now(), 'submitted_at' => now()->subDays(2),
+            'reviewed_at' => now()->subDay(), 'status' => 'revisi', 'lampiran_path' => 'lampiran/a.pdf',
+        ]);
+        $revision = LogbookEntry::create([
+            'mahasiswa_ta_id' => $program->id, 'jenis' => 'revisi', 'parent_entry_id' => $parent->id,
+            'revision_round' => 1, 'dosen_id' => $teacher->id, 'topik' => 'Daftar isi',
+            'status' => 'draft', 'lampiran_path' => 'lampiran/b.pdf',
+        ]);
+        $primary = function (LogbookEntry $entry) use ($student): string {
+            $html = $this->actingAs($student)->get(route('logbook.show', $entry))->assertOk()->getContent();
+            $this->assertSame(1, preg_match('/data-detail-primary[^>]*>([^<]+)</', $html, $match));
+
+            return $match[1];
+        };
+
+        $this->assertSame('Kirim', $primary($revision));
+        $this->assertSame('Lanjutkan draf', $primary($parent));
+
+        $revision->update(['status' => 'submitted', 'submitted_at' => now()]);
+        $this->assertSame('Buka PDF', $primary($revision->fresh()));
+        $this->actingAs($student)->get(route('logbook.show', $revision))
+            ->assertSee('Revisi ke-1 dari Sesi 7, '.$teacher->name)
+            ->assertDontSee('Sesi '.$parent->id)
+            ->assertDontSee('berikan keputusan')
+            ->assertDontSee('data server');
+    }
+
+    public function test_every_status_badge_icon_is_registered(): void
+    {
+        foreach (['draft', 'submitted', 'approved', 'revisi', 'archived', 'revision_in_progress', 'locked', 'aktif', 'pending_approval', 'tamat', 'ditolak'] as $status) {
+            $html = view('partials.status-badge', ['status' => $status])->render();
+            $this->assertSame(1, preg_match('/data-icon="([^"]+)"/', $html, $match), $status);
+            $this->assertTrue(\App\Support\LucideIcons::has($match[1]), $match[1]);
+        }
     }
 }

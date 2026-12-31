@@ -87,7 +87,8 @@ class LogbookStudentLinkTest extends TestCase
             ]);
             $url = route($program->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $program);
 
-            foreach ([$student, $supervisor, $examiner] as $viewer) {
+            // Halaman mahasiswa tidak mengulang identitasnya sendiri.
+            foreach ([$supervisor, $examiner] as $viewer) {
                 foreach ([$logbook, $revision] as $entry) {
                     $response = $this->actingAs($viewer)->get(route('logbook.show', $entry));
                     $response->assertOk();

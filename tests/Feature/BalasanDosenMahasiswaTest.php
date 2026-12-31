@@ -257,7 +257,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $this->assertStringContainsString($balasan, $article);
         $this->assertStringContainsString('Balasan Dosen', $article);
         $this->assertStringContainsString('data-jawaban-bubble-time', $article);
-        $this->assertMatchesRegularExpression('/Balasan Dosen\s*<span[^>]*data-jawaban-bubble-time[^>]*>[^<]+<\/span>/s', $article);
+        $this->assertMatchesRegularExpression('/Balasan Dosen<\/span>.*?<p[^>]*data-jawaban-bubble-time[^>]*>[^<]+<\/p>/s', $article);
         $this->assertStringNotContainsString('Belum ada balasan dosen', $article);
         $this->assertStringNotContainsString('Sudah ditindaklanjuti', $article);
     }
@@ -338,7 +338,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $articleB = $this->rowArticle($html, 'Jawaban poin B.');
         $this->assertStringContainsString($balasanA, $articleA);
         $this->assertStringNotContainsString($balasanA, $articleB);
-        $this->assertStringContainsString('Belum ada balasan dosen', $articleB);
+        $this->assertStringNotContainsString('data-jawaban-bubble', $articleB);
     }
 
     public function test_balasan_sama_dengan_komentar_awal_tidak_ditampilkan(): void
@@ -369,15 +369,15 @@ class BalasanDosenMahasiswaTest extends TestCase
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $r1))->assertOk()->getContent();
         $article = $this->rowArticle($html, 'Jawaban untuk komentar awal.');
         $this->assertStringNotContainsString('data-jawaban-instruction', $article);
-        $this->assertStringNotContainsString('Balasan Dosen <span', $article);
+        $this->assertStringNotContainsString('Balasan Dosen', $article);
         $this->assertSame(1, substr_count($article, $awal));
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="UTF-8">'.$article);
         $xpath = new \DOMXPath($dom);
-        $nodes = $xpath->query('//p[normalize-space(.)="Komentar dosen"]/following-sibling::p[1]');
-        $this->assertSame(1, $nodes->length, 'Elemen "Komentar dosen" harus tampil tepat satu kali.');
+        $nodes = $xpath->query('//p[normalize-space(.)="Dosen"]/following-sibling::div[1]/p[1]');
+        $this->assertSame(1, $nodes->length, 'Komentar dosen harus tampil tepat satu kali.');
         $this->assertSame($awal, $nodes->item(0)->textContent);
-        $this->assertStringContainsString('Belum ada balasan dosen', $article);
+        $this->assertStringNotContainsString('data-jawaban-bubble', $article);
 
         $draftId = $this->createDraftAfter($r1);
         $blade = $this->actingAs($this->mhs)->get(route('logbook.create-revisi', [
@@ -500,7 +500,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $article = $this->rowArticle($html, 'Jawaban untuk dua balasan.');
         $this->assertStringContainsString('Balasan lama dosen.', $article);
         $this->assertStringContainsString($balasanBaru, $article);
-        $this->assertSame(2, substr_count($article, 'Balasan Dosen <span'));
+        $this->assertSame(2, substr_count($article, 'Balasan Dosen</span>'));
         $this->assertStringContainsString('Sudah ditindaklanjuti', $article);
     }
 
@@ -533,7 +533,7 @@ class BalasanDosenMahasiswaTest extends TestCase
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $r1))->assertOk()->getContent();
         $article = $this->rowArticle($html, 'Jawaban untuk dedupe balasan.');
         $this->assertSame(1, substr_count($article, $balasan));
-        $this->assertSame(1, substr_count($article, 'Balasan Dosen <span'));
+        $this->assertSame(1, substr_count($article, 'Balasan Dosen</span>'));
         $this->assertStringContainsString('Sudah ditindaklanjuti', $article);
     }
 }

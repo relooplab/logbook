@@ -1,19 +1,14 @@
 @php
-    // Kartu "Permintaan perbaikan" bersama untuk detail entri revisi dan
-    // langkah awal Kirim Perbaikan. Sumber data: projection resmi
+    // Kartu "Permintaan perbaikan" untuk langkah awal Kirim Perbaikan. Sumber data: projection resmi
     // StudentPdfViewerPresenter (bukan hitung ulang di tampilan).
     $requests = array_values($requests ?? []);
     $requestCount = count($requests);
     $pdfViewerUrl = $pdfViewerUrl ?? null;
     $isWizard = $isWizard ?? false;
-    $bannerAttr = $bannerAttr ?? false;
-    $showCta = $showCta ?? false;
-    $repairUrl = $repairUrl ?? null;
     $contextLabel = $contextLabel ?? null;
 @endphp
 @if ($requestCount > 0)
-    <section @if ($bannerAttr) data-student-revision-banner @endif
-        class="overflow-hidden rounded-2xl border border-border bg-bg-surface"
+    <section class="overflow-hidden rounded-2xl border border-border bg-bg-surface"
         aria-label="Permintaan perbaikan">
         <header class="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-5">
             <div class="min-w-0 space-y-1">
@@ -68,7 +63,7 @@
             @endforeach
         </div>
 
-        @if (($isWizard && $pdfViewerUrl) || ($showCta && $repairUrl))
+        @if ($isWizard && $pdfViewerUrl)
             <footer class="flex flex-col gap-3 border-t border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <p class="text-xs text-text-secondary">PDF sesi ini tetap tersimpan dan bisa dibaca kapan saja.</p>
                 <div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
@@ -76,13 +71,6 @@
                         <a href="{{ $pdfViewerUrl }}" target="_blank" rel="noopener noreferrer"
                             class="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-semibold text-brand hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                             Buka PDF sesi ini ↗
-                        </a>
-                    @endif
-                    @if ($showCta && $repairUrl)
-                        <a href="{{ $repairUrl }}"
-                            class="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto">
-                            Kirim Perbaikan
-                            <x-icon name="arrow-right" class="icon-sm" aria-hidden="true" />
                         </a>
                     @endif
                 </div>

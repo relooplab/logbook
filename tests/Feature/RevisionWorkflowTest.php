@@ -792,12 +792,11 @@ class RevisionWorkflowTest extends AuditSmokeTest
         $this->assertNotFalse($fb);
         $this->assertNotFalse($ct);
         $this->assertTrue($fb < $ct, 'Pesan dosen harus di atas jawaban.');
-        $this->assertStringContainsString('bg-status-pending/10', $html);
         $this->assertStringContainsString('Perbaiki Bab 3 dengan tajam dan rinci.', $html);
         // Daftar manual: tanpa Hal., plus balasan; anotasi berhalaman tidak ikut.
-        $this->assertStringContainsString('(Sesi ini · dosen) Catatan manual dosen.', $html);
-        $this->assertStringContainsString('→ dibalas mahasiswa: Siap, segera diperbaiki.', $html);
-        $this->assertStringNotContainsString('Komentar anotasi berhalaman.</li>', $html);
+        $this->assertStringContainsString('Catatan manual dosen.', $html);
+        $this->assertStringContainsString('Balasan Anda:</span> Siap, segera diperbaiki.', $html);
+        $this->assertStringNotContainsString('Komentar anotasi berhalaman.', $html);
     }
 
     public function test_pull_is_idempotent_and_includes_member_annotations(): void

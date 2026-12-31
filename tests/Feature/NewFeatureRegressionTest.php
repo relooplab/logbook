@@ -153,7 +153,7 @@ class NewFeatureRegressionTest extends AuditSmokeTest
         $this->actingAs($this->mhs)
             ->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()
-            ->assertSee('Sudah dilihat dosen');
+            ->assertSee('sudah dilihat dosen');
     }
 
     public function test_mahasiswa_melihat_indikator_belum_dilihat_dosen(): void
@@ -163,6 +163,6 @@ class NewFeatureRegressionTest extends AuditSmokeTest
         $this->actingAs($this->mhs)
             ->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()
-            ->assertSee('Belum dilihat dosen');
+            ->assertSee('belum dilihat dosen');
     }
 }

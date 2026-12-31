@@ -127,22 +127,75 @@
     }
 }
 
-/* Detail entri mahasiswa: beri ruang lebih pada Jawaban, tanpa mengubah grid reviewer. */
-.detail-workspace-grid--student-revision {
-    grid-template-columns: minmax(0, 1fr);
+/* Detail logbook mahasiswa: satu kartu utama + kolom samping 320px. */
+.student-detail { width: 100%; max-width: 1600px; margin-inline: auto; container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
+.student-detail [hidden] { display: none !important; }
+.student-detail h2 { font-family: var(--font-heading, inherit); font-size: 17px; line-height: 24px; font-weight: 600; color: rgb(var(--text-primary)); }
+.student-detail-title { overflow-wrap: anywhere; }
+.student-detail-back { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: rgb(var(--text-secondary)); border-radius: 8px; }
+.student-detail-back:hover { color: rgb(var(--text-primary)); }
+.student-detail-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 20px; color: rgb(var(--text-secondary)); }
+.student-detail-headline { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
+/* DOM mengikuti urutan desktop; di ponsel dibalik supaya aksi utama di kiri. */
+.student-detail-actions { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
+.student-detail-actions > .student-detail-button, .student-detail-actions > form { flex: 1 1 0; }
+.student-detail-actions > form > button { width: 100%; }
+.student-detail-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid rgb(var(--am-control)); border-radius: 8px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+.student-detail-button:not(.btn-primary) { color: rgb(var(--text-primary)); }
+.student-detail-button:not(.btn-primary):hover { background: rgb(var(--bg-hover)); }
+.student-detail-button.btn-primary { border-color: transparent; }
+.student-detail-button--plain { border-color: transparent; }
+.student-detail-button:disabled { opacity: .6; cursor: progress; }
+.student-detail-button--desktop { display: none; }
+.student-detail-icon-button { display: inline-flex; width: 44px; height: 44px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid rgb(var(--am-control)); border-radius: 8px; color: rgb(var(--text-secondary)); }
+.student-detail-icon-button:hover, .student-detail-icon-button[aria-expanded="true"] { background: rgb(var(--bg-hover)); color: rgb(var(--text-primary)); }
+.student-detail-icon-button--plain { border-color: transparent; }
+.student-detail-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: 240px; padding: 6px; border: 1px solid rgb(var(--border)); border-radius: 12px; background: rgb(var(--bg-surface)); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.student-detail-menu [role="menuitem"] { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; font-weight: 500; text-align: left; }
+.student-detail-menu [role="menuitem"]:hover, .student-detail-menu [role="menuitem"]:focus-visible { background: rgb(var(--bg-hover)); }
+.student-detail-alert { display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 8px; background: rgb(var(--am-warning-tint)); color: rgb(var(--text-primary)); font-size: 14px; }
+.student-detail-alert--danger { background: rgb(var(--am-danger-tint)); }
+.student-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.student-detail-side { display: grid; gap: 16px; min-width: 0; }
+.student-detail-card { min-width: 0; padding-inline: 16px; overflow-wrap: anywhere; }
+.student-detail-section { padding-block: 20px; }
+.student-detail-section > * + * { margin-top: 8px; }
+.student-detail-section--list { padding-bottom: 0; }
+.student-detail-section--list > * + * { margin-top: 0; }
+.student-detail-main > * + * { border-top: 1px solid rgb(var(--border)); }
+.student-detail-text { font-size: 14px; line-height: 20px; color: rgb(var(--text-primary)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.student-detail-hint { margin-top: 2px; font-size: 12px; line-height: 17px; color: rgb(var(--text-secondary)); }
+.student-detail-hint:empty { display: none; }
+.student-detail-item { display: grid; gap: 12px; padding-block: 20px; }
+.student-detail-item + .student-detail-item { border-top: 1px solid rgb(var(--border)); }
+.student-detail-line { display: grid; gap: 2px; min-width: 0; }
+.student-detail-who { font-size: 14px; line-height: 20px; color: rgb(var(--text-secondary)); }
+.student-detail-link { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; border-radius: 8px; font-size: 13px; font-weight: 600; color: rgb(var(--brand)); }
+.student-detail-link:hover { text-decoration: underline; }
+.student-detail-old > summary { display: flex; min-height: 56px; align-items: center; gap: 12px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500; }
+.student-detail-old > summary::-webkit-details-marker { display: none; }
+.student-detail-old[open] > summary .icon { transform: rotate(90deg); }
+.student-detail-row { display: flex; min-height: 48px; align-items: center; gap: 12px; padding-block: 8px; }
+li + li > .student-detail-row { border-top: 1px solid rgb(var(--border)); }
+a.student-detail-row:hover span:first-child > span:first-child { text-decoration: underline; }
+.student-detail-todo { display: flex; min-height: 52px; align-items: center; gap: 10px; }
+.student-detail-todo + .student-detail-todo { border-top: 1px solid rgb(var(--border)); }
+.student-detail :is(a, button, summary):focus-visible { outline: 2px solid rgb(var(--text-primary)); outline-offset: 2px; }
+/* Memakai lebar isi, bukan layar, karena sidebar ikut mengambil tempat. */
+@container (min-width: 640px) {
+    .student-detail-meta { flex-direction: row; align-items: center; gap: 12px; }
+    .student-detail-menu [role="menuitem"].student-detail-menu-chat { display: none; }
+    .student-detail-headline { flex-direction: row; align-items: flex-end; gap: 24px; }
+    .student-detail-actions { flex-direction: row; flex-shrink: 0; gap: 12px; }
+    .student-detail-actions > .student-detail-button, .student-detail-actions > form { flex: none; }
+    .student-detail-button--desktop { display: inline-flex; }
+    .student-detail-main { padding-inline: 24px; }
+    .student-detail-side .student-detail-card { padding-inline: 20px; }
+    .student-detail-line { grid-template-columns: 64px minmax(0, 1fr); gap: 16px; }
 }
-.detail-workspace-grid--student-revision .detail-workspace-panel {
-    position: static;
-    max-height: none;
-    overflow: visible;
-}
-.detail-workspace-grid--student-revision .revision-summary-fields > div:nth-child(3) {
-    grid-column: 1 / -1;
-}
-@container (min-width: 920px) {
-    .detail-workspace-grid--student-revision {
-        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-    }
+@container (min-width: 860px) {
+    .student-detail-grid:not(.student-detail-grid--single) { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+    .student-detail-side { gap: 20px; }
 }
 
 /* Workspace detail: metadata stays compact, narrative text gets the width. */

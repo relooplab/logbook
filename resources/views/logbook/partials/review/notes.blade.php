@@ -1,16 +1,13 @@
 @php
     // Kartu catatan perbaikan compact (dipakai show & quick-review).
-    $studentDetailUi = $studentDetailUi ?? false;
     $notesUser = auth()->user();
-    $notesOwner = $notesUser->isMahasiswa() && $logbook->mahasiswaTa?->isMember($notesUser);
     $notesIsRevision = $logbook->jenis === 'revisi';
     $notesReviewer = $notesUser->isDosen();
     $notesPublication = app(\App\Services\Logbook\PdfCommentPublicationService::class);
     $revisionRows = collect($logbook->riwayat_perbaikan ?? [])
         ->map(fn ($row) => is_array($row) ? $notesPublication->sanitizeRow($row, $notesUser) : $row);
     // Per baris: jawaban modern milik mahasiswa pada logbook progres tidak
-    // ditampilkan sebagai tabel komentar dosen; detail revisi mahasiswa
-    // menampilkannya secara eksplisit sebagai perbaikan sendiri. Kartu lama (termasuk yang
+    // ditampilkan sebagai tabel komentar dosen. Kartu lama (termasuk yang
     // mendapat anotasi_comment_id lewat "Tandai untuk baris ini") + balasan
     // tetap tampil. Reviewer selalu melihat semua baris.
     $notesPresenter = app(\App\Support\Logbook\ReviewNotesPresenter::class);
@@ -18,8 +15,8 @@
     $notesInstructions = $notesReviewer ? [] : $notesPresenter->latestInstructions($logbook, $revisionRows->all(), $notesUser);
     $notesRowsForViewer = $revisionRows
         ->map(fn ($row, $index) => ['index' => $index, 'row' => $row])
-        ->filter(function ($item) use ($notesIsRevision, $notesReviewer, $notesPresenter, $studentDetailUi) {
-            if ($notesIsRevision || $notesReviewer || $studentDetailUi) {
+        ->filter(function ($item) use ($notesIsRevision, $notesReviewer, $notesPresenter) {
+            if ($notesIsRevision || $notesReviewer) {
                 return true;
             }
 
@@ -43,13 +40,10 @@
     // komentar dosen + perbaikannya.
     $notesKomentarLabel = $notesReviewer ? 'Masukan Anda' : 'Komentar dosen';
     $notesPerbaikanLabel = $notesReviewer ? 'Perbaikan mahasiswa' : 'Perbaikan Anda';
-    $compactNotes = $compactNotes ?? false;
-    $notesTitle = $notesReviewer ? 'Jawaban Mahasiswa' : ($compactNotes ? 'Catatan' : 'Jawaban');
+    $notesTitle = $notesReviewer ? 'Jawaban Mahasiswa' : 'Jawaban';
     $notesDesc = $notesReviewer
         ? 'Transkrip masukan Anda dan perbaikan yang dilakukan mahasiswa.'
-        : ($compactNotes
-            ? 'Perbaikan yang tersimpan dari pengajuan sebelumnya.'
-            : 'Komentar dosen dan perbaikan yang sudah Anda lakukan.');
+        : 'Komentar dosen dan perbaikan yang sudah Anda lakukan.';
     // Balasan dosen per baris: hanya reviewer saat entri menunggu review
     // yang bisa menulis (AJAX); selain itu read-only.
     $canReplyRows = $notesReviewer && auth()->user()->can('review', $logbook);
@@ -90,29 +84,19 @@
         <div class="mb-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="revision-list-title" class="font-heading font-semibold text-lg text-text-primary">{{ $notesTitle }}</h2>
-                @if ($studentDetailUi)
-                    <span class="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand brand-soft-text" data-review-domain-summary>{{ $notesSummaryText }}</span>
-                @endif
             </div>
             <p class="text-sm text-text-secondary mt-1">{{ $notesDesc }}</p>
         </div>
-        @if ($notesIsRevision && $notesRequiredTotal > $notesAnsweredTotal && $notesOwner && $logbook->isEditable())
-            <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
-                <span class="font-medium">{{ $notesUnansweredTotal }} dari {{ $notesRequiredTotal }} permintaan belum dijawab</span>
-                <a href="{{ route('logbook.edit', $logbook) }}" class="font-semibold text-brand hover:underline">Lengkapi →</a>
-            </div>
-        @elseif ($notesIsRevision && $notesRequiredTotal > $notesAnsweredTotal && $notesUser->can('review', $logbook))
+        @if ($notesIsRevision && $notesRequiredTotal > $notesAnsweredTotal && $notesUser->can('review', $logbook))
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-status-pending/50 bg-status-pending/10 px-4 py-3 text-sm" role="status">
                 <span class="font-medium">{{ $notesUnansweredTotal }} dari {{ $notesRequiredTotal }} permintaan belum dijawab</span>
             </div>
         @endif
-        @unless($studentDetailUi)
         <div class="flex flex-wrap items-center gap-3 mb-3 text-sm" data-review-domain-summary><span>{{ $notesSummaryText }}</span>
             @if ($notesIsRevision && $notesRequiredTotal > 0)
                 <div class="h-2 flex-1 rounded-full bg-bg-hover overflow-hidden" role="progressbar" aria-label="Kewajiban tanggapan terjawab" aria-valuenow="{{ $notesAnsweredTotal }}" aria-valuemin="0" aria-valuemax="{{ $notesRequiredTotal }}"><div class="h-full bg-status-success rounded-full" style="width: {{ $notesSummaryPercent }}%"></div></div>
             @endif
         </div>
-        @endunless
         <div class="sr-only">{{ $notesReviewer ? 'Transkrip masukan Anda dan perbaikan mahasiswa' : 'Komentar dosen dan perbaikan Anda' }}</div>
         @if ($notesShowRows)
         <div class="space-y-3" data-jawaban-table data-save-url="{{ $canReplyRows ? route('logbook.jawaban-reply', $logbook) : '' }}" data-ack-url="{{ $isRowOwner ? route('logbook.jawaban-ack', $logbook) : '' }}" data-entry-id="{{ $logbook->id }}">
@@ -123,9 +107,8 @@
                     $revisionStatus = \App\Models\LogbookEntry::perbaikanStatus($r);
                     $rowSrc = $notesPresenter->sourceComment($logbook, $r, $notesUser);
                     $rowInstruction = $notesReviewer ? null : ($notesInstructions[$rowIndex] ?? null);
-                    $isOwnAnswer = $studentDetailUi && $notesPresenter->isStudentAnswerRow($r);
                 @endphp
-                <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24 {{ $isOwnAnswer ? 'bg-bg-panel' : '' }}" data-jawaban-row="{{ $rowIndex }}" @if($isOwnAnswer) data-student-answer @endif aria-label="{{ $isOwnAnswer ? 'Perbaikan' : 'Jawaban' }} baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
+                <article id="jawaban-baris-{{ $rowIndex }}" class="rounded-xl border border-border p-4 scroll-mt-24 " data-jawaban-row="{{ $rowIndex }}" aria-label="Jawaban baris {{ $loop->iteration }} halaman {{ $r['halaman'] ?? '—' }}">
                     <div class="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                         <span class="font-mono">#{{ $loop->iteration }}</span>
                         <span aria-hidden="true">·</span>
@@ -141,22 +124,15 @@
                         @if ($rowSrc)
                             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-bg-hover text-text-secondary border border-dashed border-border" data-jawaban-source>Anotasi: {{ $sourceStatusLabels[$rowSrc->resolution_status] ?? $rowSrc->resolution_status }}</span>
                         @endif
-                        @if ($isOwnAnswer)
-                            <span class="ml-auto inline-flex shrink-0 items-center rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand brand-soft-text">{{ $notesPerbaikanLabel }}</span>
-                        @endif
                     </div>
-                    <div class="{{ $isOwnAnswer ? 'mt-2 space-y-1' : 'mt-3 space-y-2' }} text-sm">
-                        @unless($isOwnAnswer)
+                    <div class="mt-3 space-y-2 text-sm">
                         <div class="max-w-[85%] rounded-xl rounded-tl-sm bg-bg-panel px-3 py-2">
                             <p class="text-xs font-semibold text-text-secondary">{{ $notesKomentarLabel }}</p>
                             <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $notesComments[$rowIndex] ?? '—' }}</p>
                         </div>
-                        @endunless
-                        <div class="{{ $isOwnAnswer ? '' : 'ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-brand/10 px-3 py-2' }}">
-                            @unless ($isOwnAnswer)
+                        <div class="ml-auto max-w-[85%] rounded-xl rounded-tr-sm bg-brand/10 px-3 py-2">
                             <p class="text-xs font-semibold text-brand">{{ $notesPerbaikanLabel }}</p>
-                            @endunless
-                            <p class="{{ $isOwnAnswer ? 'whitespace-pre-wrap break-words font-semibold text-text-primary' : 'mt-0.5 whitespace-pre-wrap break-words text-text-primary' }}">{{ $r['perbaikan'] ?? '—' }}</p>
+                            <p class="mt-0.5 whitespace-pre-wrap break-words text-text-primary">{{ $r['perbaikan'] ?? '—' }}</p>
                         </div>
                         <div data-jawaban-bubble-wrap data-reply-label="{{ $replyLabel }}" class="space-y-2">
                             @if (trim((string) ($r['dosen_reply'] ?? '')) !== '')

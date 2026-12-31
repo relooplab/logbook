@@ -225,11 +225,13 @@ class PeringatanBelumDijawabTest extends TestCase
 
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $draft))
             ->assertOk()
-            ->assertSee('1 dari 2 permintaan belum dijawab')
-            ->assertSee('Lengkapi →', false)
+            ->assertSee('1 dari 2 dijawab')
+            ->assertSee('Belum dijawab')
+            ->assertSee('Cantumkan sumber data.')
             ->getContent();
 
-        $this->assertStringContainsString('href="'.route('logbook.edit', $draft).'"', $html);
+        $this->assertSame(1, substr_count($html, 'data-unanswered-request='));
+        $this->assertMatchesRegularExpression('/<a href="'.preg_quote(route('logbook.edit', $draft), '/').'"[^>]*>Jawab<\/a>/', $html);
     }
 
     public function test_permintaan_umum_format_lama_yang_sudah_dijawab_tidak_menampilkan_peringatan(): void
@@ -245,7 +247,7 @@ class PeringatanBelumDijawabTest extends TestCase
         ]]);
 
         $ownerHtml = $this->actingAs($this->mhs)->get(route('logbook.show', $draft))
-            ->assertOk()->assertSee('1 dari 1 ditanggapi')->getContent();
+            ->assertOk()->assertSee('Pembahasan sudah diperbaiki seluruhnya.')->assertDontSee('data-unanswered-request', false)->getContent();
         $this->assertNoBelumDijawabWarning($ownerHtml);
 
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $draft), $this->versions($draft))->assertOk();
@@ -273,7 +275,7 @@ class PeringatanBelumDijawabTest extends TestCase
         ]);
 
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $draft))
-            ->assertOk()->assertSee('2 dari 2 ditanggapi')->getContent();
+            ->assertOk()->assertSee('Sumber sudah dicantumkan.')->assertDontSee('data-unanswered-request', false)->getContent();
         $this->assertNoBelumDijawabWarning($html);
     }
 }

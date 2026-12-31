@@ -755,7 +755,13 @@ class LogbookController extends Controller
                 ->configFor($logbook, $viewer)['requests'] ?? [];
         }
 
-        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentRequests'));
+        // Mahasiswa pemilik/anggota memakai susunan halaman sendiri.
+        $studentDetail = $viewer->isMahasiswa() && $logbook->mahasiswaTa?->isMember($viewer)
+            ? app(\App\Support\Logbook\StudentDetailPresenter::class)
+                ->data($logbook, $viewer, $projection, $studentRequests, $otherPendingRevisions)
+            : null;
+
+        return view('logbook.show', compact('logbook', 'draftPdf', 'catatanPdf', 'templates', 'lastFeedback', 'otherPendingRevisions', 'reviewDraft', 'reviewWorkspace', 'reviewSummary', 'reviewMatrix', 'reviewIsReviewer', 'reviewToken', 'studentDetail'));
     }
 
     // ---------------------------------------------------------------- edit

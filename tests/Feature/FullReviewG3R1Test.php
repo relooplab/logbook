@@ -191,14 +191,15 @@ class FullReviewG3R1Test extends TestCase
 
         $html = $this->actingAs($this->mhs)->get(route('logbook.show', $entry->fresh()))
             ->assertOk()
-            ->assertSee('1 catatan')
+            ->assertSee('data-student-note', false)
+            ->assertSee('Catatan progres pertama.')
             ->assertDontSee('diperbaiki')
-            ->assertDontSee('%')
-            ->assertDontSee('data-jawaban-table', false)
+            ->assertDontSee('data-jawaban-row=', false)
             ->assertDontSee('Pakai pesan ini')
             ->assertDontSee('class="use-last-feedback', false)
             ->getContent();
-        $this->assertStringContainsString('data-review-domain-summary', $html);
+        $this->assertDoesNotMatchRegularExpression('/\d\s*%/', strip_tags(preg_replace('/<(script|style)\b.*?<\/\1>/s', '', $html)));
+        $this->assertStringNotContainsString('data-review-domain-summary', $html);
     }
 
     public function test_revisi_ringkasan_konsisten_dan_tanpa_kebocoran_privat_serta_tombol_untuk_mahasiswa(): void
@@ -216,14 +217,16 @@ class FullReviewG3R1Test extends TestCase
 
         $studentHtml = $this->actingAs($this->mhs)->get(route('logbook.show', $r1))
             ->assertOk()
-            ->assertSee('2 dari 2 ditanggapi · 1 Sudah · 1 Sebagian · 0 Belum')
+            ->assertSee('data-jawaban-row="1"', false)
+            ->assertSee('Ditandai: Sebagian')
+            ->assertDontSee('data-unanswered-request', false)
             ->assertDontSee('diterima dosen')
             ->assertDontSee('Tinjau nanti setelah data lapangan lengkap.')
             ->assertDontSee('Pakai pesan ini')
             ->assertDontSee('class="use-last-feedback', false)
             ->assertDontSee('dari 2 diperbaiki')
             ->getContent();
-        $this->assertStringContainsString('data-review-domain-summary', $studentHtml);
+        $this->assertStringNotContainsString('data-review-domain-summary', $studentHtml);
 
         $dosenHtml = $this->actingAs($this->dosen)->get(route('logbook.show', $r1))
             ->assertOk()

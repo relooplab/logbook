@@ -5,11 +5,9 @@
         if (!actionList) return;
         var actionAddForm = document.getElementById('action-item-add-form');
         var actionEmpty = document.getElementById('action-items-empty');
-        var isStudentDetail = !!actionList.closest('[data-student-revision-actions]');
         function syncActionEmpty() {
             var hasItems = !!actionList.querySelector('.action-item-row');
-            var isAdding = actionAddForm && !actionAddForm.classList.contains('hidden');
-            actionEmpty?.classList.toggle('hidden', hasItems || (isStudentDetail && isAdding));
+            actionEmpty?.classList.toggle('hidden', hasItems);
         }
         var logbookId = {{ $logbook->id }};
         var ownerCanToggle = {{ auth()->user()->can('update', $logbook) ? 'true' : 'false' }};
@@ -79,7 +77,6 @@
         function setActionFormOpen(open) {
             actionAddForm.classList.toggle('hidden', !open);
             actionToggle.setAttribute('aria-expanded', String(open));
-            if (isStudentDetail) actionToggle.disabled = open;
             syncActionEmpty();
             if (open) actionAddForm.querySelector('input[name="text"]').focus();
             else actionToggle.focus();
@@ -104,7 +101,7 @@
                 actionList.appendChild(actionItemRow(item, ownerCanToggle));
                 setActionFormOpen(false);
             }).catch(() => {
-                error.textContent = isStudentDetail ? 'Catatan belum tersimpan. Coba lagi.' : 'Action item belum tersimpan. Coba lagi.';
+                error.textContent = 'Action item belum tersimpan. Coba lagi.';
                 error.classList.remove('hidden');
             }).finally(() => { submitButton.disabled = false; });
         });

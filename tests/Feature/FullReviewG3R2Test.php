@@ -194,16 +194,18 @@ class FullReviewG3R2Test extends TestCase
         ];
         $entry->update(['riwayat_perbaikan' => array_values($rows)]);
 
-        // Mahasiswa: kartu legacy + balasan tampil, jawaban modern miliknya tidak
-        // ditampilkan sebagai tabel komentar dosen.
+        // Mahasiswa: kartu legacy + balasan tampil; catatan modern miliknya masuk
+        // bagian Catatan, bukan daftar jawaban atas komentar dosen.
         $mhsHtml = $this->actingAs($this->mhs)->get(route('logbook.show', $entry))
             ->assertOk()
             ->assertSee('MASUKAN_LAMA_LEGACY_MIXED_G3R2')
             ->assertSee('PERBAIKAN_LAMA_LEGACY_MIXED_G3R2')
             ->assertSee('BALASAN_DOSEN_LEGACY_MIXED_G3R2')
-            ->assertDontSee('TEKS_JAWABAN_MODERN_G3R2')
             ->getContent();
-        $this->assertStringContainsString('data-jawaban-table', $mhsHtml);
+        $this->assertSame(1, preg_match('/<section[^>]*data-jawaban-table.*?<\/section>/s', $mhsHtml, $answers));
+        $this->assertStringNotContainsString('TEKS_JAWABAN_MODERN_G3R2', $answers[0]);
+        $this->assertSame(1, preg_match('/<section[^>]*data-student-note.*?<\/section>/s', $mhsHtml, $notes));
+        $this->assertStringContainsString('TEKS_JAWABAN_MODERN_G3R2', $notes[0]);
 
         // Reviewer selalu melihat semua baris, termasuk jawaban modern.
         $this->actingAs($this->dosen)->get(route('logbook.show', $entry))
@@ -258,10 +260,6 @@ class FullReviewG3R2Test extends TestCase
         $rows[0]['komentar_comment_id'] = $validId;
         $r1->update(['riwayat_perbaikan' => $rows]);
 
-        $this->actingAs($this->mhs)->get(route('logbook.show', $r1->fresh()))
-            ->assertOk()
-            ->assertSee('data-jawaban-source', false)
-            ->assertSee('Anotasi: Baru');
         $this->actingAs($this->dosen)->get(route('logbook.show', $r1->fresh()))
             ->assertOk()
             ->assertSee('data-jawaban-source', false)
@@ -315,10 +313,11 @@ class FullReviewG3R2Test extends TestCase
             unset($rows[0]['review_request_id']);
             $r1->update(['riwayat_perbaikan' => $rows]);
 
-            $html = $this->actingAs($this->mhs)->get(route('logbook.show', $r1->fresh()))
+            // Chip sumber hanya ada di halaman dosen.
+            $html = $this->actingAs($this->dosen)->get(route('logbook.show', $r1->fresh()))
                 ->assertOk()
                 ->getContent();
-            $this->assertStringNotContainsString('data-jawaban-source', $html, 'Chip sumber muncul untuk komentar tidak sah #'.$badId);
+            $this->assertStringNotContainsString('data-jawaban-source>', $html, 'Chip sumber muncul untuk komentar tidak sah #'.$badId);
             $this->assertStringNotContainsString('Anotasi: Baru', $html, 'Chip sumber muncul untuk komentar tidak sah #'.$badId);
         }
     }

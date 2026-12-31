@@ -79,10 +79,11 @@ class JawabanReplyTest extends AuditSmokeTest
             ->assertSee('data-jawaban-bubble-text', false)
             ->assertSee('data-jawaban-bubble-time', false);
 
-        // Mahasiswa melihat sudut pandang orang ketiga + stempel waktu persisten.
+        // Balasan baru terlihat mahasiswa setelah keputusan review diterbitkan.
         $this->actingAs($this->mhs)->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()
-            ->assertSee('Balasan Dosen', false)
+            ->assertSee('Sudah diperbaiki')
+            ->assertDontSee('Bagus, tabel sudah benar.', false)
             ->assertDontSee('Balasan Anda', false);
     }
 
