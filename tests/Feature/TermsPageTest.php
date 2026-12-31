@@ -34,15 +34,17 @@ class TermsPageTest extends TestCase
             ->assertSee('hukum Republik Indonesia');
     }
 
-    public function test_terms_page_header_marks_terms_as_current(): void
+    public function test_terms_page_uses_shared_landing_header(): void
     {
         $html = $this->get(route('terms'))->assertOk()->getContent();
 
-        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
-        $this->assertSame(2, preg_match_all(
-            '#href="'.preg_quote(route('terms'), '#').'"[^>]*aria-current="page"[^>]*>Ketentuan</a>#',
-            $html
-        ));
+        $this->assertStringContainsString('class="lp-header"', $html);
+        $this->assertStringContainsString('class="lp-nav-links"', $html);
+        $this->assertStringNotContainsString('aria-current="page"', $html);
+
+        $footer = substr($html, (int) strpos($html, '<footer class="lp-footer">'));
+        $this->assertStringContainsString('href="'.route('terms').'"', $footer);
+        $this->assertStringContainsString('href="'.route('privacy').'"', $footer);
     }
 
     public function test_terms_page_links_back_to_privacy(): void

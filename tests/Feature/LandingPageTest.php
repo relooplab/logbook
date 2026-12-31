@@ -179,37 +179,46 @@ class LandingPageTest extends TestCase
         $this->assertStringContainsString('html.landing-rm body.landing *, html.landing-rm body.landing *::before', $css);
     }
 
-    public function test_landing_assets_are_not_loaded_on_other_public_pages(): void
+    public function test_public_pages_share_landing_styles_without_landing_motion_script(): void
     {
         $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
         $landingJs = 'build/'.$manifest['resources/js/landing.js']['file'];
         $landingCss = 'build/'.$manifest['resources/css/landing.css']['file'];
         $headerJs = 'build/'.$manifest['resources/js/landing-header.js']['file'];
 
-        $this->get(route('petunjuk.public'))
-            ->assertOk()
-            ->assertDontSee($landingJs, false)
-            ->assertDontSee($landingCss, false)
-            ->assertSee($headerJs, false)
-            ->assertSee('landing-header', false);
+        foreach ([route('petunjuk.public'), route('privacy'), route('terms')] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee($landingCss, false)
+                ->assertDontSee($landingJs, false)
+                ->assertSee($headerJs, false)
+                ->assertSee('landing-skip', false);
+        }
     }
 
-    public function test_public_pages_use_same_header_and_landing_anchors(): void
+    public function test_public_pages_use_same_landing_header_and_anchors(): void
     {
         foreach ([route('petunjuk.public'), route('privacy'), route('terms')] as $url) {
             $html = $this->get($url)->assertOk()->getContent();
 
+            $this->assertStringContainsString('class="lp-header"', $html);
             $desktop = $this->sectionBetween($html, '<nav aria-label="Navigasi utama"', '</nav>');
-            $this->assertSeeInOrderHtml($desktop, ['>Alur</a>', '>Fitur</a>', '>Peran</a>', '>FAQ</a>', '>Panduan</a>', '>Privasi</a>', '>Ketentuan</a>']);
-            foreach (['alur', 'fitur', 'peran', 'faq'] as $anchor) {
+            $this->assertSeeInOrderHtml($desktop, ['>Alur</a>', '>Fitur</a>', '>Peran</a>', '>Panduan</a>']);
+            foreach (['alur', 'fitur', 'peran'] as $anchor) {
                 $this->assertStringContainsString('href="'.route('landing').'#'.$anchor.'"', $desktop);
             }
+            $this->assertStringNotContainsString(route('privacy'), $desktop);
+            $this->assertStringNotContainsString(route('terms'), $desktop);
             $this->assertStringContainsString('id="landing-menu-toggle"', $html);
             $this->assertStringContainsString('id="landing-mobile-nav"', $html);
             $this->assertStringContainsString('href="'.route('login').'"', $html);
             $this->assertStringContainsString('href="'.route('register').'"', $html);
             $this->assertStringContainsString('Masuk', $html);
             $this->assertStringContainsString('Daftar gratis', $html);
+
+            $footer = $this->sectionBetween($html, '<footer class="lp-footer">', '</footer>');
+            $this->assertStringContainsString('href="'.route('privacy').'"', $footer);
+            $this->assertStringContainsString('href="'.route('terms').'"', $footer);
         }
     }
 

@@ -1,6 +1,10 @@
 @php
+    $onLanding = $onLanding ?? request()->routeIs('landing');
+    $active = $active ?? null;
     $home = $home ?? route('landing');
     $guide = $guide ?? (auth()->check() ? route('petunjuk.index') : route('petunjuk.public'));
+    // Halaman publik lain (petunjuk, privasi, ketentuan) menautkan seksi beranda lewat URL beranda.
+    $anchor = fn (string $section) => $onLanding ? '#'.$section : route('landing').'#'.$section;
 @endphp
 
 <header class="lp-header">
@@ -11,10 +15,10 @@
         </a>
 
         <nav aria-label="Navigasi utama" class="lp-nav-links">
-            <a href="#alur">Alur</a>
-            <a href="#fitur">Fitur</a>
-            <a href="#peran">Peran</a>
-            <a href="{{ $guide }}">Panduan</a>
+            <a href="{{ $anchor('alur') }}">Alur</a>
+            <a href="{{ $anchor('fitur') }}">Fitur</a>
+            <a href="{{ $anchor('peran') }}">Peran</a>
+            <a href="{{ $guide }}"@if ($active === 'guide') aria-current="page"@endif>Panduan</a>
         </nav>
 
         <div class="lp-header-actions">
@@ -44,10 +48,10 @@
 
     <nav id="landing-mobile-nav" aria-label="Navigasi seluler" class="lp-mobile-nav" hidden>
         <div class="lp-mobile-inner">
-            <a href="#alur">Alur</a>
-            <a href="#fitur">Fitur</a>
-            <a href="#peran">Peran</a>
-            <a href="{{ $guide }}">Panduan</a>
+            <a href="{{ $anchor('alur') }}">Alur</a>
+            <a href="{{ $anchor('fitur') }}">Fitur</a>
+            <a href="{{ $anchor('peran') }}">Peran</a>
+            <a href="{{ $guide }}"@if ($active === 'guide') aria-current="page"@endif>Panduan</a>
             <a href="https://github.com/relooplab/logbook" target="_blank" rel="noopener noreferrer">GitHub</a>
             @auth
                 <a href="{{ route('dashboard') }}" class="lp-mobile-primary">Ke Dashboard <x-icon name="arrow-up-right" /></a>

@@ -1,3 +1,7 @@
+@php
+    $onLanding = request()->routeIs('landing');
+    $anchor = fn (string $section) => $onLanding ? '#'.$section : route('landing').'#'.$section;
+@endphp
 <div class="lp-footer-band">
     <section class="lp-cta" aria-labelledby="cta-title">
         <div class="lp-shell lp-cta-inner">
@@ -32,7 +36,7 @@
                 <div class="lp-footer-group lp-footer-info">
                     <h3>Informasi</h3>
                     <ul>
-                        <li><a href="#faq">FAQ</a></li>
+                        <li><a href="{{ $anchor('faq') }}">FAQ</a></li>
                         <li><a href="{{ route('privacy') }}">Kebijakan Privasi</a></li>
                         <li><a href="{{ route('terms') }}">Ketentuan Layanan</a></li>
                     </ul>

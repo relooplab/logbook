@@ -85,15 +85,17 @@ class PrivacyPageTest extends TestCase
             ->assertSee('Ketentuan Layanan');
     }
 
-    public function test_privacy_page_header_marks_privacy_as_current(): void
+    public function test_privacy_page_uses_shared_landing_header(): void
     {
         $html = $this->get(route('privacy'))->assertOk()->getContent();
 
-        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
-        $this->assertSame(2, preg_match_all(
-            '#href="'.preg_quote(route('privacy'), '#').'"[^>]*aria-current="page"[^>]*>Privasi</a>#',
-            $html
-        ));
+        $this->assertStringContainsString('class="lp-header"', $html);
+        $this->assertStringContainsString('class="lp-nav-links"', $html);
+        $this->assertStringNotContainsString('aria-current="page"', $html);
+
+        $footer = substr($html, (int) strpos($html, '<footer class="lp-footer">'));
+        $this->assertStringContainsString('href="'.route('privacy').'"', $footer);
+        $this->assertStringContainsString('href="'.route('terms').'"', $footer);
     }
 
     public function test_privacy_page_links_to_terms(): void

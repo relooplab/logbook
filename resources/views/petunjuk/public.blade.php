@@ -4,42 +4,52 @@
 @section('canonical', route('petunjuk.public'))
 @section('description', 'Panduan '.$appName.': cara mendaftar akun mahasiswa atau dosen, memverifikasi email, dan masuk.')
 
+@section('head-extra')
+@vite('resources/css/landing.css')
+@endsection
+
 @section('content')
 <a href="#konten" class="landing-skip">Lewati navigasi</a>
 
-@include('landing.partials.header')
+@include('landing.partials.header-landing', ['active' => 'guide'])
 
-<main id="konten" class="landing-container py-8 sm:py-12">
-    <article class="mx-auto max-w-3xl rounded-card border border-border bg-bg-surface p-5 sm:p-8" aria-labelledby="petunjuk-title">
-        <nav aria-label="Breadcrumb" class="mb-2 text-xs text-text-secondary">
-            <a href="{{ route('landing') }}" class="hover:text-brand hover:underline">Beranda</a>
-            <span aria-hidden="true">›</span>
-            <span>Panduan</span>
-        </nav>
-        <h1 id="petunjuk-title" class="font-heading text-2xl font-bold text-text-primary">
-            <span class="mr-1 font-mono text-base text-text-secondary">{{ $topic['label'] }}</span>
-            {{ $topic['title'] }}
-        </h1>
+<main id="konten" tabindex="-1" class="lp-doc outline-none">
+    <div class="lp-shell">
+        <header class="lp-doc-head">
+            <nav aria-label="Breadcrumb" class="lp-doc-crumb">
+                <a href="{{ route('landing') }}">Beranda</a>
+                <x-icon name="chevron-right" aria-hidden="true" />
+                <span>Panduan</span>
+            </nav>
+            <p class="lp-eyebrow">Panduan · {{ $topic['label'] }}</p>
+            <h1 id="petunjuk-title" class="lp-doc-title">{{ $topic['title'] }}</h1>
+        </header>
 
-        <div class="petunjuk-prose mt-5">{!! $html !!}</div>
+        <div class="lp-doc-layout">
+            <article class="lp-doc-main" aria-labelledby="petunjuk-title">
+                <div class="lp-prose">{!! $html !!}</div>
+            </article>
 
-        <aside class="mt-10 rounded-control border border-brand/40 bg-brand/5 p-4 sm:p-5" aria-label="Panduan lengkap">
-            <p class="font-semibold text-text-primary">Panduan lengkap tersedia setelah masuk</p>
-            <p class="mt-1 text-sm text-text-secondary">
-                Langkah berikutnya untuk mahasiswa (memilih dosen, menulis logbook, seminar) dan dosen
-                (afiliasi, menerima mahasiswa, review) ada di menu <strong>Petunjuk</strong> di dalam aplikasi.
-            </p>
-            <div class="mt-4 flex flex-wrap gap-2">
-                <a href="{{ route('register') }}" class="landing-button landing-button-primary">Daftar</a>
-                <a href="{{ route('login') }}" class="landing-button landing-button-ghost">Masuk</a>
-            </div>
-        </aside>
-    </article>
+            <aside class="lp-doc-aside" aria-label="Panduan lengkap">
+                <div class="lp-card">
+                    <h2 class="lp-card-title">Panduan lengkap tersedia setelah masuk</h2>
+                    <p>
+                        Langkah berikutnya untuk mahasiswa (memilih dosen, menulis logbook, seminar) dan dosen
+                        (afiliasi, menerima mahasiswa, review) ada di menu <strong>Petunjuk</strong> di dalam aplikasi.
+                    </p>
+                    <div class="lp-actions lp-callout-actions">
+                        <a href="{{ route('register') }}" class="lp-btn lp-btn-primary lp-btn-sm">Daftar <x-icon name="arrow-up-right" /></a>
+                        <a href="{{ route('login') }}" class="lp-btn lp-btn-ghost lp-btn-sm">Masuk</a>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
 </main>
 
-@include('landing.partials.footer')
+@include('landing.partials.footer-landing')
 @endsection
 
 @section('scripts')
-@vite(['resources/css/landing-header.css', 'resources/js/landing-header.js'])
+@vite('resources/js/landing-header.js')
 @endsection
