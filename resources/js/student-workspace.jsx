@@ -40,6 +40,7 @@ import { markerNumbers, primaryAction as resolvePrimaryAction, shellTabs, shortc
 import { useMarkerPins } from './components/pdf/useMarkerPins.js';
 import {
   buildSidebarAnnotations,
+  deleteCardConfirmation,
   partitionCards,
   studentNotePermissions,
 } from './student/notesPanel.js';
@@ -1789,8 +1790,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   const deleteCard = useCallback(async (card, confirmed = false) => {
     if (!card.id || !canEdit) return false;
     if (!confirmed) {
-      const label = card.text ? `Kartu "${String(card.text).slice(0, 60)}"` : 'Kartu catatan';
-      const okConfirm = window.confirm(`${label} juga terdampak dan akan kehilangan anotasinya. Hapus anotasi ini? Tindakan ini tidak dapat dibatalkan.`);
+      const okConfirm = window.confirm(deleteCardConfirmation(card));
       if (!okConfirm) return false;
     }
     clearRetry();
@@ -2417,7 +2417,7 @@ function StudentWorkspaceApp({ initialConfig }) {
       </div>
     </div>
   );
-  const panelTabs = shellTabs('mahasiswa', { catatanCount: flatCards.length, secondCount: requestCount }).map((tab) => ({
+  const panelTabs = shellTabs('mahasiswa', { catatanCount: validCards.length, secondCount: requestCount }).map((tab) => ({
     ...tab,
     buttonLabel: tab.id === 'second' ? 'Permintaan' : 'Catatan',
     buttonLabelOnMobile: tab.id === 'second',
@@ -2626,7 +2626,7 @@ function StudentWorkspaceApp({ initialConfig }) {
   };
 
   const panelTitle = mode === 'revision' ? 'Jawaban' : 'Tandaan';
-  const panelCount = mode === 'revision' ? requiredItems.length : flatCards.length;
+  const panelCount = mode === 'revision' ? requiredItems.length : validCards.length;
 
   const headerActions = (
     <>
@@ -2749,7 +2749,7 @@ function StudentWorkspaceApp({ initialConfig }) {
           headerActions={headerActions}
           banners={banners}
           panelTitle="Catatan"
-          panelCount={flatCards.length}
+          panelCount={validCards.length}
           panelTabs={panelTabs}
           defaultPanelTab={defaultPanelTab}
           panelTabRequest={panelTabRequest}

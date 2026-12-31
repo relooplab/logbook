@@ -12,6 +12,7 @@ import {
 const viewer = readFileSync(new URL('../../resources/js/components/PdfViewerApp.jsx', import.meta.url), 'utf8');
 const sidebar = readFileSync(new URL('../../resources/js/components/pdf/AnnotationSidebar.jsx', import.meta.url), 'utf8');
 const tools = readFileSync(new URL('../../resources/js/components/pdf/PdfTools.jsx', import.meta.url), 'utf8');
+const reviewThreads = readFileSync(new URL('../../resources/js/components/review/ReviewThreadPanel.jsx', import.meta.url), 'utf8');
 
 test('readOnly dari server menjadi penentu baca saja di JS', () => {
   assert.match(viewer, /const readOnly = DATA\.readOnly === true;/);
@@ -165,4 +166,16 @@ test('wiring viewer baca saja: tanpa tombol utama/alat tandai/banner, panel perm
   assert.match(sidebar, /!locked &&/);
   assert.match(tools, /showMarkingTools = true/);
   assert.match(tools, /showMarkingTools &&/);
+});
+
+
+test('viewer mandiri memakai izin catatan mahasiswa dan instruksi tampil ternormalisasi', () => {
+  assert.match(viewer, /import \{ studentNotePermissions \} from '\.\.\/student\/notesPanel\.js';/);
+  assert.match(viewer, /import \{ visibleInstruction \} from '\.\.\/student\/reviewLogic\.js';/);
+  assert.match(viewer, /studentNotePermissions\(\{/);
+  assert.match(viewer, /permissions=\{viewerPermissions\}/);
+  assert.match(viewer, /const instruction = visibleInstruction\(item\);/);
+  assert.doesNotMatch(viewer, /item\.instruction \? \(/);
+  assert.match(reviewThreads, /import \{ visibleInstruction \} from '\.\.\/\.\.\/student\/reviewLogic\.js';/);
+  assert.match(reviewThreads, /const requestInstruction = visibleInstruction\(request\);/);
 });

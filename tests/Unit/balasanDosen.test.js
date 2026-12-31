@@ -26,3 +26,19 @@ test('teks balasan dosen yang berbeda tampil dengan baris baru dipertahankan', (
     'Lengkapi juga sumber data.',
   );
 });
+
+
+test('awalan Instruksi: berulang dibuang sampai teks bersih', () => {
+  assert.equal(
+    visibleInstruction({ text: 'Perbaiki satuan debit.', instruction: 'Instruksi: Instruksi: Lengkapi sumber data.' }),
+    'Lengkapi sumber data.',
+  );
+  assert.equal(
+    visibleInstruction({ text: 'Perbaiki satuan debit.', instruction: 'instruksi : instruksi : Perbaiki satuan debit.' }),
+    '',
+  );
+  assert.equal(
+    visibleInstruction({ text: 'Perbaiki satuan debit.', instruction: 'Instruksi: Instruksi:   ' }),
+    '',
+  );
+});

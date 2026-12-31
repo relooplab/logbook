@@ -43,6 +43,8 @@ import {
   statusColor,
   toAnnotation,
 } from './pdf/annotationAdapter.js';
+import { studentNotePermissions } from '../student/notesPanel.js';
+import { visibleInstruction } from '../student/reviewLogic.js';
 
 /**
  * Anotasi PDF dengan react-pdf-highlighter-plus — hanya dua fitur:
@@ -60,7 +62,7 @@ import {
  */
 
 const DATA = window.PDF_VIEWER_DATA || {};
-const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, backLabel: viewerReturnBackLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId } = DATA;
+const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, backLabel: viewerReturnBackLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId, isProgramOwner } = DATA;
 const canCompare = !!parentPdfUrl;
 const readOnly = DATA.readOnly === true;
 const repairRequests = normalizeRepairRequests(DATA.repairRequests);
@@ -405,6 +407,7 @@ function RepairRequestsPanel({ items, onOpen, resolveAction }) {
       <div className="annotation-sidebar__list">
         <div className="annotation-sidebar__cards">
           {items.map((item, index) => {
+            const instruction = visibleInstruction(item);
             const action = resolveAction ? resolveAction(item) : { mode: 'none', message: null };
             const clickable = action.mode === 'main' || action.mode === 'compare';
             const locationHint = action.mode === 'unavailable'
@@ -427,8 +430,8 @@ function RepairRequestsPanel({ items, onOpen, resolveAction }) {
                   <p className="annotation-card__text">
                     {String(item.text || '').trim() || 'Permintaan tanpa teks.'}
                   </p>
-                  {item.instruction ? (
-                    <p className="annotation-card__hint">Instruksi: {item.instruction}</p>
+                  {instruction ? (
+                    <p className="annotation-card__hint">Instruksi: {instruction}</p>
                   ) : null}
                   {item.student_note ? (
                     <p className="annotation-card__quote">Catatan mahasiswa: {item.student_note}</p>
@@ -1347,6 +1350,13 @@ function PdfViewerApp() {
   useMarkerPins({ scopeSelector: compareOpen ? '[data-viewer-compare]' : null, items: parentPinItems, onOpen: scrollParentTo });
 
   const role = canReview ? 'dosen' : 'mahasiswa';
+  const viewerPermissions = role === 'mahasiswa'
+    ? studentNotePermissions({
+      canEdit: !readOnly,
+      userId: currentUserId,
+      isProgramOwner: isProgramOwner === true,
+    })
+    : undefined;
   const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
     : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
   const mainFileLabel = activeType === 'catatan'
@@ -1519,6 +1529,7 @@ function PdfViewerApp() {
         onToggleResolve={toggleResolve}
         onDelete={removeAnnotation}
         onEdit={saveEdit}
+        permissions={viewerPermissions}
         noteDrafts={noteDrafts}
         readOnly={readOnly}
       />

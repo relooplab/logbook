@@ -368,17 +368,9 @@ class PdfCommentController extends Controller
                             $kept[] = $row;
                             continue;
                         }
-                        $structured = ! empty($row['review_request_id']) || ! empty($row['point_id']);
-                        if (! $structured) {
-                            $changed = true;
-                            continue;
-                        }
-                        unset($row['anotasi_comment_id']);
-                        if (! empty($row['komentar_comment_id']) && (int) $row['komentar_comment_id'] === $commentId) {
-                            unset($row['komentar_comment_id']);
-                        }
-                        $row['halaman'] = null;
-                        $kept[] = $row;
+                        // Hapus catatan sekaligus tanggapannya: baris terikat
+                        // permintaan ikut dilepas agar permintaan kembali
+                        // "Belum lengkap" dan bisa ditandai ulang.
                         $changed = true;
                     }
                     $rows = $kept;

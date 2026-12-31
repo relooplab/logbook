@@ -161,10 +161,7 @@ class StudentPdfViewerPresenter
                 $author = trim((string) ($request['source_author_name'] ?? ''));
             }
             $text = (string) ($request['text'] ?? '');
-            $instruction = trim((string) ($request['instruction'] ?? ''));
-            if ($instruction === '' || $instruction === trim($text)) {
-                $instruction = null;
-            }
+            $instruction = $this->visibleInstruction($request['instruction'] ?? null, $text);
 
             $out[] = [
                 'id' => (int) ($request['id'] ?? 0),
@@ -191,6 +188,23 @@ class StudentPdfViewerPresenter
         }
 
         return $out;
+    }
+
+    /**
+     * Instruksi tampil untuk panel permintaan: buang awalan "Instruksi:"
+     * berulang dan jangan ulangi teks permintaan yang sama persis.
+     */
+    private function visibleInstruction(mixed $instruction, string $text): ?string
+    {
+        $value = trim((string) $instruction);
+        while (preg_match('/^Instruksi\s*:\s*/i', $value)) {
+            $value = trim(preg_replace('/^Instruksi\s*:\s*/i', '', $value) ?? '');
+        }
+        if ($value === '' || $value === trim($text)) {
+            return null;
+        }
+
+        return $value;
     }
 
     private function normalizeLocation(mixed $location): ?array

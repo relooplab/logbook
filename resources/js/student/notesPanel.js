@@ -73,6 +73,15 @@ export function buildSidebarAnnotations(annotations = [], validCards = [], optio
   return out;
 }
 
+export function deleteCardConfirmation(card) {
+  const row = card?.row || null;
+  if (row && (row.review_request_id || row.point_id)) {
+    return 'Hapus catatan dan tanggapannya? Permintaan akan kembali "Belum lengkap".';
+  }
+  const label = card?.text ? `Kartu "${String(card.text).slice(0, 60)}"` : 'Kartu catatan';
+  return `${label} juga terdampak dan akan kehilangan anotasinya. Hapus anotasi ini? Tindakan ini tidak dapat dibatalkan.`;
+}
+
 export function studentNotePermissions({ canEdit = false, userId = null, isProgramOwner = false } = {}) {
   const ownAnnotation = (a) => !!a && userId !== null && userId !== undefined
     && a.userId !== null && a.userId !== undefined

@@ -196,7 +196,7 @@ function responsePage(response) {
 export function visibleInstruction(item) {
   let trimmed = String(item?.instruction ?? '').trim();
   if (trimmed === '') return '';
-  if (/^Instruksi\s*:/i.test(trimmed)) {
+  while (/^Instruksi\s*:/i.test(trimmed)) {
     trimmed = trimmed.replace(/^Instruksi\s*:\s*/i, '').trim();
   }
   if (trimmed === '') return '';

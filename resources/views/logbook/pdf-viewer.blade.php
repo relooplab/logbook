@@ -62,6 +62,7 @@
         canReview: @json(auth()->user()->can('review', $logbook)),
         canDiscuss: @json($canReplyPdf),
         isOwner: @json(auth()->user()->isMahasiswa() && $logbook->mahasiswaTa?->isMember(auth()->user())),
+        isProgramOwner: @json(auth()->user()->isMahasiswa() && $logbook->mahasiswaTa !== null && (int) $logbook->mahasiswaTa->user_id === (int) auth()->id()),
         canAnnotate: @json(auth()->user()->can('view', $logbook)),
         canPullAnnotations: @json(auth()->user()->can('update', $logbook)),
         pullAnnotationsUrl: @json(route("logbook.annotations.pull", $logbook)),

@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   partitionCards,
   buildSidebarAnnotations,
+  deleteCardConfirmation,
   studentNotePermissions,
 } from '../../resources/js/student/notesPanel.js';
 
@@ -116,4 +117,16 @@ test('permissions mahasiswa mengikuti server: pemilik, anggota kelompok, resolve
   assert.equal(readonly.canResolve(dosenOpen), false);
   assert.equal(readonly.canEdit(own), false);
   assert.equal(readonly.canDelete(own), false);
+});
+
+
+test('konfirmasi hapus: catatan terikat permintaan menjelaskan permintaan kembali belum lengkap', () => {
+  assert.match(
+    deleteCardConfirmation({ text: 'Bukti awal.', row: { review_request_id: 7, point_id: 3 } }),
+    /^Hapus catatan dan tanggapannya\? Permintaan akan kembali "Belum lengkap"\.$/,
+  );
+  assert.match(
+    deleteCardConfirmation({ text: 'Catatan bebas.', row: { perbaikan: 'Catatan bebas.' } }),
+    /Hapus anotasi ini\? Tindakan ini tidak dapat dibatalkan\.$/,
+  );
 });

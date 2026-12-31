@@ -336,6 +336,34 @@ class ViewerMahasiswaBacaSajaTest extends TestCase
         $this->assertStringContainsString($feedback, $html);
     }
 
+    public function test_instruksi_ganda_dinormalisasi_di_presenter(): void
+    {
+        $entry = $this->makeSubmittedLogbook('Topik Instruksi Ganda');
+        $feedback = 'Catatan awal permintaan.';
+        $this->actingAs($this->dosen)->postJson(route('logbook.request-revisi', $entry->id), [
+            'feedback_dosen' => $feedback,
+            'review_token' => $this->freshToken($entry, $this->dosen),
+        ])->assertOk();
+
+        $request = \App\Models\LogbookReviewRequest::where('logbook_entry_id', $entry->id)
+            ->latest('id')
+            ->firstOrFail();
+        $request->update(['instruction' => 'Instruksi: Instruksi: Perbaiki satuan debit pada tabel 2.']);
+
+        $data = app(StudentPdfViewerPresenter::class)->configFor($entry->fresh(), $this->mhs);
+        $this->assertCount(1, $data['requests']);
+        $this->assertSame('Perbaiki satuan debit pada tabel 2.', $data['requests'][0]['instruction']);
+
+        $html = $this->assertViewerReadOnly($entry->fresh(), $this->mhs, true)->getContent();
+        $this->assertStringNotContainsString('Instruksi: Instruksi:', $html);
+        $this->assertStringContainsString('Perbaiki satuan debit pada tabel 2.', $html);
+
+        // Instruksi yang sama dengan teks permintaan tidak ditampilkan lagi.
+        $request->update(['instruction' => 'Instruksi: '.$feedback]);
+        $same = app(StudentPdfViewerPresenter::class)->configFor($entry->fresh(), $this->mhs);
+        $this->assertNull($same['requests'][0]['instruction']);
+    }
+
     public function test_permintaan_umum_tanpa_lokasi_tampil_tanpa_target_gulir(): void
     {
         $entry = $this->makeSubmittedLogbook('Topik Permintaan Umum');

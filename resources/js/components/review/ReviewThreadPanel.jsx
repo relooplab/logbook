@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { visibleInstruction } from '../../student/reviewLogic.js';
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 
 import {
@@ -670,6 +671,7 @@ export default function ReviewThreadPanel({
     const answers = Array.isArray(thread.answers) ? thread.answers : [];
     const historyVisible = Boolean(historyOpen[key]);
     const request = thread.request || null;
+    const requestInstruction = visibleInstruction(request);
     const isStudentNote = thread.kind === 'catatan_mahasiswa';
     const menuOpen = menuOpenKey === key;
     const otherLabel = otherDecisionLabel(thread.other_decision);
@@ -759,8 +761,8 @@ export default function ReviewThreadPanel({
                 )}
               </div>
               <p className="review-threads__text">{request.text}</p>
-              {request.instruction ? (
-                <p className="review-threads__instruction">Instruksi: {request.instruction}</p>
+              {requestInstruction ? (
+                <p className="review-threads__instruction">Instruksi: {requestInstruction}</p>
               ) : null}
             </div>
           </div>

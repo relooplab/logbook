@@ -561,7 +561,7 @@ class FullReviewG1bTest extends TestCase
         $this->assertSame($req2->id, (int) $saved[$b['id']]['review_request_id']);
     }
 
-    public function test_delete_or_replace_evidence_keeps_obligation_and_text_and_student_cannot_claim_or_set_verification(): void
+    public function test_delete_evidence_returns_request_to_unanswered_and_replace_keeps_remaining_text_and_student_cannot_claim_or_set_verification(): void
     {
         $s = $this->scenarioRequestsOnly();
         $req1 = $s['requests'][0];
@@ -586,15 +586,15 @@ class FullReviewG1bTest extends TestCase
             'riwayat_perbaikan' => [$row],
         ], $this->versions($child)))->assertOk();
 
-        // Hapus anotasi bukti: kewajiban & teks tetap, hanya tautan bukti dilepas.
+        // Hapus anotasi bukti: catatan + tanggapannya dilepas sehingga
+        // permintaan kembali belum ditanggapi dan bisa ditandai ulang.
         $this->actingAs($this->mhs)->deleteJson(route('pdf-comments.destroy', $a['id']), $this->versions($child))
             ->assertOk();
         $afterDelete = $child->fresh();
-        $kept = collect($afterDelete->riwayat_perbaikan)->firstWhere('review_request_id', $req1->id);
-        $this->assertNotNull($kept, 'Baris berikat tidak boleh hilang saat bukti dihapus.');
-        $this->assertSame('Bukti awal.', $kept['perbaikan']);
-        $this->assertEmpty($kept['anotasi_comment_id'] ?? null);
-        $this->assertSame($req1->point_id, (int) $kept['point_id']);
+        $this->assertEmpty($afterDelete->riwayat_perbaikan ?? [], 'Baris tanggapan ikut terhapus saat catatan dihapus.');
+        $projAfterDelete = $this->project($afterDelete, $this->mhs);
+        $this->assertSame(2, $projAfterDelete['summary']['required']);
+        $this->assertSame(0, $projAfterDelete['summary']['answered']);
 
         // Submit ditolak karena bukti tidak sah; tidak ada mutasi status.
         $this->actingAs($this->mhs)->postJson(route('logbook.submit', $child->id), $this->versions($child))
@@ -608,7 +608,19 @@ class FullReviewG1bTest extends TestCase
         ])->assertForbidden();
         $this->assertSame(0, LogbookReviewAssessment::where('logbook_entry_id', $child->id)->count());
 
-        // Ganti PDF tidak menghapus teks/kewajiban; koordinat lama tidak dipakai.
+        // Siapkan bukti baru lalu ganti PDF: teks/kewajiban tetap, koordinat lama tidak dipakai.
+        $a2 = $this->annotate($child->fresh(), $this->mhs, 'Bukti pengganti.', 17, [0.2, 0.2, 0.3, 0.3]);
+        $rows2 = collect($child->fresh()->riwayat_perbaikan)->keyBy('anotasi_comment_id');
+        $row2 = array_merge($rows2[$a2['id']], [
+            'perbaikan' => 'Bukti pengganti.',
+            'status' => 'Sudah',
+            'review_request_id' => $req1->id,
+            'point_id' => $req1->point_id,
+        ]);
+        $this->actingAs($this->mhs)->putJson(route('logbook.update', $child->id), array_merge([
+            'tanggal_pengiriman' => now()->toDateString(),
+            'riwayat_perbaikan' => [$row2],
+        ], $this->versions($child)))->assertOk();
         $before = $child->fresh();
         $this->actingAs($this->mhs)->putJson(route('logbook.update', $child->id), array_merge([
             'tanggal_pengiriman' => now()->toDateString(),
@@ -618,7 +630,7 @@ class FullReviewG1bTest extends TestCase
         $this->assertSame(2, (int) $afterReplace->file_version);
         $keptAfter = collect($afterReplace->riwayat_perbaikan)->firstWhere('review_request_id', $req1->id);
         $this->assertNotNull($keptAfter);
-        $this->assertSame('Bukti awal.', $keptAfter['perbaikan']);
+        $this->assertSame('Bukti pengganti.', $keptAfter['perbaikan']);
         $this->assertEmpty($keptAfter['anotasi_comment_id'] ?? null);
         $this->assertNull($keptAfter['halaman']);
 
