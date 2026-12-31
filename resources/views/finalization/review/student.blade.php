@@ -34,7 +34,7 @@
          data-student-name="{{ $studentName }}"
          class="fr-worksheet flex min-w-0 flex-col"
          @if ($isSelectedStudent) data-review-initial-student @endif>
-    <header class="fr-worksheet-head flex shrink-0 items-start gap-3 border-b border-border bg-bg-surface px-5 py-4">
+    <header class="fr-worksheet-head flex shrink-0 items-center gap-3 border-b border-border bg-bg-surface px-4 py-2">
         <button type="button"
                 class="fr-back inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-secondary hover:bg-bg-hover hover:text-text-primary {{ $focusRing }}"
                 data-review-back
@@ -42,32 +42,66 @@
             <x-icon name="arrow-left" class="icon-md" />
         </button>
         <div class="min-w-0 flex-1">
-            <h2 class="font-heading text-lg font-semibold leading-snug text-text-primary fr-wrap" data-student-name>{{ $studentName }}</h2>
-            <p class="mt-0.5 text-sm text-text-secondary fr-wrap">{{ $ta->judul_ta ?: $ta->tempat_kp ?: 'Judul belum diisi' }}</p>
-            <p class="mt-1 text-xs text-text-secondary fr-wrap">
-                {{ $ta->jenisLabel() }} · Anda {{ $row['role_label'] }}
-                @if ($row['sent_date'])
-                    · dikirim {{ $row['sent_date'] }}
-                @endif
-                @if ($isFinal)
-                    · Program sudah Selesai
-                @endif
-            </p>
-            <p class="mt-0.5 text-xs text-text-secondary">
-                {{ $row['approved_count'] }} dari {{ $row['total_items'] }} berkas disetujui
-                @if ($isFinal && $archivedCount > 0)
-                    <span class="ml-1" data-review-archived>{{ $archivedCount }} berkas diarsipkan; program sudah Selesai</span>
-                @endif
-            </p>
+            <h2 class="truncate text-sm font-semibold leading-5 text-text-primary" data-student-name title="{{ $studentName }}">{{ $studentName }}</h2>
+            <p class="truncate text-xs leading-[17px] text-text-secondary" title="{{ $ta->judul_ta ?: $ta->tempat_kp ?: 'Judul belum diisi' }}">{{ $ta->judul_ta ?: $ta->tempat_kp ?: 'Judul belum diisi' }}</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+            @if (count($awaiting) > 1)
+                <button type="submit"
+                        form="fr-approve-all-{{ $row['id'] }}"
+                        data-review-approve-all
+                        class="hidden h-11 items-center rounded-control px-3 text-[13px] font-semibold leading-[18px] text-brand hover:bg-bg-hover md:inline-flex {{ $focusRing }}">Setujui semua ({{ count($awaiting) }})</button>
+            @endif
+            <button type="button"
+                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-secondary hover:bg-bg-hover hover:text-text-primary {{ $focusRing }}"
+                    data-review-info-toggle
+                    aria-expanded="false"
+                    aria-controls="fr-info-{{ $row['id'] }}"
+                    aria-label="Info mahasiswa">
+                <x-icon name="info" class="icon-md" />
+            </button>
+        </div>
+    </header>
+
+    <div id="fr-info-{{ $row['id'] }}" class="fr-info" data-review-info>
+        <p class="text-sm leading-5 text-text-primary fr-wrap">{{ $ta->judul_ta ?: $ta->tempat_kp ?: 'Judul belum diisi' }}</p>
+        <div class="fr-info-rows">
+            <div><span>Program</span><span>{{ $ta->jenisLabel() }}</span></div>
+            <div><span>Peran Anda</span><span>{{ $row['role_label'] }}</span></div>
+            @if ($row['sent_date'])
+                <div><span>Dikirim</span><span>{{ $row['sent_date'] }}</span></div>
+            @endif
+            <div><span>Berkas</span><span>{{ $row['approved_count'] }} dari {{ $row['total_items'] }} berkas disetujui</span></div>
+        </div>
+        <p class="fr-info-meta">
+            {{ $ta->jenisLabel() }} · Anda {{ $row['role_label'] }}
+            @if ($row['sent_date'])
+                · dikirim {{ $row['sent_date'] }}
+            @endif
+            @if ($isFinal)
+                · Program sudah Selesai
+            @endif
+            @if ($isFinal && $archivedCount > 0)
+                · <span data-review-archived>{{ $archivedCount }} berkas diarsipkan; program sudah Selesai</span>
+            @endif
             @if ($f->siap_jilid_at && ! $isFinal)
-                <p class="mt-1 text-xs text-text-secondary" data-review-siap-jilid>Mahasiswa menyatakan siap dijilid · {{ $fmtTime($f->siap_jilid_at) }}</p>
+                · <span data-review-siap-jilid>Mahasiswa menyatakan siap dijilid · {{ $fmtTime($f->siap_jilid_at) }}</span>
+            @endif
+        </p>
+        <div class="fr-info-links">
+            @if ($canSet)
+                <a href="{{ route($ta->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $ta) }}"
+                   class="fr-info-link">Lihat program</a>
+            @endif
+            @php $firstFile = collect($items)->first(fn ($x) => $x['is_file'] && ! $x['is_draft'] && $f->itemFilled($x['item'])); @endphp
+            @if ($firstFile)
+                <a href="{{ route('finalization.file', [$f, $firstFile['item']]) }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="fr-info-link">Buka PDF di tab baru</a>
             @endif
         </div>
-        @if ($canSet)
-            <a href="{{ route($ta->isKp() ? 'mahasiswa-kp.show' : 'mahasiswa-ta.show', $ta) }}"
-               class="inline-flex min-h-11 shrink-0 items-center px-1 text-sm font-semibold text-brand hover:underline {{ $focusRing }}">Lihat program</a>
-        @endif
-    </header>
+    </div>
 
     <div class="fr-file-tabs flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-bg-surface px-4" role="tablist" aria-label="Berkas">
         @foreach ($items as $iv)
@@ -97,7 +131,7 @@
                 data-tab-state="nilai"
                 class="fr-file-tab inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-xs font-semibold transition-colors {{ $nilaiSelected ? 'border-brand text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary' }} {{ $focusRing }}">
             <x-icon name="flag" class="icon-sm" />
-            <span>Nilai &amp; penyelesaian</span>
+            <span>Nilai</span>
         </button>
     </div>
 
@@ -121,7 +155,9 @@
                  aria-labelledby="fr-tab-{{ $row['id'] }}-{{ $item }}"
                  data-review-panel="{{ $item }}"
                  class="fr-panel flex min-h-0 flex-1 flex-col">
-                <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel px-5 py-4" tabindex="0">
+                <div class="fr-panel-body min-h-0 flex-1 overflow-y-auto bg-bg-panel" tabindex="0">
+                    <div class="fr-split" data-review-split>
+                        <div class="fr-split-main">
                     <div data-review-item="{{ $item }}"
                          data-state="{{ $state }}"
                          data-item-label="{{ $label }}"
@@ -259,6 +295,71 @@
                             </details>
                         @endif
                     </div>
+                    </div>
+                    <aside class="fr-split-side" data-review-side aria-label="Form permintaan perbaikan">
+                            @if (! $archived && $state === 'submitted' && $isAwaiting)
+                                <h3 class="fr-side-title">Apa yang perlu diperbaiki?</h3>
+                                <form id="fr-reason-{{ $row['id'] }}-{{ $item }}"
+                                      method="POST"
+                                      action="{{ route('finalization.reject', [$f, $item]) }}"
+                                      class="fr-reason-box basis-full space-y-2 rounded-control border border-border bg-bg-panel p-3"
+                                      data-review-form="reject"
+                                      data-review-form-key="{{ $formKeyReject }}"
+                                      data-review-reason-box
+                                      data-review-reason-key="{{ $formKeyReject }}"
+                                      data-review-reason-form="{{ $item }}">
+                                @csrf
+                                <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
+                                <input type="hidden" name="_form" value="{{ $formKeyReject }}">
+                                <div>
+                                        <label for="alasan-{{ $row['id'] }}-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">Yang perlu diperbaiki pada {{ mb_strtolower($label) }}</label>
+                                        <textarea id="alasan-{{ $row['id'] }}-{{ $item }}" name="alasan" rows="3" required minlength="5" maxlength="1000" placeholder="Contoh: tanda tangan penguji 2 belum ada" class="{{ $inputClass }}">{{ $iv['is_old_reject'] ? old('alasan') : '' }}</textarea>
+                                        @if ($iv['is_old_reject'] && $errors->any())
+                                            <p class="mt-1 text-xs text-status-danger" role="alert" data-review-field-error>{{ $errors->first('alasan') ?: $errors->first() }}</p>
+                                        @endif
+                                </div>
+                                <p class="text-xs text-text-secondary">Mahasiswa menerima alasan ini. Berkas lain tidak berubah.</p>
+                                <div class="flex flex-wrap justify-end gap-2">
+                                        <button type="button" class="{{ $buttonGhost }}" data-review-reason-cancel>Batal</button>
+                                        <button type="submit" class="{{ $buttonDanger }}">Kirim permintaan perbaikan</button>
+                                </div>
+                            </form>
+
+                            @endif
+                            @if ($state === 'approved' && $iv['can_reopen'])
+                                <form id="fr-unlock-{{ $row['id'] }}-{{ $item }}"
+                                      method="POST"
+                                      action="{{ route('finalization.unlock', [$f, $item]) }}"
+                                      class="fr-reason-box mt-2 space-y-2 rounded-control border border-border bg-bg-panel p-3"
+                                      data-reopen-box
+                                      data-reopen-form
+                                      data-review-form="unlock"
+                                      data-review-form-key="{{ $formKeyUnlock }}"
+                                      data-review-reason-box
+                                      data-review-reason-key="{{ $formKeyUnlock }}"
+                                      data-review-reason-form="{{ $item }}">
+                                @csrf
+                                <input type="hidden" name="_form" value="{{ $formKeyUnlock }}">
+                                <div>
+                                        <label for="unlock-alasan-{{ $row['id'] }}-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">Alasan permintaan revisi {{ $label }} (5–1000 karakter)</label>
+                                        <textarea id="unlock-alasan-{{ $row['id'] }}-{{ $item }}" name="alasan" rows="3" required minlength="5" maxlength="1000" placeholder="Jelaskan alasan perbaikan yang diperlukan..." class="{{ $inputClass }}">{{ $iv['is_old_unlock'] ? old('alasan') : '' }}</textarea>
+                                        @if ($iv['is_old_unlock'] && $errors->any())
+                                            <p class="mt-1 text-xs text-status-danger" role="alert" data-review-field-error>{{ $errors->first('alasan') ?: $errors->first() }}</p>
+                                        @endif
+                                </div>
+                                <p class="text-xs text-text-secondary">
+                                        Tindakan ini mengubah {{ $displayLabel }} menjadi <strong class="font-semibold text-text-primary">Perlu diperbaiki</strong>.
+                                        Mahasiswa perlu mengirim versi baru dan dosen terkait mengambil keputusan ulang; berkas lain tetap utuh.
+                                        Bila program sudah Selesai, status Selesai dibatalkan dan program kembali ke tahap {{ $ta->isKp() ? 'Seminar KP' : 'Sidang' }}.
+                                </p>
+                                <div class="flex flex-wrap justify-end gap-2">
+                                        <button type="button" class="{{ $buttonGhost }}" data-review-reason-cancel>Batal</button>
+                                        <button type="submit" class="{{ $buttonDanger }}">Kirim permintaan perbaikan</button>
+                                </div>
+                            </form>
+                            @endif
+                        </aside>
+                    </div>
                 </div>
 
                 <div class="fr-actionbar shrink-0 border-t border-border bg-bg-surface px-5 py-3" data-review-bar>
@@ -319,36 +420,11 @@
                                     aria-expanded="false"
                                     aria-controls="fr-reason-{{ $row['id'] }}-{{ $item }}">Minta perbaikan</button>
 
-                            <form id="fr-reason-{{ $row['id'] }}-{{ $item }}"
-                                  method="POST"
-                                  action="{{ route('finalization.reject', [$f, $item]) }}"
-                                  class="fr-reason-box basis-full space-y-2 rounded-control border border-border bg-bg-panel p-3"
-                                  data-review-form="reject"
-                                  data-review-form-key="{{ $formKeyReject }}"
-                                  data-review-reason-box
-                                  data-review-reason-key="{{ $formKeyReject }}"
-                                  data-review-reason-form="{{ $item }}">
-                                @csrf
-                                <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
-                                <input type="hidden" name="_form" value="{{ $formKeyReject }}">
-                                <div>
-                                    <label for="alasan-{{ $row['id'] }}-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">Yang perlu diperbaiki pada {{ mb_strtolower($label) }}</label>
-                                    <textarea id="alasan-{{ $row['id'] }}-{{ $item }}" name="alasan" rows="3" required minlength="5" maxlength="1000" placeholder="Contoh: tanda tangan penguji 2 belum ada" class="{{ $inputClass }}">{{ $iv['is_old_reject'] ? old('alasan') : '' }}</textarea>
-                                    @if ($iv['is_old_reject'] && $errors->any())
-                                        <p class="mt-1 text-xs text-status-danger" role="alert" data-review-field-error>{{ $errors->first('alasan') ?: $errors->first() }}</p>
-                                    @endif
-                                </div>
-                                <p class="text-xs text-text-secondary">Mahasiswa menerima alasan ini. Berkas lain tidak berubah.</p>
-                                <div class="flex flex-wrap justify-end gap-2">
-                                    <button type="button" class="{{ $buttonGhost }}" data-review-reason-cancel>Batal</button>
-                                    <button type="submit" class="{{ $buttonDanger }}">Kirim permintaan perbaikan</button>
-                                </div>
-                            </form>
-
                             <form method="POST"
                                   action="{{ route('finalization.approve', [$f, $item]) }}"
                                   data-review-form="approve"
                                   data-review-form-key="{{ $formKeyApprove }}"
+                                  data-confirm-always="1"
                                   data-confirm-last="{{ $iv['is_last_approval'] ? '1' : '0' }}">
                                 @csrf
                                 <input type="hidden" name="versi[{{ $item }}]" value="{{ $f->versiKiriman($item) }}">
@@ -371,36 +447,6 @@
                                     data-review-reason-open="{{ $item }}"
                                     aria-expanded="false"
                                     aria-controls="fr-unlock-{{ $row['id'] }}-{{ $item }}">Minta perbaikan</button>
-                            <form id="fr-unlock-{{ $row['id'] }}-{{ $item }}"
-                                  method="POST"
-                                  action="{{ route('finalization.unlock', [$f, $item]) }}"
-                                  class="fr-reason-box mt-2 space-y-2 rounded-control border border-border bg-bg-panel p-3"
-                                  data-reopen-box
-                                  data-reopen-form
-                                  data-review-form="unlock"
-                                  data-review-form-key="{{ $formKeyUnlock }}"
-                                  data-review-reason-box
-                                  data-review-reason-key="{{ $formKeyUnlock }}"
-                                  data-review-reason-form="{{ $item }}">
-                                @csrf
-                                <input type="hidden" name="_form" value="{{ $formKeyUnlock }}">
-                                <div>
-                                    <label for="unlock-alasan-{{ $row['id'] }}-{{ $item }}" class="mb-1 block text-xs font-semibold text-text-secondary">Alasan permintaan revisi {{ $label }} (5–1000 karakter)</label>
-                                    <textarea id="unlock-alasan-{{ $row['id'] }}-{{ $item }}" name="alasan" rows="3" required minlength="5" maxlength="1000" placeholder="Jelaskan alasan perbaikan yang diperlukan..." class="{{ $inputClass }}">{{ $iv['is_old_unlock'] ? old('alasan') : '' }}</textarea>
-                                    @if ($iv['is_old_unlock'] && $errors->any())
-                                        <p class="mt-1 text-xs text-status-danger" role="alert" data-review-field-error>{{ $errors->first('alasan') ?: $errors->first() }}</p>
-                                    @endif
-                                </div>
-                                <p class="text-xs text-text-secondary">
-                                    Tindakan ini mengubah {{ $displayLabel }} menjadi <strong class="font-semibold text-text-primary">Perlu diperbaiki</strong>.
-                                    Mahasiswa perlu mengirim versi baru dan dosen terkait mengambil keputusan ulang; berkas lain tetap utuh.
-                                    Bila program sudah Selesai, status Selesai dibatalkan dan program kembali ke tahap {{ $ta->isKp() ? 'Seminar KP' : 'Sidang' }}.
-                                </p>
-                                <div class="flex flex-wrap justify-end gap-2">
-                                    <button type="button" class="{{ $buttonGhost }}" data-review-reason-cancel>Batal</button>
-                                    <button type="submit" class="{{ $buttonDanger }}">Kirim permintaan perbaikan</button>
-                                </div>
-                            </form>
                         @else
                             @if ($iv['until'] === null)
                                 <p class="text-sm text-text-secondary" data-reopen-unavailable>Tanggal persetujuan pertama tidak tersedia; permintaan revisi tidak dibuka.</p>
@@ -505,7 +551,11 @@
                                       action="{{ route('mahasiswa-ta.selesai.batal', $ta) }}"
                                       class="mt-3"
                                       data-review-form="batal-selesai"
-                                      data-review-form-key="{{ $row['form_key_batal_selesai'] }}">
+                                      data-review-form-key="{{ $row['form_key_batal_selesai'] }}"
+                                      data-confirm-always="1"
+                                      data-confirm-title="Batalkan status selesai?"
+                                      data-confirm-body="Status Selesai dibatalkan. Program kembali ke tahap {{ $ta->isKp() ? 'Seminar KP' : 'Sidang' }} dan berkas yang belum selesai ditagih lagi."
+                                      data-confirm-ok="Batalkan status selesai">
                                     @csrf
                                     @method('DELETE')
                                     <input type="hidden" name="_form" value="{{ $row['form_key_batal_selesai'] }}">
@@ -523,7 +573,11 @@
                                   action="{{ route('mahasiswa-ta.selesai', $ta) }}"
                                   class="mt-3 space-y-2"
                                   data-review-form="selesai"
-                                  data-review-form-key="{{ $row['form_key_selesai'] }}">
+                                  data-review-form-key="{{ $row['form_key_selesai'] }}"
+                                  data-confirm-always="1"
+                                  data-confirm-title="Tetapkan program selesai?"
+                                  data-confirm-body="{{ $complete ? 'Semua berkas finalisasi sudah disetujui. Catatan opsional.' : 'Berkas finalisasi belum semuanya disetujui; catatan wajib diisi.' }}"
+                                  data-confirm-ok="Tetapkan selesai">
                                 @csrf
                                 <input type="hidden" name="_form" value="{{ $row['form_key_selesai'] }}">
                                 <div>

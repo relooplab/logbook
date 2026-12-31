@@ -338,7 +338,7 @@ class FinalizationMejaPeriksaTest extends TestCase
 
         // Tiga tab kelompok + jumlah mahasiswa.
         $this->assertSame(1, $xp->query('//*[@role="tab" and @data-review-group-tab="perlu"]')->length);
-        $this->assertStringContainsString('Perlu keputusan 2', preg_replace('/\s+/', ' ', $xp->query('//*[@data-review-group-tab="perlu"]')->item(0)->textContent));
+        $this->assertStringContainsString('Perlu dicek 2', preg_replace('/\s+/', ' ', $xp->query('//*[@data-review-group-tab="perlu"]')->item(0)->textContent));
         $this->assertStringContainsString('Di mahasiswa 3', preg_replace('/\s+/', ' ', $xp->query('//*[@data-review-group-tab="mhs"]')->item(0)->textContent));
         $this->assertStringContainsString('Selesai 2', preg_replace('/\s+/', ' ', $xp->query('//*[@data-review-group-tab="selesai"]')->item(0)->textContent));
         $this->assertSame('true', $xp->query('//*[@data-review-group-tab="perlu"]')->item(0)->getAttribute('aria-selected'));
@@ -358,11 +358,12 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringNotContainsString('0 hari', $html);
         $this->assertStringNotContainsString('RAHASIA-DRAF-LIST', $html);
 
-        // Peran: pembimbing diutamakan saat merangkap penguji.
+        // Peran: pembimbing diutamakan saat merangkap penguji (tampil di panel info).
         $rowYusuf = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($yusuf->name).'"]');
         $this->assertSame(1, $rowYusuf->length);
-        $this->assertStringContainsString('Pembimbing 1', $rowYusuf->item(0)->textContent);
-        $this->assertStringNotContainsString('Penguji 1', $rowYusuf->item(0)->textContent);
+        $secYusuf = $xp->query('//section[@data-student-name="'.e($yusuf->name).'"]')->item(0);
+        $this->assertStringContainsString('Anda Pembimbing 1', $secYusuf->textContent);
+        $this->assertStringNotContainsString('Penguji 1', $secYusuf->textContent);
 
         // Garis warna: 4 ruas untuk TA, 5 ruas untuk data lama, dan padanan teks pembaca layar.
         $barRina = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($rina->name).'"]//*[@data-review-status-bar]');
@@ -502,9 +503,9 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('Cover (PDF)', $html);
         $this->assertStringContainsString('Lembar pengesahan (PDF)', $html);
 
-        // Tab bernomor berkas + Nilai & penyelesaian dengan role tab.
+        // Tab berkas + tab Nilai dengan role tab.
         $this->assertSame(1, $xp->query('.//*[@role="tablist"]//*[@role="tab" and @data-review-tab="abstrak"]', $sec->item(0))->length);
-        $this->assertSame(1, $xp->query('.//*[@role="tab" and @data-review-tab="nilai" and contains(normalize-space(.), "Nilai & penyelesaian")]', $sec->item(0))->length);
+        $this->assertSame(1, $xp->query('.//*[@role="tab" and @data-review-tab="nilai" and normalize-space(.)="Nilai"]', $sec->item(0))->length);
         $this->assertSame(1, $xp->query('.//*[@role="tabpanel" and @data-review-panel="abstrak"]', $sec->item(0))->length);
         $this->assertSame(1, $xp->query('.//*[@role="tabpanel" and @data-review-panel="nilai"]', $sec->item(0))->length);
 
@@ -537,7 +538,8 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('Minta perbaikan', $barAbstrak->textContent);
         $this->assertStringContainsString('Setujui', $barAbstrak->textContent);
         $this->assertSame(1, $xp->query('.//form[@data-review-form="approve"]', $barAbstrak)->length);
-        $this->assertSame(1, $xp->query('.//form[@data-review-form="reject"]', $barAbstrak)->length);
+        $panelSplitAbstrak = $xp->query('.//*[@role="tabpanel" and @data-review-panel="abstrak"]', $sec->item(0))->item(0);
+        $this->assertSame(1, $xp->query('.//form[@data-review-form="reject"]', $panelSplitAbstrak)->length);
         $this->assertStringContainsString('Menunggu keputusan Anda.', $panelAbstrak->textContent);
         $this->assertSame(1, $xp->query('.//*[@data-review-pending]', $panelAbstrak)->length);
 
@@ -559,10 +561,11 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('Minta perbaikan', $barKeyword->textContent);
         $this->assertStringContainsString($p2->name, $barKeyword->textContent);
         $this->assertStringContainsString('10 Jan 2027 08:00 WIB', $barKeyword->textContent);
-        $this->assertStringContainsString('status Selesai dibatalkan', $barKeyword->textContent);
-        $this->assertStringContainsString('kembali ke tahap Sidang', $barKeyword->textContent);
-        $this->assertSame(1, $xp->query('.//form[@data-review-form="unlock"]', $barKeyword)->length);
-        $this->assertSame(1, $xp->query('.//form[@data-review-form="unlock"]//textarea[@name="alasan" and @minlength="5" and @maxlength="1000" and @required]', $barKeyword)->length);
+        $panelKeyword = $xp->query('.//*[@role="tabpanel" and @data-review-panel="keyword"]', $sec->item(0))->item(0);
+        $this->assertStringContainsString('status Selesai dibatalkan', $panelKeyword->textContent);
+        $this->assertStringContainsString('kembali ke tahap Sidang', $panelKeyword->textContent);
+        $this->assertSame(1, $xp->query('.//form[@data-review-form="unlock"]', $panelKeyword)->length);
+        $this->assertSame(1, $xp->query('.//form[@data-review-form="unlock"]//textarea[@name="alasan" and @minlength="5" and @maxlength="1000" and @required]', $panelKeyword)->length);
 
         // Tab Nilai & penyelesaian untuk pembimbing: nilai opsional, status penyelesaian ada.
         $panelNilai = $xp->query('.//*[@role="tabpanel" and @data-review-panel="nilai"]', $sec->item(0))->item(0);

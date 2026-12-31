@@ -324,6 +324,16 @@ function boot() {
 
   const reasonForms = Array.from(root.querySelectorAll('[data-review-reason-box]'));
 
+  const syncFormOpen = () => {
+    root.querySelectorAll('[data-review-panel]').forEach((panel) => {
+      const open = Array.from(panel.querySelectorAll('[data-review-reason-box]')).some((f) => !f.hidden);
+      if (open) panel.dataset.frSplit = '1';
+      else delete panel.dataset.frSplit;
+    });
+    if (root.querySelector('[data-review-panel][data-fr-split="1"]')) root.dataset.frFormOpen = '1';
+    else delete root.dataset.frFormOpen;
+  };
+
   const openerForReasonForm = (form) => {
     const panel = form.closest('[data-review-panel]');
     return panel ? panel.querySelector('[data-review-reason-open]') : null;
@@ -331,6 +341,7 @@ function boot() {
 
   const closeReasonForm = (form, { restoreFocus = true } = {}) => {
     form.hidden = true;
+    syncFormOpen();
     const opener = openerForReasonForm(form);
     if (opener) {
       opener.setAttribute('aria-expanded', 'false');
@@ -349,6 +360,7 @@ function boot() {
       const form = document.getElementById(opener.getAttribute('aria-controls'));
       if (!form) return;
       form.hidden = false;
+      syncFormOpen();
       opener.setAttribute('aria-expanded', 'true');
       const field = form.querySelector('textarea, input:not([type="hidden"])');
       if (field) field.focus({ preventScroll: true });
@@ -409,16 +421,30 @@ function boot() {
     }
     if (labels.length === 0) labels = ['berkas'];
 
+    const customTitle = form.dataset.confirmTitle || '';
     const title = dialog.querySelector('[data-confirm-title]');
     const files = dialog.querySelector('[data-confirm-files]');
     if (title) {
-      title.textContent = isBulk
+      title.textContent = customTitle || (isBulk
         ? `Setujui ${labels.length} berkas ${studentName}?`
-        : `Setujui ${labels[0].toLowerCase()} ${studentName}?`;
+        : `Setujui ${labels[0].toLowerCase()} ${studentName}?`);
     }
-    if (files) files.textContent = labels.join(', ');
+    if (files) {
+      const body = customTitle ? (form.dataset.confirmBody || '') : labels.join(', ');
+      files.textContent = body;
+      files.classList.toggle('hidden', body === '');
+    }
     const ok = dialog.querySelector('[data-confirm-ok]');
-    if (ok) ok.textContent = dialog.querySelector('[data-confirm-complete]') ? 'Setujui dan selesaikan' : 'Setujui';
+    if (ok) {
+      ok.textContent = form.dataset.confirmOk
+        || (dialog.querySelector('[data-confirm-complete]') && !customTitle ? 'Setujui dan selesaikan' : 'Setujui');
+    }
+    const completeNotice = dialog.querySelector('[data-confirm-complete]');
+    if (completeNotice) completeNotice.classList.toggle('hidden', Boolean(customTitle));
+    const nilaiNotice = dialog.querySelector('[data-confirm-nilai]');
+    if (nilaiNotice) nilaiNotice.classList.toggle('hidden', Boolean(customTitle));
+    const descNote = dialog.querySelector('[id^="fr-confirm-desc-"]');
+    if (descNote) descNote.classList.toggle('hidden', Boolean(customTitle));
 
     dialogState.set(dialog, { form, trigger, submitted: false });
     if (typeof dialog.showModal === 'function') {
@@ -496,6 +522,39 @@ function boot() {
     });
     root.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close('cancel'));
     if (pdfPreviews) pdfPreviews.handlePageShow();
+  });
+
+  root.querySelectorAll('[data-review-info-toggle]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      if (!panel) return;
+      const willOpen = panel.dataset.open !== '1';
+      root.querySelectorAll('[data-review-info][data-open="1"]').forEach((other) => {
+        other.dataset.open = '0';
+        const otherBtn = root.querySelector(`[data-review-info-toggle][aria-controls="${other.id}"]`);
+        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+      });
+      panel.dataset.open = willOpen ? '1' : '0';
+      button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen && window.matchMedia('(min-width: 1024px)').matches) {
+        const rect = button.getBoundingClientRect();
+        panel.style.top = Math.round(rect.bottom + 8) + 'px';
+        panel.style.right = Math.max(12, Math.round(window.innerWidth - rect.right)) + 'px';
+        panel.style.left = 'auto';
+        panel.style.bottom = 'auto';
+      }
+    });
+  });
+
+  document.addEventListener('click', (event) => {
+    root.querySelectorAll('[data-review-info][data-open="1"]').forEach((panel) => {
+      if (panel.contains(event.target)) return;
+      const toggle = root.querySelector(`[data-review-info-toggle][aria-controls="${panel.id}"]`);
+      if (toggle && toggle.contains(event.target)) return;
+      panel.dataset.open = '0';
+      if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    });
   });
 
   const oldForm = root.dataset.reviewOldForm || '';

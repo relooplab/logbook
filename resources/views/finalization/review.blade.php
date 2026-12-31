@@ -71,7 +71,7 @@
 
     $groupDefs = [
         'perlu' => [
-            'label' => 'Perlu keputusan',
+            'label' => 'Perlu dicek',
             'empty_icon' => 'circle-check-big',
             'empty_title' => 'Tidak ada yang menunggu keputusan Anda',
             'empty_body' => 'Berkas baru akan muncul di sini setelah mahasiswa mengirimkannya.',
@@ -447,7 +447,7 @@
                                             <span class="shrink-0 text-xs text-text-secondary">{{ $timeLabel }}</span>
                                         @endif
                                     </span>
-                                    <span class="mt-0.5 block text-xs text-text-secondary fr-wrap">{{ $row['role_label'] }} · {{ $row['summary'] }}</span>
+                                    <span class="mt-0.5 block text-xs text-text-secondary fr-wrap">{{ $row['ta']->jenisLabel() }}, {{ $row['summary'] }}</span>
                                     <span class="fr-status-bar mt-2 flex items-center gap-1" role="img" data-review-status-bar aria-label="{{ $row['bar_aria'] }}">
                                         @foreach ($row['items'] as $iv)
                                             <span class="inline-block h-1.5 flex-1 rounded-full {{ $iv['segment_class'] }}" data-review-status-segment data-segment-state="{{ $iv['segment_state'] }}" aria-hidden="true"></span>
