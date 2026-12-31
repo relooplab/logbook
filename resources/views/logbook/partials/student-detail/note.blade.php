@@ -1,6 +1,11 @@
-@php $hint = implode(', ', array_filter([$showAuthor && $note['from_dosen'] ? 'Dosen' : '', $note['page']])); @endphp
-<div>
-    <p class="student-detail-text">{{ $note['text'] }}</p>
-    @if ($hint !== '')<p class="student-detail-hint">{{ $hint }}</p>@endif
-    @if ($note['reply'])<p class="student-detail-text mt-1"><span class="text-text-secondary">Balasan {{ $note['reply']['who'] }}:</span> {{ $note['reply']['text'] }}</p>@endif
+<div class="student-detail-note">
+    <div class="student-detail-ask">
+        @include('logbook.partials.student-detail.message', ['who' => $note['who'], 'text' => $note['text']])
+        @if ($note['page'] !== '')<span class="student-detail-page">{{ $note['page'] }}</span>@endif
+    </div>
+    @if ($note['reply'])
+        <div class="student-detail-reply student-detail-reply--{{ $note['reply']['who']['role'] }}">
+            @include('logbook.partials.student-detail.message', ['who' => $note['reply']['who'], 'text' => $note['reply']['text']])
+        </div>
+    @endif
 </div>

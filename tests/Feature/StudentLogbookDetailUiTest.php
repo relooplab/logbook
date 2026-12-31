@@ -62,8 +62,8 @@ class StudentLogbookDetailUiTest extends TestCase
             ->assertSee('btn-primary', false);
 
         $this->actingAs($teacher)->get(route('logbook.show', $entry))
-            ->assertOk()->assertDontSee('data-student-detail', false)
-            ->assertSee('Jawaban Mahasiswa')->assertSee('Balasan dosen yang belum terbit.');
+            ->assertOk()->assertSee('data-lecturer-detail', false)
+            ->assertSee('Mahasiswa')->assertSee('Balasan dosen yang belum terbit.');
 
         $entry->update(['status' => 'submitted']);
         $this->actingAs($student)->get(route('logbook.show', $entry))->assertOk()

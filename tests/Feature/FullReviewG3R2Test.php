@@ -249,7 +249,7 @@ class FullReviewG3R2Test extends TestCase
 
     // ------------------------------------------------------------------ K2
 
-    public function test_k2_chip_sumber_hanya_untuk_komentar_dosen_sah(): void
+    public function test_k2_tanda_ditinjau_hanya_untuk_komentar_dosen_sah(): void
     {
         [$e0, $r1, $requests, $a1, $a2] = $this->makeRevisionWithTwoResponses();
         $validId = (int) $requests[0]->source_comment_id;
@@ -262,11 +262,10 @@ class FullReviewG3R2Test extends TestCase
 
         $this->actingAs($this->dosen)->get(route('logbook.show', $r1->fresh()))
             ->assertOk()
-            ->assertSee('data-jawaban-source', false)
-            ->assertSee('Anotasi: Baru');
+            ->assertSee('data-jawaban-resolve', false);
     }
 
-    public function test_k2_chip_sumber_ditolak_untuk_komentar_versi_beda_atau_entri_salah(): void
+    public function test_k2_tanda_ditinjau_ditolak_untuk_komentar_versi_beda_atau_entri_salah(): void
     {
         [$e0, $r1, $requests] = $this->makeRevisionWithTwoResponses();
         $validId = (int) $requests[0]->source_comment_id;

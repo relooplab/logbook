@@ -157,7 +157,7 @@ class FullReviewG2bR2Test extends TestCase
         $this->assertStringNotContainsString('Pakai pesan ini', $outside);
     }
 
-    public function test_tanpa_workspace_tombol_pakai_pesan_ini_tetap_dirender_dan_script_di_luar_noscript(): void
+    public function test_tanpa_workspace_form_keputusan_dan_pesan_induk_dirender_di_luar_noscript(): void
     {
         $child = $this->revisionChild();
 
@@ -171,15 +171,12 @@ class FullReviewG2bR2Test extends TestCase
             'otherPendingRevisions' => collect(),
             'reviewDraft' => null,
             'reviewWorkspace' => null,
+            'lecturerDetail' => app(\App\Support\Logbook\LecturerDetailPresenter::class)->data($child, $this->dosen, [], [], collect()),
         ]);
 
         $this->assertStringNotContainsString('<noscript', $html);
         $outside = $this->stripNoscript($html);
-        $this->assertStringContainsString('use-last-feedback', $outside);
-        $this->assertStringContainsString('Pakai pesan ini', $outside);
         $this->assertStringContainsString('Pesan induk R2 yang memicu tombol pakai pesan ini.', $outside);
-        // Listener pengisi form tetap dimuat di luar <noscript> pada fallback.
-        $this->assertStringContainsString("querySelectorAll('.use-last-feedback')", $outside);
         $this->assertStringContainsString('id="feedback_dosen"', $outside);
     }
 }

@@ -21,21 +21,20 @@ class DetailWorkspaceTest extends AuditSmokeTest
         $response = $this->actingAs($this->dosen)->get(route('logbook.show', $this->entrySubmitted));
 
         $response->assertOk()
-            ->assertSee('class="detail-workspace space-y-6"', false)
-            ->assertSee('detail-workspace-grid detail-workspace-grid--balanced', false)
-            ->assertSee('class="detail-workspace-panel space-y-4"', false)
-            ->assertSee('Ringkasan logbook bimbingan')
+            ->assertSee('data-lecturer-detail', false)
+            ->assertSee('data-review-slot="actions"', false)
+            ->assertSee('data-review-slot="dock"', false)
             ->assertSee('Sesi '.$this->entrySubmitted->sesi_ke)
             ->assertSee('Pembahasan bab metodologi')
             ->assertSee($this->entrySubmitted->tanggal_tampil->translatedFormat('d M Y'))
             ->assertSee('Metode penelitian sudah diperbaiki.')
             ->assertSee('review-decision-form')
-            ->assertSee(route('logbook.pdf-viewer', $this->entrySubmitted))
+            ->assertSee(route('logbook.pdf', $this->entrySubmitted))
             ->assertSee(route('logbook.approve', $this->entrySubmitted))
             ->assertSee(route('chat.start', ['user' => $this->mhs->id, 'ta' => $this->ta->id, 'entry' => $this->entrySubmitted->id]))
             ->assertSee(route('logbook.request-revisi', $this->entrySubmitted))
-            ->assertDontSee('Status review revisi');
-        $this->assertSame(1, substr_count($response->getContent(), route('logbook.pdf-viewer', $this->entrySubmitted, false)));
+            ->assertDontSee('mengikuti data server')
+            ->assertDontSee('Penerima');
     }
 
     public function test_viewer_exposes_parent_pdf_for_comparison(): void
@@ -105,19 +104,38 @@ class DetailWorkspaceTest extends AuditSmokeTest
         $response = $this->actingAs($this->dosen)->get(route('logbook.show', $this->entryRevisi));
 
         $response->assertOk()
-            ->assertSee('>Jawaban Mahasiswa</h2>', false)
-            ->assertSee('data-review-domain-summary', false)
+            ->assertSee('>Jawaban mahasiswa</h2>', false)
             ->assertDontSee('1 dari 2 diperbaiki')
-            ->assertSee('>Masukan Anda</p>', false)
-            ->assertSee('>Perbaikan mahasiswa</p>', false)
+            ->assertSee('student-detail-who--lecturer', false)
+            ->assertSee('student-detail-who--student', false)
             ->assertSee('Perbaiki data tabel.')
-            ->assertSee('action-item-add-toggle')
+            ->assertSee('data-action-add', false)
             ->assertSee('review-decision-form')
-            ->assertSee(route('logbook.pdf-viewer', $this->entryRevisi))
+            ->assertSee(route('logbook.pdf', $this->entryRevisi))
             ->assertSee(route('logbook.approve', $this->entryRevisi))
             ->assertSee(route('chat.start', ['user' => $this->mhs->id, 'ta' => $this->ta->id, 'entry' => $this->entryRevisi->id]))
             ->assertSee(route('logbook.request-revisi', $this->entryRevisi));
-        $this->assertSame(1, substr_count($response->getContent(), route('logbook.pdf-viewer', $this->entryRevisi, false)));
+    }
+
+    public function test_lecturer_sees_parent_session_number_instead_of_entry_id(): void
+    {
+        $parent = LogbookEntry::create([
+            'mahasiswa_ta_id' => $this->ta->id, 'dosen_id' => $this->dosen->id,
+            'jenis' => LogbookEntry::JENIS_LOGBOOK, 'status' => LogbookEntry::STATUS_REVISI,
+            'sesi_ke' => 777, 'tanggal_bimbingan' => now()->toDateString(),
+            'topik' => 'Induk', 'feedback_dosen' => 'Rapikan daftar isi.',
+        ]);
+        $this->entryRevisi->update([
+            'dosen_id' => $this->dosen->id, 'parent_entry_id' => $parent->id,
+            'status' => LogbookEntry::STATUS_SUBMITTED, 'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($this->dosen)->get(route('logbook.show', $this->entryRevisi))
+            ->assertOk()
+            ->assertSee('dari Sesi 777')
+            ->assertSee('Rapikan daftar isi.')
+            ->assertDontSee('Sesi '.$parent->id.'<', false)
+            ->assertDontSee('Sesi #'.$parent->id);
     }
 
     public function test_show_does_not_repeat_own_entry_comments_in_context(): void

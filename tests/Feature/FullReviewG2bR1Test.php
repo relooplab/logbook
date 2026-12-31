@@ -203,6 +203,7 @@ class FullReviewG2bR1Test extends TestCase
             'otherPendingRevisions' => collect(),
             'reviewDraft' => null,
             'reviewWorkspace' => null,
+            'lecturerDetail' => app(\App\Support\Logbook\LecturerDetailPresenter::class)->data($entry, $this->dosen, [], [], collect()),
         ]);
 
         $this->assertStringContainsString('id="review-decision-form"', $html);

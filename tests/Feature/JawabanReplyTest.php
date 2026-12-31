@@ -75,7 +75,7 @@ class JawabanReplyTest extends AuditSmokeTest
             ->assertOk()
             ->assertSee('Balasan Anda', false)
             ->assertSee('Bagus, tabel sudah benar.', false)
-            ->assertSee('data-jawaban-bubble-wrap', false)
+            ->assertSee('Ubah balasan')
             ->assertSee('data-jawaban-bubble-text', false)
             ->assertSee('data-jawaban-bubble-time', false);
 
@@ -216,16 +216,16 @@ class JawabanReplyTest extends AuditSmokeTest
         // abaikan — yang dihitung hanya bubble ter-render berisi teks).
         $html = $this->actingAs($this->dosen)->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()->getContent();
-        preg_match_all('/data-jawaban-bubble-text">(.*?)<\/p>/s', $html, $m);
+        preg_match_all('/data-jawaban-bubble-text[^>]*>(.*?)<\/span>/s', $html, $m);
         $filled = array_filter(array_map('trim', $m[1]));
         $this->assertCount(0, $filled);
     }
 
-    public function test_show_uses_balanced_grid(): void
+    public function test_show_uses_shared_detail_layout(): void
     {
         $this->actingAs($this->dosen)->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()
-            ->assertSee('detail-workspace-grid--balanced', false);
+            ->assertSee('data-lecturer-detail', false);
     }
 
     public function test_row_reply_is_draft_and_does_not_notify_owner_before_decision(): void
@@ -516,10 +516,10 @@ class JawabanReplyTest extends AuditSmokeTest
         $rows[0]['komentar_comment_id'] = $comment->id;
         $this->entrySubmitted->update(['riwayat_perbaikan' => $rows]);
 
-        // Chip status tampil di kartu.
+        // Pilihan menandai anotasi sumber tampil di kolom balasan.
         $this->actingAs($this->dosen)->get(route('logbook.show', $this->entrySubmitted))
             ->assertOk()
-            ->assertSee('Anotasi: Baru', false);
+            ->assertSee('data-jawaban-resolve', false);
 
         $this->actingAs($this->dosen)->postJson(route('logbook.jawaban-reply', $this->entrySubmitted), [
             'index' => 0,
