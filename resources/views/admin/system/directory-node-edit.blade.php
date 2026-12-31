@@ -3,7 +3,7 @@
 @section('title', $title)
 
 @section('content')
-<div class="max-w-lg space-y-4">
+<div class="mx-auto max-w-3xl space-y-4">
     <div>
         <a href="{{ route('admin.system.directory') }}" class="text-sm text-brand hover:underline">&larr; Kembali ke Direktori</a>
         <h1 class="text-page font-semibold mt-2">{{ $title }}</h1>

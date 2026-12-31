@@ -1,7 +1,7 @@
 @extends("layouts.app")
 @section("title", "Logbook Harian KP")
 @section("content")
-<div class="max-w-4xl">
+<div class="w-full min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
             <h1 class="font-heading font-semibold text-page text-text-primary">Logbook Harian KP</h1>

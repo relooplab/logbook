@@ -1,5 +1,5 @@
 @extends("layouts.app") @section("title", "Pengumuman") @section("content")
-<div class="mx-auto space-y-4 max-w-3xl">
+<div class="space-y-4">
     <h1 class="text-page font-semibold">Pengumuman</h1>
     @if ($announcements->isEmpty())
         <div class="px-4 py-10 rounded-lg bg-bg-surface border border-border text-center text-text-secondary"> Belum ada

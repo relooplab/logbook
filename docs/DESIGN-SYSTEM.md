@@ -289,7 +289,7 @@ Tabel breakpoint di atas adalah panduan umum. Untuk dashboard, ikuti kondisi di 
 ### 9.2 Kanvas konten
 
 - Semua halaman di dalam `layouts.app` memakai satu kanvas kerja: `max-w-[1600px]`, dipusatkan oleh pembungkus di `resources/views/layouts/app.blade.php` (di dalam `<main>`), bukan oleh masing-masing view.
-- Halaman baca satu kolom (notifikasi, pengumuman, pengaturan admin, formulir ringkas) memakai kanvas baca `mx-auto max-w-3xl` (atau `max-w-2xl` untuk formulir ringkas) di dalam kanvas kerja; tetap di tengah, bukan menempel ke kiri.
+- Halaman baca satu kolom dan formulir ringkas (notifikasi, pengaturan admin, formulir ringkas) memakai kanvas baca `mx-auto max-w-3xl` (768 px) di dalam kanvas kerja; selalu di tengah, bukan menempel ke kiri. Daftar seperti pengumuman dan logbook harian KP memakai kanvas kerja penuh.
 - View tidak boleh menambahkan `max-w-*` lebar sendiri di elemen root. Pengecualian: layout fokus layar penuh (review/PDF) yang memang memakai seluruh viewport.
 
 ## 10. Aksesibilitas dan gerakan

@@ -20,7 +20,7 @@
 @elseif ($user->isMahasiswa())
     @include('profile.partials.mahasiswa-workspace')
 @else
-<div class="mx-auto max-w-2xl space-y-6">
+<div class="mx-auto max-w-3xl space-y-6">
     <h1 class="text-page font-semibold">Profil</h1> {{-- Data profil --}} <div
         class="bg-bg-surface rounded-xl border border-border p-6 space-y-4">
         <div class="flex items-center gap-4">

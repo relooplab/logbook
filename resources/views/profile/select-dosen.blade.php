@@ -3,7 +3,7 @@
 @section('title', 'Pilih Dosen')
 
 @section('content')
-<div class="mx-auto max-w-2xl space-y-6">
+<div class="mx-auto max-w-3xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="font-heading font-semibold text-page text-text-primary">Pilih Dosen</h1>

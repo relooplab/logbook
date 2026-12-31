@@ -1,7 +1,7 @@
 @extends("layouts.app")
 @section("title", "Profil Perusahaan")
 @section("content")
-<div class="mx-auto max-w-2xl">
+<div class="mx-auto max-w-3xl">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
             <h1 class="text-page font-semibold">Profil Perusahaan KP</h1>
