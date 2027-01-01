@@ -36,6 +36,15 @@ class MessageSent implements ShouldBroadcast
         return $channels;
     }
 
+    /** Hanya sinyal: halaman chat memuat ulang daftarnya sendiri. */
+    public function broadcastWith(): array
+    {
+        return [
+            'message_id' => $this->message->id,
+            'conversation_id' => $this->conversation->id,
+        ];
+    }
+
     public function broadcastAs(): string
     {
         return 'message.sent';

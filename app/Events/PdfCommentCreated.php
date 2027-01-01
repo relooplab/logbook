@@ -43,6 +43,19 @@ class PdfCommentCreated implements ShouldBroadcast
         return $user !== null && ($user->isDosen() || $user->isAdmin());
     }
 
+    /**
+     * Hanya sinyal: layar cukup tahu ada komentar baru. Tanpa ini seluruh model
+     * beserta relasinya ikut terkirim dan melewati batas ukuran Reverb.
+     */
+    public function broadcastWith(): array
+    {
+        return [
+            'comment_id' => $this->comment->id,
+            'logbook_entry_id' => $this->comment->logbook_entry_id,
+            'pelaku_id' => $this->comment->user_id,
+        ];
+    }
+
     public function broadcastAs(): string
     {
         return 'pdf.comment.created';
