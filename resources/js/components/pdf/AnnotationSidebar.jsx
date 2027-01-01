@@ -247,7 +247,7 @@ function HighlightCard({
                   drafts.cancelEdit(a.id);
                 }
               }}
-              placeholder="Ubah komentar… lalu Enter"
+              placeholder="Ubah catatan… lalu Enter"
               className="annotation-field"
             />
             <p className="annotation-card__hint">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>

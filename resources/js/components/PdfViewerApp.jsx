@@ -11,10 +11,10 @@ import {
 import SelectionTip from './pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './pdf/LockedAreaHighlight.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
-import AnnotationConversation from './pdf/AnnotationConversation.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import useConfirmDelete from './pdf/confirmDelete.jsx';
+import { actionErrorMessage } from './pdf/feedbackModel.js';
 import PdfTools from './pdf/PdfTools.jsx';
 import useSeminarMode, { SEMINAR_STATUS_LABELS } from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
@@ -139,65 +139,33 @@ const resetHash = () => {
 // sorotan polos tanpa toolbar aksi; klik (bukan saat memblok teks) membuka
 // panel baca komentar + riwayat balasan dan/atau menggulir ke anotasi.
 // ---------------------------------------------------------------------------
-function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin, onOpenOld }) {
-  const [open, setOpen] = useState(false);
+function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin, onOpenOld, statusLabels, currentUserId }) {
+  const controls = useAnnotationControls(highlight, meta, { readOnly: true, number: pin, statusLabels, currentUserId });
   const tip = meta?.comment || highlight.content?.text || '';
   const activate = () => {
     try {
       if (window.getSelection && !window.getSelection().isCollapsed) return;
     } catch (e) { /* abaikan */ }
     if (onOpenOld) onOpenOld(highlight);
-    if (meta) setOpen((v) => !v);
+    controls.openFromHighlight();
   };
-  const panel = open && meta ? (
-    <div
-      className="min-w-64 max-w-[85vw] max-h-[min(70vh,36rem)] overflow-y-auto rounded-md border border-border bg-bg-surface p-3 text-left shadow-lg"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-text-primary">
-          {meta.user || (meta.isDosen ? 'Dosen' : 'Mahasiswa')} · Hal. {meta.page}
-        </span>
-      </div>
-      <p className="text-sm mb-2 break-words [overflow-wrap:anywhere] whitespace-pre-wrap">
-        {meta.comment || highlight.content?.text || ''}
-      </p>
-      <AnnotationConversation annotation={meta} />
-      <div className="mt-2 flex justify-end">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-md bg-bg-panel px-2.5 py-1 text-xs"
-        >
-          Tutup
-        </button>
-      </div>
-    </div>
-  ) : null;
-  const extraButtons = pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : undefined;
   if (highlight.type === 'text') {
     return (
-      <div onClick={activate} title={tip}>
-        <TextHighlight
-          highlight={highlight}
-          isScrolledTo={isScrolledTo}
-          highlightColor={color}
-          extraButtons={extraButtons}
-          extraPanel={panel}
-        />
-      </div>
+      <>
+        <div onClick={activate} title={tip}>
+          <TextHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
+        </div>
+        {controls.mark}
+      </>
     );
   }
   return (
-    <div onClick={activate} title={tip}>
-      <LockedAreaHighlight
-        highlight={highlight}
-        isScrolledTo={isScrolledTo}
-        highlightColor={color}
-        extraButtons={extraButtons}
-        extraPanel={panel}
-      />
-    </div>
+    <>
+      <div title={tip}>
+        <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} onPartClick={activate} />
+      </div>
+      {controls.mark}
+    </>
   );
 }
 
@@ -215,6 +183,8 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
         color={color}
         pin={pin}
         onOpenOld={onOpenOld}
+        statusLabels={seminarConfig ? SEMINAR_STATUS_LABELS : null}
+        currentUserId={currentUserId}
       />
     );
   }
@@ -264,35 +234,37 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
     permissions,
     statusLabels: seminarConfig ? SEMINAR_STATUS_LABELS : null,
   });
-  const copyText = highlight.type === 'text' ? highlight.content?.text : meta?.comment || highlight.content?.text;
-
   if (highlight.type === 'text') {
     return (
-      <TextHighlight
-        highlight={highlight}
-        isScrolledTo={isScrolledTo}
-        highlightColor={color}
-        copyText={copyText}
-        extraButtons={controls.button}
-        extraPanel={controls.panel}
-        onClick={controls.openFromHighlight}
-        // Tanpa onDelete lib tidak menggambar toolbar; tombol bawaannya disembunyikan CSS.
-        onDelete={controls.handleDelete}
-      />
+      <>
+        <TextHighlight
+          highlight={highlight}
+          isScrolledTo={isScrolledTo}
+          highlightColor={color}
+          onClick={controls.openFromHighlight}
+        />
+        {controls.mark}
+      </>
     );
   }
   return (
-    <LockedAreaHighlight
-      highlight={highlight}
-      isScrolledTo={isScrolledTo}
-      highlightColor={color}
-      copyText={copyText}
-      extraButtons={controls.button}
-      extraPanel={controls.panel}
-      onPartClick={controls.openFromHighlight}
-      onDelete={controls.handleDelete}
-    />
+    <>
+      <LockedAreaHighlight
+        highlight={highlight}
+        isScrolledTo={isScrolledTo}
+        highlightColor={color}
+        onPartClick={controls.openFromHighlight}
+      />
+      {controls.mark}
+    </>
   );
+}
+
+// Library memberi key menurut urutan sorotan. Tanpa key per catatan, popup dan
+// draf satu catatan bisa berpindah ke catatan lain setelah ada yang dihapus.
+function KeyedHighlightContainer(props) {
+  const { highlight } = useHighlightContainerContext();
+  return <HighlightContainer key={highlight.id} {...props} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -386,7 +358,7 @@ function HighlighterView({
           selectionTip={readOnly ? null : <SelectionTip onSave={onSaveSelection} onDirtyChange={onDirtyChange} />}
           style={{ height: '100%' }}
         >
-          <HighlightContainer
+          <KeyedHighlightContainer
             annotationsById={annotationsById}
             onReply={actions.reply}
             onToggleResolve={actions.toggleResolve}
@@ -1137,13 +1109,16 @@ function PdfViewerApp() {
           }),
         });
         if (res.status === 409) return handleConflict(res);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          alert(actionErrorMessage('menyimpan catatan', res.status));
+          return false;
+        }
         const saved = await res.json();
         adopt(saved);
         setAnnotations((a) => [...a, toAnnotation({ ...saved, is_dosen: canReview ? true : saved.is_dosen })]);
         return true;
       } catch (e) {
-        alert('Gagal menyimpan anotasi.');
+        alert(actionErrorMessage('menyimpan catatan'));
         return false;
       }
     });
@@ -1163,7 +1138,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menyimpan balasan. Status: ' + res.status);
+          alert(actionErrorMessage('mengirim tanggapan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1181,7 +1156,7 @@ function PdfViewerApp() {
         else setAllResponded(true);
         return true;
       } catch (e) {
-        alert('Gagal menyimpan balasan.');
+        alert(actionErrorMessage('mengirim tanggapan'));
         return false;
       }
     });
@@ -1196,7 +1171,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal mengubah status anotasi. Status: ' + res.status);
+          alert(actionErrorMessage('mengubah status catatan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1208,15 +1183,16 @@ function PdfViewerApp() {
         } : x)));
         return true;
       } catch (e) {
-        alert('Gagal mengubah status anotasi.');
+        alert(actionErrorMessage('mengubah status catatan'));
         return false;
       }
     });
   }
 
-  async function removeAnnotation(id) {
+  async function removeAnnotation(id, onConfirmed) {
     if (readOnly) return false;
     if (!(await deletion.confirmDelete())) return false;
+    onConfirmed?.();
     return enqueueMutation(async () => {
       try {
         const res = await fetch(deleteUrl.replace('{id}', id), {
@@ -1227,7 +1203,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menghapus anotasi. Status: ' + res.status);
+          alert(actionErrorMessage('menghapus catatan', res.status));
           return false;
         }
         const d = await res.json().catch(() => null);
@@ -1239,7 +1215,7 @@ function PdfViewerApp() {
         }
         return true;
       } catch (e) {
-        alert('Gagal menghapus anotasi.');
+        alert(actionErrorMessage('menghapus catatan'));
         return false;
       }
     });
@@ -1262,7 +1238,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menyimpan perubahan. Status: ' + res.status);
+          alert(actionErrorMessage('menyimpan perubahan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1277,7 +1253,7 @@ function PdfViewerApp() {
         } : x)));
         return true;
       } catch (e) {
-        alert('Gagal menyimpan perubahan.');
+        alert(actionErrorMessage('menyimpan perubahan'));
         return false;
       }
     });

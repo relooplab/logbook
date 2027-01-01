@@ -1411,23 +1411,103 @@ details:not([open]) > .annotation-card__menu { display: none; }
 .annotation-seminar__error { color: rgb(var(--status-danger)); }
 
 /* ---------- Popup di atas sorotan ---------- */
-/* Toolbar lib hanya digambar bila diberi onDelete; Hapus ada di popup. */
-.annotation-room .TextHighlight__toolbar .TextHighlight__delete-button,
-.annotation-room .AreaHighlight__toolbar .AreaHighlight__delete-button { display: none; }
-/* Toolbar lib selalu gelap; tombol komentar ikut warna ikonnya di kedua tema. */
-.annotation-room .TextHighlight__toolbar button,
-.annotation-room .AreaHighlight__toolbar button { color: #efece5; }
-.annotation-room .annotation-popup { position: relative; max-height: min(70vh, 36rem); }
-@media (pointer: coarse) {
-    .annotation-room .TextHighlight__toolbar button,
-    .annotation-room .AreaHighlight__toolbar button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: auto;
-        height: auto;
-        min-width: 44px;
-        min-height: 44px;
-    }
-    .annotation-room .annotation-popup button { min-width: 44px; min-height: 44px; }
+.annotation-room .annotation-mark { position: absolute; pointer-events: none; }
+/* Hanya untuk keyboard dan pembaca layar; tetikus tetap mengenai sorotan. */
+.annotation-room .annotation-mark__key {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    pointer-events: none;
 }
+/* Di atas penanda nomor selama popup terbuka. */
+.annotation-room .PdfHighlighter__config-layer:has(.annotation-popup) { z-index: 8; }
+.annotation-room .annotation-popup {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    width: 240px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid rgb(var(--border));
+    border-radius: 10px;
+    background: rgb(var(--bg-surface) / .8);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / .2);
+    color: rgb(var(--text-primary));
+    text-align: start;
+    pointer-events: auto;
+}
+.annotation-room .annotation-popup__head { display: flex; align-items: center; gap: 6px; flex: none; }
+.annotation-popup__dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
+.annotation-popup__title { flex: 1; min-width: 0; font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
+.annotation-popup__body {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: min(40vh, 14rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px 6px 2px 0;
+}
+.annotation-popup__body[data-more="true"] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.annotation-popup__comment { font-size: .8125rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 4px; }
+.annotation-room .annotation-popup .annotation-conversation__meta { color: rgb(var(--text-primary)); }
+.annotation-popup__label { display: block; font-size: .75rem; font-weight: 600; margin: 4px 0 2px; }
+.annotation-popup__field {
+    display: block;
+    width: 100%;
+    max-height: 12rem;
+    resize: vertical;
+    padding: 6px 10px;
+    border: 1px solid rgb(var(--control));
+    border-radius: 8px;
+    background: rgb(var(--bg-surface));
+    color: rgb(var(--text-primary));
+    font-size: .875rem;
+}
+.annotation-popup__hint { font-size: .75rem; line-height: 1.35; margin-top: 2px; }
+.annotation-popup__foot { flex: none; }
+.annotation-room .annotation-popup__row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; }
+.annotation-room .annotation-popup__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgb(var(--text-primary));
+}
+.annotation-room .annotation-popup__copy { margin-right: auto; margin-left: -8px; }
+.annotation-room .annotation-popup__icon--danger { color: rgb(var(--status-danger)); }
+.annotation-room .annotation-popup__text-btn {
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: rgb(var(--bg-panel));
+    color: rgb(var(--text-primary));
+    font-size: .8125rem;
+    font-weight: 600;
+}
+.annotation-room .annotation-popup__text-btn--primary { background: rgb(var(--brand)); color: rgb(var(--room-on-brand)); }
+.annotation-room .annotation-popup__text-btn:disabled { opacity: .5; }
+.annotation-popup__body .annotation-popup__row { margin: 4px 0 2px; }
+.annotation-popup .annotation-room__tip { top: auto; bottom: calc(100% + 4px); }
+@media (hover: hover) {
+    .annotation-room .annotation-popup__icon:hover { background: rgb(var(--bg-hover)); }
+}
+@media (pointer: coarse) {
+    .annotation-room .annotation-popup__icon { width: 44px; height: 44px; }
+    .annotation-room .annotation-popup__text-btn { min-height: 44px; }
+}
+/* Layar sangat pendek: kapsul alat mengalah pada popup. */
+.annotation-room__stage--popup-short .annotation-room__capsule { visibility: hidden; }

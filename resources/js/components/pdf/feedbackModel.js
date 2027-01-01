@@ -19,3 +19,21 @@ export function feedbackToggleLabel(meta, canReview) {
   if (!canReview && status === 'addressed') return 'Buka kembali';
   return canReview ? 'Tandai sebagai ditinjau' : 'Tandai sudah ditanggapi';
 }
+
+/** Pesan gagal yang menyebut langkah berikutnya. `status` kosong = tidak ada jawaban server. */
+export function actionErrorMessage(action, status = null) {
+  const head = `Gagal ${action}.`;
+  if (status === 401 || status === 419) return `${head} Sesi Anda berakhir; muat ulang halaman, lalu masuk lagi.`;
+  if (status === 403) return `${head} Catatan ini tidak bisa diubah lagi; muat ulang halaman untuk melihat status terbaru.`;
+  if (status === 404) return `${head} Catatan sudah tidak ada; muat ulang halaman.`;
+  if (status === 422) return `${head} Periksa isi catatan, lalu coba lagi.`;
+  if (status >= 500) return `${head} Server sedang bermasalah; coba lagi beberapa saat lagi.`;
+  return `${head} Periksa koneksi, lalu coba lagi.`;
+}
+
+/** Tanggal pesan sesuai pedoman desain §8.7: DD/MM. */
+export function formatShortDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+}

@@ -1,8 +1,17 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 
 /** Dialog di atas ruang anotasi: Esc dan tombol X menutupnya. */
 export default function RoomDialog({ label, icon, onClose, children }) {
+  // Dicatat sebelum dialog tampil, agar fokus bisa dikembalikan saat ditutup.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => () => {
+    window.requestAnimationFrame(() => {
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+    });
+  }, [opener]);
+
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== 'Escape') return;
