@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LogbookEntry;
 use App\Models\LogbookHarianKp;
 use App\Models\MahasiswaTa;
+use App\Models\SeminarAnnotationFile;
 use App\Models\SeminarSubmission;
 use App\Models\ThesisFinalization;
 use App\Models\User;
@@ -208,6 +209,12 @@ class StorageUsageService
                 $total += $this->diskSize('local', $s->materi_path);
             }
         }
+
+        // Salinan versi materi yang dianotasi dosen.
+        $total += SeminarAnnotationFile::whereIn(
+            'seminar_submission_id',
+            SeminarSubmission::whereIn('mahasiswa_ta_id', $programIds)->select('id')
+        )->sum('size');
 
         return (int) $total;
     }

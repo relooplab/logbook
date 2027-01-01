@@ -145,16 +145,19 @@ final class DashboardOverview
                 $threads = LogbookEntry::pendingRevisionThreadsFor($p);
                 $isDraft = ($rev['kind'] ?? null) === 'draft';
                 $entry = $rev['entry'];
-                $who = $p->pembimbing1?->name ?? 'Dosen';
+                // Catatan seminar bisa berasal dari dosen mana pun, termasuk penguji.
+                $seminar = $entry->seminarLabel();
+                $who = ($seminar ? $entry->reviewDosen()?->name : $p->pembimbing1?->name) ?? 'Dosen';
+                $topik = $entry->topik && $entry->topik !== $seminar ? ' — '.$entry->topik : '';
                 $since = $entry->reviewed_at ?? $entry->updated_at;
                 $tasks[] = [
                     'step' => 'revision',
                     'program' => $tag, 'is_kp' => $isKp, 'tone' => 'danger', 'icon' => 'triangle-alert',
                     'state' => $isDraft ? 'Draf revisi' : 'Revisi diminta',
-                    'title' => ($isDraft ? 'Kirim draf jawaban revisi' : 'Perbaiki '.$entry->shortTitle().($entry->topik ? ' — '.$entry->topik : '')),
+                    'title' => ($isDraft ? 'Kirim draf jawaban revisi' : 'Perbaiki '.$entry->shortTitle().$topik),
                     'desc' => $isDraft
                         ? 'Jawaban revisi sudah ditulis tetapi belum dikirim ke dosen.'
-                        : $who.' meminta perbaikan'.($since ? ' '.$since->diffForHumans() : '').'. Ada '.max(1, $threads->count()).' catatan yang perlu dijawab.',
+                        : $who.' meminta perbaikan'.($since ? ' '.$since->diffForHumans() : '').($seminar ? ' dari materi seminar Anda.' : '. Ada '.max(1, $threads->count()).' catatan yang perlu dijawab.'),
                     'cta' => [$rev['label'] ?? 'Kirim Perbaikan', $rev['url']],
                 ];
             }

@@ -44,6 +44,14 @@ Dokumen dapat dibuka langsung di browser tanpa harus diunduh:
 </x-mail::button>
 @endif
 
+@if (!empty($urlAnotasi ?? null))
+<x-mail::button :url="$urlAnotasi">
+✎ Buka & Anotasi Materi
+</x-mail::button>
+
+Catatan anotasi hanya terlihat oleh Anda sampai Anda memilih mengirimnya ke mahasiswa. Perlu login.
+
+@endif
 <x-mail::button :url="$urlDetail">
 Lihat Detail Bahan
 </x-mail::button>

@@ -34,6 +34,7 @@ use App\Http\Controllers\ReviewDraftController;
 use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\PrivacyController;
+use App\Http\Controllers\SeminarAnnotationController;
 use App\Http\Controllers\SeminarSubmissionController;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UtilityController;
@@ -298,6 +299,16 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::get('/seminar-submission/{submission}/dokumen/{document}/download', [SeminarSubmissionController::class, 'downloadDokumen'])->name('seminar-submission.dokumen-download');
     Route::get('/seminar-submission/{submission}/undangan/preview', [SeminarSubmissionController::class, 'previewUndangan'])->name('seminar-submission.undangan-preview');
     Route::get('/seminar-submission/{submission}/materi/preview', [SeminarSubmissionController::class, 'previewMateri'])->name('seminar-submission.materi-preview');
+
+    // Anotasi pribadi dosen pada materi + kirim catatan terpilih sebagai revisi.
+    Route::prefix('/seminar-submission/{submission}/anotasi')->name('seminar-annotation.')->group(function () {
+        Route::get('/', [SeminarAnnotationController::class, 'show'])->name('show');
+        Route::get('/{file}/pdf', [SeminarAnnotationController::class, 'pdf'])->name('pdf');
+        Route::post('/{file}/catatan', [SeminarAnnotationController::class, 'store'])->name('store');
+        Route::patch('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'update'])->name('update');
+        Route::delete('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'destroy'])->name('destroy');
+        Route::post('/{file}/minta-revisi', [SeminarAnnotationController::class, 'send'])->name('send');
+    });
 
     // -------------------------------------------------- finalisasi TA/KP
     // NOTE: /finalisasi/review HARUS didefinisikan sebelum /finalisasi/{mahasiswaTa}

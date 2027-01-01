@@ -99,6 +99,9 @@
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-2 shrink-0">
+                            @if ($canAnnotate)
+                                <a href="{{ route('seminar-annotation.show', $submission) }}" class="px-3 py-2 rounded-xl bg-brand text-on-accent text-sm font-medium hover:opacity-90" data-buka-anotasi>Buka &amp; Anotasi</a>
+                            @endif
                             @if ($submission->isMateriPdf())
                                 <a href="{{ route('seminar-submission.materi-preview', $submission) }}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Buka PDF</a>
                             @endif
@@ -107,6 +110,9 @@
                     </article>
                 @else
                     <p class="text-sm text-text-secondary">Belum ada dokumen materi.</p>
+                    @if ($canAnnotate)
+                        <a href="{{ route('seminar-annotation.show', $submission) }}" class="text-sm text-brand hover:underline" data-buka-anotasi>Buka catatan pada materi versi lama</a>
+                    @endif
                 @endif
             </section>
 

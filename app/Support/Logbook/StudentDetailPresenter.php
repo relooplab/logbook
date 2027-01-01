@@ -464,7 +464,8 @@ class StudentDetailPresenter
 
         $unsent = $entry->submitted_at === null
             && in_array($entry->status, [LogbookEntry::STATUS_DRAFT, LogbookEntry::STATUS_REVISION_IN_PROGRESS], true);
-        $sent = $unsent ? '' : $this->date($entry->submitted_at ?? $entry->tanggal_tampil);
+        // Entri pembuka catatan seminar dibuat dosen: mahasiswa tidak "mengirim" apa pun.
+        $sent = $unsent || $entry->isSeminarRoot() ? '' : $this->date($entry->submitted_at ?? $entry->tanggal_tampil);
         if ($sent !== '') {
             $seen = $entry->status !== LogbookEntry::STATUS_SUBMITTED ? ''
                 : ($entry->review_opened_at ? ', sudah dilihat dosen' : ', belum dilihat dosen');

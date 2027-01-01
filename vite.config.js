@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/auth.css',
                 'resources/js/auth.js',
                 'resources/js/pdf-viewer.jsx',
+                'resources/js/seminar-annotator.jsx',
                 'resources/js/student-workspace.jsx',
                 'resources/js/review-workspace.jsx',
                 'resources/js/review-batch.js',
