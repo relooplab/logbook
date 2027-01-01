@@ -262,6 +262,8 @@
                             @foreach ($fileItems as $item)
                                 @php $d = $itemData[$item]; @endphp
                                 <div id="finalisasi-item-{{ $item }}" class="flex min-w-0 flex-col" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
+                                    <h3 class="text-[13px] font-semibold text-text-primary" data-final-item-title>{{ $d['title'] }}</h3>
+                                    <p id="finalisasi-help-{{ $item }}" class="mb-2 mt-1 text-xs leading-5 text-text-secondary {{ count($fileItems) > 1 ? 'sm:min-h-[60px]' : '' }}" data-final-help>{{ $finalization->itemHelp($item) }}</p>
                                     <div class="flex flex-1 {{ count($fileItems) === 1 ? 'min-h-[360px]' : 'min-h-[160px]' }} flex-col items-center justify-center gap-1 rounded-[12px] border border-dashed {{ $d['state'] === 'rejected' && ! $d['archived'] ? 'border-status-danger/50' : 'border-text-secondary/35' }} bg-bg-base px-4 py-4 text-center">
                                         @if ($d['editable'])
                                             <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" accept="application/pdf" aria-describedby="finalisasi-help-{{ $item }}" class="peer sr-only">
@@ -276,7 +278,6 @@
                                                 @endif
                                             @else
                                                 <x-icon name="upload" class="text-[24px] text-brand" />
-                                                <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
                                             @endif
                                             @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
@@ -296,7 +297,6 @@
                                                 <p class="mt-1 text-xs text-text-secondary" data-final-picked-note></p>
                                             </div>
                                             <label for="finalisasi-input-{{ $item }}" data-final-pick-label="{{ $item }}" class="mt-2 inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-brand/60 px-4 py-2 text-[13px] font-semibold text-brand transition hover:bg-brand/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">Pilih file</label>
-                                            <p id="finalisasi-help-{{ $item }}" class="sr-only" data-final-help>{{ $finalization->itemHelp($item) }}</p>
                                         @else
                                             @if ($finalization->itemFilled($item))
                                                 <div class="flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm">
@@ -309,7 +309,6 @@
                                                 @endif
                                             @else
                                                 <x-icon name="file-text" class="text-[24px] text-text-secondary" />
-                                                <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-sm text-text-secondary">Belum ada berkas yang diunggah.</p>
                                             @endif
                                             @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
@@ -376,7 +375,7 @@
                             @php $d = $itemData[$item]; @endphp
                             <li class="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
                                 <x-icon :name="$d['icon']" class="text-[18px] text-text-secondary" />
-                                <span class="min-w-0 flex-1 truncate text-sm text-text-primary">{{ $d['title'] }}</span>
+                                <span class="min-w-0 flex-1 text-sm text-text-primary">{{ $d['title'] }}</span>
                                 <span class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $d['archived'] ? 'bg-bg-hover text-text-secondary' : ($stateChip[$d['state']] ?? 'bg-bg-hover text-text-secondary') }}" data-final-state-chip="{{ $d['archived'] ? 'archived' : $d['state'] }}">
                                     {{ $d['archived'] ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$d['state']] ?? $d['state']) }}
                                 </span>

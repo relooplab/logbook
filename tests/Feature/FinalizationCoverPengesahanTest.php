@@ -204,6 +204,28 @@ class FinalizationCoverPengesahanTest extends TestCase
         $this->actingAs($this->dosen)->get(route('finalization.file', [$f, 'pengesahan']))->assertNotFound();
     }
 
+    public function test_tiap_kotak_berkas_berjudul_saat_kosong_maupun_terisi(): void
+    {
+        $ta = $this->program();
+        $judul = fn (string $html) => preg_match_all('#data-final-item-title>\s*([^<]+?)\s*</h3>#', $html, $m) ? $m[1] : [];
+        $harapan = ['Cover &amp; lembar pengesahan', 'Naskah lengkap'];
+
+        $this->assertSame($harapan, $judul($this->page($ta)));
+
+        $f = $ta->finalization()->firstOrFail();
+        foreach (['submitted', 'rejected', 'approved'] as $status) {
+            $f->update([
+                'cover_path' => 'f/c.pdf', 'cover_status' => $status,
+                'full_file_path' => 'f/f.pdf', 'full_file_status' => $status,
+            ]);
+            $this->assertSame($harapan, $judul($this->page($ta)), $status);
+        }
+
+        $kp = $this->program(['user_id' => $this->user('mahasiswa')->id, 'jenis' => 'kp', 'fase' => 'seminar_kp']);
+        $html = $this->actingAs($kp->mahasiswa)->get(route('finalization.index', $kp))->assertOk()->getContent();
+        $this->assertSame(['Laporan KP lengkap'], $judul($html));
+    }
+
     public function test_kp_tetap_satu_berkas_dengan_penjelasan_kp(): void
     {
         $html = $this->page($this->program(['jenis' => MahasiswaTa::JENIS_KP, 'fase' => 'seminar_kp']));
