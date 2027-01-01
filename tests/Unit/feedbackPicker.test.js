@@ -34,7 +34,7 @@ test('wiring: label tanggapan dan peninjauan tetap tampil, label lama tidak tamp
   assert.doesNotMatch(viewer, /Jadikan Umpan Balik/);
   assert.doesNotMatch(viewer, /Tidak ada komentar yang belum resolve/);
   assert.match(toolbar, /feedbackToggleLabel/);
-  assert.match(toolbar, /Kirim tanggapan/);
+  assert.match(toolbar, /Beri tanggapan/);
   assert.match(sidebar, /Beri tanggapan/);
   assert.doesNotMatch(toolbar, /Selesai/);
   assert.doesNotMatch(toolbar, /Sudah dibetulkan/);

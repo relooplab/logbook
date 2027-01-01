@@ -14,7 +14,7 @@ import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import useConfirmDelete from './pdf/confirmDelete.jsx';
-import { actionErrorMessage } from './pdf/feedbackModel.js';
+import { actionErrorMessage, nextUnrespondedNote, unrespondedNotes } from './pdf/feedbackModel.js';
 import PdfTools from './pdf/PdfTools.jsx';
 import useSeminarMode, { SEMINAR_STATUS_LABELS } from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
@@ -169,7 +169,7 @@ function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin,
   );
 }
 
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
+function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, unrespondedIds = [], readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
   const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
@@ -229,7 +229,7 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
     onDelete,
     onEdit,
     onSkipNext,
-    hasNext,
+    hasNext: unrespondedIds.some((id) => id !== meta?.id),
     number: pin,
     permissions,
     statusLabels: seminarConfig ? SEMINAR_STATUS_LABELS : null,
@@ -275,7 +275,7 @@ function HighlighterView({
   highlights,
   annotationsById,
   actions,
-  hasNext,
+  unrespondedIds,
   areaMode,
   scale,
   initialPage,
@@ -365,7 +365,7 @@ function HighlighterView({
             onDelete={actions.remove}
             onEdit={actions.edit}
             onSkipNext={actions.skipNext}
-            hasNext={hasNext}
+            unrespondedIds={unrespondedIds}
             readOnly={readOnly}
             readPanel={readPanel}
             onOpenOld={onOpenHighlight}
@@ -1075,17 +1075,11 @@ function PdfViewerApp() {
   }, [requestScrollPlan, isMobile]);
 
   // ---------------------------------------------------------------- antrean tanggapan
-  const unrespondedDosen = useMemo(() => (canReply && !readOnly
-    ? annotations
-        .filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply)
-        .sort((x, y) => (x.page - y.page) || (y.y1 - x.y1) || (x.x1 - x.x1))
-    : []), [annotations, canReply, readOnly]);
-
-  function nextUnresponded(excludeId) {
-    return annotations
-      .filter((x) => x.isDosen && x.resolutionStatus === 'open' && !x.reply && x.id !== excludeId)
-      .sort((x, y) => (x.page - y.page) || (y.y1 - x.y1) || (y.x1 - x.x1))[0] || null;
-  }
+  const unrespondedDosen = useMemo(
+    () => (canReply && !readOnly ? unrespondedNotes(annotations) : []),
+    [annotations, canReply, readOnly],
+  );
+  const unrespondedIds = useMemo(() => unrespondedDosen.map((a) => a.id), [unrespondedDosen]);
 
   // ---------------------------------------------------------------- simpan (dari SelectionTip)
   async function saveAnnotation(selection, commentText) {
@@ -1151,7 +1145,7 @@ function PdfViewerApp() {
           resolved: (d.resolution_status || x.resolutionStatus) === 'resolved',
         } : x)));
         // Lanjut otomatis ke anotasi dosen berikutnya yang belum ditanggapi.
-        const next = nextUnresponded(id);
+        const next = nextUnrespondedNote(annotations, id);
         if (next) openAnnotation(next);
         else setAllResponded(true);
         return true;
@@ -1260,7 +1254,7 @@ function PdfViewerApp() {
   }
 
   function skipToNext(excludeId) {
-    const next = nextUnresponded(excludeId);
+    const next = nextUnrespondedNote(annotations, excludeId);
     if (next) openAnnotation(next);
   }
 
@@ -1413,7 +1407,7 @@ function PdfViewerApp() {
                 highlights={highlights}
                 annotationsById={annotationsById}
                 actions={actions}
-                hasNext={unrespondedDosen.length > 0}
+                unrespondedIds={unrespondedIds}
                 areaMode={areaMode}
                 scale={scale}
                     initialPage={positionsRef.current[activeType]?.page ?? initialPageRef.current}
@@ -1471,7 +1465,6 @@ function PdfViewerApp() {
               highlights={compareAnn ? parentHighlights : []}
               annotationsById={parentById}
               actions={noopActions}
-              hasNext={false}
               areaMode={false}
               scale={scale}
               initialPage={undefined}

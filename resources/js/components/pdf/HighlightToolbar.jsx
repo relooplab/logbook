@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CheckCheck, Copy, Loader2, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Pencil, Reply, RotateCcw, SkipForward, Trash2, X } from 'lucide-react';
 import AnnotationConversation from './AnnotationConversation.jsx';
 import { ANNOTATION_STATUS_LABELS, feedbackToggleLabel } from './feedbackModel.js';
 import { placePopup, releasePopup } from './popupPosition.js';
@@ -46,26 +46,8 @@ function findOrCreateConfigLayer(anchor) {
   return layer;
 }
 
-async function copyPlainText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (e) {
-    // Halaman tanpa HTTPS tidak punya Clipboard API.
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
-  }
-}
-
 /** Tombol ikon dengan tooltip yang muncul saat hover dan fokus keyboard. */
-function IconAction({ label, align = 'end', className = '', children, ...props }) {
+function IconAction({ label, tip = label, align = 'end', className = '', children, ...props }) {
   return (
     <button
       type="button"
@@ -74,12 +56,33 @@ function IconAction({ label, align = 'end', className = '', children, ...props }
       {...props}
     >
       {children}
-      <span className={`annotation-room__tip annotation-room__tip--${align}`} aria-hidden="true">{label}</span>
+      <span className={`annotation-room__tip annotation-room__tip--${align}`} aria-hidden="true">{tip}</span>
     </button>
   );
 }
 
-function HighlightPopup({ anchorRef, label, onClose, header, footer, children }) {
+/** Kolom ketik yang tingginya mengikuti isi. */
+function AutoField({ value, fieldRef, ...props }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={(el) => { ref.current = el; fieldRef?.(el); }}
+      rows={1}
+      value={value}
+      maxLength={2000}
+      className="annotation-popup__field"
+      {...props}
+    />
+  );
+}
+
+function HighlightPopup({ anchorRef, label, onClose, header, composer, footer, children }) {
   const ref = useRef(null);
   const bodyRef = useRef(null);
   const closeRef = useRef(onClose);
@@ -173,6 +176,8 @@ function HighlightPopup({ anchorRef, label, onClose, header, footer, children })
       tabIndex={-1}
       className="annotation-popup"
       onClick={(e) => e.stopPropagation()}
+      // Memblok teks catatan bukan sorotan PDF: jangan sampai pustaka memunculkan "Tambah komentar".
+      onPointerUp={(e) => e.stopPropagation()}
     >
       {header}
       <div
@@ -183,6 +188,7 @@ function HighlightPopup({ anchorRef, label, onClose, header, footer, children })
       >
         <div>{children}</div>
       </div>
+      {composer}
       {footer}
     </div>
   );
@@ -197,19 +203,13 @@ export function useAnnotationControls(highlight, meta, {
   const [busy, setBusy] = useState(null); // 'reply' | 'resolve' | 'delete' | 'edit' | null
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
-  const [copied, setCopied] = useState(null); // null | 'ok' | 'gagal'
+  const [replyOpen, setReplyOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const [host] = useState(() => document.createElement('div'));
   const wasEditing = useRef(false);
+  const focusReplyRef = useRef(false);
   const triggerRef = useRef(null);
   const busyRef = useRef(false);
-  const fieldId = useId();
-
-  useEffect(() => {
-    if (!copied) return undefined;
-    const timer = window.setTimeout(() => setCopied(null), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
 
   const statusKey = STATUS_META[meta?.resolutionStatus] ? meta.resolutionStatus : 'open';
   const status = { ...STATUS_META[statusKey], label: statusLabels?.[statusKey] || STATUS_META[statusKey].label };
@@ -239,7 +239,24 @@ export function useAnnotationControls(highlight, meta, {
   // Klik pada sorotan; dilewati bila pengguna sedang memblok teks.
   function openFromHighlight() {
     if (window.getSelection && !window.getSelection().isCollapsed) return;
+    openPopup();
+  }
+
+  // Draf yang belum terkirim langsung tampil lagi.
+  function openPopup() {
+    if (!open) setReplyOpen(draft.trim() !== '');
     setOpen(true);
+  }
+
+  function toggleReply() {
+    focusReplyRef.current = !replyOpen;
+    setReplyOpen(!replyOpen);
+  }
+
+  function focusReply(el) {
+    if (!el || !focusReplyRef.current) return;
+    focusReplyRef.current = false;
+    el.focus({ preventScroll: true });
   }
 
   /** Satu aksi pada satu waktu; tombol tidak di-disable agar fokus tidak hilang. */
@@ -286,11 +303,6 @@ export function useAnnotationControls(highlight, meta, {
     if (await run('edit', () => onEdit(meta.id, text))) setEditing(false);
   }
 
-  async function handleCopy() {
-    const text = (highlight.type === 'text' ? highlight.content?.text : null) || meta?.comment || highlight.content?.text || '';
-    setCopied((await copyPlainText(text)) ? 'ok' : 'gagal');
-  }
-
   const rect = highlight?.position?.boundingRect;
   const markTop = rect?.top;
   const markLeft = rect?.left;
@@ -328,67 +340,121 @@ export function useAnnotationControls(highlight, meta, {
       </div>
     );
 
-    const footer = (
-      <div className="annotation-popup__foot">
-        {editingNow ? (
-          <div className="annotation-popup__row">
-            <button type="button" className="annotation-popup__text-btn" onClick={() => setEditing(false)}>
-              Batal
-            </button>
-            <button
-              type="button"
-              className="annotation-popup__text-btn annotation-popup__text-btn--primary"
-              onClick={handleEditSave}
-              disabled={!editText.trim()}
-              aria-busy={busy === 'edit'}
-            >
-              {busy === 'edit' ? 'Menyimpan…' : 'Simpan'}
-            </button>
-          </div>
-        ) : (
-          <div className="annotation-popup__row">
-            <IconAction label={copied === 'ok' ? 'Disalin' : 'Salin teks'} align="start" className="annotation-popup__copy" onClick={handleCopy}>
-              {copied === 'ok' ? <Check width={15} height={15} aria-hidden="true" /> : <Copy width={15} height={15} aria-hidden="true" />}
-            </IconAction>
-            {canResolve && (
-              <IconAction
-                label={busy === 'resolve' ? 'Memproses…' : resolveButtonLabel(meta, canReview)}
-                aria-busy={busy === 'resolve'}
-                onClick={handleResolve}
-              >
-                {busy === 'resolve' && <Loader2 width={15} height={15} className="animate-spin" aria-hidden="true" />}
-                {busy !== 'resolve' && (resolveButtonLabel(meta, canReview) === 'Buka kembali'
-                  ? <RotateCcw width={15} height={15} aria-hidden="true" />
-                  : <CheckCheck width={15} height={15} aria-hidden="true" />)}
-              </IconAction>
-            )}
-            {canEdit && (
-              <IconAction label="Ubah" onClick={startEdit} data-popup-edit>
-                <Pencil width={15} height={15} aria-hidden="true" />
-              </IconAction>
-            )}
-            {canDelete && (
-              <IconAction
-                label={busy === 'delete' ? 'Memproses…' : 'Hapus'}
-                aria-busy={busy === 'delete'}
-                className="annotation-popup__icon--danger"
-                onClick={handleDelete}
-              >
-                {busy === 'delete'
-                  ? <Loader2 width={15} height={15} className="animate-spin" aria-hidden="true" />
-                  : <Trash2 width={15} height={15} aria-hidden="true" />}
-              </IconAction>
-            )}
-          </div>
+    const replyShown = showReplyBox && replyOpen && !editingNow;
+    const skipShown = showReplyBox && hasNext;
+    const resolveLabel = resolveButtonLabel(meta, canReview);
+    const spinner = <Loader2 width={15} height={15} className="animate-spin" aria-hidden="true" />;
+
+    const footer = !editingNow && (showReplyBox || canResolve || canEdit || canDelete) ? (
+      <div className="annotation-popup__row">
+        {skipShown && (
+          <IconAction
+            label="Lewati"
+            align="start"
+            className="annotation-popup__skip"
+            onClick={() => { close(true); onSkipNext?.(meta.id); }}
+          >
+            <SkipForward width={15} height={15} aria-hidden="true" />
+          </IconAction>
         )}
-        <span className="sr-only" role="status">
-          {copied === 'ok' ? 'Teks disalin.' : ''}
-        </span>
-        {copied === 'gagal' && (
-          <p className="annotation-popup__hint" role="alert">Gagal menyalin. Blok teksnya, lalu salin manual.</p>
+        {showReplyBox && (
+          <IconAction
+            label={busy === 'reply' ? 'Mengirim…' : 'Beri tanggapan'}
+            tip={busy === 'reply' ? 'Mengirim…' : 'Beri tanggapan (Enter = kirim)'}
+            aria-expanded={replyShown}
+            aria-busy={busy === 'reply'}
+            onClick={toggleReply}
+          >
+            {busy === 'reply' ? spinner : <Reply width={15} height={15} aria-hidden="true" />}
+          </IconAction>
+        )}
+        {canResolve && (
+          <IconAction
+            label={busy === 'resolve' ? 'Memproses…' : resolveLabel}
+            aria-busy={busy === 'resolve'}
+            onClick={handleResolve}
+          >
+            {busy === 'resolve' && spinner}
+            {busy !== 'resolve' && (resolveLabel === 'Buka kembali'
+              ? <RotateCcw width={15} height={15} aria-hidden="true" />
+              : <CheckCheck width={15} height={15} aria-hidden="true" />)}
+          </IconAction>
+        )}
+        {canEdit && (
+          <IconAction label="Ubah" onClick={startEdit} data-popup-edit>
+            <Pencil width={15} height={15} aria-hidden="true" />
+          </IconAction>
+        )}
+        {canDelete && (
+          <IconAction
+            label={busy === 'delete' ? 'Memproses…' : 'Hapus'}
+            aria-busy={busy === 'delete'}
+            className="annotation-popup__icon--danger"
+            onClick={handleDelete}
+          >
+            {busy === 'delete' ? spinner : <Trash2 width={15} height={15} aria-hidden="true" />}
+          </IconAction>
         )}
       </div>
-    );
+    ) : null;
+
+    let composer = null;
+    if (editingNow) {
+      composer = (
+        <div className="annotation-popup__composer">
+          <AutoField
+            aria-label="Catatan"
+            autoFocus
+            data-escape="cancel"
+            enterKeyHint="done"
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleEditSave();
+              } else if (e.key === 'Escape') {
+                setEditing(false);
+              }
+            }}
+          />
+          <IconAction label="Batal" onClick={() => setEditing(false)}>
+            <X width={15} height={15} aria-hidden="true" />
+          </IconAction>
+          <IconAction
+            label={busy === 'edit' ? 'Menyimpan…' : 'Simpan'}
+            className="annotation-popup__icon--primary"
+            disabled={!editText.trim()}
+            aria-busy={busy === 'edit'}
+            onClick={handleEditSave}
+          >
+            {busy === 'edit' ? spinner : <Check width={15} height={15} aria-hidden="true" />}
+          </IconAction>
+        </div>
+      );
+    } else if (replyShown) {
+      composer = (
+        <div className="annotation-popup__composer">
+          <AutoField
+            aria-label="Tanggapan"
+            aria-keyshortcuts="Enter"
+            enterKeyHint="send"
+            placeholder="Tulis…"
+            fieldRef={focusReply}
+            readOnly={busy === 'reply'}
+            aria-busy={busy === 'reply'}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleReply();
+              }
+            }}
+          />
+        </div>
+      );
+    }
 
     mark = (
       <div
@@ -402,7 +468,7 @@ export function useAnnotationControls(highlight, meta, {
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={`Buka catatan ${title} (${status.label})${snippet ? `: ${snippet}` : ''}`}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => (open ? setOpen(false) : openPopup())}
         />
         {open && (
           <HighlightPopup
@@ -410,73 +476,13 @@ export function useAnnotationControls(highlight, meta, {
             label={`Catatan #${title}, halaman ${meta.page}`}
             onClose={close}
             header={header}
+            composer={composer}
             footer={footer}
           >
-            {editingNow ? (
-              <div>
-                <label htmlFor={`${fieldId}-ubah`} className="annotation-popup__label">Catatan</label>
-                <textarea
-                  id={`${fieldId}-ubah`}
-                  rows={3}
-                  autoFocus
-                  data-escape="cancel"
-                  value={editText}
-                  maxLength={2000}
-                  onChange={(e) => setEditText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleEditSave();
-                    } else if (e.key === 'Escape') {
-                      setEditing(false);
-                    }
-                  }}
-                  className="annotation-popup__field"
-                />
-                <p className="annotation-popup__hint">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
-              </div>
-            ) : (
+            {!editingNow && (
               <p className="annotation-popup__comment">{meta.comment || highlight.content?.text || ''}</p>
             )}
-
             <AnnotationConversation annotation={meta} currentUserId={currentUserId} />
-
-            {showReplyBox && !editingNow && (
-              <div>
-                <label htmlFor={`${fieldId}-balas`} className="annotation-popup__label">Tanggapan</label>
-                <textarea
-                  id={`${fieldId}-balas`}
-                  rows={2}
-                  value={draft}
-                  maxLength={2000}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleReply();
-                    }
-                  }}
-                  className="annotation-popup__field"
-                />
-                <p className="annotation-popup__hint">Enter = kirim · Shift+Enter = baris baru</p>
-                <div className="annotation-popup__row">
-                  {hasNext && (
-                    <button type="button" className="annotation-popup__text-btn" onClick={() => { close(true); onSkipNext?.(meta.id); }}>
-                      Lewati →
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleReply}
-                    disabled={!draft.trim()}
-                    aria-busy={busy === 'reply'}
-                    className="annotation-popup__text-btn annotation-popup__text-btn--primary"
-                  >
-                    {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
-                  </button>
-                </div>
-              </div>
-            )}
           </HighlightPopup>
         )}
       </div>

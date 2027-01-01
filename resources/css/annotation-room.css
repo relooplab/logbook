@@ -1429,7 +1429,8 @@ details:not([open]) > .annotation-card__menu { display: none; }
     left: 0;
     display: flex;
     flex-direction: column;
-    width: 240px;
+    width: 280px;
+    max-width: calc(100vw - 32px);
     padding: 4px 4px 4px 10px;
     border: 1px solid rgb(var(--border));
     border-radius: 10px;
@@ -1440,6 +1441,9 @@ details:not([open]) > .annotation-card__menu { display: none; }
     color: rgb(var(--text-primary));
     text-align: start;
     pointer-events: auto;
+}
+@media (min-width: 1024px) {
+    .annotation-room .annotation-popup { width: 300px; }
 }
 .annotation-room .annotation-popup__head { display: flex; align-items: center; gap: 6px; flex: none; }
 .annotation-popup__dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
@@ -1458,22 +1462,30 @@ details:not([open]) > .annotation-card__menu { display: none; }
 }
 .annotation-popup__comment { font-size: .8125rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 4px; }
 .annotation-room .annotation-popup .annotation-conversation__meta { color: rgb(var(--text-primary)); }
-.annotation-popup__label { display: block; font-size: .75rem; font-weight: 600; margin: 4px 0 2px; }
-.annotation-popup__field {
-    display: block;
-    width: 100%;
-    max-height: 12rem;
-    resize: vertical;
-    padding: 6px 10px;
+.annotation-room .annotation-popup__composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    flex: none;
+    margin: 6px 6px 8px 0;
+}
+.annotation-popup__composer .annotation-popup__field {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    /* Di layar pendek kolom tidak boleh mendorong ikon keluar popup. */
+    max-height: min(7.5rem, 22vh);
+    resize: none;
+    padding: 7px 10px;
     border: 1px solid rgb(var(--control));
     border-radius: 8px;
     background: rgb(var(--bg-surface));
     color: rgb(var(--text-primary));
     font-size: .875rem;
+    line-height: 1.4;
 }
-.annotation-popup__hint { font-size: .75rem; line-height: 1.35; margin-top: 2px; }
-.annotation-popup__foot { flex: none; }
-.annotation-room .annotation-popup__row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; }
+.annotation-popup__composer .annotation-popup__field[readonly] { opacity: .6; }
+.annotation-room .annotation-popup__row { display: flex; justify-content: flex-end; align-items: center; gap: 2px; flex: none; }
 .annotation-room .annotation-popup__icon {
     display: inline-flex;
     align-items: center;
@@ -1486,28 +1498,18 @@ details:not([open]) > .annotation-card__menu { display: none; }
     background: transparent;
     color: rgb(var(--text-primary));
 }
-.annotation-room .annotation-popup__copy { margin-right: auto; margin-left: -8px; }
+.annotation-room .annotation-popup__skip { margin-right: auto; margin-left: -8px; }
+.annotation-room .annotation-popup__icon[aria-expanded="true"] { background: rgb(var(--bg-hover)); }
 .annotation-room .annotation-popup__icon--danger { color: rgb(var(--status-danger)); }
-.annotation-room .annotation-popup__text-btn {
-    min-height: 36px;
-    padding: 4px 12px;
-    border: 0;
-    border-radius: 8px;
-    background: rgb(var(--bg-panel));
-    color: rgb(var(--text-primary));
-    font-size: .8125rem;
-    font-weight: 600;
-}
-.annotation-room .annotation-popup__text-btn--primary { background: rgb(var(--brand)); color: rgb(var(--room-on-brand)); }
-.annotation-room .annotation-popup__text-btn:disabled { opacity: .5; }
-.annotation-popup__body .annotation-popup__row { margin: 4px 0 2px; }
+.annotation-room .annotation-popup__icon--primary { background: rgb(var(--brand)); color: rgb(var(--room-on-brand)); }
+.annotation-room .annotation-popup__icon:disabled { opacity: .45; }
 .annotation-popup .annotation-room__tip { top: auto; bottom: calc(100% + 4px); }
 @media (hover: hover) {
-    .annotation-room .annotation-popup__icon:hover { background: rgb(var(--bg-hover)); }
+    .annotation-room .annotation-popup__icon:not(.annotation-popup__icon--primary):hover { background: rgb(var(--bg-hover)); }
 }
 @media (pointer: coarse) {
     .annotation-room .annotation-popup__icon { width: 44px; height: 44px; }
-    .annotation-room .annotation-popup__text-btn { min-height: 44px; }
+    .annotation-popup__composer .annotation-popup__field { min-height: 44px; padding: 9px 10px; font-size: 1rem; }
 }
 /* Layar sangat pendek: kapsul alat mengalah pada popup. */
 .annotation-room__stage--popup-short .annotation-room__capsule { visibility: hidden; }

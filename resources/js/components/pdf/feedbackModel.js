@@ -37,3 +37,23 @@ export function formatShortDate(value) {
   if (Number.isNaN(date.getTime())) return '';
   return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
+
+/** Urutan baca: halaman, lalu atas ke bawah, lalu kiri ke kanan (sama dengan panel). */
+export function compareNotePosition(a, b) {
+  return (a.page - b.page) || (a.y1 - b.y1) || (a.x1 - b.x1) || (a.id - b.id);
+}
+
+/** Catatan dosen yang belum ditanggapi, dalam urutan baca. */
+export function unrespondedNotes(annotations) {
+  return (annotations || [])
+    .filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply)
+    .sort(compareNotePosition);
+}
+
+/** Catatan belum ditanggapi sesudah catatan `currentId`; setelah yang terakhir kembali ke awal. */
+export function nextUnrespondedNote(annotations, currentId) {
+  const current = (annotations || []).find((a) => a.id === currentId);
+  const others = unrespondedNotes(annotations).filter((a) => a.id !== currentId);
+  const after = current ? others.find((a) => compareNotePosition(a, current) > 0) : null;
+  return after || others[0] || null;
+}
