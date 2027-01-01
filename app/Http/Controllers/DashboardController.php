@@ -311,12 +311,12 @@ class DashboardController extends Controller
     private function mahasiswaDashboard(User $user): View
     {
         // Program yang ditampilkan: default program aktif; bisa dipilih via ?program=kp|ta.
-        $programs = $user->allPrograms()->with(['pembimbing1', 'pembimbing2', 'penguji1', 'penguji2', 'members'])->get();
+        $programs = \App\Support\ProgramContext::programs($user);
         $activeProgram = $user->programAktif();
 
         $requested = request()->query('program');
         $program = $requested === 'kp' || $requested === 'ta'
-            ? $programs->firstWhere('jenis', $requested)
+            ? \App\Support\ProgramContext::pick($programs, $requested)
             : null;
 
         $ta = $program ?: ($activeProgram ?: $programs->first());

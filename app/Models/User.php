@@ -571,8 +571,10 @@ class User extends Authenticatable implements MustVerifyEmail
             ->where('user_id', $this->id)
             ->pluck('mahasiswa_ta_id');
 
-        return MahasiswaTa::where('user_id', $this->id)
-            ->orWhereIn('id', $memberProgramIds);
+        // Dikelompokkan agar syarat tambahan dari pemanggil berlaku untuk
+        // program milik sendiri maupun program sebagai anggota.
+        return MahasiswaTa::where(fn ($q) => $q->where('user_id', $this->id)
+            ->orWhereIn('id', $memberProgramIds));
     }
 
     /**

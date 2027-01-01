@@ -195,7 +195,7 @@
                     } else {
                         $detailProgram = null;
                     }
-                    $kp = $user->allPrograms()->where('jenis', 'kp')->first();
+                    $kp = \App\Support\ProgramContext::pick($programs, 'kp');
                     $hasTa = (bool) $user->mahasiswaTa;
                     $hasKp = (bool) $kp;
                     $hasProgram = $hasTa || $hasKp;

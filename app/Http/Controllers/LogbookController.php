@@ -89,7 +89,7 @@ class LogbookController extends Controller
         $draftId = $request->query('draft_id');
         if ($draftId) {
             $candidate = LogbookEntry::with('mahasiswaTa')->find($draftId);
-            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswaTa_id)->exists();
+            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswa_ta_id)->exists();
             abort_unless($candidate && $candidate->jenis === LogbookEntry::JENIS_LOGBOOK && $ownsDraft, 404);
             abort_unless($request->user()->can('update', $candidate), 403);
             $draft = $candidate;
@@ -163,7 +163,7 @@ class LogbookController extends Controller
                 'mahasiswaTa',
                 'comments' => fn ($q) => $q->visibleTo($request->user())->with('user'),
             ])->find($draftId);
-            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswaTa_id)->exists();
+            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswa_ta_id)->exists();
             abort_unless($candidate && $candidate->jenis === LogbookEntry::JENIS_REVISI && $ownsDraft, 404);
             abort_unless($request->user()->can('update', $candidate), 403);
             $draft = $candidate;
@@ -179,7 +179,7 @@ class LogbookController extends Controller
         if ($selectedParentId) {
             $parent = LogbookEntry::with('mahasiswaTa')->find($selectedParentId);
             if ($parent && $parent->mahasiswaTa && $parent->mahasiswaTa->id !== $ta->id) {
-                $ownsProgram = $request->user()->allPrograms()->where('id', $parent->mahasiswaTa_id)->exists();
+                $ownsProgram = $request->user()->allPrograms()->where('id', $parent->mahasiswa_ta_id)->exists();
                 if ($ownsProgram) {
                     $ta = $parent->mahasiswaTa;
                 }
