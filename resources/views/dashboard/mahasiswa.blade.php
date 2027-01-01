@@ -166,7 +166,7 @@
                         @if (empty($pos['pending']))
                             <div class="flex min-w-0 flex-1 items-center gap-1" aria-hidden="true">
                                 @foreach ($pos['steps'] as $step)
-                                    <span class="h-2 flex-1 rounded-full {{ $step['state'] === 'done' ? 'bg-brand' : ($step['state'] === 'now' ? 'border-[1.5px] border-brand bg-brand-light' : 'bg-bg-panel') }}"></span>
+                                    <span class="pos-seg {{ $step['state'] === 'done' ? 'pos-seg--done' : ($step['state'] === 'now' ? 'pos-seg--now' : 'pos-seg--todo') }}" style="--i: {{ $loop->index }}"></span>
                                 @endforeach
                             </div>
                         @endif
