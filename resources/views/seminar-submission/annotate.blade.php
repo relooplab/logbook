@@ -3,15 +3,16 @@
 @section('title', 'Anotasi Materi · '.$submission->jenisLabel())
 
 @section('head')
-    @vite(['resources/js/seminar-annotator.jsx'])
+    {{-- Viewer anotasi yang sama dengan logbook, dalam mode materi seminar. --}}
+    @vite(['resources/js/pdf-viewer.jsx'])
 @endsection
 
 @section('content')
-    <div id="seminar-annotator-root" class="h-[100dvh]"></div>
+    <div id="pdf-viewer-root" class="h-full"></div>
 @endsection
 
 @section('scripts')
     <script>
-        window.SEMINAR_ANNOTATOR = {{ \Illuminate\Support\Js::from($config) }};
+        window.PDF_VIEWER_DATA = {{ \Illuminate\Support\Js::from($config) }};
     </script>
 @endsection

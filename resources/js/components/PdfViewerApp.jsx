@@ -15,6 +15,7 @@ import AnnotationConversation from './pdf/AnnotationConversation.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
+import useSeminarMode from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
 import {
   initialViewerPanelTab,
@@ -65,6 +66,10 @@ import { visibleInstruction } from '../student/reviewLogic.js';
 const DATA = window.PDF_VIEWER_DATA || {};
 const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, backLabel: viewerReturnBackLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId, isProgramOwner } = DATA;
 const canCompare = !!parentPdfUrl;
+// Materi seminar: catatan pribadi dosen (lihat pdf/seminarMode.jsx).
+const seminarConfig = DATA.seminar || null;
+// Catatan seminar membawa tautan entri revisi setelah dikirim.
+const fromItem = (item) => (seminarConfig ? { ...toAnnotation(item), entryUrl: item.entry_url || null } : toAnnotation(item));
 const readOnly = DATA.readOnly === true;
 const repairRequests = normalizeRepairRequests(DATA.repairRequests);
 
@@ -312,6 +317,7 @@ function HighlighterView({
   readOnly,
   readPanel = false,
   onOpenHighlight,
+  onDirtyChange,
   markers = {},
 }) {
   const [utilsReady, setUtilsReady] = useState(false);
@@ -373,7 +379,7 @@ function HighlighterView({
               setUtilsReady(true);
             }
           }}
-          selectionTip={readOnly ? null : <SelectionTip onSave={onSaveSelection} />}
+          selectionTip={readOnly ? null : <SelectionTip onSave={onSaveSelection} onDirtyChange={onDirtyChange} />}
           style={{ height: '100%' }}
         >
           <HighlightContainer
@@ -534,6 +540,14 @@ function PdfViewerApp() {
   const mutationQueueRef = useRef(null);
   if (!mutationQueueRef.current) mutationQueueRef.current = createMutationQueue();
   const enqueueMutation = mutationQueueRef.current;
+  const seminar = useSeminarMode(seminarConfig, {
+    annotations,
+    setAnnotations,
+    fromItem,
+    csrf,
+    enqueueMutation,
+    hasUnsavedEdits: noteDrafts.hasUnsaved,
+  });
   const adopt = useCallback((source) => {
     const next = adoptVersions(versionsRef.current, source);
     if (next === versionsRef.current) return;
@@ -788,7 +802,7 @@ function PdfViewerApp() {
       adopt(versionsFromHeaders(r));
       const list = await r.json();
       if (Array.isArray(list) && targetType === activeTypeRef.current) {
-        setAnnotations(list.map(toAnnotation));
+        setAnnotations(list.map(fromItem));
       }
       return true;
     } catch (e) {
@@ -829,7 +843,7 @@ function PdfViewerApp() {
       })
       .then((list) => {
         if (!cancelled) {
-          setAnnotations(list.map(toAnnotation));
+          setAnnotations(list.map(fromItem));
         }
       })
       .catch(() => {
@@ -1112,6 +1126,7 @@ function PdfViewerApp() {
           body: JSON.stringify({
             file_type: fileType,
             payload,
+            ...(seminarConfig ? { comment } : null),
             ...versionsPayload(versionsRef.current),
           }),
         });
@@ -1195,6 +1210,7 @@ function PdfViewerApp() {
 
   async function removeAnnotation(id) {
     if (readOnly) return false;
+    if (seminar.enabled && !(await seminar.confirmDelete(id))) return false;
     return enqueueMutation(async () => {
       try {
         const res = await fetch(deleteUrl.replace('{id}', id), {
@@ -1358,12 +1374,15 @@ function PdfViewerApp() {
       isProgramOwner: isProgramOwner === true,
     })
     : undefined;
-  const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
+  const backLabel = seminarConfig ? 'Kembali'
+    : role === 'dosen' ? 'Kembali ke peninjauan'
     : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
   const mainFileLabel = activeType === 'catatan'
     ? 'Catatan perbaikan'
     : (role === 'mahasiswa' && ['draft', 'revision_in_progress'].includes(entryStatus) ? 'Draf' : 'Berkas utama');
-  const subtitle = [mainFileLabel, title, readOnly ? 'Baca saja' : null].filter(Boolean).join(' · ');
+  const subtitle = seminarConfig
+    ? ['Materi seminar', title, seminarConfig.studentName].filter(Boolean).join(' · ')
+    : [mainFileLabel, title, readOnly ? 'Baca saja' : null].filter(Boolean).join(' · ');
 
   const mainPane = (
     <div className="relative flex min-h-0 flex-1 overflow-hidden" data-viewer-main>
@@ -1429,6 +1448,7 @@ function PdfViewerApp() {
                 readOnly={readOnly}
                 readPanel={readOnly}
                 onOpenHighlight={openAnnotation}
+                onDirtyChange={seminar.onDirtyChange}
                 markers={markers}
               />
             )}
@@ -1504,17 +1524,18 @@ function PdfViewerApp() {
     if (fromCreateRevisi) goBackFromWizard();
     else if (returnUrl) window.location.href = returnUrl;
   };
-  const primary = primarySpec ? {
+  const finishAction = primarySpec ? {
     ...primarySpec,
     icon: <Check className="h-4 w-4" aria-hidden="true" />,
     onClick: goBack,
   } : null;
+  const primary = seminar.enabled ? seminar.primary : finishAction;
 
   const defaultPanelTab = initialViewerPanelTab({ requests: viewerRequests, role });
   const tabs = shellTabs(role, {
     catatanCount: annotations.length,
     secondCount: viewerRequests.length,
-  }).map((tab) => ({
+  }).filter((tab) => !seminarConfig || tab.id === 'catatan').map((tab) => ({
     ...tab,
     content: tab.id === 'catatan' ? (
       <AnnotationSidebar
@@ -1533,6 +1554,7 @@ function PdfViewerApp() {
         permissions={viewerPermissions}
         noteDrafts={noteDrafts}
         readOnly={readOnly}
+        {...seminar.sidebarProps}
       />
     ) : canReview ? (
       <div className="annotation-empty">
@@ -1555,7 +1577,7 @@ function PdfViewerApp() {
     ),
   }));
 
-  const menuItems = [];
+  const menuItems = [...(seminar.menuItems || [])];
   if (hasCatatan) {
     menuItems.push({
       key: 'switch-draft', label: 'Berkas utama (Draf)', tool: 'switch-file-draft', pressed: activeType === 'draft',
@@ -1656,6 +1678,7 @@ function PdfViewerApp() {
           <span className="text-text-secondary"> — teks tidak dapat diblok. Mode Area sudah diaktifkan otomatis; seret kotak pada halaman untuk menandai.</span>
         </div>
       )}
+      {seminar.banners}
     </>
   );
 
@@ -1668,6 +1691,7 @@ function PdfViewerApp() {
       onBack={goBack}
       backLabel={backLabel}
       primaryAction={primary}
+      overlay={seminar.overlay}
       banners={banners}
       panelTitle="Catatan"
       panelCount={annotations.length}
@@ -1682,7 +1706,7 @@ function PdfViewerApp() {
         label: 'Bandingkan dengan versi lama',
         onToggle: () => setCompareOpen((v) => !v),
       } : null}
-      download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
+      download={burnUrl && (!seminarConfig || annotations.length > 0) ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
       menuItems={menuItems}
       shortcuts={shortcutsFor('viewer', { readOnly })}
       toolbar={(

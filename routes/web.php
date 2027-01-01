@@ -306,6 +306,7 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
         Route::get('/', [SeminarAnnotationController::class, 'show'])->name('show');
         Route::get('/{file}/pdf', [SeminarAnnotationController::class, 'pdf'])->name('pdf');
         Route::get('/{file}/unduh', [SeminarAnnotationController::class, 'export'])->name('export');
+        Route::get('/{file}/catatan', [SeminarAnnotationController::class, 'notes'])->name('notes');
         Route::post('/{file}/catatan', [SeminarAnnotationController::class, 'store'])->name('store');
         Route::patch('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'update'])->name('update');
         Route::delete('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'destroy'])->name('destroy');

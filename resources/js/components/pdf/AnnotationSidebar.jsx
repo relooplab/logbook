@@ -56,7 +56,7 @@ function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) 
 function HighlightCard({
   annotation: a, isActive, canReview, canDiscuss, currentUserId, markerNumber, onOpen, onReply,
   onToggleResolve, onDelete, onEdit, permissions, renderCardExtra, cardProps, drafts, globalBusy = false,
-  readOnly = false,
+  readOnly = false, statusLabels = null,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -222,7 +222,7 @@ function HighlightCard({
         <span className={`annotation-avatar annotation-avatar--${who}`} aria-hidden="true">{initials(author)}</span>
         <span className="annotation-card__author">{author}</span>
         <span className="annotation-card__meta">· {type.label} #{markerNumber ?? a.id}</span>
-        <span className={STATUS_CLASS[a.resolutionStatus] || STATUS_CLASS.open}>{status.label}</span>
+        <span className={STATUS_CLASS[a.resolutionStatus] || STATUS_CLASS.open}>{statusLabels?.[a.resolutionStatus] || status.label}</span>
       </button>
 
       {a.type === 'text' && a.quote && (
@@ -417,6 +417,8 @@ export default function AnnotationSidebar({
   noteDrafts,
   busy = false,
   readOnly = false,
+  statusLabels = null,
+  statusFilters = null,
 }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all | text | area
@@ -488,6 +490,7 @@ export default function AnnotationSidebar({
       drafts={drafts}
       globalBusy={busy}
       readOnly={readOnly}
+      statusLabels={statusLabels}
     />
   );
 
@@ -505,12 +508,12 @@ export default function AnnotationSidebar({
           />
         </div>
         <div className="annotation-sidebar__chips" role="group" aria-label="Filter status">
-          {[
+          {(statusFilters || [
             ['all', 'Semua'],
             ['open', 'Baru'],
             ['addressed', 'Dibalas'],
             ['resolved', 'Ditinjau'],
-          ].map(([v, label]) => (
+          ]).map(([v, label]) => (
             <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)} className={chip(statusFilter === v)}>
               {label}
             </button>

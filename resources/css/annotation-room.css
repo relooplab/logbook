@@ -1396,3 +1396,16 @@ details:not([open]) > .annotation-card__menu { display: none; }
     .parent-comment-tooltip__eyebrow,
     .parent-comment-tooltip__text { color: CanvasText; }
 }
+
+/* ---------- Materi seminar: pilih catatan dan dialog ---------- */
+.annotation-room__dialog-body { display: grid; gap: 12px; padding: 16px; font-size: 14px; line-height: 20px; }
+.annotation-room__dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* Di ponsel tombol utama bilah atas hanya ikon; di dialog labelnya tetap tampil. */
+.annotation-room__dialog-actions .annotation-room__btn { min-height: 44px; }
+.annotation-room .annotation-room__dialog-actions .annotation-room__btn--primary { width: auto; padding: 0 14px; }
+.annotation-room .annotation-room__btn--danger { background: rgb(var(--status-danger)); border-color: rgb(var(--status-danger)); color: rgb(var(--room-on-brand)); }
+.annotation-seminar__head { display: grid; gap: 4px; }
+.annotation-seminar__check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.annotation-seminar__link { font-size: 13px; font-weight: 600; text-decoration: underline; }
+.annotation-seminar__label { font-weight: 500; }
+.annotation-seminar__error { color: rgb(var(--status-danger)); }

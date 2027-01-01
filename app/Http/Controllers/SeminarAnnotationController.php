@@ -59,25 +59,35 @@ class SeminarAnnotationController extends Controller
         $answer = $this->service->answerAwaitingReview($user, $submission);
         $isCurrent = $current !== null && $current->id === $file->id;
 
+        // Id 0 diganti id catatan di sisi klien.
+        $noteUrl = Str::replaceLast('/0', '/{id}', route('seminar-annotation.update', [$submission, $file, 0]));
+
+        // Bentuknya mengikuti PDF_VIEWER_DATA viewer logbook (PdfViewerApp).
         $config = [
             'title' => $submission->jenisLabel(),
-            'studentName' => $ta->mahasiswa?->name,
             'fileName' => $file->original_name ?: 'materi.pdf',
-            'fileId' => $file->id,
-            'isCurrent' => $isCurrent,
-            'hasNewerVersion' => $current !== null && ! $isCurrent,
-            'currentUrl' => route('seminar-annotation.show', $submission),
-            'backUrl' => route('seminar-submission.show', $submission),
-            'pdfUrl' => route('seminar-annotation.pdf', [$submission, $file]),
+            'entryId' => $file->id,
+            'csrf' => csrf_token(),
+            'currentUserId' => $user->id,
+            'canReview' => true,
+            'canReply' => false,
+            'canDiscuss' => false,
+            'returnUrl' => route('seminar-submission.show', $submission),
+            'draftUrl' => route('seminar-annotation.pdf', [$submission, $file]),
+            'commentsUrl' => route('seminar-annotation.notes', [$submission, $file]),
             'storeUrl' => route('seminar-annotation.store', [$submission, $file]),
-            // Id 0 diganti id catatan di sisi klien.
-            'noteUrl' => route('seminar-annotation.update', [$submission, $file, 0]),
-            'sendUrl' => route('seminar-annotation.send', [$submission, $file]),
-            'exportUrl' => route('seminar-annotation.export', [$submission, $file]),
-            'sendBlockedReason' => $this->sendBlockedReason($ta),
-            'answerUrl' => $answer ? route('logbook.show', $answer) : null,
-            'versions' => $versions,
-            'notes' => $this->service->notesFor($user, $file)->map(fn ($note) => $this->noteItem($note))->values(),
+            'updateUrl' => $noteUrl,
+            'deleteUrl' => $noteUrl,
+            'burnUrl' => route('seminar-annotation.export', [$submission, $file]),
+            'seminar' => [
+                'studentName' => $ta->mahasiswa?->name,
+                'sendUrl' => route('seminar-annotation.send', [$submission, $file]),
+                'sendBlockedReason' => $this->sendBlockedReason($ta),
+                'answerUrl' => $answer ? route('logbook.show', $answer) : null,
+                'hasNewerVersion' => $current !== null && ! $isCurrent,
+                'currentUrl' => route('seminar-annotation.show', $submission),
+                'versions' => $versions,
+            ],
         ];
 
         return view('seminar-submission.annotate', compact('submission', 'config'));
@@ -91,6 +101,16 @@ class SeminarAnnotationController extends Controller
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-transform',
         ]);
+    }
+
+    public function notes(Request $request, SeminarSubmission $submission, SeminarAnnotationFile $file): JsonResponse
+    {
+        $user = $request->user();
+        $this->authorizeReadableFile($user, $submission, $file);
+
+        return response()
+            ->json($this->service->notesFor($user, $file)->map(fn ($note) => $this->noteItem($note, $user))->values())
+            ->header('Cache-Control', 'private, no-store');
     }
 
     /** PDF berisi catatan milik dosen ini (termasuk yang belum dikirim). */
@@ -137,7 +157,7 @@ class SeminarAnnotationController extends Controller
 
         $note = $this->service->createNote($request->user(), $file, $data['payload'], $data['comment']);
 
-        return response()->json($this->noteItem($note), 201);
+        return response()->json($this->noteItem($note, $request->user()), 201);
     }
 
     public function update(Request $request, SeminarSubmission $submission, SeminarAnnotationFile $file, SeminarAnnotation $annotation): JsonResponse
@@ -145,7 +165,7 @@ class SeminarAnnotationController extends Controller
         $this->authorizeNote($request->user(), $submission, $file, $annotation);
         $data = $request->validate(['comment' => ['required', 'string', 'max:2000']]);
 
-        return response()->json($this->noteItem($this->service->updateNote($annotation, $data['comment'])));
+        return response()->json($this->noteItem($this->service->updateNote($annotation, $data['comment']), $request->user()));
     }
 
     public function destroy(Request $request, SeminarSubmission $submission, SeminarAnnotationFile $file, SeminarAnnotation $annotation): JsonResponse
@@ -182,7 +202,7 @@ class SeminarAnnotationController extends Controller
         return response()->json([
             'ok' => true,
             'entry_url' => route('logbook.show', $entry),
-            'notes' => $this->service->notesFor($request->user(), $file)->map(fn ($note) => $this->noteItem($note))->values(),
+            'notes' => $this->service->notesFor($request->user(), $file)->map(fn ($note) => $this->noteItem($note, $request->user()))->values(),
         ]);
     }
 
@@ -228,10 +248,15 @@ class SeminarAnnotationController extends Controller
         ];
     }
 
-    private function noteItem(SeminarAnnotation $note): array
+    /** Catatan selalu milik $user; bentuknya sama dengan komentar viewer logbook. */
+    private function noteItem(SeminarAnnotation $note, User $user): array
     {
         return [
             'id' => $note->id,
+            'is_dosen' => true,
+            'user' => ['id' => $user->id, 'name' => $user->name],
+            'created_at' => $note->created_at?->toIso8601String(),
+            'resolution_status' => $note->isSent() ? 'resolved' : 'open',
             'payload' => $note->payload,
             'comment' => $note->comment,
             'page' => $note->page_number,

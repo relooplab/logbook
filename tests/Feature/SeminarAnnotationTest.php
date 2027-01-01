@@ -131,6 +131,11 @@ class SeminarAnnotationTest extends TestCase
         return $this->actingAs($dosen)->get(route('seminar-annotation.show', $this->submission));
     }
 
+    private function notes(User $dosen, SeminarAnnotationFile $file): TestResponse
+    {
+        return $this->actingAs($dosen)->getJson(route('seminar-annotation.notes', [$this->submission, $file]));
+    }
+
     private function currentFile(): SeminarAnnotationFile
     {
         return app(SeminarAnnotationService::class)->currentSnapshot($this->submission->fresh());
@@ -208,7 +213,9 @@ class SeminarAnnotationTest extends TestCase
 
     public function test_hanya_dosen_terkait_yang_membuka_halaman_anotasi(): void
     {
-        $this->openPage($this->pembimbing)->assertOk()->assertSee('seminar-annotator-root', false);
+        $this->openPage($this->pembimbing)->assertOk()
+            ->assertSee('pdf-viewer-root', false)
+            ->assertSee('seminar', false);
         $this->openPage($this->penguji)->assertOk();
         $this->openPage($this->mhs)->assertForbidden();
         $this->openPage($this->admin)->assertForbidden();
@@ -233,7 +240,12 @@ class SeminarAnnotationTest extends TestCase
         $note = $this->addNote($this->pembimbing, 'RAHASIA metode sampling lemah');
         $file = $note->file;
 
-        $this->openPage($this->pembimbing)->assertSee('RAHASIA metode sampling lemah');
+        $this->notes($this->pembimbing, $file)->assertOk()
+            ->assertJsonPath('0.comment', 'RAHASIA metode sampling lemah')
+            ->assertJsonPath('0.user.name', $this->pembimbing->name);
+        $this->notes($this->pembimbing2, $file)->assertOk()->assertExactJson([]);
+        $this->notes($this->admin, $file)->assertForbidden();
+        $this->notes($this->mhs, $file)->assertForbidden();
         $this->openPage($this->pembimbing2)->assertOk()->assertDontSee('RAHASIA');
         $this->assertSame(0, PdfComment::where('user_id', $this->pembimbing->id)->count());
 
@@ -276,12 +288,14 @@ class SeminarAnnotationTest extends TestCase
 
         $this->assertNotSame($old->id, $current->id);
         $this->assertSame('%PDF-1.4 versi pertama', Storage::disk('local')->get($old->path));
-        $this->openPage($this->pembimbing)->assertOk()
-            ->assertDontSee('Catatan versi pertama')
-            ->assertSee('Versi lama');
+        $this->openPage($this->pembimbing)->assertOk()->assertSee('Versi lama');
+        $this->notes($this->pembimbing, $current)->assertOk()->assertExactJson([]);
         $this->actingAs($this->pembimbing)
             ->get(route('seminar-annotation.show', ['submission' => $this->submission, 'berkas' => $old->id]))
-            ->assertOk()->assertSee('Catatan versi pertama');
+            ->assertOk();
+        $this->notes($this->pembimbing, $old)->assertOk()
+            ->assertJsonPath('0.comment', 'Catatan versi pertama')
+            ->assertJsonPath('0.resolution_status', 'open');
         // Dosen tanpa catatan di versi lama tidak melihat versi itu.
         $this->actingAs($this->pembimbing2)->get(route('seminar-annotation.pdf', [$this->submission, $old]))->assertNotFound();
     }
