@@ -7,11 +7,14 @@ use App\Models\SeminarAnnotation;
 use App\Models\SeminarAnnotationFile;
 use App\Models\SeminarSubmission;
 use App\Models\User;
+use App\Services\Pdf\AnnotatedPdfExporter;
 use App\Services\SeminarAnnotationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -70,6 +73,7 @@ class SeminarAnnotationController extends Controller
             // Id 0 diganti id catatan di sisi klien.
             'noteUrl' => route('seminar-annotation.update', [$submission, $file, 0]),
             'sendUrl' => route('seminar-annotation.send', [$submission, $file]),
+            'exportUrl' => route('seminar-annotation.export', [$submission, $file]),
             'sendBlockedReason' => $this->sendBlockedReason($ta),
             'answerUrl' => $answer ? route('logbook.show', $answer) : null,
             'versions' => $versions,
@@ -81,19 +85,43 @@ class SeminarAnnotationController extends Controller
 
     public function pdf(Request $request, SeminarSubmission $submission, SeminarAnnotationFile $file): StreamedResponse
     {
-        $this->authorizeFile($request->user(), $submission, $file);
-
-        $current = $this->service->currentSnapshot($submission);
-        abort_unless(
-            $current?->id === $file->id
-                || $file->annotations()->where('user_id', $request->user()->id)->exists(),
-            404
-        );
-        abort_unless(Storage::disk('local')->exists($file->path), 404);
+        $this->authorizeReadableFile($request->user(), $submission, $file);
 
         return Storage::disk('local')->response($file->path, 'materi.pdf', [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-transform',
+        ]);
+    }
+
+    /** PDF berisi catatan milik dosen ini (termasuk yang belum dikirim). */
+    public function export(Request $request, SeminarSubmission $submission, SeminarAnnotationFile $file, AnnotatedPdfExporter $exporter): Response
+    {
+        $user = $request->user();
+        $this->authorizeReadableFile($user, $submission, $file);
+        $notes = $this->service->notesFor($user, $file);
+        abort_if($notes->isEmpty(), 404, 'Belum ada catatan pada versi materi ini.');
+
+        $student = $submission->mahasiswaTa->mahasiswa;
+        $output = $exporter->render(
+            Storage::disk('local')->path($file->path),
+            $notes->map(fn (SeminarAnnotation $note) => [
+                'page' => (int) $note->page_number,
+                'x1' => (float) $note->pos_x,
+                'y1' => (float) $note->pos_y,
+                'x2' => (float) $note->x2,
+                'y2' => (float) $note->y2,
+                'name' => $user->name,
+                'comment' => (string) $note->comment,
+                'status' => $note->isSent() ? 'Terkirim' : 'Pribadi',
+                'color' => $note->isSent() ? [217, 119, 6] : [220, 38, 38],
+            ]),
+            'Catatan '.$submission->jenisLabel().' - '.$student?->name,
+        );
+
+        return response($output, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="catatan-'.Str::slug($student?->nim ?: 'mahasiswa').'-'.now()->format('Ymd').'.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -169,6 +197,18 @@ class SeminarAnnotationController extends Controller
     {
         abort_unless($this->service->canAnnotate($user, $submission), 403);
         abort_unless($file->seminar_submission_id === $submission->id, 404);
+    }
+
+    /** Versi yang berlaku, atau versi lama yang berisi catatan dosen ini. */
+    private function authorizeReadableFile(User $user, SeminarSubmission $submission, SeminarAnnotationFile $file): void
+    {
+        $this->authorizeFile($user, $submission, $file);
+        abort_unless(
+            $this->service->currentSnapshot($submission)?->id === $file->id
+                || $file->annotations()->where('user_id', $user->id)->exists(),
+            404
+        );
+        abort_unless(Storage::disk('local')->exists($file->path), 404);
     }
 
     private function authorizeNote(User $user, SeminarSubmission $submission, SeminarAnnotationFile $file, SeminarAnnotation $note): void

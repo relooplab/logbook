@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ListChecks, Lock, Minus, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, ListChecks, Lock, Minus, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react';
 import {
   PdfHighlighter,
   PdfLoader,
@@ -310,6 +310,11 @@ function SeminarAnnotatorApp() {
           </select>
         )}
         <div className="flex items-center gap-1">
+          {annotations.length > 0 && (
+            <a href={CONFIG.exportUrl} download className={toolButton} aria-label="Unduh PDF berisi catatan saya" title="Unduh PDF berisi catatan saya (termasuk yang belum dikirim)">
+              <Download className="h-4 w-4" /> <span className="hidden sm:inline">Unduh</span>
+            </a>
+          )}
           <button type="button" className={`${toolButton} ${areaMode ? 'bg-brand text-on-accent' : ''}`} aria-pressed={areaMode} onClick={() => setAreaMode((v) => !v)} title="Tandai area dengan menyeret kotak">
             <Square className="h-4 w-4" /> Kotak
           </button>

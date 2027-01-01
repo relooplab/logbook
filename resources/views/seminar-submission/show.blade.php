@@ -116,6 +116,30 @@
                 @endif
             </section>
 
+            @if ($revisionRows->isNotEmpty())
+                <section class="card p-5 sm:p-6 space-y-3" aria-labelledby="seminar-revisi-title" data-seminar-revisi>
+                    <h2 id="seminar-revisi-title" class="font-heading font-semibold text-text-primary">Revisi dari materi ini</h2>
+                    @foreach ($revisionRows as $row)
+                        <article class="rounded-xl bg-bg-panel border border-border p-4 detail-workspace-card seminar-document-row">
+                            <div class="min-w-0 space-y-1">
+                                <h3 class="text-sm font-semibold text-text-primary">{{ $row['dosen']?->name ?? 'Dosen' }}</h3>
+                                <p class="text-xs text-text-secondary">
+                                    {{ $row['dosen'] ? $submission->mahasiswaTa->dosenRoleLabel($row['dosen']) : '' }}
+                                    · Putaran {{ $row['round'] }} · dikirim {{ $row['sentAt']?->translatedFormat('d M Y') ?? '—' }}
+                                </p>
+                                <div>@include('partials.status-badge', ['status' => $row['entry']->status, 'entry' => $row['entry']])</div>
+                            </div>
+                            <div class="flex flex-wrap gap-2 shrink-0">
+                                <a href="{{ route('logbook.show', $row['entry']) }}" class="px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Lihat entri</a>
+                                @if ($row['dosen'] && $revisionRows->first(fn ($r) => $r['dosen']?->id === $row['dosen']->id)['entry']->id === $row['entry']->id)
+                                    <a href="{{ route('seminar-revision.recap', [$submission, $row['dosen']]) }}" class="px-3 py-2 rounded-xl bg-bg-hover text-text-primary text-sm font-medium hover:bg-border">Unduh rekap</a>
+                                @endif
+                            </div>
+                        </article>
+                    @endforeach
+                </section>
+            @endif
+
             @php
                 $dokumenFiles = $submission->documents->where('type', 'file');
                 $dokumenLinks = $submission->documents->where('type', 'link');

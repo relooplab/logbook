@@ -35,6 +35,7 @@ use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SeminarAnnotationController;
+use App\Http\Controllers\SeminarRevisionRecapController;
 use App\Http\Controllers\SeminarSubmissionController;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UtilityController;
@@ -304,11 +305,14 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::prefix('/seminar-submission/{submission}/anotasi')->name('seminar-annotation.')->group(function () {
         Route::get('/', [SeminarAnnotationController::class, 'show'])->name('show');
         Route::get('/{file}/pdf', [SeminarAnnotationController::class, 'pdf'])->name('pdf');
+        Route::get('/{file}/unduh', [SeminarAnnotationController::class, 'export'])->name('export');
         Route::post('/{file}/catatan', [SeminarAnnotationController::class, 'store'])->name('store');
         Route::patch('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'update'])->name('update');
         Route::delete('/{file}/catatan/{annotation}', [SeminarAnnotationController::class, 'destroy'])->name('destroy');
         Route::post('/{file}/minta-revisi', [SeminarAnnotationController::class, 'send'])->name('send');
     });
+
+    Route::get('/seminar-submission/{submission}/rekap-revisi/{dosen}', SeminarRevisionRecapController::class)->name('seminar-revision.recap');
 
     // -------------------------------------------------- finalisasi TA/KP
     // NOTE: /finalisasi/review HARUS didefinisikan sebelum /finalisasi/{mahasiswaTa}

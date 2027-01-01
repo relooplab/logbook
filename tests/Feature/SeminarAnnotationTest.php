@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Notifications\SeminarSubmissionNotification;
 use App\Services\MahasiswaDashboardService;
 use App\Services\MaterialsReviewQueue;
+use App\Services\Logbook\ReviewRoundService;
 use App\Services\SeminarAnnotationService;
+use App\Services\SeminarRevisionHistory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -417,5 +419,86 @@ class SeminarAnnotationTest extends TestCase
         $mail = fn (User $to, string $role) => (string) (new SeminarSubmissionNotification($this->submission, $role))->toMail($to)->render();
         $this->assertStringContainsString($url, $mail($this->pembimbing, 'dosen'));
         $this->assertStringNotContainsString($url, $mail($this->mhs, 'mahasiswa'));
+    }
+
+    private function pdfText(string $pdf): string
+    {
+        preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $m);
+
+        return implode("\n", array_map(fn ($stream) => @gzuncompress($stream) ?: $stream, $m[1]));
+    }
+
+    public function test_status_revisi_di_halaman_seminar_sesuai_penonton(): void
+    {
+        $this->send($this->penguji, [$this->addNote($this->penguji, 'Dari penguji')])->assertOk();
+        $this->send($this->pembimbing, [$this->addNote($this->pembimbing, 'Dari pembimbing')])->assertOk();
+        $url = route('seminar-submission.show', $this->submission);
+        $recap = fn (User $dosen) => route('seminar-revision.recap', [$this->submission, $dosen]);
+
+        $this->actingAs($this->mhs)->get($url)->assertOk()
+            ->assertSee('data-seminar-revisi', false)
+            ->assertSee($recap($this->penguji), false)
+            ->assertSee($recap($this->pembimbing), false);
+        $this->actingAs($this->penguji)->get($url)->assertOk()
+            ->assertSee($recap($this->penguji), false)
+            ->assertDontSee($recap($this->pembimbing), false);
+        $this->actingAs($this->pembimbing2)->get($url)->assertOk()->assertDontSee('data-seminar-revisi', false);
+    }
+
+    public function test_rekap_hanya_berisi_catatan_terkirim_per_putaran(): void
+    {
+        $kirim = $this->addNote($this->penguji, 'Cantumkan baku mutu', page: 3);
+        $this->addNote($this->penguji, 'Rahasia penguji');
+        $this->send($this->penguji, [$kirim], 'Mohon diperbaiki sebelum seminar')->assertOk();
+
+        $history = app(SeminarRevisionHistory::class);
+        $groups = $history->recap($this->submission, $this->penguji);
+        $this->assertCount(1, $groups);
+        $this->assertSame(1, $groups[0]['round']);
+        $this->assertSame('Mohon diperbaiki sebelum seminar', $groups[0]['message']);
+        $this->assertSame([['no' => 1, 'page' => 3, 'comment' => 'Cantumkan baku mutu']], $groups[0]['rows']);
+
+        // Putaran kedua: dosen meminta revisi lagi atas jawaban mahasiswa.
+        $child = $this->answer($this->rootEntry(), $this->penguji);
+        $this->actingAs($this->penguji)->post(route('logbook.request-revisi', $child), [
+            'feedback_dosen' => 'Baku mutu belum mencantumkan sumbernya.',
+            'review_token' => app(ReviewRoundService::class)->token($child->fresh()),
+        ]);
+        $this->assertSame(LogbookEntry::STATUS_REVISI, $child->fresh()->status);
+
+        $groups = $history->recap($this->submission, $this->penguji);
+        $this->assertSame([1, 2], array_column($groups, 'round'));
+        $this->assertSame(2, $groups[1]['rows'][0]['no']);
+        $this->assertSame(2, $history->statusRows($this->mhs, $this->submission)->first()['round']);
+        $this->assertStringNotContainsString('Rahasia penguji', json_encode($groups));
+
+        $url = route('seminar-revision.recap', [$this->submission, $this->penguji]);
+        foreach ([$this->mhs, $this->penguji, $this->admin] as $viewer) {
+            $this->actingAs($viewer)->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+        foreach ([$this->pembimbing, $this->luar] as $viewer) {
+            $this->actingAs($viewer)->get($url)->assertForbidden();
+        }
+        $this->actingAs($this->mhs)->get(route('seminar-revision.recap', [$this->submission, $this->pembimbing]))->assertNotFound();
+    }
+
+    public function test_unduhan_anotasi_hanya_memuat_catatan_milik_sendiri(): void
+    {
+        $this->addNote($this->penguji, 'Catatan pribadi penguji');
+        $file = $this->currentFile();
+        $url = route('seminar-annotation.export', [$this->submission, $file]);
+
+        $this->actingAs($this->pembimbing)->get($url)->assertNotFound();
+        $this->addNote($this->pembimbing, 'Catatan pembimbing');
+
+        $out = $this->actingAs($this->penguji)->get($url)->assertOk()
+            ->assertHeader('content-type', 'application/pdf')->getContent();
+        $text = $this->pdfText($out);
+        $this->assertStringContainsString('Catatan pribadi penguji', $text);
+        $this->assertStringNotContainsString('Catatan pembimbing', $text);
+
+        foreach ([$this->mhs, $this->admin, $this->luar] as $viewer) {
+            $this->actingAs($viewer)->get($url)->assertForbidden();
+        }
     }
 }
