@@ -101,7 +101,7 @@
             @foreach ($itemDecisions as $decision)
                 <li>
                     <span class="font-medium text-text-primary">{{ $actorName($decision) }}</span>
-                    · {{ $actionLabels[$decision->action] ?? ucfirst($decision->action) }}
+                    · {{ $decision->item !== $item ? 'Lembar pengesahan: ' : '' }}{{ $actionLabels[$decision->action] ?? ucfirst($decision->action) }}
                     @if ($decision->created_at)
                         · {{ $fmtTime($decision->created_at) }}
                     @endif

@@ -419,7 +419,7 @@ Mode cepat untuk meninjau antrean satu per satu:
 1. Buka menu **Review Finalisasi** (di sidebar) untuk melihat daftar finalisasi mahasiswa bimbingan Anda.
 2. Periksa setiap item (Abstrak, Kata Kunci, Cover & Lembar Pengesahan, File Lengkap).
 3. Klik **Setujui** atau **Tolak** per item.
-4. Item dianggap **final** hanya jika **kedua pembimbing** menyetujui.
+4. **Satu** keputusan dosen terkait sudah cukup untuk tiap item. Persetujuan yang Anda berikan dapat ditarik lewat **Tarik persetujuan**.
 5. (Opsional) Isi **Nilai** akhir (0–100).
 6. Jika semua item disetujui dan fase TA adalah `sidang`, fase otomatis maju ke **Achievement Unlocked**.
 
@@ -548,7 +548,7 @@ A: Label peran "admin" sengaja disembunyikan dari semua halaman profil agar stat
 A: Buka halaman detail TA/KP → klik **Kirim Bahan Seminar/Sidang** → isi tanggal, waktu, lokasi, unggah surat undangan, pilih materi (upload atau dari workspace), lalu kirim. Dosen terkait akan menerima notifikasi.
 
 **Q: Bagaimana cara menyetujui finalisasi TA/KP?**
-A: Buka menu **Review Finalisasi** → periksa setiap item → klik **Setujui** atau **Tolak**. Item dianggap final jika **kedua pembimbing** menyetujui.
+A: Buka menu **Review Finalisasi** → periksa setiap item → klik **Setujui** atau **Tolak**. Satu keputusan dosen terkait sudah cukup, dan persetujuan Anda dapat ditarik kembali.
 
 **Q: Apa perbedaan System Admin dan Admin?**
 A: **System Admin** adalah role tertinggi yang dapat mengelola akun admin lain (buat, reset password, hapus) dan pengaturan paket/plan, serta memiliki akses penuh ke semua menu admin. **Admin** mengelola data akademik (pengguna, TA, sidang, review) tetapi tidak dapat mengelola admin lain.

@@ -143,7 +143,7 @@ class FinalizationReminderService
                     });
             })
             ->where(function ($q) use ($cutoff) {
-                foreach (ThesisFinalization::ITEMS_TA_TERPISAH as $item) {
+                foreach (ThesisFinalization::ITEMS_TA as $item) {
                     $q->orWhere(function ($w) use ($item, $cutoff) {
                         $w->where($item.'_status', ThesisFinalization::STATUS_SUBMITTED)
                             ->whereNotNull($item.'_submitted_at')

@@ -13,6 +13,9 @@ class FinalizationDecision extends Model
 
     public const ACTION_REVISION_REQUESTED = 'revision_requested';
 
+    /** Pemberi persetujuan menarik persetujuannya; berkas kembali menunggu keputusan. */
+    public const ACTION_APPROVAL_WITHDRAWN = 'approval_withdrawn';
+
     protected $fillable = ['finalization_id', 'item', 'user_id', 'pelaku_nama', 'action', 'alasan', 'berkas_sha256'];
 
     /** Nama pelaku saat keputusan dibuat; fallback relasi user untuk data legacy. */

@@ -401,7 +401,6 @@ class BackupPlanTest extends TestCase
             'cover_status' => ThesisFinalization::STATUS_APPROVED,
             'pengesahan_path' => 'final/pengesahan.pdf',
             'pengesahan_original_name' => 'pengesahan.pdf',
-            'pengesahan_status' => ThesisFinalization::STATUS_SUBMITTED,
             'full_file_path' => 'final/full.pdf',
             'full_file_original_name' => 'full.pdf',
             'full_file_status' => ThesisFinalization::STATUS_APPROVED,
@@ -416,13 +415,14 @@ class BackupPlanTest extends TestCase
         $this->assertSame('mhs:'.$program->id, $plan[$finFolder]->parentKey);
 
         $this->assertArrayHasKey($coverKey, $plan);
-        $this->assertSame('Cover.pdf', $plan[$coverKey]->name);
+        $this->assertSame('Cover & lembar pengesahan.pdf', $plan[$coverKey]->name);
         $this->assertSame($finFolder, $plan[$coverKey]->parentKey);
         $this->assertSame('final/cover.pdf', $plan[$coverKey]->path);
         $this->assertSame('final/cover.pdf|5', $plan[$coverKey]->version);
 
-        // Submitted, rejected, dan path tanpa berkas di disk tidak ikut.
-        $this->assertArrayNotHasKey('fin:'.$fin->id.':pengesahan', $plan);
+        // Data lama: lembar pengesahan terpisah ikut selama cover disetujui.
+        $this->assertSame('Lembar pengesahan.pdf', $plan['fin:'.$fin->id.':pengesahan']->name);
+        // Path tanpa berkas di disk tidak ikut.
         $this->assertArrayNotHasKey('fin:'.$fin->id.':full_file', $plan);
         $this->assertArrayNotHasKey('fin:'.$fin->id.':abstrak', $plan);
     }

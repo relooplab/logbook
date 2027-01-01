@@ -207,6 +207,16 @@
                                                    rel="noopener noreferrer"
                                                    class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-brand hover:underline {{ $focusRing }}">Buka PDF di tab baru</a>
                                             </div>
+                                            @if ($item === 'cover' && $f->hasLegacyPengesahan())
+                                                <div class="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-border bg-bg-surface px-3 py-2 text-sm" data-legacy-pengesahan>
+                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
+                                                    <span class="min-w-0 flex-1 fr-wrap text-text-primary">Lembar pengesahan: {{ $f->pengesahan_original_name ?: basename($f->pengesahan_path) }}</span>
+                                                    <a href="{{ route('finalization.file', [$f, 'pengesahan']) }}"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer"
+                                                       class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-brand hover:underline {{ $focusRing }}">Buka lembar pengesahan</a>
+                                                </div>
+                                            @endif
                                             <div data-review-pdf
                                                  data-pdf-url="{{ route('finalization.file', [$f, $item]) }}"
                                                  role="region"
@@ -282,7 +292,7 @@
                                     @foreach ($iv['item_decisions'] as $decision)
                                         <li class="fr-wrap">
                                             <span class="font-medium text-text-primary">{{ $actorName($decision) }}</span>
-                                            · {{ $actionLabels[$decision->action] ?? 'Keputusan' }}
+                                            · {{ $decision->item !== $item ? 'Lembar pengesahan: ' : '' }}{{ $actionLabels[$decision->action] ?? 'Keputusan' }}
                                             @if ($decision->created_at)
                                                 · {{ $fmtTime($decision->created_at) }}
                                             @endif
@@ -372,6 +382,8 @@
                                 $barErrorKey = $formKeyReject;
                             } elseif ($iv['is_old_unlock'] && ! ($state === 'approved' && $iv['can_reopen'])) {
                                 $barErrorKey = $formKeyUnlock;
+                            } elseif ($iv['is_old_withdraw']) {
+                                $barErrorKey = $iv['form_key_withdraw'];
                             } elseif ($row['is_old_approve_all'] && $loop->first && ! (count($awaiting) > 1 && $firstAwaiting === $item)) {
                                 $barErrorKey = $row['form_key_approve_all'];
                             }
@@ -448,7 +460,9 @@
                                     aria-expanded="false"
                                     aria-controls="fr-unlock-{{ $row['id'] }}-{{ $item }}">Minta perbaikan</button>
                         @else
-                            @if ($iv['until'] === null)
+                            @if ($iv['can_withdraw'] && ($iv['until'] === null || now()->startOfSecond()->greaterThan($iv['until']->copy()->startOfSecond())))
+                                <p class="text-sm text-text-secondary" data-reopen-self>Anda pemberi persetujuan {{ mb_strtolower($label) }}.</p>
+                            @elseif ($iv['until'] === null)
                                 <p class="text-sm text-text-secondary" data-reopen-unavailable>Tanggal persetujuan pertama tidak tersedia; permintaan revisi tidak dibuka.</p>
                             @elseif (now()->startOfSecond()->greaterThan($iv['until']->copy()->startOfSecond()))
                                 <p class="text-sm text-text-secondary" data-reopen-expired>Permintaan revisi kedaluwarsa: jendela ditutup pada {{ $fmtTime($iv['until']) }}.</p>
@@ -457,6 +471,21 @@
                             @else
                                 <p class="text-sm text-text-secondary" data-reopen-unavailable>Permintaan revisi tidak tersedia untuk berkas ini.</p>
                             @endif
+                        @endif
+                        @if ($iv['can_withdraw'])
+                            <form method="POST"
+                                  action="{{ route('finalization.withdraw-approval', [$f, $item]) }}"
+                                  class="mt-2"
+                                  data-review-form="withdraw-approval"
+                                  data-review-form-key="{{ $iv['form_key_withdraw'] }}"
+                                  data-confirm-always="1"
+                                  data-confirm-title="Tarik persetujuan {{ mb_strtolower($label) }}?"
+                                  data-confirm-body="Berkas kembali menunggu keputusan, lalu Anda dapat meminta perbaikan atau menyetujuinya lagi. Mahasiswa menerima pemberitahuan.{{ $isFinal ? ' Status Selesai ikut dibatalkan dan program kembali ke tahap '.($ta->isKp() ? 'Seminar KP' : 'Sidang').'.' : '' }}"
+                                  data-confirm-ok="Tarik persetujuan">
+                                @csrf
+                                <input type="hidden" name="_form" value="{{ $iv['form_key_withdraw'] }}">
+                                <button type="submit" class="{{ $buttonGhost }}"><x-icon name="undo-2" class="icon-sm" />Tarik persetujuan</button>
+                            </form>
                         @endif
                     @elseif ($state === 'rejected')
                         <p class="text-sm text-text-primary">Menunggu perbaikan dari mahasiswa.</p>
@@ -614,7 +643,7 @@
                     <p class="text-sm text-text-secondary" data-confirm-nilai>Nilai akhir belum diisi. Anda masih dapat mengisinya setelah ini.</p>
                 @endif
             @endif
-            <p id="fr-confirm-desc-{{ $row['id'] }}" class="text-xs text-text-secondary">Anda tidak dapat membatalkan persetujuan sendiri. Dosen lain dapat meminta perbaikan dalam satu bulan.</p>
+            <p id="fr-confirm-desc-{{ $row['id'] }}" class="text-xs text-text-secondary">Persetujuan dapat Anda tarik kembali. Dosen lain dapat meminta perbaikan dalam satu bulan.</p>
             <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" class="{{ $buttonGhost }}" data-confirm-cancel>Batal</button>
                 <button type="button" class="{{ $buttonPrimary }}" data-confirm-ok>Setujui</button>

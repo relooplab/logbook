@@ -477,8 +477,6 @@ class FinalizationReminderTest extends TestCase
             'cover_path' => 'c.pdf',
             'cover_status' => 'submitted',
             'cover_submitted_at' => now()->subHours(73),
-            'pengesahan_path' => 'p.pdf',
-            'pengesahan_status' => 'approved',
             'full_file_path' => 'f.pdf',
             'full_file_status' => 'draft',
         ]);

@@ -289,7 +289,7 @@ class FinalizationMejaPeriksaTest extends TestCase
         $dewi = $this->user('mahasiswa', 'Dewi Anggraini');
         $taDewi = $this->program($dewi, ['penguji_1_id' => $p1->id]);
         $fDewi = $taDewi->finalization()->create($this->attrs([
-            'abstrak' => 'approved', 'keyword' => 'approved', 'cover' => 'rejected', 'pengesahan' => 'rejected', 'full_file' => 'draft',
+            'abstrak' => 'approved', 'keyword' => 'rejected', 'cover' => 'rejected', 'full_file' => 'draft',
         ]));
         $fDewi->update([
             'cover_first_approved_at' => null,
@@ -365,7 +365,7 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('Anda Pembimbing 1', $secYusuf->textContent);
         $this->assertStringNotContainsString('Penguji 1', $secYusuf->textContent);
 
-        // Garis warna: 4 ruas untuk TA, 5 ruas untuk data lama, dan padanan teks pembaca layar.
+        // Garis warna: 4 ruas untuk TA dan padanan teks pembaca layar.
         $barRina = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($rina->name).'"]//*[@data-review-status-bar]');
         $this->assertSame(1, $barRina->length);
         $this->assertSame(4, $xp->query('.//*[@data-review-status-segment]', $barRina->item(0))->length);
@@ -377,12 +377,12 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('menunggu', strtolower($barRina->item(0)->getAttribute('aria-label')));
 
         $barDewi = $xp->query('//*[@data-review-student-link and @data-student-name="'.e($dewi->name).'"]//*[@data-review-status-segment]');
-        $this->assertSame(5, $barDewi->length, 'Data lama harus lima ruas.');
+        $this->assertSame(4, $barDewi->length);
         $dewiStates = [];
         foreach ($barDewi as $seg) {
             $dewiStates[] = $seg->getAttribute('data-segment-state');
         }
-        $this->assertSame(['approved', 'approved', 'rejected', 'rejected', 'draft'], $dewiStates);
+        $this->assertSame(['approved', 'rejected', 'rejected', 'draft'], $dewiStates);
     }
 
     public function test_tab_berkas_kp_dan_data_lama_mengikuti_items_dinamis(): void
@@ -400,8 +400,8 @@ class FinalizationMejaPeriksaTest extends TestCase
         $taLama = $this->program($studentLama, ['pembimbing_1_id' => $p1->id]);
         $fLama = $taLama->finalization()->create($this->attrs([
             'abstrak' => 'approved', 'keyword' => 'approved', 'cover' => 'approved',
-            'pengesahan' => 'approved', 'full_file' => 'approved',
-        ], ['pengesahan' => 'Pengesahan_Lama.pdf']));
+            'full_file' => 'approved',
+        ]) + ['pengesahan_path' => 'f/p.pdf', 'pengesahan_original_name' => 'Pengesahan_Lama.pdf']);
 
         $html = $this->reviewHtml($p1);
         $xp = $this->xpath($html);
@@ -424,8 +424,9 @@ class FinalizationMejaPeriksaTest extends TestCase
         foreach ($xp->query('.//*[@data-review-tab]', $secLama->item(0)) as $tab) {
             $tabsLama[] = $tab->getAttribute('data-review-tab');
         }
-        $this->assertSame(['abstrak', 'keyword', 'cover', 'pengesahan', 'full_file', 'nilai'], $tabsLama);
-        $this->assertSame(5, $xp->query('//*[@data-review-student-link and contains(., "'.e($studentLama->name).'")]//*[@data-review-status-segment]')->length);
+        $this->assertSame(['abstrak', 'keyword', 'cover', 'full_file', 'nilai'], $tabsLama);
+        $this->assertStringContainsString('Pengesahan_Lama.pdf', $secLama->item(0)->textContent);
+        $this->assertSame(4, $xp->query('//*[@data-review-student-link and contains(., "'.e($studentLama->name).'")]//*[@data-review-status-segment]')->length);
     }
 
     // ---------------------------------------------------------------- Kontrak 3: panel pemeriksaan
@@ -448,13 +449,11 @@ class FinalizationMejaPeriksaTest extends TestCase
                 'abstrak' => 'submitted',
                 'keyword' => 'approved',
                 'cover' => 'approved',
-                'full_file' => 'approved',
-                'pengesahan' => 'rejected',
+                'full_file' => 'rejected',
             ], [
                 'abstrak' => "Baris pertama abstrak.\nBaris kedua abstrak.",
                 'keyword' => 'konstruksi, wetland, "kutip"',
                 'cover' => 'Cover_Pengesahan.pdf',
-                'pengesahan' => 'Pengesahan_Lama.pdf',
                 'full_file' => 'TA_Final.pdf',
             ]),
             [
@@ -464,14 +463,12 @@ class FinalizationMejaPeriksaTest extends TestCase
                 'keyword_first_approved_at' => Carbon::parse('2026-12-10 08:00:00'),
                 'cover_approved_by_id' => $p1->id,
                 'cover_first_approved_at' => Carbon::parse('2026-12-12 09:00:00'),
-                'full_file_approved_by_id' => $p1->id,
-                'full_file_first_approved_at' => Carbon::parse('2026-12-12 09:00:00'),
             ]
         ));
         $this->pendingApprovals($f, ['abstrak'], $p1);
         FinalizationDecision::create([
             'finalization_id' => $f->id,
-            'item' => 'pengesahan',
+            'item' => 'full_file',
             'user_id' => $p2->id,
             'action' => FinalizationDecision::ACTION_REJECTED,
             'alasan' => 'Tanda tangan penguji 2 belum ada.',
@@ -498,10 +495,9 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertStringContainsString('Anda Pembimbing 1', $text);
         $this->assertStringContainsString('dikirim 25 Des 2026', $text);
         $this->assertStringContainsString('Mahasiswa menyatakan siap dijilid · 25 Des 2026', $text);
-        $this->assertStringContainsString('3 dari 5 berkas disetujui', $text);
+        $this->assertStringContainsString('2 dari 4 berkas disetujui', $text);
         $this->assertSame(1, $xp->query('.//a[contains(@href, "/mahasiswa-ta/'.$ta->id.'") and normalize-space(.)="Lihat program"]', $sec->item(0))->length);
-        $this->assertStringContainsString('Cover (PDF)', $html);
-        $this->assertStringContainsString('Lembar pengesahan (PDF)', $html);
+        $this->assertStringContainsString('Cover &amp; lembar pengesahan (PDF)', $html);
 
         // Tab berkas + tab Nilai dengan role tab.
         $this->assertSame(1, $xp->query('.//*[@role="tablist"]//*[@role="tab" and @data-review-tab="abstrak"]', $sec->item(0))->length);
@@ -526,7 +522,7 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertSame(route('finalization.file', [$f, 'cover']), $link->item(0)->getAttribute('href'));
 
         // Alasan perbaikan terakhir, nama pemutus, waktu, riwayat.
-        $panelPengesahan = $xp->query('.//*[@data-review-item="pengesahan"]', $sec->item(0))->item(0);
+        $panelPengesahan = $xp->query('.//*[@data-review-item="full_file"]', $sec->item(0))->item(0);
         $this->assertStringContainsString('Tanda tangan penguji 2 belum ada.', $panelPengesahan->textContent);
         $this->assertStringContainsString($p2->name, $panelPengesahan->textContent);
         $this->assertStringContainsString('Riwayat keputusan', $panelPengesahan->textContent);
@@ -544,17 +540,18 @@ class FinalizationMejaPeriksaTest extends TestCase
         $this->assertSame(1, $xp->query('.//*[@data-review-pending]', $panelAbstrak)->length);
 
         // Perlu diperbaiki.
-        $barPengesahan = $xp->query('.//*[@role="tabpanel" and @data-review-panel="pengesahan"]//*[@data-review-bar]', $sec->item(0))->item(0);
+        $barPengesahan = $xp->query('.//*[@role="tabpanel" and @data-review-panel="full_file"]//*[@data-review-bar]', $sec->item(0))->item(0);
         $this->assertStringContainsString('Menunggu perbaikan dari mahasiswa.', $barPengesahan->textContent);
         $this->assertStringNotContainsString('Minta perbaikan', $barPengesahan->textContent);
         $this->assertStringNotContainsString('Setujui', $barPengesahan->textContent);
 
-        // Disetujui oleh sendiri: tidak bisa dibuka.
+        // Disetujui oleh sendiri: hanya bisa menarik persetujuan.
         $barCover = $xp->query('.//*[@role="tabpanel" and @data-review-panel="cover"]//*[@data-review-bar]', $sec->item(0))->item(0);
         $this->assertStringContainsString('Anda pemberi persetujuan', $barCover->textContent);
         $this->assertStringContainsString('12 Jan 2027 09:00 WIB', $barCover->textContent);
         $this->assertStringNotContainsString('Minta perbaikan', $barCover->textContent);
-        $this->assertSame(0, $xp->query('.//form', $barCover)->length);
+        $this->assertSame(1, $xp->query('.//form', $barCover)->length);
+        $this->assertSame(1, $xp->query('.//form[@data-review-form="withdraw-approval" and @data-confirm-always="1"]', $barCover)->length);
 
         // Disetujui oleh dosen lain: bisa diminta perbaikan.
         $barKeyword = $xp->query('.//*[@role="tabpanel" and @data-review-panel="keyword"]//*[@data-review-bar]', $sec->item(0))->item(0);
@@ -637,7 +634,7 @@ class FinalizationMejaPeriksaTest extends TestCase
         $dialog = $xp->query('//dialog[@data-review-confirm-dialog]');
         $this->assertSame(1, $dialog->length);
         $this->assertStringContainsString($student->name, $dialog->item(0)->textContent);
-        $this->assertStringContainsString('Anda tidak dapat membatalkan persetujuan sendiri. Dosen lain dapat meminta perbaikan dalam satu bulan.', $dialog->item(0)->textContent);
+        $this->assertStringContainsString('Persetujuan dapat Anda tarik kembali. Dosen lain dapat meminta perbaikan dalam satu bulan.', $dialog->item(0)->textContent);
         $this->assertStringContainsString('Program langsung berstatus Selesai', $dialog->item(0)->textContent);
         $this->assertStringContainsString('Nilai akhir belum diisi. Anda masih dapat mengisinya setelah ini.', $dialog->item(0)->textContent);
         $this->assertSame(1, $xp->query('.//*[@data-confirm-complete]', $dialog->item(0))->length);

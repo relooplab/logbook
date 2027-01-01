@@ -204,6 +204,12 @@ class FinalizationController extends Controller
                         if (filled($oldPath) && $oldPath !== $path) {
                             $oldPaths[] = $oldPath;
                         }
+                        // PDF gabungan menggantikan lembar pengesahan terpisah dari data lama.
+                        if ($item === 'cover' && $locked->hasLegacyPengesahan()) {
+                            $oldPaths[] = $locked->pengesahan_path;
+                            $data['pengesahan_path'] = null;
+                            $data['pengesahan_original_name'] = null;
+                        }
                     }
 
                     if ($send !== []) {
@@ -350,7 +356,9 @@ class FinalizationController extends Controller
      */
     public function file(Request $request, ThesisFinalization $finalization, string $item): StreamedResponse
     {
-        $this->validateItem($finalization, $item);
+        if (! ($item === 'pengesahan' && $finalization->hasLegacyPengesahan())) {
+            $this->validateItem($finalization, $item);
+        }
         abort_unless(in_array($item, ThesisFinalization::FILE_ITEMS, true), 404, "Item '{$item}' bukan berkas.");
 
         $user = $request->user();
@@ -622,6 +630,77 @@ class FinalizationController extends Controller
         }
 
         return back()->with('success', 'Permintaan perbaikan '.$finalization->itemLabel($item).' dikirim.');
+    }
+
+    /**
+     * Pemberi persetujuan menarik persetujuannya sendiri. Berkas kembali menunggu
+     * keputusan semua dosen terkait; mahasiswa tidak perlu mengirim ulang. Bila
+     * program sudah Selesai, status itu ikut dibatalkan dalam transaksi yang sama.
+     */
+    public function withdrawApproval(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorizeReviewer($user, $finalization);
+        $this->validateItem($finalization, $item);
+
+        [$locked, $ta, $reopened] = DB::transaction(function () use ($user, $finalization, $item) {
+            $locked = ThesisFinalization::whereKey($finalization->id)->lockForUpdate()->firstOrFail();
+            $ta = MahasiswaTa::whereKey($locked->mahasiswa_ta_id)->lockForUpdate()->firstOrFail();
+            $locked->setRelation('mahasiswaTa', $ta);
+            $this->authorizeReviewer($user, $locked, $ta);
+
+            if (! $locked->canWithdrawApproval($user, $item)) {
+                $label = $locked->itemLabel($item);
+                throw ValidationException::withMessages([
+                    'item' => $locked->{$item.'_status'} === ThesisFinalization::STATUS_APPROVED
+                        ? "Persetujuan {$label} hanya dapat ditarik oleh dosen yang memberikannya."
+                        : "{$label} sudah tidak berstatus Disetujui, jadi tidak ada persetujuan yang ditarik.",
+                ]);
+            }
+
+            $locked->approvals()->where('item', $item)->delete();
+            foreach ($locked->reviewers() as $reviewer) {
+                $this->getApproval($locked, $item, (int) $reviewer->id);
+            }
+            $locked->update([
+                $item.'_status' => ThesisFinalization::STATUS_SUBMITTED,
+                $item.'_approved_by_id' => null,
+                // Kiriman lama: jangan langsung memicu pengingat otomatis H+3.
+                $item.'_auto_reminded_at' => now(),
+            ]);
+
+            FinalizationDecision::create([
+                'finalization_id' => $locked->id,
+                'item' => $item,
+                'user_id' => $user->id,
+                'pelaku_nama' => $user->name,
+                'action' => FinalizationDecision::ACTION_APPROVAL_WITHDRAWN,
+                'alasan' => null,
+            ]);
+
+            $reopened = $ta->isFinalFase()
+                && app(TaCompletionService::class)->revert($ta, $user, 'Persetujuan '.$locked->itemLabel($item).' ditarik.', false);
+            if ($reopened) {
+                $ta->update(['revisi_dibuka_at' => now()]);
+            }
+
+            return [$locked, $ta, $reopened];
+        });
+
+        $label = $locked->itemLabel($item);
+        $message = "{$user->name} menarik persetujuan {$label}. Berkas kembali menunggu keputusan dosen; Anda belum perlu mengirim ulang.";
+        if ($reopened) {
+            $message .= ' Status Selesai ikut dibatalkan; program kembali ke tahap '.$ta->faseLabel().'.';
+        }
+        $this->notifyStudents(
+            $ta,
+            $message,
+            route('finalization.index', $ta),
+            'Persetujuan berkas finalisasi ditarik',
+            $reopened ? ['database', 'mail'] : ['database']
+        );
+
+        return back()->with('success', "Persetujuan {$label} ditarik. Berkas kembali menunggu keputusan.");
     }
 
     public function unlockItem(Request $request, ThesisFinalization $finalization, string $item): RedirectResponse

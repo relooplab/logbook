@@ -384,11 +384,11 @@ class FinalizationG5RevisionTest extends TestCase
             'keyword_status' => 'approved',
             'keyword_first_approved_at' => now(),
             'keyword_approved_by_id' => $p1->id,
-            'pengesahan_path' => 'f/p.pdf',
-            'pengesahan_status' => 'submitted',
+            'cover_path' => 'f/c.pdf',
+            'cover_status' => 'submitted',
         ]);
         foreach ([$p1->id, $p2->id] as $rid) {
-            foreach (['abstrak', 'pengesahan'] as $item) {
+            foreach (['abstrak', 'cover'] as $item) {
                 FinalizationApproval::create([
                     'finalization_id' => $f->id,
                     'item' => $item,
@@ -407,7 +407,7 @@ class FinalizationG5RevisionTest extends TestCase
         $this->assertSame($p1->name, $approved->actorName());
 
         // reject
-        $this->actingAs($p2)->post(route('finalization.reject', [$f, 'pengesahan']), ['alasan' => 'Pengesahan kurang lengkap.'])
+        $this->actingAs($p2)->post(route('finalization.reject', [$f, 'cover']), ['alasan' => 'Pengesahan kurang lengkap.'])
             ->assertRedirect()->assertSessionHas('success');
         $rejected = FinalizationDecision::where('finalization_id', $f->id)
             ->where('action', FinalizationDecision::ACTION_REJECTED)->firstOrFail();
