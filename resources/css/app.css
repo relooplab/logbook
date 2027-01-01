@@ -1245,3 +1245,49 @@ html:not(.dark) .seminar-review-jump { color: rgb(var(--brand)); }
    otomatis memakai warna program di dalam kartu/kelompok KP.
    ============================================================ */
 .pgm-kp { --brand: var(--am-kp); --brand-light: var(--am-kp-tint); --brand-hover: var(--am-kp-hover); }
+
+
+/* ============================================================
+   Posisi Anda sekarang · bar progres fase
+   Segmen "now" berdenyut pelan (denyut ganda seperti jantung, lalu istirahat)
+   sebagai penanda posisi; segmen selesai terisi berurutan sekali saat halaman
+   dibuka. Hanya transform/opacity, ikut warna aksen program (--brand).
+   ============================================================ */
+.pos-seg {
+    position: relative;
+    height: .5rem;
+    flex: 1 1 0%;
+    min-width: 0;
+    border-radius: 999px;
+}
+.pos-seg--done { background: rgb(var(--brand)); }
+.pos-seg--now { border: 1.5px solid rgb(var(--brand)); background: rgb(var(--brand-light)); }
+.pos-seg--todo { background: rgb(var(--bg-panel)); }
+
+@keyframes pos-seg-beat {
+    0%   { transform: scale(1);     opacity: .45; }
+    12%  { transform: scale(1.04);  opacity: .15; }
+    22%  { transform: scale(1);     opacity: .45; }
+    34%  { transform: scale(1.04);  opacity: 0; }
+    100% { transform: scale(1);     opacity: 0; }
+}
+@keyframes pos-seg-fill {
+    from { transform: scaleX(.25); opacity: .35; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pos-seg--now::after {
+        content: "";
+        position: absolute;
+        inset: -1.5px;
+        border-radius: inherit;
+        border: 1.5px solid rgb(var(--brand));
+        pointer-events: none;
+        animation: pos-seg-beat 2.8s cubic-bezier(.23, 1, .32, 1) infinite;
+    }
+    .pos-seg--done {
+        transform-origin: left center;
+        animation: pos-seg-fill .32s cubic-bezier(.23, 1, .32, 1) both;
+        animation-delay: calc(var(--i, 0) * 45ms);
+    }
+}
