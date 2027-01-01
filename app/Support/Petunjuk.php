@@ -189,7 +189,19 @@ class Petunjuk
         $markdown = self::filterByRole($markdown, $user);
 
         // Path gambar relatif (agar tetap tampil di GitHub) -> URL aset publik.
-        $markdown = str_replace('../public/images/petunjuk/', rtrim(asset('images/petunjuk'), '/').'/', $markdown);
+        // ?v=<mtime> agar browser mengambil ulang gambar yang diganti (tanpa ini
+        // cache heuristik browser bisa menahan gambar lama berhari-hari).
+        $base = rtrim(asset('images/petunjuk'), '/');
+        $markdown = preg_replace_callback(
+            '#\.\./public/images/petunjuk/([A-Za-z0-9_.-]+\.webp)#',
+            function ($m) use ($base) {
+                $path = public_path('images/petunjuk/'.$m[1]);
+                $v = is_file($path) ? '?v='.filemtime($path) : '';
+
+                return $base.'/'.$m[1].$v;
+            },
+            $markdown
+        );
 
         $env = new Environment(['html_input' => 'strip', 'allow_unsafe_links' => false]);
         $env->addExtension(new CommonMarkCoreExtension);

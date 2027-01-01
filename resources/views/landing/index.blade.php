@@ -81,8 +81,8 @@
 
             <figure class="lp-hero-preview">
                 <picture>
-                    <source media="(max-width: 767px)" srcset="{{ asset('images/petunjuk/m05c-revisi-seluler.webp') }}">
-                    <img src="{{ asset('images/petunjuk/m03-logbook-langkah3.webp') }}" alt="Pratinjau ruang review PDF Logbook: halaman naskah dengan anotasi dan panel catatan dosen." width="1366" height="850">
+                    <source media="(max-width: 767px)" srcset="{{ asset('images/petunjuk/m05c-revisi-seluler.webp') }}?v={{ @filemtime(public_path('images/petunjuk/m05c-revisi-seluler.webp')) }}">
+                    <img src="{{ asset('images/petunjuk/m03-logbook-langkah3.webp') }}?v={{ @filemtime(public_path('images/petunjuk/m03-logbook-langkah3.webp')) }}" alt="Pratinjau ruang review PDF Logbook: halaman naskah dengan anotasi dan panel catatan dosen." width="1366" height="850">
                 </picture>
                 <span class="lp-fade" aria-hidden="true"></span>
             </figure>
@@ -169,7 +169,7 @@
             <div class="lp-role-panels">
                 @foreach ($roles as $key => $role)
                     <figure id="role-panel-{{ $key }}" class="lp-role-visual" role="tabpanel" aria-labelledby="role-tab-{{ $key }}" data-role-panel="{{ $key }}" @if (! $loop->first) hidden @endif>
-                        <img src="{{ asset($role['image']) }}" alt="{{ $role['alt'] }}" loading="lazy" width="1366" height="820">
+                        <img src="{{ asset($role['image']) }}?v={{ @filemtime(public_path($role['image'])) }}" alt="{{ $role['alt'] }}" loading="lazy" width="1366" height="820">
                         <span class="lp-fade" aria-hidden="true"></span>
                     </figure>
                 @endforeach
