@@ -1290,3 +1290,26 @@ html:not(.dark) .seminar-review-jump { color: rgb(var(--brand)); }
         animation-delay: calc(var(--i, 0) * 45ms);
     }
 }
+
+/* ============================================================
+   Finalisasi mahasiswa: kolom ringkasan (progres + checklist)
+   menempel di layar lebar supaya tetap terbaca saat kolom berkas
+   panjang karena banyak komentar dosen. Hanya >= 1280px karena di
+   bawah itu grid masih satu kolom.
+   ============================================================ */
+.finalisasi-side { min-width: 0; }
+
+/* Teks panjang tanpa spasi (nama berkas, URL, komentar) tidak boleh melebarkan halaman. */
+.wrap-anywhere { overflow-wrap: anywhere; }
+
+@media (min-width: 1280px) {
+    .finalisasi-side {
+        position: sticky;
+        top: 80px;
+        align-self: start;
+        max-height: calc(100dvh - 96px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+    }
+}

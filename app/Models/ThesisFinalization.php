@@ -381,6 +381,54 @@ class ThesisFinalization extends Model
     }
 
     /**
+     * Keputusan satu item dikelompokkan per pengiriman berkas, terurut dari
+     * yang terlama. Satu pengiriman ditutup oleh keputusan penolakan atau
+     * permintaan revisi (mahasiswa harus mengirim ulang); persetujuan dan
+     * penarikan persetujuan tetap berada di pengiriman yang sama. Pengiriman
+     * yang sedang menunggu keputusan ikut dihitung walau belum ada keputusan.
+     *
+     * @return array<int, array{nomor: int, decisions: Collection<int, FinalizationDecision>, keputusan: ?FinalizationDecision, dikirim_at: ?CarbonInterface}>
+     */
+    public function pengiriman(string $item): array
+    {
+        $decisions = $this->decisions
+            ->whereIn('item', self::historyItems($item))
+            ->sortBy(fn ($d) => (($d->created_at?->getTimestamp() ?? 0) * 1000000) + ($d->id ?? 0))
+            ->values();
+
+        $groups = [];
+        $current = [];
+        foreach ($decisions as $decision) {
+            $current[] = $decision;
+            if (in_array($decision->action, [FinalizationDecision::ACTION_REJECTED, FinalizationDecision::ACTION_REVISION_REQUESTED], true)) {
+                $groups[] = $current;
+                $current = [];
+            }
+        }
+
+        // Kiriman yang belum diputuskan: belum ada keputusan sama sekali, atau
+        // kiriman baru sesudah penolakan yang belum diputuskan.
+        $menunggu = $current === [] && $this->itemState($item) === self::STATUS_SUBMITTED;
+        if ($current !== []) {
+            $groups[] = $current;
+        }
+        if ($menunggu) {
+            $groups[] = [];
+        }
+
+        $submittedAt = $this->submittedAt($item);
+        $total = count($groups);
+
+        return array_map(fn (array $items, int $index) => [
+            'nomor' => $index + 1,
+            'decisions' => collect($items),
+            'keputusan' => $items === [] ? null : $items[array_key_last($items)],
+            // Hanya kiriman berjalan yang waktu kirimnya tersimpan (kolom *_submitted_at).
+            'dikirim_at' => $index === $total - 1 ? $submittedAt : null,
+        ], $groups, array_keys($groups));
+    }
+
+    /**
      * Batas akhir permintaan revisi Opsi A: first_approved_at + satu bulan
      * kalender (addMonthNoOverflow). Null bila tanggal persetujuan pertama
      * tidak tepercaya (data legacy tidak di-backfill).
