@@ -278,7 +278,15 @@
                                                 <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
                                             @endif
-                                            <label for="finalisasi-input-{{ $item }}" class="mt-2 inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-brand/60 px-4 py-2 text-[13px] font-semibold text-brand transition hover:bg-brand/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">Pilih file</label>
+                                            <div class="mt-2 hidden w-full text-left" data-final-picked="{{ $item }}" data-max-mb="{{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }}" role="status">
+                                                <div class="flex items-center gap-2 rounded-control border border-brand/60 bg-bg-panel px-3 py-2 text-sm">
+                                                    <x-icon name="file-text" class="icon-sm text-brand" />
+                                                    <span class="min-w-0 flex-1 truncate text-text-primary" data-final-picked-name></span>
+                                                    <span class="shrink-0 text-xs text-text-secondary" data-final-picked-size></span>
+                                                </div>
+                                                <p class="mt-1 text-xs text-text-secondary" data-final-picked-note></p>
+                                            </div>
+                                            <label for="finalisasi-input-{{ $item }}" data-final-pick-label="{{ $item }}" class="mt-2 inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-brand/60 px-4 py-2 text-[13px] font-semibold text-brand transition hover:bg-brand/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">Pilih file</label>
                                             <p id="finalisasi-help-{{ $item }}" class="sr-only" data-final-help>{{ $finalization->itemHelp($item) }}</p>
                                         @else
                                             @if ($finalization->itemFilled($item))
@@ -410,4 +418,50 @@
         @endforeach
     @endunless
 </div>
+@endsection
+
+@section('scripts')
+@if ($hasEditable)
+<script>
+    // Input file tersembunyi di balik tombol, jadi berkas yang baru dipilih ditulis
+    // sendiri. Tanpa ini yang terlihat hanya berkas lama dan mahasiswa tidak tahu
+    // berkas mana yang akan terkirim.
+    (function () {
+        function sizeText(bytes) {
+            var mb = bytes / 1048576;
+            return mb >= 1
+                ? mb.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' MB'
+                : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        }
+
+        document.querySelectorAll('[data-final-picked]').forEach(function (box) {
+            var item = box.dataset.finalPicked;
+            var input = document.getElementById('finalisasi-input-' + item);
+            var label = document.querySelector('[data-final-pick-label="' + item + '"]');
+            var note = box.querySelector('[data-final-picked-note]');
+            if (!input) return;
+
+            function render() {
+                var file = input.files && input.files.length ? input.files[0] : null;
+                box.classList.toggle('hidden', !file);
+                if (label) label.textContent = file ? 'Ganti pilihan' : 'Pilih file';
+                if (!file) return;
+                var maxMb = parseFloat(box.dataset.maxMb || '0');
+                var problem = '';
+                if (!/\.pdf$/i.test(file.name)) problem = 'Berkas harus PDF. Pilih berkas lain.';
+                else if (maxMb && file.size > maxMb * 1048576) problem = 'Ukuran melebihi batas ' + maxMb + ' MB. Pilih berkas lain.';
+                box.querySelector('[data-final-picked-name]').textContent = file.name;
+                box.querySelector('[data-final-picked-size]').textContent = sizeText(file.size);
+                note.textContent = problem || 'Berkas baru, belum dikirim.';
+                note.classList.toggle('text-status-danger', !!problem);
+                note.classList.toggle('text-text-secondary', !problem);
+            }
+
+            input.addEventListener('change', render);
+            window.addEventListener('pageshow', render);
+            render();
+        });
+    })();
+</script>
+@endif
 @endsection

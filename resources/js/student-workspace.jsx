@@ -628,6 +628,12 @@ function StudentWorkspaceApp({ initialConfig }) {
     setEntry((prev) => ({ ...prev, ...next }));
     return next;
   }, [entryVersions]);
+  // Simpan Draf di wizard menaikkan versi entri di server.
+  useEffect(() => {
+    const onDraftSaved = (event) => { adoptVersions(event.detail); };
+    window.addEventListener('lb-draft-saved', onDraftSaved);
+    return () => window.removeEventListener('lb-draft-saved', onDraftSaved);
+  }, [adoptVersions]);
   const rememberRetry = useCallback((key, args, opId = null, options = null) => storeRetry(async () => {
     const fn = actionRefs.current[key];
     if (typeof fn !== 'function') return false;

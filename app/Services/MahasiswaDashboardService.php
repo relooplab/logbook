@@ -37,8 +37,8 @@ class MahasiswaDashboardService
         // Kecepatan merespons revisi (reviewed_at revisi -> submitted_at ulang).
         // Hanya entry yang benar-benar sudah diresubmit (submitted_at > reviewed_at)
         // yang dihitung; hindari nilai negatif dari entry masih berstatus REVISI.
+        // Pesan tertulis dosen opsional, jadi tidak dijadikan syarat.
         $responses = $entries
-            ->whereNotNull('feedback_dosen')
             ->whereNotNull('submitted_at')
             ->whereNotNull('reviewed_at')
             ->filter(fn ($e) => $e->submitted_at->greaterThan($e->reviewed_at));

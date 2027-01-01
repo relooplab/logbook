@@ -3,7 +3,7 @@
     $searchText = mb_strtolower(implode(' ', array_filter([
         $thread['title'],
         $thread['reviewerName'],
-        ...$thread['nodes']->map(fn ($n) => $n->feedback_dosen)->filter()->all(),
+        ...$thread['nodes']->map(fn ($n) => $n->feedbackText())->filter()->all(),
     ])));
 @endphp
 <article class="card overflow-hidden thread-card" data-search="{{ $searchText }}"
@@ -45,6 +45,7 @@
                     $doneItems = $node->actionItems->where('is_done', true)->count();
                     $totalItems = $node->actionItems->count();
                     $isRevision = $node->jenis === \App\Models\LogbookEntry::JENIS_REVISI;
+                    $feedbackText = $node->feedbackText();
                     $hasExtras = $openComments->isNotEmpty() || $totalItems > 0;
                     $createdTs = $node->created_at?->timestamp ?? 0;
                     $submittedTs = $node->submitted_at?->timestamp;
@@ -58,7 +59,7 @@
                     if (! $isRevision && $node->submitted_at) {
                         $events[] = ['at' => $node->submitted_at->timestamp, 'kind' => 'sent-logbook'];
                     }
-                    if (! $isRevision && filled($node->feedback_dosen)) {
+                    if (! $isRevision && $feedbackText !== '') {
                         $events[] = ['at' => ($node->reviewed_at ?? $node->created_at)?->timestamp ?? 0, 'kind' => 'feedback'];
                     }
                     if ($isRevision) {
@@ -67,7 +68,7 @@
                     if ($isRevision && $node->submitted_at) {
                         $events[] = ['at' => $node->submitted_at->timestamp, 'kind' => 'sent-revision'];
                     }
-                    if ($isRevision && filled($node->feedback_dosen)) {
+                    if ($isRevision && $feedbackText !== '') {
                         $events[] = ['at' => ($node->reviewed_at ?? $node->created_at)?->timestamp ?? 0, 'kind' => 'review'];
                     }
                     $events = collect($events)->sortBy('at')->values();
@@ -91,10 +92,10 @@
                         @if ($ev['kind'] === 'feedback')
                             <div>
                                 <p class="text-sm font-medium text-text-primary">Pesan Dosen Diterima</p>
-                                @php $longFeedback = mb_strlen($node->feedback_dosen) > 220; @endphp
-                                <p class="text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-text>{{ $longFeedback ? \Illuminate\Support\Str::limit($node->feedback_dosen, 220) : $node->feedback_dosen }}</p>
+                                @php $longFeedback = mb_strlen($feedbackText) > 220; @endphp
+                                <p class="text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-text>{{ $longFeedback ? \Illuminate\Support\Str::limit($feedbackText, 220) : $feedbackText }}</p>
                                 @if ($longFeedback)
-                                    <p class="hidden text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-full>{{ $node->feedback_dosen }}</p>
+                                    <p class="hidden text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-full>{{ $feedbackText }}</p>
                                     <button type="button" data-feedback-more class="text-xs text-brand hover:underline mt-1">Selengkapnya</button>
                                 @endif
                                 <p class="text-xs text-text-secondary mt-1">
@@ -169,10 +170,10 @@
                                         <span class="text-xs font-normal text-text-secondary">· {{ $node->reviewed_at->translatedFormat('d M Y, H:i') }}</span>
                                     @endif
                                 </p>
-                                @php $longFeedback = mb_strlen($node->feedback_dosen) > 220; @endphp
-                                <p class="text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-text>{{ $longFeedback ? \Illuminate\Support\Str::limit($node->feedback_dosen, 220) : $node->feedback_dosen }}</p>
+                                @php $longFeedback = mb_strlen($feedbackText) > 220; @endphp
+                                <p class="text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-text>{{ $longFeedback ? \Illuminate\Support\Str::limit($feedbackText, 220) : $feedbackText }}</p>
                                 @if ($longFeedback)
-                                    <p class="hidden text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-full>{{ $node->feedback_dosen }}</p>
+                                    <p class="hidden text-sm text-text-secondary whitespace-pre-wrap mt-0.5" data-feedback-full>{{ $feedbackText }}</p>
                                     <button type="button" data-feedback-more class="text-xs text-brand hover:underline mt-1">Selengkapnya</button>
                                 @endif
                                 <p class="text-xs text-text-secondary mt-1">

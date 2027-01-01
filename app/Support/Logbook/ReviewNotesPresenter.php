@@ -238,7 +238,7 @@ class ReviewNotesPresenter
      * lama juga tidak digandakan.
      *
      * @param  array<int|string,mixed>  $rows
-     * @return array<int|string,array{text:string,published_at:mixed}>
+     * @return array<int|string,array{request_id:int,text:string,published_at:mixed}>
      */
     public function latestInstructions(LogbookEntry $logbook, array $rows, ?User $viewer = null): array
     {
@@ -313,6 +313,7 @@ class ReviewNotesPresenter
                 continue;
             }
             $result[$key] = [
+                'request_id' => (int) $request->id,
                 'text' => $trimmed,
                 'published_at' => $request->published_at,
             ];
