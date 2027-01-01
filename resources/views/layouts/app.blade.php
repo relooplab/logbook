@@ -533,7 +533,7 @@
 
                 @auth
                 <div class="relative" id="profile-menu-wrap">
-                    <button type="button" id="profile-menu-btn" title="{{ $user->name }}" aria-label="Menu profil" aria-haspopup="menu" aria-expanded="false" class="avatar w-9 h-9 text-xs overflow-hidden hover:ring-2 hover:ring-brand/40 transition shrink-0">
+                    <button type="button" id="profile-menu-btn" title="{{ $user->name }}" aria-label="Menu profil" aria-haspopup="menu" aria-expanded="false" class="avatar w-9 h-9 text-xs overflow-hidden hover:ring-2 hover:ring-brand/40 transition shrink-0 {{ trim($__env->yieldContent('main-class')) === 'pgm-kp' ? 'pgm-kp' : '' }}">
                         @if ($user->photoUrl())
                             <img src="{{ $user->photoUrl() }}" class="h-full w-full object-cover" alt="Foto profil">
                         @else
@@ -571,7 +571,7 @@
             </div>
         </header>
 
-        <main class="px-4 py-6 md:px-9 md:py-9">
+        <main class="px-4 py-6 md:px-9 md:py-9 @yield('main-class')">
             <div class="mx-auto w-full min-w-0 max-w-[1600px]">
             @if (session('success'))
                 <div class="mb-5 px-4 py-3 rounded-xl bg-status-success/10 text-status-success border border-status-success/20 flex items-start gap-2.5">
