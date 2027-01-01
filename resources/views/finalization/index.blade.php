@@ -37,6 +37,7 @@
         \App\Models\FinalizationDecision::ACTION_APPROVED => 'Disetujui',
         \App\Models\FinalizationDecision::ACTION_REJECTED => 'Ditolak',
         \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED => 'Diminta revisi',
+        \App\Models\FinalizationDecision::ACTION_APPROVAL_WITHDRAWN => 'Persetujuan ditarik',
     ];
     $stateChip = [
         'empty' => 'bg-bg-hover text-text-secondary',
@@ -78,7 +79,7 @@
         $isFile = in_array($item, \App\Models\ThesisFinalization::FILE_ITEMS, true);
         $itemApprovals = $finalization->approvals->where('item', $item);
         $rejectedApprovals = $itemApprovals->where('status', 'rejected');
-        $itemDecisions = $decisions->where('item', $item)->values();
+        $itemDecisions = $decisions->whereIn('item', \App\Models\ThesisFinalization::historyItems($item))->values();
         $lastDecision = $itemDecisions->last();
         $lastRejectedDecision = $itemDecisions
             ->whereIn('action', [\App\Models\FinalizationDecision::ACTION_REJECTED, \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED])
@@ -278,6 +279,14 @@
                                                 <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
                                             @endif
+                                            @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
+                                                <div class="mt-1 flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm" data-legacy-pengesahan>
+                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
+                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span>
+                                                    <a href="{{ route('finalization.file', [$finalization, 'pengesahan']) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                                                </div>
+                                                <p class="w-full text-left text-xs text-text-primary" data-legacy-pengesahan-help>Gabungkan sampul dan lembar pengesahan dalam satu PDF, lalu unggah di sini. PDF itu menggantikan kedua berkas di atas.</p>
+                                            @endif
                                             <div class="mt-2 hidden w-full text-left" data-final-picked="{{ $item }}" data-max-mb="{{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }}" role="status">
                                                 <div class="flex items-center gap-2 rounded-control border border-brand/60 bg-bg-panel px-3 py-2 text-sm">
                                                     <x-icon name="file-text" class="icon-sm text-brand" />
@@ -302,6 +311,13 @@
                                                 <x-icon name="file-text" class="text-[24px] text-text-secondary" />
                                                 <p class="text-sm font-semibold text-text-primary">{{ $d['title'] }}</p>
                                                 <p class="text-sm text-text-secondary">Belum ada berkas yang diunggah.</p>
+                                            @endif
+                                            @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
+                                                <div class="mt-1 flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm" data-legacy-pengesahan>
+                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
+                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span>
+                                                    <a href="{{ route('finalization.file', [$finalization, 'pengesahan']) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                                                </div>
                                             @endif
                                         @endif
                                     </div>

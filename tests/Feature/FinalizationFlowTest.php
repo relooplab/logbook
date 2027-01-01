@@ -324,14 +324,13 @@ class FinalizationFlowTest extends TestCase
         $f = $ta->finalization()->create([
             'abstrak' => 'A', 'abstrak_status' => 'approved',
             'keyword' => 'K', 'keyword_status' => 'approved',
-            'cover_path' => 'f/c.pdf', 'cover_status' => 'approved',
-            'pengesahan_path' => 'f/p.pdf', 'pengesahan_status' => 'submitted',
+            'cover_path' => 'f/c.pdf', 'cover_status' => 'submitted',
             'full_file_path' => 'f/full.pdf', 'full_file_status' => 'submitted',
         ]);
-        foreach (['abstrak', 'keyword', 'cover'] as $item) {
+        foreach (['abstrak', 'keyword'] as $item) {
             FinalizationApproval::create(['finalization_id' => $f->id, 'item' => $item, 'pembimbing_id' => $p1->id, 'status' => 'approved']);
         }
-        foreach (['pengesahan', 'full_file'] as $item) {
+        foreach (['cover', 'full_file'] as $item) {
             FinalizationApproval::create(['finalization_id' => $f->id, 'item' => $item, 'pembimbing_id' => $p1->id, 'status' => 'pending']);
         }
 
@@ -342,7 +341,7 @@ class FinalizationFlowTest extends TestCase
 
         $fresh = $f->fresh();
         $this->assertTrue($fresh->allItemsApproved());
-        $this->assertSame('approved', $fresh->pengesahan_status);
+        $this->assertSame('approved', $fresh->cover_status);
         $this->assertSame('approved', $fresh->full_file_status);
         $this->assertDatabaseMissing('finalization_approvals', [
             'finalization_id' => $f->id,

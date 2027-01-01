@@ -371,12 +371,18 @@ class BackupPlan
         $disk = Storage::disk('local');
         $files = [];
 
-        foreach ($finalization->itemsFor($program) as $item) {
+        $keys = $finalization->itemsFor($program);
+        if (in_array('cover', $keys, true) && $finalization->hasLegacyPengesahan()) {
+            $keys[] = 'pengesahan';
+        }
+
+        foreach ($keys as $item) {
             if (! in_array($item, ThesisFinalization::FILE_ITEMS, true)) {
                 continue;
             }
 
-            if ($finalization->{$item.'_status'} !== ThesisFinalization::STATUS_APPROVED) {
+            $statusItem = $item === 'pengesahan' ? 'cover' : $item;
+            if ($finalization->{$statusItem.'_status'} !== ThesisFinalization::STATUS_APPROVED) {
                 continue;
             }
 

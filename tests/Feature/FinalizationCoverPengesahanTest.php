@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * Cover dan lembar pengesahan diunggah sebagai satu PDF (4 berkas TA), dengan
- * penjelasan singkat per berkas. Data lama dengan pengesahan terpisah tetap 5 berkas.
+ * penjelasan singkat per berkas. Data lama dengan pengesahan terpisah digabung lewat migrasi.
  */
 class FinalizationCoverPengesahanTest extends TestCase
 {
@@ -117,43 +117,91 @@ class FinalizationCoverPengesahanTest extends TestCase
         $this->assertNull($ta->finalization()->first()?->cover_path);
     }
 
-    public function test_data_lama_tetap_lima_berkas_dan_bisa_diputuskan(): void
+    /** Data dua berkas terpisah sebelum migrasi penggabungan. */
+    private function dataLama(MahasiswaTa $ta, string $cover, string $pengesahan): ThesisFinalization
     {
-        $ta = $this->program();
-        $attrs = ['abstrak' => 'Isi', 'keyword' => 'Kata'];
-        foreach (ThesisFinalization::ITEMS_TA_TERPISAH as $item) {
-            $attrs[$item.'_status'] = $item === 'pengesahan' ? 'submitted' : 'approved';
-            if (in_array($item, ThesisFinalization::FILE_ITEMS, true)) {
-                $attrs[$item.'_path'] = 'finalization/x/'.$item.'.pdf';
+        $f = $ta->finalization()->create([
+            'cover_path' => 'f/c.pdf', 'cover_status' => $cover, 'cover_submitted_at' => '2026-12-20 08:00:00',
+            'pengesahan_path' => 'f/p.pdf', 'pengesahan_original_name' => 'Pengesahan.pdf',
+            'pengesahan_status' => $pengesahan, 'pengesahan_submitted_at' => '2026-12-21 08:00:00',
+            'cover_first_approved_at' => $cover === 'approved' ? '2026-12-22 08:00:00' : null,
+            'cover_approved_by_id' => $cover === 'approved' ? $this->dosen->id : null,
+            'pengesahan_first_approved_at' => $pengesahan === 'approved' ? '2026-12-23 08:00:00' : null,
+            'pengesahan_approved_by_id' => $pengesahan === 'approved' ? $this->dosen->id : null,
+        ]);
+        foreach (['cover' => $cover, 'pengesahan' => $pengesahan] as $item => $status) {
+            if ($status !== 'draft') {
+                FinalizationApproval::create(['finalization_id' => $f->id, 'item' => $item, 'pembimbing_id' => $this->dosen->id, 'status' => $status === 'submitted' ? 'pending' : $status]);
             }
         }
-        $f = $ta->finalization()->create($attrs);
-        FinalizationApproval::create(['finalization_id' => $f->id, 'item' => 'pengesahan', 'pembimbing_id' => $this->dosen->id, 'status' => 'pending']);
+        Storage::disk('local')->put('f/c.pdf', 'COVER');
+        Storage::disk('local')->put('f/p.pdf', 'PENGESAHAN');
 
-        $html = $this->page($ta);
-        $this->assertStringContainsString('4 dari 5 disetujui', $html);
-        $this->assertStringNotContainsString('Cover &amp; lembar pengesahan', $html);
-        $this->assertSame('Cover', $f->itemLabel('cover'));
-        $this->assertSame(['pengesahan'], $f->fresh()->itemsAwaiting($this->dosen));
-
-        $this->actingAs($this->dosen)->post(route('finalization.approve', [$f, 'pengesahan']))->assertSessionHasNoErrors();
-        $this->assertSame('achievement', $ta->fresh()->fase);
+        return $f;
     }
 
-    public function test_data_lama_yang_ditolak_tetap_mengunggah_pengesahan_terpisah(): void
+    private function gabungkan(): void
+    {
+        (require database_path('migrations/2027_01_01_000100_merge_pengesahan_into_cover_finalization.php'))->up();
+    }
+
+    public function test_migrasi_menggabungkan_status_data_lama(): void
+    {
+        $kasus = [
+            ['approved', 'approved', 'approved'], ['approved', 'rejected', 'rejected'], ['rejected', 'approved', 'rejected'],
+            ['approved', 'submitted', 'submitted'], ['submitted', 'rejected', 'rejected'], ['approved', 'draft', 'draft'],
+        ];
+        $rows = [];
+        foreach ($kasus as [$c, $p, $hasil]) {
+            $rows[] = [$this->dataLama($this->program(['user_id' => $this->user('mahasiswa')->id]), $c, $p), $hasil];
+        }
+        $baru = $this->program()->finalization()->create(['cover_path' => 'x.pdf', 'cover_status' => 'submitted']);
+
+        $this->gabungkan();
+
+        foreach ($rows as [$f, $hasil]) {
+            $f = $f->fresh();
+            $this->assertSame($hasil, $f->cover_status);
+            $this->assertSame('draft', $f->pengesahan_status);
+            $this->assertSame('f/p.pdf', $f->pengesahan_path);
+            $this->assertSame(0, $f->approvals()->where('item', 'pengesahan')->count());
+            $this->assertSame($hasil === 'draft' ? 0 : 1, $f->approvals()->count());
+            $this->assertSame($hasil === 'approved' ? $this->dosen->id : null, $f->cover_approved_by_id);
+            if ($hasil === 'submitted') {
+                $this->assertSame(['cover'], $f->itemsAwaiting($this->dosen));
+            }
+            if ($hasil === 'approved') {
+                $this->assertSame('2026-12-23 08:00:00', $f->cover_first_approved_at->toDateTimeString());
+            }
+        }
+        $this->assertSame('submitted', $baru->fresh()->cover_status);
+    }
+
+    public function test_data_lama_yang_ditolak_diganti_satu_pdf_gabungan(): void
     {
         $ta = $this->program();
-        $f = $ta->finalization()->create([
-            'cover_path' => 'f/c.pdf', 'cover_status' => 'approved',
-            'pengesahan_path' => 'f/p.pdf', 'pengesahan_status' => 'rejected',
-        ]);
-        $this->assertStringContainsString('name="pengesahan"', $this->page($ta));
+        $f = $this->dataLama($ta, 'approved', 'rejected');
+        \App\Models\FinalizationDecision::create(['finalization_id' => $f->id, 'item' => 'pengesahan', 'user_id' => $this->dosen->id, 'action' => 'rejected', 'alasan' => 'Tanda tangan penguji belum ada.']);
+        $this->gabungkan();
+
+        $html = $this->page($ta);
+        $this->assertStringContainsString('0 dari 4 disetujui', $html);
+        $this->assertStringNotContainsString('name="pengesahan"', $html);
+        $this->assertStringContainsString('Tanda tangan penguji belum ada.', $html);
+        $this->assertStringContainsString('data-legacy-pengesahan-help', $html);
+        $this->actingAs($this->dosen)->get(route('finalization.review'))->assertOk()->assertSee('Lembar pengesahan: Pengesahan.pdf');
+        $this->actingAs($this->dosen)->get(route('finalization.file', [$f, 'pengesahan']))->assertOk();
+        $this->actingAs($this->user('dosen'))->get(route('finalization.file', [$f, 'pengesahan']))->assertForbidden();
 
         $this->actingAs($this->student)->post(route('finalization.store', $ta), [
-            'aksi' => 'kirim', 'pernyataan' => array_keys(\App\Models\ThesisFinalization::PERNYATAAN), 'pengesahan' => $this->pdf('pengesahan-baru.pdf'),
+            'aksi' => 'kirim', 'pernyataan' => array_keys(ThesisFinalization::PERNYATAAN), 'cover' => $this->pdf('gabungan.pdf'),
         ])->assertSessionHasNoErrors();
-        $this->assertSame('submitted', $f->fresh()->pengesahan_status);
-        $this->assertSame('pengesahan-baru.pdf', $f->fresh()->pengesahan_original_name);
+        $f->refresh();
+        $this->assertSame('submitted', $f->cover_status);
+        $this->assertSame('gabungan.pdf', $f->cover_original_name);
+        $this->assertNull($f->pengesahan_path);
+        Storage::disk('local')->assertMissing(['f/c.pdf', 'f/p.pdf']);
+        $this->actingAs($this->dosen)->get(route('finalization.file', [$f, 'pengesahan']))->assertNotFound();
     }
 
     public function test_kp_tetap_satu_berkas_dengan_penjelasan_kp(): void

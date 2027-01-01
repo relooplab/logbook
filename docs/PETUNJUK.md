@@ -249,11 +249,11 @@ Logbook – Backup/
 ├── Tugas Akhir/
 │   └── Ahmad (210407001)/
 │       ├── Workspace/Bab 1/proposal.pdf
-│       └── Finalisasi/Cover.pdf
+│       └── Finalisasi/Cover & lembar pengesahan.pdf
 └── Kerja Praktik/
     └── Ahmad (210407001)/
         ├── Workspace/Bab 1/laporan.pdf
-        └── Finalisasi/Cover.pdf
+        └── Finalisasi/Cover & lembar pengesahan.pdf
 ```
 
 Folder baru dibuat jika ada berkas yang bisa dicadangkan. Misalnya, jika hanya ada berkas Finalisasi yang disetujui, folder Workspace tidak dibuat. Untuk KP kelompok, nama folder mengikuti pemilik utama program.
@@ -683,7 +683,7 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
    | **Cover & lembar pengesahan (PDF)** | **Satu PDF** berisi halaman sampul, lalu lembar pengesahan yang sudah ditandatangani |
    | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
 
-   Bila lembar pengesahan Anda sudah terlanjur dikirim sebagai berkas terpisah, halaman tetap menampilkan lima berkas dan Anda tidak perlu mengunggah ulang.
+   Bila lembar pengesahan Anda dulu dikirim sebagai berkas terpisah, kedua berkas kini tampil dalam satu kotak **Cover & lembar pengesahan** dengan satu status. Anda hanya perlu mengunggah PDF gabungan bila kotak itu **Perlu diperbaiki**.
 4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (Cover & lembar pengesahan maks. 15 MB, File lengkap maks. 75 MB). Nama dan ukuran PDF yang baru dipilih tampil dengan keterangan **Berkas baru, belum dikirim**; pastikan itu berkas yang benar, lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang. **Simpan draf** tidak memerlukan checklist.
 5. Berkas yang sudah **Menunggu persetujuan** atau **Disetujui** terkunci dan tidak bisa ditimpa langsung. Bila ada yang salah dan berkas masih **Menunggu persetujuan**, klik **Tarik kiriman**: berkas kembali menjadi **Draf**, lalu perbaiki dan kirim lagi (checklist dicentang ulang). Setelah diputuskan dosen, berkas tidak bisa ditarik. Gunakan tautan **Lihat**/**Lihat PDF** untuk membukanya. Setiap keputusan menampilkan **nama dosen pemutus** beserta waktu dan alasannya (bila ada), ditambah **Riwayat keputusan** ringkas yang tetap tersimpan meskipun berkas dikirim ulang. **Satu keputusan** dosen terkait (pembimbing atau penguji) sudah cukup untuk tiap berkas; setelah diputuskan, berkas tidak lagi menunggu dosen lain dan tidak ada chip **Menunggu** yang tersisa. **Nilai akhir hanya dapat diisi oleh pembimbing**.
 6. Di bawah nama setiap PDF tampil waktu unggah dan ukurannya; pastikan itu versi terbaru Anda. Berkas yang **Perlu diperbaiki** cukup diunggah ulang lalu klik **Kirim untuk disetujui**. PDF yang isinya sama persis dengan versi yang pernah ditolak tidak diterima, walaupun namanya diganti; persetujuan berkas lain tidak ikut direset. Berkas versi baru kembali menunggu **satu keputusan** dosen terkait (boleh dosen yang berbeda); riwayat keputusan lama tetap tersimpan.
@@ -702,6 +702,7 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
 
 #### Minta perbaikan setelah berkas disetujui
 
+- Dosen yang menyetujui dapat **menarik persetujuannya**. Berkas kembali **Menunggu persetujuan** dan Anda belum perlu mengirim ulang; tunggu keputusan berikutnya, atau pakai **Tarik kiriman** bila memang ingin memperbaikinya. Bila program sudah **Selesai**, status itu ikut dibatalkan. Anda mendapat notifikasi, dan penarikan tercatat di **Riwayat keputusan**.
 - Dosen terkait lain yang bukan pemberi persetujuan versi berkas itu dapat meminta perbaikan atas berkas **Disetujui** paling lama **satu bulan kalender** dari persetujuan pertama berkas tersebut. Batas ini dihitung per berkas, inklusif sampai detik yang sama, dan **tidak direset** oleh pengiriman ulang maupun persetujuan ulang. Tenggat ditampilkan spesifik beserta jam dan zona waktu aplikasi (misalnya **12 Feb 2026 14:35 WIB**).
 - Bila jendela sudah lewat, formulir tidak muncul dan halaman menampilkan pesan **Permintaan revisi kedaluwarsa** beserta tanggal batasnya. Data lama yang tidak memiliki tanggal persetujuan pertama tepercaya tidak membuka jendela permintaan revisi.
 - Permintaan perbaikan wajib disertai alasan **5–1000 karakter** (tidak boleh hanya spasi). Sebelum tombol **Minta perbaikan** ditekan, halaman menjelaskan dampaknya: berkas berubah menjadi **Perlu diperbaiki**, berkas lain tetap utuh, dan mahasiswa perlu mengirim versi baru untuk diputuskan ulang.
@@ -1030,7 +1031,7 @@ Halaman **Review Finalisasi** dapat dibuka oleh semua dosen terkait program — 
 
    Selama belum Anda putuskan, mahasiswa dapat menarik kirimannya untuk diperbaiki; Anda mendapat notifikasi aplikasi dan berkas itu tidak lagi menunggu Anda sampai dikirim ulang. Bila berkas diganti saat halaman Anda masih terbuka, keputusan ditolak dan Anda diminta memeriksa versi terbarunya.
 4. **Satu keputusan cukup.** Item menjadi final (**Disetujui**) setelah **satu** keputusan dosen terkait (pembimbing atau penguji) — bukan menunggu semua pembimbing. Penolakan mewajibkan mahasiswa mengirim versi baru; versi baru kembali menunggu satu keputusan dosen terkait (boleh dosen berbeda) dan riwayat keputusan lama tetap tersimpan. Saat program sudah **Selesai**, sisa berkas submitted/rejected ditampilkan sebagai **Diarsipkan** dan tidak ditagih; form keputusan untuk sisa berkas tersebut disembunyikan.
-5. Untuk item **Disetujui** milik dosen lain, tersedia tombol **Minta perbaikan** hanya bila Anda dosen terkait yang bukan pemberi persetujuan versi itu dan masih dalam **satu bulan kalender** sejak persetujuan pertama item. Formulir menampilkan tenggat spesifik (tanggal, jam, dan zona waktu), penjelasan dampak sebelum tombol, serta alasan wajib **5–1000 karakter**. Bila jendela sudah lewat, formulir tidak muncul dan tampil pesan **Permintaan revisi kedaluwarsa** beserta tanggal batasnya; data lama tanpa tanggal persetujuan pertama tidak membuka jendela. Batas kalender **tidak direset** oleh pengiriman ulang maupun persetujuan ulang. Bila program sudah Selesai, **Minta perbaikan** membatalkan status Selesai dan mengembalikan program ke tahap Sidang (TA)/Seminar KP (KP); berkas lain tetap utuh. Pemberi persetujuan versi berjalan hanya melihat keterangan batas waktu, tanpa formulir.
+5. Untuk item **Disetujui** milik dosen lain, tersedia tombol **Minta perbaikan** hanya bila Anda dosen terkait yang bukan pemberi persetujuan versi itu dan masih dalam **satu bulan kalender** sejak persetujuan pertama item. Formulir menampilkan tenggat spesifik (tanggal, jam, dan zona waktu), penjelasan dampak sebelum tombol, serta alasan wajib **5–1000 karakter**. Bila jendela sudah lewat, formulir tidak muncul dan tampil pesan **Permintaan revisi kedaluwarsa** beserta tanggal batasnya; data lama tanpa tanggal persetujuan pertama tidak membuka jendela. Batas kalender **tidak direset** oleh pengiriman ulang maupun persetujuan ulang. Bila program sudah Selesai, **Minta perbaikan** membatalkan status Selesai dan mengembalikan program ke tahap Sidang (TA)/Seminar KP (KP); berkas lain tetap utuh. Untuk item yang **Anda setujui sendiri**, tersedia tombol **Tarik persetujuan**: setelah dikonfirmasi, item kembali menunggu keputusan dan dapat Anda setujui lagi atau minta perbaikannya. Penarikan tidak dibatasi waktu selama program aktif. Bila program sudah Selesai, status Selesai ikut dibatalkan. Mahasiswa mendapat notifikasi.
 6. **Nilai akhir hanya dapat diisi oleh pembimbing** lewat kolom **Nilai Akhir** dan tombol **Simpan Nilai** di tab **Nilai & penyelesaian**; penguji dapat memutuskan berkas tetapi tidak melihat formulir nilai.
 7. Anda menerima notifikasi aplikasi dan email saat mahasiswa mengirim berkas (bukan draf). Untuk berkas yang masih menunggu, sistem memeriksa setiap jam dan mengirim pengingat otomatis **H+3** sekali setelah minimal 72 jam sejak pengiriman; pengingat otomatis tunduk pada **jeda bersama** 24 jam dengan pengingat manual. Mahasiswa juga dapat mengirim pengingat manual lewat tombol **Ingatkan dosen** maksimal sekali tiap 24 jam per program; pengingat manual saat berkas berusia **≥72 jam** memenuhi pengingat otomatis. Program **Selesai** tidak menagih persetujuan maupun pengingat.
 8. Di tab **Nilai & penyelesaian**, bagian **Status penyelesaian**, Anda dapat:
@@ -1038,6 +1039,8 @@ Halaman **Review Finalisasi** dapat dibuka oleh semua dosen terkait program — 
    - membatalkan status selesai dengan tombol **Batalkan status selesai**.
 
    Pembimbing maupun penguji (1/2) juga dapat menetapkan atau membatalkan **Selesai** lewat panel **Status penyelesaian** di Detail Mahasiswa ([C8](#c8-memantau-mahasiswa-mahasiswa-saya-dan-mahasiswa-aktif)).
+
+![Tombol Tarik persetujuan di bawah berkas yang Anda setujui sendiri](../public/images/petunjuk/d14b-tarik-persetujuan.webp)
 
 ![Review Finalisasi: pernyataan siap dijilid dari mahasiswa (1), nama dosen pemutus dan riwayat keputusan (2), Minta perbaikan dengan tenggat dan dampak (3), Setujui semua yang menunggu (4), serta Status penyelesaian (5)](../public/images/petunjuk/d14-finalisasi-review.webp)
 

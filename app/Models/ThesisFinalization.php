@@ -13,9 +13,10 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Berkas akhir program (finalisasi). TA punya 4 item, KP hanya file lengkap.
  *
- * Cover dan lembar pengesahan diunggah sebagai SATU PDF pada item `cover`.
- * Data lama yang sudah punya berkas `pengesahan` terpisah tetap memakai 5 item
- * (lihat usesSeparatePengesahan) sehingga berkas dan keputusannya tidak berubah.
+ * Cover dan lembar pengesahan adalah SATU item (`cover`). Data lama yang lembar
+ * pengesahannya diunggah terpisah menyimpan berkas itu di `pengesahan_path`
+ * sebagai lampiran baca-saja (lihat hasLegacyPengesahan) sampai mahasiswa
+ * mengunggah PDF gabungannya; statusnya selalu mengikuti `cover`.
  *
  * Status per item (`<item>_status`): draft → submitted → approved / rejected.
  * Kontrak baru (keputusan HQ 16 Des 2026):
@@ -29,12 +30,9 @@ class ThesisFinalization extends Model
 {
     public const ITEMS_TA = ['abstrak', 'keyword', 'cover', 'full_file'];
 
-    /** Data lama: cover dan lembar pengesahan masih dua berkas terpisah. */
-    public const ITEMS_TA_TERPISAH = ['abstrak', 'keyword', 'cover', 'pengesahan', 'full_file'];
-
     public const ITEMS_KP = ['full_file'];
 
-    /** Item berupa berkas PDF (sisanya teks). */
+    /** Kolom berkas PDF (sisanya teks); `pengesahan` hanya terisi pada data lama. */
     public const FILE_ITEMS = ['cover', 'pengesahan', 'full_file'];
 
     /**
@@ -46,12 +44,10 @@ class ThesisFinalization extends Model
     public const ITEM_LABELS = [
         'abstrak' => 'Abstrak',
         'keyword' => 'Kata kunci',
-        'cover' => 'Cover',
+        'cover' => 'Cover & lembar pengesahan',
         'pengesahan' => 'Lembar pengesahan',
         'full_file' => 'File lengkap',
     ];
-
-    public const LABEL_COVER_GABUNGAN = 'Cover & lembar pengesahan';
 
     /** Checklist wajib sebelum berkas dikirim (TA dan KP; pada KP lembar pengesahan ada di dalam laporan). */
     public const PERNYATAAN = [
@@ -148,22 +144,23 @@ class ThesisFinalization extends Model
             return self::ITEMS_KP;
         }
 
-        return $this->usesSeparatePengesahan() ? self::ITEMS_TA_TERPISAH : self::ITEMS_TA;
+        return self::ITEMS_TA;
     }
 
-    /** Data lama yang lembar pengesahannya sudah diunggah/diproses sebagai berkas sendiri. */
-    public function usesSeparatePengesahan(): bool
+    /** Data lama: lembar pengesahan masih berkas tersendiri, belum diganti PDF gabungan. */
+    public function hasLegacyPengesahan(): bool
     {
-        return filled($this->pengesahan_path)
-            || ($this->pengesahan_status ?: self::STATUS_DRAFT) !== self::STATUS_DRAFT;
+        return filled($this->pengesahan_path);
+    }
+
+    /** Item pada riwayat keputusan yang termasuk item ini (data lama: pengesahan terpisah). */
+    public static function historyItems(string $item): array
+    {
+        return $item === 'cover' ? ['cover', 'pengesahan'] : [$item];
     }
 
     public function itemLabel(string $item): string
     {
-        if ($item === 'cover' && ! $this->usesSeparatePengesahan()) {
-            return self::LABEL_COVER_GABUNGAN;
-        }
-
         return self::ITEM_LABELS[$item] ?? $item;
     }
 
@@ -173,10 +170,7 @@ class ThesisFinalization extends Model
         return match ($item) {
             'abstrak' => 'Salin naskah abstrak yang ada di tugas akhir/skripsi Anda.',
             'keyword' => 'Istilah utama yang mewakili topik TA, umumnya 3–5 kata kunci, sama dengan yang tercantum di bawah abstrak.',
-            'cover' => $this->usesSeparatePengesahan()
-                ? 'Halaman sampul naskah final.'
-                : 'Satu PDF berisi dua bagian, berurutan: halaman sampul, lalu lembar pengesahan yang sudah ditandatangani.',
-            'pengesahan' => 'Hasil pindai lembar pengesahan yang sudah ditandatangani.',
+            'cover' => 'Satu PDF berisi dua bagian, berurutan: halaman sampul, lalu lembar pengesahan yang sudah ditandatangani.',
             'full_file' => $this->mahasiswaTa?->isKp()
                 ? 'Laporan KP final yang utuh dalam satu PDF, dari sampul sampai lampiran.'
                 : 'Naskah TA final yang utuh dalam satu PDF, dari sampul sampai lampiran.',
@@ -230,7 +224,7 @@ class ThesisFinalization extends Model
             && ($user->isSystemAdmin() || $user->institution_id === null || $ta->institution_id === $user->institution_id);
         $isReviewer = $user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user));
 
-        return $isReviewer && ! $isMember && ! $isAdmin && $this->isDraft($item);
+        return $isReviewer && ! $isMember && ! $isAdmin && $this->isDraft($item === 'pengesahan' ? 'cover' : $item);
     }
 
     /**
@@ -460,6 +454,22 @@ class ThesisFinalization extends Model
     }
 
     /**
+     * Pemberi persetujuan versi berjalan boleh menarik persetujuannya sendiri
+     * selama program aktif, termasuk setelah program Selesai.
+     */
+    public function canWithdrawApproval(User $user, string $item): bool
+    {
+        $ta = $this->currentMahasiswaTa();
+
+        return $ta !== null
+            && $ta->status_ta === MahasiswaTa::STATUS_AKTIF
+            && in_array($item, $this->itemsFor($ta), true)
+            && $this->{$item.'_status'} === self::STATUS_APPROVED
+            && $this->isReviewerFor($user, $ta)
+            && $this->approvedById($item) === (int) $user->id;
+    }
+
+    /**
      * Item program ini yang sedang menunggu keputusan dosen tertentu: item `submitted`,
      * dosen adalah reviewer SAAT INI, dan dosen itu belum mengambil keputusan pada
      * versi berjalan. Keputusan satu dosen langsung menyelesaikan item untuk semua.
@@ -530,7 +540,7 @@ class ThesisFinalization extends Model
                     });
             })
             ->where(function ($q) {
-                foreach (self::ITEMS_TA_TERPISAH as $item) {
+                foreach (self::ITEMS_TA as $item) {
                     $q->orWhere($item.'_status', self::STATUS_SUBMITTED);
                 }
             })

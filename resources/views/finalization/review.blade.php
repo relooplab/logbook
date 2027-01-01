@@ -50,6 +50,7 @@
         \App\Models\FinalizationDecision::ACTION_APPROVED => 'Disetujui',
         \App\Models\FinalizationDecision::ACTION_REJECTED => 'Perlu diperbaiki',
         \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED => 'Perlu diperbaiki',
+        \App\Models\FinalizationDecision::ACTION_APPROVAL_WITHDRAWN => 'Persetujuan ditarik',
     ];
     $statusLabelsForBar = [
         'approved' => 'disetujui',
@@ -195,7 +196,7 @@
                 fn ($other) => $other === $item || $f->{$other.'_status'} === \App\Models\ThesisFinalization::STATUS_APPROVED
             );
             $itemApprovals = $f->approvals->where('item', $item);
-            $itemDecisions = $decisions->where('item', $item)->values();
+            $itemDecisions = $decisions->whereIn('item', \App\Models\ThesisFinalization::historyItems($item))->values();
             $lastDecision = $itemDecisions->last();
             $lastRejectedDecision = $itemDecisions
                 ->whereIn('action', [
@@ -247,6 +248,7 @@
             $formKeyApprove = "approve:{$f->id}:{$item}";
             $formKeyReject = "reject:{$f->id}:{$item}";
             $formKeyUnlock = "unlock:{$f->id}:{$item}";
+            $formKeyWithdraw = "withdraw-approval:{$f->id}:{$item}";
 
             $itemRows[] = [
                 'item' => $item,
@@ -274,6 +276,9 @@
                 'item_decisions' => $itemDecisions,
                 'until' => $until,
                 'can_reopen' => $canReopen,
+                'can_withdraw' => $f->canWithdrawApproval($user, $item),
+                'form_key_withdraw' => $formKeyWithdraw,
+                'is_old_withdraw' => $isOldFormKey($formKeyWithdraw),
                 'is_own_approval' => $isOwnApproval,
                 'form_key_approve' => $formKeyApprove,
                 'form_key_reject' => $formKeyReject,
