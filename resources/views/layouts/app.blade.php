@@ -199,19 +199,7 @@
                     $hasTa = (bool) $user->mahasiswaTa;
                     $hasKp = (bool) $kp;
                     $hasProgram = $hasTa || $hasKp;
-                    $profileIncomplete = blank($user->nim) || blank($user->whatsapp);
                 @endphp
-                <div class="{{ $groupLabel }}">Profil</div>
-                @if ($profileIncomplete)
-                    <a href="{{ route('profile.index') }}" class="{{ $navLink }} {{ $active('profile.index') }}" {!! $aria('profile.index') !!}>
-                        <x-icon name="id-card" class="icon-md" />
-                        <span class="sidebar-label">Lengkapi Profil</span>
-                    </a>
-                @endif
-                <a href="{{ route('profile.profil-akademik') }}" class="{{ $navLink }} {{ $active('profile.profil-akademik*') }}" {!! $aria('profile.profil-akademik*') !!}>
-                    <x-icon name="graduation-cap" class="icon-md" />
-                    <span class="sidebar-label">Profil Akademik</span>
-                </a>
                 @if ($hasProgram)
                     @php
                         $programs = $programs->sortBy(fn ($p) => $p->isKp() ? 0 : 1)->values();
@@ -549,6 +537,12 @@
                             <x-icon name="user" class="icon-sm" />
                             Profil
                         </a>
+                        @if ($user->isMahasiswa())
+                            <a href="{{ route('profile.profil-akademik') }}" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+                                <x-icon name="graduation-cap" class="icon-sm" />
+                                Profil Akademik
+                            </a>
+                        @endif
                         <a href="https://reloop.notion.site/3b1155a221e880829514df5d0a8dcfd6" target="_blank" rel="noopener"
                             class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary"
                             title="Laporkan masalah atau kirim ide untuk pengembangan aplikasi">

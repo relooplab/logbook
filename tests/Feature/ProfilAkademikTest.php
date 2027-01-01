@@ -65,13 +65,17 @@ class ProfilAkademikTest extends TestCase
             ->assertOk()
             // Mahasiswa ini hanya punya TA; TA tidak boleh tampil sebagai KP.
             ->assertViewHas('kp', null)
-            ->assertSee('Ringkasan Akademik')
+            ->assertSee('Program TA/KP, pembimbing, penguji, dan kelompok Anda.')
+            ->assertSee('Judul Penelitian')
             ->assertSee('Judul TA Test')
             ->assertSee('Usulkan Dosen Penguji')
             ->assertSee(route('profile.profil-akademik.penguji'))
-            ->assertSee(route('logbook.create'))
-            ->assertSee(route('scheduling.index'))
-            ->assertSee(route('logbook.feedback'));
+            ->assertSee(route('profile.program', $this->ta))
+            ->assertSee('Belum ada program KP')
+            // Rail kanan (Ringkasan Akademik, Quick Actions) sudah tidak ada.
+            ->assertDontSee('Ringkasan Akademik')
+            ->assertDontSee('Quick Actions')
+            ->assertDontSee('Informasi penting program Anda.');
     }
 
     public function test_mahasiswa_can_propose_penguji_and_all_must_approve(): void

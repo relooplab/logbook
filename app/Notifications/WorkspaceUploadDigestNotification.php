@@ -47,6 +47,7 @@ class WorkspaceUploadDigestNotification extends Notification implements ShouldQu
         return (new MailMessage)
             ->theme('clean-minimal')
             ->subject($this->subject)
+            ->greeting('Halo, '.$notifiable->name)
             ->markdown('emails.workspace-upload-digest', [
                 'penerima' => $notifiable->name,
                 'opening' => $opening,

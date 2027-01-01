@@ -141,8 +141,7 @@ class FinalizationInterfaceTest extends TestCase
         $this->assertStringContainsString($p2->name, $html);
         $this->assertStringContainsString('Kata kunci terlalu umum.', $html);
         $this->assertStringContainsString($p1->name, $html);
-        $this->assertStringContainsString('Riwayat keputusan', $html);
-        $this->assertStringContainsString('data-decision-history', $html);
+        $this->assertStringContainsString('Perlu perbaikan · Pengiriman ke-1 dari 1', $html);
         $this->assertStringContainsString('Menunggu keputusan', $html);
         // Chip pending lama (nama dosen · Menunggu) tidak boleh muncul, apalagi sesudah keputusan.
         $this->assertStringNotContainsString($p1->name.' · Menunggu', $html);
@@ -465,7 +464,7 @@ class FinalizationInterfaceTest extends TestCase
         $this->assertStringNotContainsString('Perlu diperbaiki', $html);
         $this->assertStringNotContainsString('perlu diperbaiki', $html);
         // Riwayat tetap tersimpan.
-        $this->assertStringContainsString('Riwayat keputusan', $html);
+        $this->assertStringContainsString('Keputusan terakhir · Pengiriman ke-1 dari 1', $html);
         $this->assertStringContainsString('Format cover lama.', $html);
         $this->assertStringContainsString($p2->name, $html);
         // Form kirim/pengingat tersembunyi.

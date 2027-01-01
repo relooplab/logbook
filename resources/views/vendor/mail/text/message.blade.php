@@ -1,7 +1,7 @@
 <x-mail::layout>
     {{-- Header --}}
     <x-slot:header>
-        <x-mail::header :url="config('app.url')">
+        <x-mail::header :url="config('app.url')" :category="$category ?? null">
             {{ config('app.name') }}
         </x-mail::header>
     </x-slot:header>
@@ -22,6 +22,7 @@
     <x-slot:footer>
         <x-mail::footer>
             © {{ date('Y') }} {{ config('app.name') }}. Hak cipta dilindungi.
+            Email otomatis — jangan membalas email ini.
         </x-mail::footer>
     </x-slot:footer>
 </x-mail::layout>

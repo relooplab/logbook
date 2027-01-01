@@ -41,13 +41,13 @@ class StudentProfileWorkspaceTest extends TestCase
     {
         $this->actingAs($this->student)->get(route('profile.index'))
             ->assertOk()
-            ->assertSee('Profil Mahasiswa')
+            ->assertSee('Data diri, kontak, dan keamanan akun Anda.')
             ->assertSee('profile-workspace-grid')
             ->assertSee('Informasi Profil')
-            ->assertSee('Informasi Pribadi')
-            ->assertSee('Informasi Akademik')
+            ->assertSee('Data Diri & Kontak')
             ->assertSee('Keamanan Akun')
-            ->assertSee('Belum ada program tugas akhir atau kerja praktik.')
+            ->assertDontSee('Informasi Akademik')
+            ->assertDontSee('Status Akademik')
             ->assertSee('id="kartu-afiliasi" class="mt-4 border-t border-border pt-4 hidden"', false)
             ->assertSee('name="nim" required', false)
             ->assertSee('form="mahasiswa-profile-form"', false)
@@ -111,7 +111,7 @@ class StudentProfileWorkspaceTest extends TestCase
         Storage::disk('public')->assertExists($fresh->profile_photo_path);
     }
 
-    public function test_academic_card_keeps_ta_and_kp_forms_and_real_statuses(): void
+    public function test_program_summary_links_academic_profile_and_program_updates_work(): void
     {
         $ta = MahasiswaTa::create([
             'user_id' => $this->student->id,
@@ -128,12 +128,13 @@ class StudentProfileWorkspaceTest extends TestCase
 
         $this->actingAs($this->student)->get(route('profile.index'))
             ->assertOk()
-            ->assertSee('Status Akademik')
-            ->assertSee('Belum diisi')
+            ->assertSee('Program akademik')
             ->assertSee('Aktif')
-            ->assertSee('Selesai')
-            ->assertSee(route('profile.program', $ta))
-            ->assertSee(route('profile.program', $kp));
+            ->assertSee('Tugas Akhir')
+            ->assertSee('Seminar Proposal')
+            ->assertSee(route('profile.profil-akademik'))
+            ->assertDontSee(route('profile.program', $ta))
+            ->assertDontSee(route('profile.program', $kp));
 
         $this->actingAs($this->student)->put(route('profile.program', $ta), [
             'judul_ta' => 'Judul Akademik Uji',

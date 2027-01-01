@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -30,15 +31,18 @@ class InactivityReminderNotification extends Notification implements ShouldQueue
         // Resolve config mail/branding sesuai institusi penerima (queue worker).
         Institution::forUser($notifiable)->applyToConfig();
 
-        return (new MailMessage)
+        return (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Pengingat')
+            ->title('Tidak ada bimbingan selama '.$this->inactiveDays.' hari')
+            ->tone('warning')
             ->subject('[Logbook] Pengingat: Tidak Ada Bimbingan Selama '.$this->inactiveDays.' Hari')
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line("Tercatat tidak ada aktivitas bimbingan sejak {$this->lastActivityDate} ({$this->inactiveDays} hari).")
             ->line('Fase TA Anda saat ini: '.$this->faseLabel.'.')
             ->line('Segera hubungi pembimbing dan jadwalkan bimbingan:')
             ->action('Jadwalkan Bimbingan', config('app.jadwal_url'))
-            ->line('Catat logbook: '.$this->appUrl.'/logbook/create');
+            ->line('Catat logbook: [buka halaman logbook]('.$this->appUrl.'/logbook/create'.')');
     }
 
     public function toArray(object $notifiable): array

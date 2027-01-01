@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,10 +29,12 @@ class ReminderNotification extends Notification implements ShouldQueue
         // Resolve config mail/branding sesuai institusi penerima (queue worker).
         Institution::forUser($notifiable)->applyToConfig();
 
-        return (new MailMessage)
+        return (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Pengingat')
+            ->title('Pengingat logbook')
             ->subject('Reminder Logbook')
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line($this->message)
             ->when($this->url, fn ($m) => $m->action('Buka Aplikasi', $this->url));
     }

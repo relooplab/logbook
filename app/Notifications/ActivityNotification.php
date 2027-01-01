@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -33,10 +34,12 @@ class ActivityNotification extends Notification implements ShouldQueue
         // Resolve config mail/branding sesuai institusi penerima (queue worker).
         Institution::forUser($notifiable)->applyToConfig();
 
-        return (new MailMessage)
+        return (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Notifikasi')
+            ->title($this->subject)
             ->subject($this->subject)
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line($this->message)
             ->when($this->url, fn ($m) => $m->action('Buka Aplikasi', $this->url));
     }

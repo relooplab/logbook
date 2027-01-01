@@ -381,7 +381,7 @@ class FinalizationVote57IntegrationTest extends TestCase
         $this->assertStringNotContainsString('Menunggu persetujuan', $archiveHtml);
         $this->assertStringContainsString('Kata kunci masih terlalu umum.', $archiveHtml);
         $this->assertStringContainsString($p2->name, $archiveHtml);
-        $this->assertStringContainsString('Riwayat keputusan', $archiveHtml);
+        $this->assertStringContainsString('Pengiriman ke-1 dari 1', $archiveHtml);
         $this->assertStringNotContainsString('Kirim untuk disetujui', $archiveHtml);
         $this->assertStringNotContainsString('name="aksi"', $archiveHtml);
         $this->assertStringNotContainsString('finalisasi-input-', $archiveHtml);

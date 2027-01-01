@@ -292,7 +292,7 @@ class SeminarSubmissionEmailTest extends TestCase
         $html = $mail->render();
 
         // Sapaan & narasi khusus penerima mahasiswa (bukti kirim).
-        $this->assertStringContainsString('Halo Mhs Ics', $html);
+        $this->assertStringContainsString('Halo, Mhs Ics', $html);
         $this->assertStringContainsString('Anda telah mengirim bahan', $html);
 
         // Struktur email tetap lengkap: tombol dokumen & detail.

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
@@ -62,10 +63,12 @@ class AppServiceProvider extends ServiceProvider
             $url = route('password.reset', ['token' => $token, 'email' => $notifiable->getEmailForPasswordReset()]);
             $expire = config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
 
-            return (new MailMessage)
+            return (new LogbookMailMessage)
                 ->theme('clean-minimal')
+                ->category('Akun')
+                ->title('Atur ulang kata sandi')
                 ->subject('Atur Ulang Kata Sandi')
-                ->greeting('Halo '.$notifiable->name)
+                ->greeting('Halo, '.$notifiable->name)
                 ->line('Anda menerima email ini karena ada permintaan atur ulang kata sandi untuk akun Anda.')
                 ->action('Atur Ulang Kata Sandi', $url)
                 ->line("Tautan ini berlaku selama {$expire} menit.")
