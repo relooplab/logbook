@@ -1409,3 +1409,25 @@ details:not([open]) > .annotation-card__menu { display: none; }
 .annotation-seminar__link { font-size: 13px; font-weight: 600; text-decoration: underline; }
 .annotation-seminar__label { font-weight: 500; }
 .annotation-seminar__error { color: rgb(var(--status-danger)); }
+
+/* ---------- Popup di atas sorotan ---------- */
+/* Toolbar lib hanya digambar bila diberi onDelete; Hapus ada di popup. */
+.annotation-room .TextHighlight__toolbar .TextHighlight__delete-button,
+.annotation-room .AreaHighlight__toolbar .AreaHighlight__delete-button { display: none; }
+/* Toolbar lib selalu gelap; tombol komentar ikut warna ikonnya di kedua tema. */
+.annotation-room .TextHighlight__toolbar button,
+.annotation-room .AreaHighlight__toolbar button { color: #efece5; }
+.annotation-room .annotation-popup { position: relative; max-height: min(70vh, 36rem); }
+@media (pointer: coarse) {
+    .annotation-room .TextHighlight__toolbar button,
+    .annotation-room .AreaHighlight__toolbar button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: auto;
+        height: auto;
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .annotation-room .annotation-popup button { min-width: 44px; min-height: 44px; }
+}

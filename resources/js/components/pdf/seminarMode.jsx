@@ -5,40 +5,14 @@
  * "Minta Revisi". Aktif hanya bila halaman mengirim `PDF_VIEWER_DATA.seminar`;
  * tanpa itu seluruh nilai di sini tidak dipakai viewer logbook.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Send, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FileText, Send } from 'lucide-react';
+import RoomDialog from './RoomDialog.jsx';
 
-const STATUS_LABELS = { open: 'Pribadi', resolved: 'Terkirim' };
+export const SEMINAR_STATUS_LABELS = { open: 'Pribadi', resolved: 'Terkirim' };
 const STATUS_FILTERS = [['all', 'Semua'], ['open', 'Pribadi'], ['resolved', 'Terkirim']];
 
 const isSent = (annotation) => annotation?.resolutionStatus === 'resolved';
-
-function Dialog({ label, icon, onClose, children }) {
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-
-  return (
-    <div className="annotation-room__dialog-scrim" role="dialog" aria-modal="true" aria-label={label} data-room-overlay tabIndex={-1}>
-      <div className="annotation-room__dialog">
-        <div className="annotation-room__dialog-head">
-          <h2>{icon} {label}</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="annotation-room__icon-btn">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="annotation-room__dialog-body">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 export default function useSeminarMode(config, { annotations, setAnnotations, fromItem, csrf, enqueueMutation, hasUnsavedEdits }) {
   const enabled = !!config;
@@ -49,9 +23,6 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
   const [sendError, setSendError] = useState('');
   const [sentUrl, setSentUrl] = useState('');
   const [tipDirty, setTipDirty] = useState(false);
-  const [deleting, setDeleting] = useState(null); // { id, resolve }
-  const deletingRef = useRef(null);
-  deletingRef.current = deleting;
 
   const blockedReason = config?.sendBlockedReason || null;
   const pickable = annotations.filter((a) => !isSent(a));
@@ -73,13 +44,6 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
     setSendOpen(false);
     setSendError('');
   }, []);
-
-  const answerDelete = useCallback((confirmed) => {
-    deletingRef.current?.resolve(confirmed);
-    setDeleting(null);
-  }, []);
-  const cancelDelete = useCallback(() => answerDelete(false), [answerDelete]);
-  const confirmDelete = useCallback((id) => new Promise((resolve) => setDeleting({ id, resolve })), []);
 
   function send() {
     if (sending || !pickedIds.length) return;
@@ -132,7 +96,7 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
   };
 
   const sidebarProps = {
-    statusLabels: STATUS_LABELS,
+    statusLabels: SEMINAR_STATUS_LABELS,
     statusFilters: STATUS_FILTERS,
     permissions: {
       canReply: () => false,
@@ -216,19 +180,9 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
   );
 
   let overlay = null;
-  if (deleting) {
+  if (sendOpen) {
     overlay = (
-      <Dialog label="Hapus catatan" icon={<Trash2 className="h-4 w-4" aria-hidden="true" />} onClose={cancelDelete}>
-        <p>Catatan ini dihapus permanen.</p>
-        <div className="annotation-room__dialog-actions">
-          <button type="button" autoFocus onClick={cancelDelete} className="annotation-room__btn annotation-room__btn--outline">Batal</button>
-          <button type="button" onClick={() => answerDelete(true)} className="annotation-room__btn annotation-room__btn--danger">Hapus</button>
-        </div>
-      </Dialog>
-    );
-  } else if (sendOpen) {
-    overlay = (
-      <Dialog label="Minta revisi" icon={<Send className="h-4 w-4" aria-hidden="true" />} onClose={closeSend}>
+      <RoomDialog label="Minta revisi" icon={<Send className="h-4 w-4" aria-hidden="true" />} onClose={closeSend}>
         <p>
           {pickedIds.length} catatan dikirim ke <strong>{studentName}</strong> sebagai permintaan revisi.
           Catatan yang terkirim tidak dapat diubah.
@@ -249,7 +203,7 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
             <Send className="h-4 w-4" aria-hidden="true" /> {sending ? 'Mengirim…' : `Kirim ${pickedIds.length} catatan`}
           </button>
         </div>
-      </Dialog>
+      </RoomDialog>
     );
   }
 
@@ -260,7 +214,6 @@ export default function useSeminarMode(config, { annotations, setAnnotations, fr
     menuItems,
     banners,
     overlay,
-    confirmDelete,
     onDirtyChange: setTipDirty,
   };
 }

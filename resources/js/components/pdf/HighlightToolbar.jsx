@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import AnnotationConversation from './AnnotationConversation.jsx';
 import { ANNOTATION_STATUS_LABELS, feedbackToggleLabel } from './feedbackModel.js';
+import { placePopup } from './popupPosition.js';
 
 /**
  * Kontrol komentar ala example-app yang menempel pada toolbar bawaan
  * highlight via slot `extraButtons` / `extraPanel` (TextHighlight & AreaHighlight).
  *
+ * Panel terbuka saat sorotan diklik, lalu menutup lewat klik di luar atau Esc.
  * Panel berisi detail anotasi kampus: penulis, komentar dosen, tanggapan
  * mahasiswa, form tanggapan (pemilik), tombol Tandai sebagai ditinjau/Buka kembali & Hapus.
  */
@@ -21,16 +23,91 @@ export function resolveButtonLabel(meta, canReview) {
   return feedbackToggleLabel(meta, canReview);
 }
 
-export function useAnnotationControls(highlight, meta, { canReview, canReply, canDiscuss, currentUserId, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext }) {
+/** Panel yang menjaga dirinya tetap terlihat dan menutup saat klik di luar / Esc. */
+function HighlightPopup({ anchorHeight, onClose, children }) {
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useLayoutEffect(() => {
+    const popup = ref.current;
+    if (!popup) return undefined;
+    const place = () => placePopup(popup, anchorHeight);
+    place();
+    // Isi popup berubah tinggi saat membalas atau mengubah komentar.
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    observer?.observe(popup);
+    window.addEventListener('resize', place);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [anchorHeight]);
+
+  useEffect(() => {
+    // Dialog konfirmasi menangani klik dan Esc-nya sendiri.
+    const inDialog = () => !!document.querySelector('[data-room-overlay]');
+    const inside = (target) => !!ref.current?.parentElement?.contains(target);
+    let startedInside = false;
+    const onPointerDown = (e) => { startedInside = inside(e.target); };
+    // `click`, bukan `pointerdown`: menggulir halaman di ponsel tidak menutup popup.
+    const onClick = (e) => {
+      if (inDialog() || startedInside || inside(e.target)) return;
+      closeRef.current();
+    };
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || inDialog()) return;
+      // Esc di kolom ubah komentar membatalkan ubahan, bukan menutup popup.
+      if (inside(e.target) && e.target.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      closeRef.current();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className="annotation-popup min-w-72 max-w-[85vw] overflow-y-auto rounded-md border border-border bg-bg-surface p-3 text-left shadow-lg"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function useAnnotationControls(highlight, meta, {
+  canReview, canReply, canDiscuss, currentUserId, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext,
+  permissions = null, statusLabels = null, number = null,
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(null); // 'reply' | 'resolve' | 'delete' | 'edit' | null
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
 
-  const status = STATUS_META[meta?.resolutionStatus] || STATUS_META.open;
-  const showReplyBox = canDiscuss;
-  const canEdit = currentUserId != null && meta?.userId != null && String(currentUserId) === String(meta.userId);
+  const statusKey = STATUS_META[meta?.resolutionStatus] ? meta.resolutionStatus : 'open';
+  const status = { ...STATUS_META[statusKey], label: statusLabels?.[statusKey] || STATUS_META[statusKey].label };
+  // Aksi popup mengikuti kartu di panel (AnnotationSidebar), agar keduanya tidak berbeda.
+  const may = (name, fallback) => (typeof permissions?.[name] === 'function' ? !!permissions[name](meta) : fallback);
+  const isAuthor = currentUserId != null && meta?.userId != null && String(currentUserId) === String(meta.userId);
+  const showReplyBox = may('canReply', canDiscuss);
+  const canEdit = may('canEdit', isAuthor);
+  const canResolve = may('canResolve', true);
+  const canDelete = may('canDelete', true);
+
+  // Klik pada sorotan; dilewati bila pengguna sedang memblok teks.
+  function openFromHighlight() {
+    if (window.getSelection && !window.getSelection().isCollapsed) return;
+    setOpen(true);
+  }
 
   async function handleReply() {
     const text = draft.trim();
@@ -77,7 +154,6 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
     <button
       type="button"
       aria-label="Tanggapan pada tandaan"
-      
       onClick={(e) => {
         e.stopPropagation();
         setOpen((v) => !v);
@@ -92,20 +168,17 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
   );
 
   const panel = open && meta ? (
-    <div
-      className="min-w-72 max-w-[85vw] max-h-[min(70vh,36rem)] overflow-y-auto rounded-md border border-border bg-bg-surface p-3 text-left shadow-lg"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <HighlightPopup anchorHeight={highlight?.position?.boundingRect?.height || 0} onClose={() => setOpen(false)}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-text-primary">
-          Tandaan #{meta.id} · Hal. {meta.page}
+          Tandaan #{number ?? meta.id} · Hal. {meta.page}
         </span>
         <span className="text-xs px-1.5 py-0.5 rounded text-white shrink-0" style={{ backgroundColor: status.bg }}>
           {status.label}
         </span>
       </div>
       {meta.user && <p className="text-xs text-text-secondary mb-1">{meta.user}</p>}
-      {editing ? (
+      {editing && canEdit ? (
         <div className="mb-2">
           <textarea
             rows={3}
@@ -176,7 +249,7 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
               {busy === 'reply' ? 'Mengirim…' : 'Kirim tanggapan'}
             </button>
             {hasNext && (
-              <button type="button" onClick={() => onSkipNext?.(meta.id)} className="text-xs text-text-secondary hover:underline">
+              <button type="button" onClick={() => { setOpen(false); onSkipNext?.(meta.id); }} className="text-xs text-text-secondary hover:underline">
                 Lewati →
               </button>
             )}
@@ -185,14 +258,16 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
       )}
 
       <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleResolve}
-          disabled={busy === 'resolve'}
-          className="px-2.5 py-1 rounded-md bg-sand text-on-accent text-xs font-semibold disabled:opacity-50"
-        >
-          {busy === 'resolve' ? '…' : resolveButtonLabel(meta, canReview)}
-        </button>
+        {canResolve && (
+          <button
+            type="button"
+            onClick={handleResolve}
+            disabled={busy === 'resolve'}
+            className="px-2.5 py-1 rounded-md bg-sand text-on-accent text-xs font-semibold disabled:opacity-50"
+          >
+            {busy === 'resolve' ? '…' : resolveButtonLabel(meta, canReview)}
+          </button>
+        )}
         {canEdit && !editing && (
           <button
             type="button"
@@ -203,14 +278,16 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
             Ubah
           </button>
         )}
-        <button
-          type="button"
-          onClick={handleDelete}
-          disabled={busy === 'delete'}
-          className="px-2.5 py-1 rounded-md bg-status-danger text-on-accent text-xs font-semibold disabled:opacity-50"
-        >
-          {busy === 'delete' ? '…' : 'Hapus'}
-        </button>
+        {canDelete && (
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={busy === 'delete'}
+            className="px-2.5 py-1 rounded-md bg-status-danger text-on-accent text-xs font-semibold disabled:opacity-50"
+          >
+            {busy === 'delete' ? '…' : 'Hapus'}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setOpen(false)}
@@ -219,8 +296,8 @@ export function useAnnotationControls(highlight, meta, { canReview, canReply, ca
           Tutup
         </button>
       </div>
-    </div>
+    </HighlightPopup>
   ) : null;
 
-  return { button, panel };
+  return { button, panel, openFromHighlight, handleDelete };
 }

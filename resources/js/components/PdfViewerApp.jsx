@@ -14,8 +14,9 @@ import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import AnnotationConversation from './pdf/AnnotationConversation.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
+import useConfirmDelete from './pdf/confirmDelete.jsx';
 import PdfTools from './pdf/PdfTools.jsx';
-import useSeminarMode from './pdf/seminarMode.jsx';
+import useSeminarMode, { SEMINAR_STATUS_LABELS } from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
 import {
   initialViewerPanelTab,
@@ -200,7 +201,7 @@ function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin,
   );
 }
 
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, readPanel = false, onOpenOld, markers = {} }) {
+function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
   const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
@@ -259,15 +260,12 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
     onEdit,
     onSkipNext,
     hasNext,
+    number: pin,
+    permissions,
+    statusLabels: seminarConfig ? SEMINAR_STATUS_LABELS : null,
   });
   const copyText = highlight.type === 'text' ? highlight.content?.text : meta?.comment || highlight.content?.text;
 
-  const extra = (
-    <>
-      {pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : null}
-      {controls.button}
-    </>
-  );
   if (highlight.type === 'text') {
     return (
       <TextHighlight
@@ -275,8 +273,11 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
         isScrolledTo={isScrolledTo}
         highlightColor={color}
         copyText={copyText}
-        extraButtons={extra}
+        extraButtons={controls.button}
         extraPanel={controls.panel}
+        onClick={controls.openFromHighlight}
+        // Tanpa onDelete lib tidak menggambar toolbar; tombol bawaannya disembunyikan CSS.
+        onDelete={controls.handleDelete}
       />
     );
   }
@@ -286,8 +287,10 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
       isScrolledTo={isScrolledTo}
       highlightColor={color}
       copyText={copyText}
-      extraButtons={extra}
+      extraButtons={controls.button}
       extraPanel={controls.panel}
+      onPartClick={controls.openFromHighlight}
+      onDelete={controls.handleDelete}
     />
   );
 }
@@ -319,6 +322,7 @@ function HighlighterView({
   onOpenHighlight,
   onDirtyChange,
   markers = {},
+  permissions,
 }) {
   const [utilsReady, setUtilsReady] = useState(false);
   const readyRef = useRef(false);
@@ -394,6 +398,7 @@ function HighlighterView({
             readPanel={readPanel}
             onOpenOld={onOpenHighlight}
             markers={markers}
+            permissions={permissions}
           />
         </PdfHighlighter>
       </div>
@@ -540,6 +545,7 @@ function PdfViewerApp() {
   const mutationQueueRef = useRef(null);
   if (!mutationQueueRef.current) mutationQueueRef.current = createMutationQueue();
   const enqueueMutation = mutationQueueRef.current;
+  const deletion = useConfirmDelete();
   const seminar = useSeminarMode(seminarConfig, {
     annotations,
     setAnnotations,
@@ -1210,7 +1216,7 @@ function PdfViewerApp() {
 
   async function removeAnnotation(id) {
     if (readOnly) return false;
-    if (seminar.enabled && !(await seminar.confirmDelete(id))) return false;
+    if (!(await deletion.confirmDelete())) return false;
     return enqueueMutation(async () => {
       try {
         const res = await fetch(deleteUrl.replace('{id}', id), {
@@ -1450,6 +1456,7 @@ function PdfViewerApp() {
                 onOpenHighlight={openAnnotation}
                 onDirtyChange={seminar.onDirtyChange}
                 markers={markers}
+                permissions={seminar.enabled ? seminar.sidebarProps.permissions : viewerPermissions}
               />
             )}
           </PdfLoader>
@@ -1691,7 +1698,7 @@ function PdfViewerApp() {
       onBack={goBack}
       backLabel={backLabel}
       primaryAction={primary}
-      overlay={seminar.overlay}
+      overlay={deletion.dialog || seminar.overlay}
       banners={banners}
       panelTitle="Catatan"
       panelCount={annotations.length}
