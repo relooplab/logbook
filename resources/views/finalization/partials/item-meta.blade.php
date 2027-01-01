@@ -1,56 +1,82 @@
 @php
     /** @var string $item */
     /** @var array $d */
-    $itemDecisions = $d['itemDecisions'];
-    $lastRejectedDecision = $d['lastRejectedDecision'];
-    $rejectedApprovals = $d['rejectedApprovals'];
     $state = $d['state'];
     $archived = $d['archived'];
+    $rejectedApprovals = $d['rejectedApprovals'];
 
-    // Alasan perbaikan untuk kotak sorotan: keputusan terakhir bila ada, atau baris
-    // penolakan lama (data sebelum tabel keputusan dipakai) sebagai cadangan.
-    $rejectionNotes = collect();
-    if ($lastRejectedDecision) {
-        $rejectionNotes->push([
-            'name' => $actorName($lastRejectedDecision),
-            'at' => $lastRejectedDecision->created_at,
-            'text' => $lastRejectedDecision->alasan,
-            'scope' => $lastRejectedDecision->item !== $item ? 'Lembar pengesahan' : null,
-        ]);
-    } else {
-        foreach ($rejectedApprovals as $rejected) {
-            $rejectionNotes->push([
-                'name' => $rejected->pembimbing?->name ?? 'Dosen',
-                'at' => $rejected->updated_at,
-                'text' => $rejected->alasan,
-                'scope' => null,
-            ]);
-        }
-    }
+    // Satu pengiriman = satu kiriman berkas. Pengiriman terakhir memuat keadaan
+    // sekarang; pengiriman sebelumnya tetap tersimpan sebagai riwayat.
+    $pengiriman = $d['pengiriman'];
+    $totalKiriman = count($pengiriman);
+    $kini = $totalKiriman > 0 ? $pengiriman[$totalKiriman - 1] : null;
+    $sebelumnya = $totalKiriman > 1 ? array_slice($pengiriman, 0, -1) : [];
+    $kiniDecisions = $kini['decisions'] ?? collect();
+    $keputusan = $kini['keputusan'] ?? null;
+    $ditolak = $keputusan !== null && in_array($keputusan->action, [
+        \App\Models\FinalizationDecision::ACTION_REJECTED,
+        \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED,
+    ], true);
+
+    // Keputusan utama sudah tampil sebagai kotak penolakan atau baris "Disetujui oleh";
+    // keputusan lain pada pengiriman yang sama (mis. persetujuan lalu ditarik) tampil ringkas.
+    $utamaTampil = $ditolak || ($state === 'approved' && (bool) $d['deciderName']);
+    $ekstra = $utamaTampil && $kiniDecisions->isNotEmpty()
+        ? $kiniDecisions->slice(0, -1)->values()
+        : $kiniDecisions->values();
 @endphp
 
-@if ($state === 'rejected')
+@if ($ditolak)
+    <div class="mt-3 min-w-0" data-rejection-reason>
+        <div class="min-w-0 rounded-control border-l-2 px-3.5 py-3 {{ $archived ? 'border-border bg-bg-hover' : 'border-status-danger/40 bg-status-danger/10' }}">
+            <p class="text-xs leading-5 {{ $archived ? 'text-text-secondary' : 'font-semibold text-status-danger' }}">
+                <x-icon :name="$archived ? 'archive' : 'flag'" class="mr-1 text-[14px] {{ $archived ? 'text-text-secondary' : 'text-status-danger' }}" />
+                @if ($archived)
+                    Keputusan terakhir · Pengiriman ke-{{ $kini['nomor'] }} dari {{ $totalKiriman }}
+                @else
+                    Perlu perbaikan · Pengiriman ke-{{ $kini['nomor'] }} dari {{ $totalKiriman }}
+                @endif
+            </p>
+            <p class="mt-1 text-xs leading-5 text-text-secondary">
+                <span class="font-semibold text-text-primary">{{ $actorName($keputusan) }}</span>
+                @if ($keputusan->created_at)
+                    · {{ $fmtTime($keputusan->created_at) }}
+                @endif
+                @if (! empty($kini['dikirim_at']))
+                    · dikirim {{ $fmtTime($kini['dikirim_at']) }}
+                @endif
+                @if ($keputusan->item !== $item)
+                    · Lembar pengesahan
+                @endif
+            </p>
+            @if (filled($keputusan->alasan))
+                <p class="mt-1.5 whitespace-pre-line break-words text-sm leading-6 {{ $archived ? 'text-text-secondary' : 'text-text-primary' }}">{{ $keputusan->alasan }}</p>
+            @endif
+            @if ($ekstra->isNotEmpty())
+                <div class="mt-2 space-y-1 border-t pt-2 {{ $archived ? 'border-border' : 'border-status-danger/30' }}">
+                    @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+                </div>
+            @endif
+        </div>
+    </div>
+@elseif ($state === 'rejected' && $rejectedApprovals->isNotEmpty())
+    {{-- Data lama sebelum tabel keputusan dipakai: alasan diambil dari baris penolakan. --}}
     <div class="mt-3 min-w-0 space-y-2" data-rejection-reason>
-        @foreach ($rejectionNotes as $note)
-            <div class="min-w-0 rounded-control border border-l-2 px-3.5 py-3 {{ $archived ? 'border-border bg-bg-hover' : 'border-status-danger/30 bg-status-danger/10' }}">
-                <p class="mt-3 text-xs leading-5 {{ $archived ? 'text-text-secondary' : 'font-semibold text-status-danger' }}">
-                    <x-icon :name="$archived ? 'archive' : 'message-square-warning'" class="mr-1 text-[14px] {{ $archived ? 'text-text-secondary' : 'text-status-danger' }}" />
-                    <span>
-                        @if ($archived)
-                            Keputusan terakhir oleh <span class="font-semibold text-text-primary">{{ $note['name'] }}</span>
-                        @else
-                            Perlu perbaikan oleh {{ $note['name'] }}
-                        @endif
-                        @if ($note['scope'])
-                            <span class="font-normal">· {{ $note['scope'] }}</span>
-                        @endif
-                        @if ($note['at'])
-                            <span class="font-normal text-text-secondary">· {{ $fmtTime($note['at']) }}</span>
-                        @endif
-                    </span>
+        @foreach ($rejectedApprovals as $rejected)
+            <div class="min-w-0 rounded-control border-l-2 px-3.5 py-3 {{ $archived ? 'border-border bg-bg-hover' : 'border-status-danger/40 bg-status-danger/10' }}">
+                <p class="text-xs leading-5 {{ $archived ? 'text-text-secondary' : 'font-semibold text-status-danger' }}">
+                    <x-icon :name="$archived ? 'archive' : 'flag'" class="mr-1 text-[14px] {{ $archived ? 'text-text-secondary' : 'text-status-danger' }}" />
+                    @if ($archived)
+                        Keputusan terakhir oleh <span class="font-semibold text-text-primary">{{ $rejected->pembimbing?->name ?? 'Dosen' }}</span>
+                    @else
+                        Perlu perbaikan oleh {{ $rejected->pembimbing?->name ?? 'Dosen' }}
+                    @endif
+                    @if ($rejected->updated_at)
+                        <span class="font-normal text-text-secondary">· {{ $fmtTime($rejected->updated_at) }}</span>
+                    @endif
                 </p>
-                @if (filled($note['text']))
-                    <p class="mt-1.5 whitespace-pre-line break-words text-sm leading-6 {{ $archived ? 'text-text-secondary' : 'text-text-primary' }}">{{ $note['text'] }}</p>
+                @if (filled($rejected->alasan))
+                    <p class="mt-1.5 whitespace-pre-line break-words text-sm leading-6 {{ $archived ? 'text-text-secondary' : 'text-text-primary' }}">{{ $rejected->alasan }}</p>
                 @endif
             </div>
         @endforeach
@@ -62,6 +88,11 @@
         <x-icon name="circle-check" class="mr-1 text-[14px] text-status-success" />
         <span>Disetujui oleh <span class="font-semibold text-text-primary">{{ $d['deciderName'] }}</span>@if ($d['deciderAt']) · {{ $fmtTime($d['deciderAt']) }}@endif</span>
     </p>
+    @if ($ekstra->isNotEmpty())
+        <div class="mt-2 space-y-1">
+            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+        </div>
+    @endif
 @endif
 
 @if ($state === 'submitted')
@@ -71,6 +102,13 @@
         <p class="mt-3 break-words text-xs leading-5 text-text-secondary" data-pending-reviewers>
             Menunggu keputusan{{ $d['pendingNames'] !== '' ? ': '.$d['pendingNames'] : ' dosen terkait' }}{{ $d['pendingNames'] !== '' && str_ends_with($d['pendingNames'], '.') ? '' : '.' }}
         </p>
+    @endif
+    @if ($ekstra->isNotEmpty())
+        <div class="mt-2 space-y-1">
+            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+        </div>
+    @endif
+    @unless ($archived)
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <button type="submit" form="tarik-{{ $item }}" class="btn-ghost inline-flex shrink-0 items-center gap-2 px-3 py-1.5 text-sm font-semibold {{ $focusRing }}" data-final-withdraw>
                 <x-icon name="undo-2" class="icon-sm" />
@@ -78,34 +116,62 @@
             </button>
             <p class="wrap-anywhere min-w-0 text-xs leading-5 text-text-secondary">Ada yang salah? Tarik untuk memperbaikinya, selama belum diputuskan dosen.</p>
         </div>
-    @endif
+    @endunless
 @endif
 
-@if ($itemDecisions->isNotEmpty())
-    <details class="group mt-3 rounded-control border border-border bg-bg-base" data-decision-history>
-        <summary class="flex cursor-pointer list-none items-center gap-2 rounded-control px-3 py-2 text-xs font-medium text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden {{ $focusRing }}">
+@if (count($sebelumnya) > 0)
+    <div class="mt-3 min-w-0 rounded-control border border-border bg-bg-base" data-decision-history>
+        <p class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-text-secondary">
             <x-icon name="history" class="icon-sm shrink-0" />
-            <span class="min-w-0 flex-1">Riwayat keputusan <span class="font-normal">({{ $itemDecisions->count() }})</span></span>
-            <x-icon name="chevron-down" class="icon-sm shrink-0 group-open:rotate-180" />
-        </summary>
-        <ol class="space-y-2.5 border-t border-border px-3 py-3">
-            @foreach ($itemDecisions as $decision)
-                <li class="min-w-0">
-                    <p class="flex flex-wrap items-baseline gap-x-1.5 text-xs">
-                        <span class="font-semibold text-text-primary">{{ $actorName($decision) }}</span>
-                        @if ($decision->item !== $item)
-                            <span class="text-text-secondary">Lembar pengesahan</span>
+            <span class="min-w-0 flex-1">Pengiriman sebelumnya ({{ count($sebelumnya) }})</span>
+        </p>
+        <div class="border-t border-border">
+            @foreach (array_reverse($sebelumnya) as $r)
+                @php
+                    $rk = $r['keputusan'];
+                    $rkDitolak = $rk && in_array($rk->action, [
+                        \App\Models\FinalizationDecision::ACTION_REJECTED,
+                        \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED,
+                    ], true);
+                @endphp
+                <details class="group border-b border-border last:border-b-0">
+                    <summary class="flex cursor-pointer list-none items-start gap-2 px-3 py-2.5 hover:bg-bg-hover/40 [&::-webkit-details-marker]:hidden {{ $focusRing }}">
+                        <x-icon name="chevron-right" class="icon-sm mt-0.5 shrink-0 text-text-secondary group-open:rotate-90" />
+                        <span class="min-w-0 flex-1">
+                            <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span class="text-xs font-semibold text-text-primary">Pengiriman ke-{{ $r['nomor'] }}</span>
+                                @if ($rk)
+                                    <span class="inline-flex items-center gap-1 text-xs font-medium {{ $rkDitolak ? 'text-status-danger' : 'text-text-secondary' }}">
+                                        <x-icon :name="$rk->action === \App\Models\FinalizationDecision::ACTION_REJECTED ? 'circle-x' : ($rkDitolak ? 'message-square-warning' : 'circle-check')" class="text-[14px]" />
+                                        {{ $actionLabels[$rk->action] ?? ucfirst($rk->action) }}
+                                    </span>
+                                    @if ($rk->created_at)
+                                        <span class="ml-auto text-xs text-text-secondary">{{ $fmtTime($rk->created_at) }}</span>
+                                    @endif
+                                @endif
+                            </span>
+                            @if ($rk)
+                                <span class="mt-0.5 block text-xs text-text-secondary">
+                                    {{ $actorName($rk) }}@if (! empty($r['dikirim_at'])) · dikirim {{ $fmtTime($r['dikirim_at']) }}@endif
+                                </span>
+                                @if (filled($rk->alasan))
+                                    <span class="mt-0.5 block truncate text-xs text-text-secondary">{{ $rk->alasan }}</span>
+                                @endif
+                            @endif
+                        </span>
+                    </summary>
+                    <div class="flex flex-col gap-2 px-3 pb-3 pl-9">
+                        @if (filled($rk?->alasan))
+                            <p class="whitespace-pre-line break-words text-sm leading-6 text-text-primary">{{ $rk->alasan }}</p>
                         @endif
-                        <span class="text-text-secondary">· {{ $actionLabels[$decision->action] ?? ucfirst($decision->action) }}</span>
-                        @if ($decision->created_at)
-                            <span class="text-text-secondary">· {{ $fmtTime($decision->created_at) }}</span>
+                        @if ($r['decisions']->count() > 1)
+                            <div class="space-y-1 border-t border-border pt-2">
+                                @include('finalization.partials.item-decision-lines', ['decisions' => $r['decisions']->slice(0, -1)->values(), 'withReason' => true])
+                            </div>
                         @endif
-                    </p>
-                    @if (filled($decision->alasan))
-                        <p class="mt-0.5 whitespace-pre-line break-words text-sm leading-5 text-text-secondary">{{ $decision->alasan }}</p>
-                    @endif
-                </li>
+                    </div>
+                </details>
             @endforeach
-        </ol>
-    </details>
+        </div>
+    </div>
 @endif

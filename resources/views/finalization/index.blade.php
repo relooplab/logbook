@@ -83,9 +83,6 @@
         $rejectedApprovals = $itemApprovals->where('status', 'rejected');
         $itemDecisions = $decisions->whereIn('item', \App\Models\ThesisFinalization::historyItems($item))->values();
         $lastDecision = $itemDecisions->last();
-        $lastRejectedDecision = $itemDecisions
-            ->whereIn('action', [\App\Models\FinalizationDecision::ACTION_REJECTED, \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED])
-            ->last();
         $fallbackApproval = $itemApprovals
             ->whereIn('status', ['approved', 'rejected'])
             ->sortByDesc(fn ($a) => (($a->updated_at?->getTimestamp() ?? 0) * 1000000) + ($a->id ?? 0))
@@ -93,6 +90,7 @@
         $fallbackDeciderName = $fallbackApproval?->pembimbing?->name
             ?? (in_array($state, ['approved', 'rejected'], true) && $itemApprovals->isNotEmpty() ? 'Dosen' : null);
         $archived = $isFinished && in_array($state, ['submitted', 'rejected'], true);
+        $pengiriman = $finalization->pengiriman($item);
         $itemData[$item] = [
             'state' => $state,
             'label' => $label,
@@ -104,8 +102,7 @@
             'stateChip' => $archived ? 'bg-bg-hover text-text-secondary' : ($stateChip[$state] ?? 'bg-bg-hover text-text-secondary'),
             'stateIcon' => $archived ? 'archive' : ($stateIcon[$state] ?? 'file-text'),
             'rejectedApprovals' => $rejectedApprovals,
-            'itemDecisions' => $itemDecisions,
-            'lastRejectedDecision' => $lastRejectedDecision,
+            'pengiriman' => $pengiriman,
             'deciderName' => $lastDecision ? $actorName($lastDecision) : $fallbackDeciderName,
             'deciderAt' => $lastDecision?->created_at ?? $fallbackApproval?->updated_at,
             'pendingNames' => $state === 'submitted' && ! $archived
