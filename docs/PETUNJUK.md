@@ -73,7 +73,7 @@ Tampilan terbagi menjadi tiga area:
 
 | Area | Isi |
 |---|---|
-| **Header (atas)** | Kolom **Cari (Ctrl+K)**, lonceng **Notifikasi**, tombol mode gelap/terang, dan **avatar** (Profil, Kirim Masukan, Keluar). |
+| **Header (atas)** | Kolom **Cari (Ctrl+K)**, lonceng **Notifikasi**, tombol mode gelap/terang, dan **avatar** (Profil, Profil Akademik untuk mahasiswa, Kirim Masukan, Keluar). |
 | **Sidebar (kiri)** | Menu sesuai peran. Tombol **‹** di atas sidebar untuk menciutkan/membuka sidebar. |
 | **Konten (tengah)** | Halaman yang sedang dibuka. |
 
@@ -81,7 +81,7 @@ Tampilan terbagi menjadi tiga area:
 **Menu sidebar mahasiswa**
 
 - **RINGKASAN**: Dashboard, Chat, Pengumuman, Petunjuk, Jadwalkan Bimbingan, Seminar/sidang
-- **PROFIL**: Profil Akademik
+- Halaman **Profil** dan **Profil Akademik** tidak ada di sidebar — buka lewat menu **avatar** di kanan atas (**Profil Akademik** untuk melihat program TA/KP, dosen, penguji, dan kelompok).
 - **TUGAS AKHIR / KERJA PRAKTIK** (muncul setelah program dibuat; label di samping judul menunjukkan status program: **menunggu**, **aktif**, **ditolak**, **nonaktif**, atau **tamat**): Logbook, Tambah Logbook, Kirim Perbaikan, **Finalisasi TA** (KP: **Finalisasi KP**), Pesan Dosen, Workspace. Menu **Finalisasi TA/KP** baru muncul setelah Anda masuk **tahap penyelesaian** (lihat [B11](#b11-finalisasi-takp)) dan menampilkan badge angka bila ada berkas yang perlu diperbaiki. Untuk KP ditambah **Logbook Harian** dan **Profil Perusahaan**.
 
 **Dashboard mahasiswa**

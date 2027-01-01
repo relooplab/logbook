@@ -21,6 +21,7 @@ class ProfilAkademikController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
+        abort_unless($user->isMahasiswa(), 403);
 
         $ta = $user->mahasiswaTa;      // program TA
         $kp = \App\Support\ProgramContext::pick(\App\Support\ProgramContext::programs($user), 'kp'); // program KP
