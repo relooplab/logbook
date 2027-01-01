@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -32,10 +33,12 @@ class VerifyEmail extends Notification
 
         $verificationUrl = $this->verificationUrl($notifiable);
 
-        return (new MailMessage)
+        return (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Akun')
+            ->title('Verifikasi alamat email Anda')
             ->subject(Lang::get('Verifikasi Alamat Email Anda'))
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line(Lang::get('Silakan klik tombol di bawah ini untuk memverifikasi alamat email Anda.'))
             ->action(Lang::get('Verifikasi Email'), $verificationUrl)
             ->line(Lang::get('Jika Anda tidak merasa mendaftar di '.config('app.name').', abaikan email ini.'));

@@ -33,11 +33,14 @@ class StorageQuotaWarningNotification extends Notification implements ShouldQueu
         return (new MailMessage)
             ->theme('clean-minimal')
             ->subject('[Logbook] Kuota Penyimpanan Mendekati Limit ('.$percent.'%)')
-            ->greeting('Halo '.$notifiable->name)
-            ->line("Pemakaian penyimpanan Anda sudah mencapai {$percent}% dari kuota.")
-            ->line('Terpakai: '.$this->usedMb.' MB dari '.$this->limitMb.' MB.')
-            ->line('Segera kelola file Anda untuk menghindari pemblokiran upload.')
-            ->action('Kelola Penyimpanan', route('storage.index'));
+            ->greeting('Halo, '.$notifiable->name)
+            ->markdown('emails.storage-quota', [
+                'penerima' => $notifiable->name,
+                'percent' => $percent,
+                'usedMb' => $this->usedMb,
+                'limitMb' => $this->limitMb,
+                'url' => route('storage.index'),
+            ]);
     }
 
     public function toArray(object $notifiable): array

@@ -24,8 +24,8 @@ use Tests\TestCase;
 /**
  * Branding email notifikasi:
  *  - Semua notifikasi memakai tema clean-minimal (token brand).
- *  - Header/footer memuat wordmark two-tone Log (biru #4a6fc0) +
- *    book (emas #b8903f) via inline style — bukan class Tailwind
+ *  - Header/footer memuat wordmark two-tone Log (biru #2458ac) +
+ *    book (emas #874008) via inline style — bukan class Tailwind
  *    (tidak dirender klien email).
  *  - Nama aplikasi kustom tetap satu warna (tanpa emas two-tone).
  */
@@ -96,8 +96,8 @@ class EmailBrandingTest extends TestCase
         // Wordmark header: Log biru + book emas, inline style (bukan class Tailwind).
         $this->assertStringContainsString('>Log</span>', $html);
         $this->assertStringContainsString('>book</span>', $html);
-        $this->assertMatchesRegularExpression('/color:\s*#4a6fc0/i', $html);
-        $this->assertMatchesRegularExpression('/color:\s*#b8903f/i', $html);
+        $this->assertMatchesRegularExpression('/color:\s*#2458ac/i', $html);
+        $this->assertMatchesRegularExpression('/color:\s*#874008/i', $html);
         $this->assertStringNotContainsString('text-accent-blue', $html);
         $this->assertStringNotContainsString('text-status-pending', $html);
     }
@@ -115,7 +115,7 @@ class EmailBrandingTest extends TestCase
         $html = $this->renderHtml((new ReminderNotification('Pengingat'))->toMail($this->user));
 
         $this->assertStringContainsString('Portal Akademik Kita', $html);
-        $this->assertStringNotContainsString('#b8903f', strtolower($html));
+        $this->assertStringNotContainsString('#874008', strtolower($html));
     }
 
     public function test_button_uses_brand_blue_token(): void
@@ -125,6 +125,6 @@ class EmailBrandingTest extends TestCase
         );
 
         $this->assertStringContainsString('Buka Aplikasi', $html);
-        $this->assertMatchesRegularExpression('/#4a6fc0/i', $html);
+        $this->assertMatchesRegularExpression('/#2458ac/i', $html);
     }
 }

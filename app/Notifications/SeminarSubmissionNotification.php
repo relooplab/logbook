@@ -48,6 +48,7 @@ class SeminarSubmissionNotification extends Notification implements ShouldQueue
         return (new MailMessage)
             ->theme('clean-minimal')
             ->subject($this->isUpdate ? 'Perubahan Bahan '.$submission->jenisLabel() : 'Bahan '.$submission->jenisLabel().' Dikirim')
+            ->greeting('Halo, '.$notifiable->name)
             ->markdown('emails.seminar-submission', [
                 'role' => $this->role,
                 'isUpdate' => $this->isUpdate,

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,10 +30,12 @@ class WeeklyDigestNotification extends Notification implements ShouldQueue
         // Resolve config mail/branding sesuai institusi penerima (queue worker).
         Institution::forUser($notifiable)->applyToConfig();
 
-        return (new MailMessage)
+        return (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Ringkasan')
+            ->title('Ringkasan bimbingan mingguan')
             ->subject($this->subject)
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line('Ringkasan bimbingan mingguan Anda:')
             ->line($this->message)
             ->when($this->url, fn ($m) => $m->action('Buka Aplikasi', $this->url));

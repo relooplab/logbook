@@ -41,6 +41,7 @@ class ChatDigestNotification extends Notification implements ShouldQueue
         return (new MailMessage)
             ->theme('clean-minimal')
             ->subject($this->subject)
+            ->greeting('Halo, '.$notifiable->name)
             ->markdown('emails.chat-digest', [
                 'penerima' => $notifiable->name,
                 'opening' => $this->opening,

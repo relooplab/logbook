@@ -52,25 +52,23 @@ class FinalizationReviewRequested extends ActivityNotification
         $ta = $this->finalization->mahasiswaTa;
         $nama = $ta?->mahasiswa?->name ?? 'Mahasiswa';
         $jenis = $ta?->jenisLabel() ?? 'Program';
+        $labels = collect($this->items)
+            ->map(fn ($item) => $this->finalization->itemLabel($item))
+            ->values()
+            ->all();
 
-        $mail = (new MailMessage)
+        return (new MailMessage)
             ->theme('clean-minimal')
             ->subject($this->subject)
-            ->greeting('Halo '.($notifiable->name ?? 'Dosen'))
-            ->line($this->reminder
-                ? 'Pengingat: berkas finalisasi berikut masih menunggu keputusan Anda.'
-                : 'Berkas finalisasi berikut dikirim untuk disetujui.')
-            ->line('Mahasiswa: '.$nama.' ('.$jenis.')')
-            ->line('Daftar berkas yang menunggu persetujuan ('.count($this->items).'):');
-
-        foreach ($this->items as $item) {
-            $mail->line('- '.$this->finalization->itemLabel($item));
-        }
-
-        return $mail
-            ->line($this->reminder
-                ? 'Mohon periksa kembali berkas tersebut dan berikan keputusan Anda.'
-                : 'Silakan periksa berkas tersebut dan ambil keputusan melalui halaman review.')
+            ->greeting('Halo, '.($notifiable->name ?? 'Dosen'))
+            ->markdown('emails.finalization-review', [
+                'penerima' => $notifiable->name ?? 'Dosen',
+                'namaMahasiswa' => $nama,
+                'jenisProgram' => $jenis,
+                'items' => $labels,
+                'jumlah' => count($labels),
+                'reminder' => $this->reminder,
+            ])
             ->action('Periksa Berkas Finalisasi', $this->url);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\LogbookMailMessage;
 use App\Models\Institution;
 use App\Support\Petunjuk;
 use Illuminate\Bus\Queueable;
@@ -42,10 +43,12 @@ class WelcomeNotification extends Notification implements ShouldQueue
         $app = config('app.name');
         $isDosen = $notifiable->isDosen();
 
-        $mail = (new MailMessage)
+        $mail = (new LogbookMailMessage)
             ->theme('clean-minimal')
+            ->category('Akun')
+            ->title('Selamat datang di '.$app)
             ->subject('Selamat datang di '.$app)
-            ->greeting('Halo '.$notifiable->name)
+            ->greeting('Halo, '.$notifiable->name)
             ->line($isDosen
                 ? "Akun dosen Anda di {$app} sudah aktif. Di sini Anda dapat membimbing, mereview logbook, dan menilai mahasiswa."
                 : "Akun Anda di {$app} sudah aktif. Di sini Anda mencatat bimbingan TA/KP bersama dosen pembimbing.");
