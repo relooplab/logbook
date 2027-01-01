@@ -25,6 +25,7 @@ class ExportController extends Controller
         $isDosen = $user?->isDosen() && ! $user->isAdmin();
 
         $entries = $mahasiswaTa->entries()
+            ->with('reviewRequests')
             ->when($isDosen, fn ($q) => $q->excludeUnsentDrafts())
             ->orderBy('created_at')
             ->get();
@@ -68,6 +69,7 @@ class ExportController extends Controller
             public function collection()
             {
                 return $this->mahasiswaTa->entries()
+                    ->with('reviewRequests')
                     ->when($this->hideUnsentDrafts, fn ($q) => $q->excludeUnsentDrafts())
                     ->orderBy('created_at')
                     ->get();

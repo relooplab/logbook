@@ -34,8 +34,14 @@ class StudentDetailPresenter
         $comments = $this->comments($entry, $chain, $viewer);
         $ownComments = $comments->get((int) $entry->id, collect());
 
-        $requestItems = $this->requestItems($requests);
         [$answers, $rowNotes, $answerCommentIds] = $this->rows($entry, $viewer);
+        // Balasan dosen atas poin lama sudah tampil di utas jawabannya, jadi
+        // daftar permintaan hanya memuat yang belum terlihat di sana.
+        $inThread = array_filter(array_column($answers, 'instruction_request_id'));
+        $requestItems = $this->requestItems(array_filter(
+            $requests,
+            fn (array $request) => ! in_array((int) ($request['id'] ?? 0), $inThread, true)
+        ));
         $unanswered = $this->unanswered($entry, $viewer, $projection);
         [$answers, $unansweredItems] = $this->markUnanswered($answers, $unanswered);
 
@@ -251,6 +257,7 @@ class StudentDetailPresenter
                 'ack_time' => $this->ago($row['dosen_reply_ack_at'] ?? null),
                 'can_ack' => $canAck && $reply !== '' && empty($row['dosen_reply_ack']),
                 'instruction' => (string) ($instructions[$index]['text'] ?? ''),
+                'instruction_request_id' => (int) ($instructions[$index]['request_id'] ?? 0),
                 'instruction_time' => $this->ago($instructions[$index]['published_at'] ?? null),
                 'unanswered_id' => null,
             ];

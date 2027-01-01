@@ -17,7 +17,7 @@ class MahasiswaTaExport implements FromCollection, WithHeadings, WithMapping, Sh
 
     public function collection()
     {
-        return $this->mahasiswaTa->entries()->orderBy('created_at')->get();
+        return $this->mahasiswaTa->entries()->with('reviewRequests')->orderBy('created_at')->get();
     }
 
     public function headings(): array
@@ -42,7 +42,7 @@ class MahasiswaTaExport implements FromCollection, WithHeadings, WithMapping, Sh
             $entry->topik ?? '—',
             ucfirst($entry->status),
             $entry->progres_kendala,
-            $entry->feedback_dosen ?? '—',
+            $entry->feedbackText() ?: '—',
         ];
     }
 }

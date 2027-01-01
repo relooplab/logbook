@@ -265,4 +265,61 @@ class KpGroupMemberTest extends TestCase
             $svc->attachUserToUniversity($student, $univ, $fac, $dept, $prodi, isPrimary: true);
         }
     }
+
+    private function simpanDraf(User $user): \Illuminate\Testing\TestResponse
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        return $this->actingAs($user)->postJson(route('logbook.store-draft'), [
+            'program' => 'kp', 'topik' => 'Laporan KP', 'tanggal_bimbingan' => now()->toDateString(),
+            'lampiran' => \Illuminate\Http\UploadedFile::fake()->createWithContent('kp.pdf', "%PDF-1.4\nkp"),
+        ]);
+    }
+
+    public function test_logbook_anggota_yang_digabung_masuk_ke_kelompok_bukan_program_lama(): void
+    {
+        $this->withoutVite();
+        // Program lama dibuat lebih dulu daripada kelompok, seperti kasus nyata.
+        $this->groupKp->delete();
+        $lama = $this->makeKp($this->teman);
+        $kelompok = $this->makeKp($this->owner);
+        $this->actingAs($this->dosen)->post(route('mahasiswa-kp.gabung', $kelompok), ['user_id' => $this->teman->id]);
+        $this->assertSame(MahasiswaTa::STATUS_NONAKTIF, $lama->fresh()->status_ta);
+
+        $id = $this->simpanDraf($this->teman)->assertCreated()->json('entry_id');
+        $this->assertDatabaseHas('logbook_entries', ['id' => $id, 'mahasiswa_ta_id' => $kelompok->id]);
+        $this->assertSame(0, $lama->entries()->count());
+
+        foreach (['dashboard', 'logbook.create', 'logbook.create-revisi'] as $name) {
+            $page = $this->get(route($name, ['program' => 'kp']))->assertOk();
+            $this->assertSame($kelompok->id, $page->viewData('ta')->id, $name);
+        }
+        $this->assertSame($kelompok->id, $this->get(route('profile.profil-akademik'))->assertOk()->viewData('kp')->id);
+        $this->assertSame([$kelompok->id], \App\Support\ProgramContext::programs($this->teman)->pluck('id')->all());
+    }
+
+    public function test_anggota_tanpa_program_sendiri_dapat_melanjutkan_draf_kelompok(): void
+    {
+        $this->withoutVite();
+        $this->groupKp->members()->attach($this->teman->id);
+        $id = $this->simpanDraf($this->teman)->assertCreated()->json('entry_id');
+
+        $this->get(route('logbook.create', ['draft_id' => $id]))->assertOk();
+    }
+
+    public function test_logbook_ditolak_bila_satu_satunya_program_nonaktif(): void
+    {
+        $this->makeKp($this->teman)->update(['status_ta' => MahasiswaTa::STATUS_NONAKTIF]);
+
+        $this->simpanDraf($this->teman)->assertForbidden();
+        $this->assertCount(1, \App\Support\ProgramContext::programs($this->teman));
+    }
+
+    public function test_pemilik_ta_tidak_dianggap_punya_kp(): void
+    {
+        $ta = $this->makeKp($this->teman);
+        $ta->update(['jenis' => MahasiswaTa::JENIS_TA]);
+
+        $this->assertNull($this->teman->allPrograms()->where('jenis', 'kp')->first());
+    }
 }

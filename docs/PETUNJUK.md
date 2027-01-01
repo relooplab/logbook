@@ -339,7 +339,7 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Langkah 1: info bimbingan](../public/images/petunjuk/m03-logbook-langkah1.webp)
 
-3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib), lalu klik **Lanjut ke anotasi PDF**. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks catatan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat lama tidak dipakai pada PDF baru.
+3. **Langkah 2 · Upload File**: unggah berkas bimbingan dalam format **PDF** (wajib), lalu klik **Lanjut ke anotasi PDF**. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks catatan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat lama tidak dipakai pada PDF baru. PDF pengganti tersimpan saat Anda klik **Lanjut ke anotasi PDF** atau **Simpan Draf**; setelah itu yang ditandai dan dikirim ke dosen adalah PDF baru.
 
 ![Langkah 2: unggah berkas](../public/images/petunjuk/m03-logbook-langkah2.webp)
 
@@ -388,6 +388,7 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 ![Daftar logbook mahasiswa](../public/images/petunjuk/m06-logbook-daftar.webp)
 
 2. Klik **Detail** pada entri untuk membaca kartu ringkasan (topik, penerima, **Pesan untuk Dosen**), kartu **Pesan Dosen** (isi pesan revisi atau persetujuan), dan kartu **Jawaban**:
+   - Bila statusnya **Revisi Diminta**, bagian **Permintaan perbaikan** memuat permintaan baru dosen beserta halamannya, termasuk yang hanya ditandai di PDF tanpa pesan tertulis. Balasan dosen atas jawaban Anda tampil di bawah jawaban itu.
    - Pada entri revisi, kartu **Jawaban** menampilkan permintaan dosen per poin, teks **Komentar dosen**, dan **Perbaikan Anda** beserta halaman anotasinya. Badge **Ditanggapi** atau **Belum lengkap** menunjukkan kelengkapan tanggapan beranotasi; tidak ada pilihan status tanggapan. Bila masih ada yang harus dijawab, tombol **Kirim Perbaikan** tersedia di panel kanan.
    - Ringkasan di kartu **Jawaban** memakai satu ringkasan domain yang sama dengan halaman lain, misalnya **2 dari 2 ditanggapi** (revisi tanpa permintaan: **n tanggapan**; logbook baru: **n catatan**) — **ditanggapi** berarti permintaan sudah punya tanggapan beranotasi sah dengan teks tidak kosong. Kiriman lama yang sudah memiliki status **Sudah/Sebagian/Belum** tetap menampilkannya; kiriman baru tidak. Angka verifikasi dosen (**diterima dosen**) hanya tampil di ruang kerja dosen. Verifikasi per poin (**Terima**, **Perlu perbaikan**, **Catatan**, **Tinjau nanti**) adalah penilaian internal dosen dan tidak bocor ke mahasiswa.
    - Pada logbook baru/progres, kartu hanya menampilkan jumlah catatan (**n catatan**), bukan persentase perbaikan atau tabel komentar dosen. Data kartu lama tetap terbaca beserta balasan dosennya.
@@ -400,7 +401,7 @@ Satu entri logbook = satu sesi bimbingan. Formulirnya berbentuk **wizard 4 langk
 
 ![Anotasi PDF dari sisi mahasiswa](../public/images/petunjuk/m04b-pdf-anotasi-mahasiswa.webp)
 
-4. Menu **Pesan Dosen** merangkum seluruh umpan balik dan alur revisi per topik dalam satu halaman.
+4. Menu **Pesan Dosen** merangkum seluruh umpan balik dan alur revisi per topik dalam satu halaman. Bila dosen meminta revisi tanpa pesan tertulis, yang tampil adalah isi setiap permintaannya beserta nomor halaman.
 
 ![Riwayat umpan balik](../public/images/petunjuk/m04c-pesan-dosen.webp)
 
@@ -417,7 +418,7 @@ Saat dosen memilih **Minta Revisi**, jawab melalui **Kirim Perbaikan** agar perb
 
 ![Perbaikan langkah 1: pilih sesi](../public/images/petunjuk/m05-perbaikan-langkah1.webp)
 
-3. **Langkah 2 · Upload File**: unggah PDF versi baru. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks tanggapan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat versi lama tidak dipakai pada PDF baru.
+3. **Langkah 2 · Upload File**: unggah PDF versi baru. Bila draf sudah punya PDF dan Anda mengganti berkasnya, aplikasi menjelaskan dampaknya lebih dulu: teks tanggapan dipertahankan, kartunya ditandai **Perlu anotasi**, dan koordinat versi lama tidak dipakai pada PDF baru. PDF pengganti tersimpan saat Anda klik **Lanjut menandai** atau **Simpan Draf**; setelah itu yang ditandai dan dikirim ke dosen adalah PDF baru.
 
 ![Perbaikan langkah 2: unggah berkas revisi](../public/images/petunjuk/m05-perbaikan-langkah2.webp)
 
@@ -683,7 +684,7 @@ Tahap penyelesaian dimulai setelah program Anda berstatus **aktif** dan Anda men
    | **File lengkap (PDF)** | Naskah final yang utuh dari sampul sampai lampiran |
 
    Bila lembar pengesahan Anda sudah terlanjur dikirim sebagai berkas terpisah, halaman tetap menampilkan lima berkas dan Anda tidak perlu mengunggah ulang.
-4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (Cover & lembar pengesahan maks. 15 MB, File lengkap maks. 75 MB), lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang. **Simpan draf** tidak memerlukan checklist.
+4. Input hanya muncul untuk berkas berkeadaan **Belum diisi**, **Draf**, atau **Perlu diperbaiki**. Isi teks atau unggah PDF (Cover & lembar pengesahan maks. 15 MB, File lengkap maks. 75 MB). Nama dan ukuran PDF yang baru dipilih tampil dengan keterangan **Berkas baru, belum dikirim**; pastikan itu berkas yang benar, lalu klik **Simpan draf** untuk menyimpan sementara atau **Kirim untuk disetujui** untuk mengirim semua berkas yang siap. Sebelum mengirim, semua butir checklist **Sebelum mengirim, pastikan** (revisi selesai, naskah bersih, lembar pengesahan ditandatangani, siap dijilid) wajib dicentang, termasuk saat mengirim ulang. **Simpan draf** tidak memerlukan checklist.
 5. Berkas yang sudah **Menunggu persetujuan** atau **Disetujui** terkunci dan tidak bisa ditimpa langsung. Bila ada yang salah dan berkas masih **Menunggu persetujuan**, klik **Tarik kiriman**: berkas kembali menjadi **Draf**, lalu perbaiki dan kirim lagi (checklist dicentang ulang). Setelah diputuskan dosen, berkas tidak bisa ditarik. Gunakan tautan **Lihat**/**Lihat PDF** untuk membukanya. Setiap keputusan menampilkan **nama dosen pemutus** beserta waktu dan alasannya (bila ada), ditambah **Riwayat keputusan** ringkas yang tetap tersimpan meskipun berkas dikirim ulang. **Satu keputusan** dosen terkait (pembimbing atau penguji) sudah cukup untuk tiap berkas; setelah diputuskan, berkas tidak lagi menunggu dosen lain dan tidak ada chip **Menunggu** yang tersisa. **Nilai akhir hanya dapat diisi oleh pembimbing**.
 6. Di bawah nama setiap PDF tampil waktu unggah dan ukurannya; pastikan itu versi terbaru Anda. Berkas yang **Perlu diperbaiki** cukup diunggah ulang lalu klik **Kirim untuk disetujui**. PDF yang isinya sama persis dengan versi yang pernah ditolak tidak diterima, walaupun namanya diganti; persetujuan berkas lain tidak ikut direset. Berkas versi baru kembali menunggu **satu keputusan** dosen terkait (boleh dosen yang berbeda); riwayat keputusan lama tetap tersimpan.
 

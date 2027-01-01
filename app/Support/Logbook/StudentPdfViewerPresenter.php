@@ -43,6 +43,39 @@ class StudentPdfViewerPresenter
     }
 
     /**
+     * Permintaan yang terbit pada entri ini sendiri di siklus berjalan, tanpa
+     * permintaan induk yang sedang dijawab oleh entri revisi.
+     *
+     * @param  array<string,mixed>  $projection  proyeksi ReviewRoundService untuk pembaca ini
+     * @return array<int,array<string,mixed>>
+     */
+    public function ownRequests(LogbookEntry $entry, array $projection): array
+    {
+        return $this->mapRequests($this->requestsOn($projection, $entry, $this->rounds->cycle($entry)), $entry);
+    }
+
+    /**
+     * @param  array<string,mixed>  $projection
+     * @return array<int,array{point:array<string,mixed>,request:array<string,mixed>}>
+     */
+    private function requestsOn(array $projection, LogbookEntry $entry, int $cycle): array
+    {
+        $found = [];
+        foreach ($projection['points'] ?? [] as $point) {
+            foreach ($point['requests'] ?? [] as $request) {
+                $id = (int) ($request['id'] ?? 0);
+                if ($id > 0
+                    && (int) ($request['entry_id'] ?? 0) === (int) $entry->id
+                    && (int) ($request['cycle'] ?? 0) === $cycle) {
+                    $found[$id] ??= ['point' => $point, 'request' => $request];
+                }
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
      * Permintaan terbit untuk konteks entri ini, diambil dari proyeksi
      * mahasiswa (tanpa bagian review privat). Draf penilaian tidak punya
      * baris LogbookReviewRequest sehingga tidak pernah ikut.
@@ -52,44 +85,14 @@ class StudentPdfViewerPresenter
     private function publishedRequests(LogbookEntry $entry, User $viewer): array
     {
         $projection = $this->rounds->projection($entry, $viewer);
-        $points = is_array($projection['points'] ?? null) ? $projection['points'] : [];
-
-        $all = [];
-        foreach ($points as $point) {
-            if (! is_array($point) || ! is_array($point['requests'] ?? null)) {
-                continue;
-            }
-            foreach ($point['requests'] as $request) {
-                if (! is_array($request)) {
-                    continue;
-                }
-                $id = (int) ($request['id'] ?? 0);
-                if ($id <= 0 || isset($all[$id])) {
-                    continue;
-                }
-                $all[$id] = ['point' => $point, 'request' => $request];
-            }
-        }
-
-        $cycle = $this->rounds->cycle($entry);
+        $payloads = $this->ownRequests($entry, $projection);
         $source = $this->rounds->obligationEntry($entry);
-        $sourceCycle = $source ? $this->rounds->obligationCycle($entry, $source) : null;
-
-        $own = array_filter($all, function (array $item) use ($entry, $cycle): bool {
-            $request = $item['request'];
-
-            return (int) ($request['entry_id'] ?? 0) === (int) $entry->id
-                && (int) ($request['cycle'] ?? 0) === (int) $cycle;
-        });
-        $fromSource = $source === null ? [] : array_filter($all, function (array $item) use ($source, $sourceCycle): bool {
-            $request = $item['request'];
-
-            return (int) ($request['entry_id'] ?? 0) === (int) $source->id
-                && (int) ($request['cycle'] ?? 0) === (int) $sourceCycle;
-        });
-        $selected = $own !== [] ? $own : $fromSource;
-
-        $payloads = $this->mapRequests(array_values($selected), $entry);
+        if ($payloads === [] && $source !== null) {
+            $payloads = $this->mapRequests(
+                $this->requestsOn($projection, $source, $this->rounds->obligationCycle($entry, $source)),
+                $entry
+            );
+        }
 
         if ($payloads === [] && $this->rounds->hasLegacyRequest($entry)) {
             $legacySource = $this->rounds->obligationEntry($entry);

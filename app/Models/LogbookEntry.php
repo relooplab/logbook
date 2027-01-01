@@ -53,6 +53,7 @@ class LogbookEntry extends Model
     public const KATEGORI_INVALID_MESSAGE = 'Kategori hanya boleh Progres, Pertanyaan, atau Kendala.';
     public const STALE_VERSION_MESSAGE = 'Data sudah berubah di tab lain. Muat ulang lalu coba lagi.';
     public const FILE_VERSION_CONFLICT_MESSAGE = 'Berkas PDF sudah berubah versi. Muat ulang halaman lalu tandai ulang.';
+    public const DRAFT_RETRY_CONFLICT_MESSAGE = 'Draf dari percobaan sebelumnya sudah tersimpan. Muat ulang halaman untuk melanjutkannya.';
     public const TEXT_CONFLICT_MESSAGE = 'Teks kartu dan teks anotasi berbeda. Pilih salah satu teks sebelum mengirim.';
     public const INVALID_ANNOTATION_MESSAGE = 'Anotasi tidak valid untuk entri, program, atau versi berkas ini.';
     public const INVALID_PLACEMENT_MESSAGE = 'Tandai lokasi di PDF yang valid (halaman dan area) sebelum menyimpan anotasi.';
@@ -194,6 +195,41 @@ class LogbookEntry extends Model
     public function actionItems(): HasMany
     {
         return $this->hasMany(ActionItem::class, 'logbook_entry_id');
+    }
+
+    /** Permintaan dosen yang sudah terbit pada entri ini (semua siklus). */
+    public function reviewRequests(): HasMany
+    {
+        return $this->hasMany(LogbookReviewRequest::class, 'logbook_entry_id');
+    }
+
+    /**
+     * Umpan balik dosen dalam satu teks. Dosen bisa meminta revisi hanya lewat
+     * tanda di PDF tanpa pesan tertulis; isinya diambil dari permintaan
+     * perbaikan yang terbit pada siklus review berjalan.
+     */
+    public function feedbackText(): string
+    {
+        $message = trim((string) $this->feedback_dosen);
+        if ($message !== '') {
+            return $message;
+        }
+
+        $cycle = max(1, (int) ($this->review_cycle ?? 1));
+        $requests = $this->reviewRequests
+            ->filter(fn (LogbookReviewRequest $r) => $r->isPerbaikan() && $r->published_at !== null && $r->cycle === $cycle)
+            ->sortBy('id')
+            ->map(function (LogbookReviewRequest $r): string {
+                $text = trim((string) ($r->instruction ?: $r->text_snapshot));
+
+                return $text === '' ? '' : ($r->page_number ? '(Hal. '.$r->page_number.') ' : '').$text;
+            })
+            ->filter()
+            ->values();
+
+        return $requests->count() > 1
+            ? $requests->map(fn (string $text, int $i) => ($i + 1).'. '.$text)->implode("\n")
+            : (string) $requests->first();
     }
 
     public function scopeJenis($query, $jenis): Builder

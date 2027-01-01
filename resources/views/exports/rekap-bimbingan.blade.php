@@ -55,7 +55,7 @@
             <tr>
                 <td>{{ $i + 1 }}</td>
                 <td>{{ $e->tanggal_tampil?->format('d/m/Y') ?? '—' }}</td>
-                <td>{{ $e->feedback_dosen ?: '—' }}</td>
+                <td style="white-space:pre-line">{{ $e->feedbackText() ?: '—' }}</td>
             </tr>
             @empty
             <tr><td colspan="3" style="text-align:center">Belum ada entri.</td></tr>

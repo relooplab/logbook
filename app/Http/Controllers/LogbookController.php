@@ -89,7 +89,7 @@ class LogbookController extends Controller
         $draftId = $request->query('draft_id');
         if ($draftId) {
             $candidate = LogbookEntry::with('mahasiswaTa')->find($draftId);
-            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswaTa_id)->exists();
+            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswa_ta_id)->exists();
             abort_unless($candidate && $candidate->jenis === LogbookEntry::JENIS_LOGBOOK && $ownsDraft, 404);
             abort_unless($request->user()->can('update', $candidate), 403);
             $draft = $candidate;
@@ -163,7 +163,7 @@ class LogbookController extends Controller
                 'mahasiswaTa',
                 'comments' => fn ($q) => $q->visibleTo($request->user())->with('user'),
             ])->find($draftId);
-            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswaTa_id)->exists();
+            $ownsDraft = $candidate && $request->user()->allPrograms()->where('id', $candidate->mahasiswa_ta_id)->exists();
             abort_unless($candidate && $candidate->jenis === LogbookEntry::JENIS_REVISI && $ownsDraft, 404);
             abort_unless($request->user()->can('update', $candidate), 403);
             $draft = $candidate;
@@ -179,7 +179,7 @@ class LogbookController extends Controller
         if ($selectedParentId) {
             $parent = LogbookEntry::with('mahasiswaTa')->find($selectedParentId);
             if ($parent && $parent->mahasiswaTa && $parent->mahasiswaTa->id !== $ta->id) {
-                $ownsProgram = $request->user()->allPrograms()->where('id', $parent->mahasiswaTa_id)->exists();
+                $ownsProgram = $request->user()->allPrograms()->where('id', $parent->mahasiswa_ta_id)->exists();
                 if ($ownsProgram) {
                     $ta = $parent->mahasiswaTa;
                 }
@@ -484,7 +484,7 @@ class LogbookController extends Controller
         // agar rantai parent -> revision dapat dibangun di memori tanpa N+1.
         $all = $ta->entries()
             ->with([
-                'mahasiswaTa', 'dosen', 'actionItems',
+                'mahasiswaTa', 'dosen', 'actionItems', 'reviewRequests',
                 'comments' => fn ($q) => $q->visibleTo($user)->with('user'),
             ])
             ->orderBy('created_at')
@@ -524,6 +524,8 @@ class LogbookController extends Controller
             LogbookEntry::STATUS_REVISION_IN_PROGRESS,
         ];
 
+        $hasFeedback = fn (LogbookEntry $e): bool => $e->feedbackText() !== '';
+
         $threads = [];
         foreach ($groups as $nodes) {
             $nodes = collect($nodes)
@@ -531,7 +533,7 @@ class LogbookController extends Controller
                 ->values();
 
             // Halaman ini hanya menampilkan rantai yang punya umpan balik dosen.
-            if (! $nodes->contains(fn (LogbookEntry $e) => filled($e->feedback_dosen))) {
+            if (! $nodes->contains($hasFeedback)) {
                 continue;
             }
 
@@ -562,7 +564,7 @@ class LogbookController extends Controller
             };
 
             $root = $nodes->first();
-            $feedbacks = $nodes->filter(fn (LogbookEntry $e) => filled($e->feedback_dosen))->values();
+            $feedbacks = $nodes->filter($hasFeedback)->values();
             $revisions = $nodes->where('jenis', LogbookEntry::JENIS_REVISI)->values();
 
             // Aktivitas terakhir di seluruh rantai menentukan status & urutan thread.
@@ -749,14 +751,14 @@ class LogbookController extends Controller
 
         // Permintaan terstruktur yang sudah terbit untuk pemilik entri saat
         // status revisi. Dipakai kartu "Permintaan perbaikan" di detail agar
-        // mahasiswa membaca butir wajib sebelum membuka PDF.
+        // mahasiswa membaca butir wajib sebelum membuka PDF. Berlaku juga untuk
+        // entri revisi: permintaan bisa hanya berupa tanda di PDF, tanpa pesan.
         $studentRequests = [];
-        if ($logbook->jenis === LogbookEntry::JENIS_LOGBOOK
-            && $logbook->status === LogbookEntry::STATUS_REVISI
+        if ($logbook->status === LogbookEntry::STATUS_REVISI
             && $viewer->isMahasiswa()
             && $logbook->mahasiswaTa?->isMember($viewer)) {
             $studentRequests = app(\App\Support\Logbook\StudentPdfViewerPresenter::class)
-                ->configFor($logbook, $viewer)['requests'] ?? [];
+                ->ownRequests($logbook, $projection);
         }
 
         // Mahasiswa pemilik/anggota memakai susunan halaman sendiri.
@@ -2058,7 +2060,7 @@ class LogbookController extends Controller
             return null;
         }
         if (! $this->lbOperationMatches($opEntry, $fingerprint)) {
-            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::DRAFT_RETRY_CONFLICT_MESSAGE);
         }
 
         if ($context !== []) {
@@ -2116,7 +2118,7 @@ class LogbookController extends Controller
             return;
         }
         if ((int) $opEntry->id !== $selfEntryId || ! $this->lbOperationMatches($opEntry, $fingerprint)) {
-            throw new \App\Services\Logbook\LogbookConflictException('operation_id sudah dipakai untuk operasi lain.');
+            throw new \App\Services\Logbook\LogbookConflictException(LogbookEntry::DRAFT_RETRY_CONFLICT_MESSAGE);
         }
     }
 

@@ -63,10 +63,11 @@ class ProfilAkademikTest extends TestCase
         $this->actingAs($this->mhs)
             ->get(route('profile.profil-akademik'))
             ->assertOk()
+            // Mahasiswa ini hanya punya TA; TA tidak boleh tampil sebagai KP.
+            ->assertViewHas('kp', null)
             ->assertSee('Ringkasan Akademik')
             ->assertSee('Judul TA Test')
             ->assertSee('Usulkan Dosen Penguji')
-            ->assertSee('Belum tersedia')
             ->assertSee(route('profile.profil-akademik.penguji'))
             ->assertSee(route('logbook.create'))
             ->assertSee(route('scheduling.index'))

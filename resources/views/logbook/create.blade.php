@@ -462,6 +462,10 @@
     var confirmBox = document.querySelector('[data-revision-confirm]');
     var hasPendingRevision = @json($hasPendingRevision);
     var draftEntryId = @json($draft->id ?? null);
+    // Unik tiap halaman dibuka: kirim ulang dari halaman yang sama dikenali server
+    // sebagai operasi yang sama, sedangkan draf berikutnya tidak bentrok dengannya.
+    var draftOperationKey = @json((string) \Illuminate\Support\Str::uuid());
+    var draftSaver = null;
     var hasExistingFile = @json(!empty($draftLampiran));
     var fileReplaceImpactEl = document.getElementById('file-replace-impact');
     var replaceConfirmed = false;
@@ -689,6 +693,7 @@
             reasons.push({ section: 'confirm', message: 'centang "Ini topik baru" di langkah 1' });
         }
         if (!fileValid()) reasons.push({ section: 'file', message: 'unggah file bimbingan di langkah 2' });
+        else if (draftEntryId && hasFile()) reasons.push({ section: 'draft', message: 'simpan dulu PDF pengganti di langkah 2' });
         if (workspaceState && workspaceState.saveStatus && ['dirty', 'saving', 'error', 'conflict'].indexOf(workspaceState.saveStatus) !== -1) {
             reasons.push({ section: 'draft', message: 'tunggu perubahan terakhir tersimpan' });
         }
@@ -792,11 +797,17 @@
         }
         if (currentStep === 2 && !confirmReplacementIfNeeded()) return;
         if (currentStep === 2 && !draftEntryId) { saveDraftAndOpenWorkspace(); return; }
-        showStep(currentStep + 1);
+        openStep(currentStep + 1);
+    }
+    // Langkah 3 dan 4 membaca PDF dari server, jadi PDF yang baru dipilih harus
+    // tersimpan dulu. Tanpa ini mahasiswa menandai dan mengirim PDF lama.
+    function openStep(target) {
+        if (target > 2 && hasFile() && fileValid()) { saveDraftAndOpenWorkspace(); return; }
+        showStep(target);
     }
     document.querySelectorAll('.wizard-next').forEach(function (btn) { btn.addEventListener('click', tryAdvance); });
     document.querySelectorAll('[data-goto-step]').forEach(function (btn) {
-        btn.addEventListener('click', function () { showStep(parseInt(btn.dataset.gotoStep)); });
+        btn.addEventListener('click', function () { openStep(parseInt(btn.dataset.gotoStep)); });
     });
     document.querySelectorAll('.wizard-prev').forEach(function (btn) { btn.addEventListener('click', function () { showStep(currentStep - 1); }); });
     stepButtons.forEach(function (btn) {
@@ -805,7 +816,7 @@
             if (target > 1 && !stepComplete(1)) { showStep(1); return; }
             if (target > 2 && !stepComplete(2)) { showStep(2); return; }
             if (target > 3 && !stepComplete(3)) { showStep(3); return; }
-            showStep(target);
+            openStep(target);
         });
     });
     if (recipientSelect) recipientSelect.addEventListener('change', function () { var w = document.getElementById('step1-hint'); if (w) w.classList.add('hidden'); renderSteps(); });
@@ -838,13 +849,19 @@
         }
         if (!confirmReplacementIfNeeded()) return;
         if (savingDraft) return;
+        if (draftSaver && draftSaver.isSaving()) { setDraftHint('Draf sedang disimpan. Tunggu sebentar, lalu coba lagi.'); return; }
         savingDraft = true;
         var btn = document.getElementById('lanjut-anotasi');
         var label = btn ? btn.querySelector('[data-lanjut-label]') : null;
         if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
         if (label) label.textContent = 'Menyimpan…';
         var fd = new FormData(form);
-        fd.set('operation_id', 'lb-logbook-draft-' + (draftEntryId || 'new'));
+        fd.set('operation_id', 'lb-logbook-draft-' + draftOperationKey);
+        var versions = draftEntryId ? window.LbDraft.versionsOf(workspaceState) : null;
+        if (versions) {
+            fd.set('content_version', versions.content_version);
+            fd.set('file_version', versions.file_version);
+        }
         fetch(btn.dataset.draftUrl, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, status: res.status, d: d }; }); })
             .then(function (out) {
@@ -853,12 +870,7 @@
                     if (out.d && out.d.errors) { var first = Object.values(out.d.errors)[0]; if (first && first[0]) msg = first[0]; }
                     throw new Error(msg);
                 }
-                var id = out.d.entry_id || draftEntryId;
-                var url = new URL(window.location.href);
-                url.searchParams.set('draft_id', id);
-                url.searchParams.set('step', '3');
-                url.hash = '';
-                window.location.href = url.toString();
+                window.LbDraft.open({ draft_id: out.d.entry_id || draftEntryId, step: 3 }, fileInputEl);
             })
             .catch(function (e) { setDraftHint(e.message || 'Gagal menyimpan draf. Coba lagi.'); })
             .finally(function () {
@@ -869,7 +881,7 @@
     }
     var lanjutBtn = document.getElementById('lanjut-anotasi');
     if (lanjutBtn) lanjutBtn.addEventListener('click', function () {
-        if (draftEntryId && fileValid()) { showStep(3); return; }
+        if (draftEntryId && fileValid() && !hasFile()) { showStep(3); return; }
         saveDraftAndOpenWorkspace();
     });
 
@@ -915,14 +927,28 @@
 
     // Simpan Draf dari panel ringkasan tetap lewat AJAX server.
     if (window.LbDraft) {
-        window.LbDraft.init({
+        draftSaver = window.LbDraft.init({
             form: form,
             buttons: document.querySelectorAll('[data-draft-save], [data-draft-save-trigger]'),
             statusEl: document.querySelector('[data-draft-status]'),
             entryInput: form.querySelector('[data-draft-id]'),
             url: @json(route('logbook.store-draft')),
-            minFields: function () { return !!(topikEl && topikEl.value.trim() && tanggalEl && tanggalEl.value); }
+            minFields: function () { return !!(topikEl && topikEl.value.trim() && tanggalEl && tanggalEl.value); },
+            versions: function () { return draftEntryId ? window.LbDraft.versionsOf(workspaceState) : null; },
+            busy: function () {
+                return savingDraft || !!(workspaceState && ['dirty', 'saving'].indexOf(workspaceState.saveStatus) !== -1);
+            },
+            onSaved: function (data, sent) {
+                if (sent.file) {
+                    window.LbDraft.open({ draft_id: data.entry_id || draftEntryId, step: currentStep }, fileInputEl);
+                    return true;
+                }
+                workspaceState = window.LbDraft.adopt(workspaceState, data);
+                return false;
+            }
         });
+        // Draf yang sudah ada: ketikan baru ikut tersimpan otomatis tanpa klik lagi.
+        if (draftEntryId) draftSaver.start();
     }
 
     // Kirim: pakai endpoint submit dengan versi segar bila draf sudah ada.

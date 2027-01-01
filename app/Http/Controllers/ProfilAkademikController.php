@@ -23,7 +23,7 @@ class ProfilAkademikController extends Controller
         $user = $request->user();
 
         $ta = $user->mahasiswaTa;      // program TA
-        $kp = $user->allPrograms()->where('jenis', 'kp')->first(); // program KP
+        $kp = \App\Support\ProgramContext::pick(\App\Support\ProgramContext::programs($user), 'kp'); // program KP
 
         $programs = collect(compact('ta', 'kp'))->filter();
 
