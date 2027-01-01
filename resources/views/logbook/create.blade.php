@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Tambah Entri Logbook')
+@section('main-class', ($ta ?? null)?->isKp() ? 'pgm-kp' : '')
 
 @section('content')
 @php
