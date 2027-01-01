@@ -39,12 +39,21 @@
         \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED => 'Diminta revisi',
         \App\Models\FinalizationDecision::ACTION_APPROVAL_WITHDRAWN => 'Persetujuan ditarik',
     ];
+    // Nada warna chip status. Archived selalu netral.
     $stateChip = [
         'empty' => 'bg-bg-hover text-text-secondary',
         'draft' => 'bg-bg-hover text-text-secondary',
         'submitted' => 'bg-status-pending/10 text-status-pending',
         'approved' => 'bg-status-success/10 text-status-success',
         'rejected' => 'bg-status-danger/10 text-status-danger',
+    ];
+    // Ikon Lucide per keadaan (setara pemetaan status di docs/DESIGN-SYSTEM.md).
+    $stateIcon = [
+        'empty' => 'file-text',
+        'draft' => 'file-pen',
+        'submitted' => 'clock',
+        'approved' => 'circle-check',
+        'rejected' => 'message-square-warning',
     ];
     $focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
     $lastReminded = $finalization->last_reminded_at;
@@ -63,13 +72,6 @@
         }
 
         return $finalization->itemLabel($item);
-    };
-    $itemIcon = function (string $item) {
-        return match ($item) {
-            'abstrak' => 'heading',
-            'keyword' => 'tag',
-            default => 'file-text',
-        };
     };
 
     $itemData = [];
@@ -95,10 +97,12 @@
             'state' => $state,
             'label' => $label,
             'title' => $itemTitle($item),
-            'icon' => $itemIcon($item),
             'isFile' => $isFile,
             'editable' => $canEdit($item),
             'archived' => $archived,
+            'stateName' => $archived ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$state] ?? $state),
+            'stateChip' => $archived ? 'bg-bg-hover text-text-secondary' : ($stateChip[$state] ?? 'bg-bg-hover text-text-secondary'),
+            'stateIcon' => $archived ? 'archive' : ($stateIcon[$state] ?? 'file-text'),
             'rejectedApprovals' => $rejectedApprovals,
             'itemDecisions' => $itemDecisions,
             'lastRejectedDecision' => $lastRejectedDecision,
@@ -124,7 +128,7 @@
         <div class="rounded-control border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger" role="alert">
             <ul class="list-disc space-y-1 pl-5">
                 @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
+                    <li class="break-words">{{ $error }}</li>
                 @endforeach
             </ul>
         </div>
@@ -207,30 +211,34 @@
         <div class="space-y-6">
     @endif
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_1fr]">
+        {{-- Dua kolom yang tidak saling menarik tinggi: tiap kolom setinggi isinya sendiri,
+             jadi komentar panjang di kiri tidak menggelembungkan panel kanan. --}}
+        <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
 
+            <div class="min-w-0 space-y-6">
                 @if (! empty($textItems))
-                    <section class="card p-6 lg:col-start-1 lg:row-start-1" aria-labelledby="finalisasi-info-heading">
+                    <section class="card p-6" aria-labelledby="finalisasi-info-heading">
                         <div class="flex items-start gap-3">
                             <x-icon name="file-text" class="icon-md text-brand" />
                             <h2 id="finalisasi-info-heading" class="font-heading text-base font-semibold text-text-primary">Informasi naskah</h2>
                         </div>
-                        <div class="mt-4 space-y-5">
+                        <div class="mt-5 divide-y divide-border">
                             @foreach ($textItems as $item)
                                 @php $d = $itemData[$item]; @endphp
-                                <div id="finalisasi-item-{{ $item }}" class="min-w-0" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
-                                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <div id="finalisasi-item-{{ $item }}" class="min-w-0 py-5 first:pt-0 last:pb-0" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         @if ($d['editable'])
-                                            <label for="finalisasi-input-{{ $item }}" class="text-[13px] font-semibold text-text-primary">{{ $d['label'] }}</label>
+                                            <label for="finalisasi-input-{{ $item }}" class="text-sm font-medium text-text-primary">{{ $d['label'] }}</label>
                                         @else
-                                            <span class="text-[13px] font-semibold text-text-primary">{{ $d['label'] }}</span>
+                                            <span class="text-sm font-medium text-text-primary">{{ $d['label'] }}</span>
                                         @endif
+                                        @include('finalization.partials.state-chip', ['d' => $d])
                                         @if ($item === 'abstrak')
-                                            <span class="text-xs text-text-secondary">Maks. 5.000 karakter</span>
+                                            <span class="ml-auto text-xs text-text-secondary">Maks. 5.000 karakter</span>
                                         @endif
                                     </div>
                                     @if ($d['editable'])
-                                        <p id="finalisasi-help-{{ $item }}" class="mt-1 text-xs leading-5 text-text-secondary" data-final-help>{{ $finalization->itemHelp($item) }}</p>
+                                        <p id="finalisasi-help-{{ $item }}" class="mt-1.5 text-xs leading-5 text-text-secondary" data-final-help>{{ $finalization->itemHelp($item) }}</p>
                                         @if ($item === 'abstrak')
                                             <textarea id="finalisasi-input-{{ $item }}" name="abstrak" aria-describedby="finalisasi-help-abstrak" rows="5" maxlength="5000" class="mt-2 w-full rounded-control border border-border bg-bg-base px-3.5 py-2.5 text-sm leading-6 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{{ old('abstrak', $finalization->abstrak) }}</textarea>
                                         @else
@@ -238,9 +246,7 @@
                                         @endif
                                     @else
                                         @if (filled($finalization->{$item}))
-                                            <div class="mt-2 rounded-control border border-border bg-bg-base px-3.5 py-2.5 text-sm text-text-primary">
-                                                <p class="whitespace-pre-line">{{ \Illuminate\Support\Str::limit($finalization->{$item}, 280) }}</p>
-                                            </div>
+                                            <p class="mt-2 whitespace-pre-line break-words text-sm leading-6 text-text-primary">{{ $finalization->{$item} }}</p>
                                         @else
                                             <p class="mt-2 text-sm text-text-secondary">Belum ada isi.</p>
                                         @endif
@@ -253,81 +259,85 @@
                 @endif
 
                 @if (! empty($fileItems))
-                    <section class="card flex flex-col p-6 lg:col-start-1 {{ empty($textItems) ? 'lg:row-start-1 lg:row-span-2' : 'lg:row-start-2' }}" aria-labelledby="finalisasi-docs-heading">
+                    <section class="card p-6" aria-labelledby="finalisasi-docs-heading">
                         <div class="flex items-start gap-3">
                             <x-icon name="upload" class="icon-md text-brand" />
                             <h2 id="finalisasi-docs-heading" class="font-heading text-base font-semibold text-text-primary">Dokumen final</h2>
                         </div>
-                        <div class="mt-4 grid flex-1 gap-4 {{ count($fileItems) > 1 ? 'sm:grid-cols-2' : '' }}">
+                        <div class="mt-5 divide-y divide-border">
                             @foreach ($fileItems as $item)
                                 @php $d = $itemData[$item]; @endphp
-                                <div id="finalisasi-item-{{ $item }}" class="flex min-w-0 flex-col" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
-                                    <h3 class="text-[13px] font-semibold text-text-primary" data-final-item-title>{{ $d['title'] }}</h3>
-                                    <p id="finalisasi-help-{{ $item }}" class="mb-2 mt-1 text-xs leading-5 text-text-secondary {{ count($fileItems) > 1 ? 'sm:min-h-[60px]' : '' }}" data-final-help>{{ $finalization->itemHelp($item) }}</p>
-                                    <div class="flex flex-1 {{ count($fileItems) === 1 ? 'min-h-[360px]' : 'min-h-[160px]' }} flex-col items-center justify-center gap-1 rounded-[12px] border border-dashed {{ $d['state'] === 'rejected' && ! $d['archived'] ? 'border-status-danger/50' : 'border-text-secondary/35' }} bg-bg-base px-4 py-4 text-center">
+                                <div id="finalisasi-item-{{ $item }}" class="min-w-0 py-5 first:pt-0 last:pb-0" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <h3 class="text-sm font-medium text-text-primary" data-final-item-title>{{ $d['title'] }}</h3>
+                                        @include('finalization.partials.state-chip', ['d' => $d])
+                                    </div>
+                                    <p id="finalisasi-help-{{ $item }}" class="mt-1.5 text-xs leading-5 text-text-secondary" data-final-help>{{ $finalization->itemHelp($item) }}</p>
+
+                                    <div class="mt-3 flex flex-col gap-3 rounded-control border border-dashed px-4 py-3 {{ $d['state'] === 'rejected' && ! $d['archived'] ? 'border-status-danger/50' : 'border-text-secondary/35' }} bg-bg-base sm:flex-row sm:items-center sm:gap-x-3">
                                         @if ($d['editable'])
                                             <input type="file" id="finalisasi-input-{{ $item }}" name="{{ $item }}" accept="application/pdf" aria-describedby="finalisasi-help-{{ $item }}" class="peer sr-only">
+                                        @endif
+                                        <div class="flex min-w-0 flex-1 items-start gap-2.5">
                                             @if ($finalization->itemFilled($item))
-                                                <div class="flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm">
-                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
-                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'}) }}</span>
-                                                    <a href="{{ route('finalization.file', [$finalization, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                                                <x-icon name="file-text" class="shrink-0 text-[18px] text-text-secondary" />
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                        <span class="min-w-0 break-all text-sm text-text-primary">{{ $finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'}) }}</span>
+                                                        <a href="{{ route('finalization.file', [$finalization, $item]) }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                                                    </div>
+                                                    @if ($info = $finalization->fileInfo($item))
+                                                        <p class="mt-0.5 text-xs text-text-secondary" data-final-file-info>Diunggah {{ $fmtTime($info['diunggah']) }} · {{ $info['ukuran'] }}</p>
+                                                    @endif
                                                 </div>
-                                                @if ($info = $finalization->fileInfo($item))
-                                                    <p class="w-full text-left text-xs text-text-secondary" data-final-file-info>Diunggah {{ $fmtTime($info['diunggah']) }} · {{ $info['ukuran'] }}</p>
-                                                @endif
+                                            @elseif ($d['editable'])
+                                                <x-icon name="file-up" class="shrink-0 text-[18px] text-brand" />
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-sm text-text-primary">Belum ada berkas</p>
+                                                    <p class="mt-0.5 text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
+                                                </div>
                                             @else
-                                                <x-icon name="upload" class="text-[24px] text-brand" />
-                                                <p class="text-xs text-text-secondary">PDF · Maks. {{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }} MB</p>
+                                                <x-icon name="file-text" class="shrink-0 text-[18px] text-text-secondary" />
+                                                <p class="min-w-0 flex-1 text-sm text-text-secondary">Belum ada berkas yang diunggah.</p>
                                             @endif
-                                            @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
-                                                <div class="mt-1 flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm" data-legacy-pengesahan>
-                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
-                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span>
-                                                    <a href="{{ route('finalization.file', [$finalization, 'pengesahan']) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
-                                                </div>
-                                                <p class="w-full text-left text-xs text-text-primary" data-legacy-pengesahan-help>Gabungkan sampul dan lembar pengesahan dalam satu PDF, lalu unggah di sini. PDF itu menggantikan kedua berkas di atas.</p>
-                                            @endif
-                                            <div class="mt-2 hidden w-full text-left" data-final-picked="{{ $item }}" data-max-mb="{{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }}" role="status">
-                                                <div class="flex items-center gap-2 rounded-control border border-brand/60 bg-bg-panel px-3 py-2 text-sm">
-                                                    <x-icon name="file-text" class="icon-sm text-brand" />
-                                                    <span class="min-w-0 flex-1 truncate text-text-primary" data-final-picked-name></span>
-                                                    <span class="shrink-0 text-xs text-text-secondary" data-final-picked-size></span>
-                                                </div>
-                                                <p class="mt-1 text-xs text-text-secondary" data-final-picked-note></p>
-                                            </div>
-                                            <label for="finalisasi-input-{{ $item }}" data-final-pick-label="{{ $item }}" class="mt-2 inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-brand/60 px-4 py-2 text-[13px] font-semibold text-brand transition hover:bg-brand/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">Pilih file</label>
-                                        @else
-                                            @if ($finalization->itemFilled($item))
-                                                <div class="flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm">
-                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
-                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'}) }}</span>
-                                                    <a href="{{ route('finalization.file', [$finalization, $item]) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
-                                                </div>
-                                                @if ($info = $finalization->fileInfo($item))
-                                                    <p class="w-full text-left text-xs text-text-secondary" data-final-file-info>Diunggah {{ $fmtTime($info['diunggah']) }} · {{ $info['ukuran'] }}</p>
-                                                @endif
-                                            @else
-                                                <x-icon name="file-text" class="text-[24px] text-text-secondary" />
-                                                <p class="text-sm text-text-secondary">Belum ada berkas yang diunggah.</p>
-                                            @endif
-                                            @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
-                                                <div class="mt-1 flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm" data-legacy-pengesahan>
-                                                    <x-icon name="file-text" class="icon-sm text-text-secondary" />
-                                                    <span class="min-w-0 flex-1 truncate text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span>
-                                                    <a href="{{ route('finalization.file', [$finalization, 'pengesahan']) }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
-                                                </div>
-                                            @endif
+                                        </div>
+                                        @if ($d['editable'])
+                                            <label for="finalisasi-input-{{ $item }}" data-final-pick-label="{{ $item }}" class="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center self-start rounded-[8px] border border-brand/60 px-4 py-2 text-[13px] font-semibold text-brand transition hover:bg-brand/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand sm:min-h-[40px] sm:self-auto">Pilih file</label>
                                         @endif
                                     </div>
+
+                                    @if ($d['editable'])
+                                        <div class="mt-2 hidden w-full text-left" data-final-picked="{{ $item }}" data-max-mb="{{ \App\Models\ThesisFinalization::MAX_MB[$item] ?? 0 }}" role="status">
+                                            <div class="flex items-center gap-2 rounded-control border border-brand/60 bg-bg-panel px-3 py-2 text-sm">
+                                                <x-icon name="file-text" class="icon-sm shrink-0 text-brand" />
+                                                <span class="min-w-0 flex-1 break-all text-text-primary" data-final-picked-name></span>
+                                                <span class="shrink-0 text-xs text-text-secondary" data-final-picked-size></span>
+                                            </div>
+                                            <p class="mt-1 text-xs text-text-secondary" data-final-picked-note></p>
+                                        </div>
+                                    @endif
+
+                                    @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
+                                        <div class="mt-2 flex w-full items-center gap-2 rounded-control border border-border bg-bg-panel px-3 py-2 text-left text-sm" data-legacy-pengesahan>
+                                            <x-icon name="file-text" class="icon-sm shrink-0 text-text-secondary" />
+                                            <span class="min-w-0 flex-1 break-all text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span>
+                                            <a href="{{ route('finalization.file', [$finalization, 'pengesahan']) }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                                        </div>
+                                        @if ($d['editable'])
+                                            <p class="mt-1 text-xs text-text-primary" data-legacy-pengesahan-help>Gabungkan sampul dan lembar pengesahan dalam satu PDF, lalu unggah di sini. PDF itu menggantikan kedua berkas di atas.</p>
+                                        @endif
+                                    @endif
+
                                     @include('finalization.partials.item-meta', ['item' => $item, 'd' => $d])
                                 </div>
                             @endforeach
                         </div>
                     </section>
                 @endif
+            </div>
 
-                <section class="card p-6 lg:col-start-2 lg:row-start-1" aria-labelledby="finalisasi-progres-heading">
+            <div class="finalisasi-side min-w-0 space-y-6">
+                <section class="card p-6" aria-labelledby="finalisasi-progres-heading">
                     <div class="flex items-start gap-3">
                         <x-icon name="list-checks" class="icon-md text-brand" />
                         <h2 id="finalisasi-progres-heading" class="font-heading text-base font-semibold text-text-primary">Progres persetujuan</h2>
@@ -343,7 +353,7 @@
                         <div class="h-14 w-px bg-border"></div>
                         <div class="min-w-0">
                             <p class="font-heading text-[15px] font-semibold text-text-primary">{{ $approvedCount }} dari {{ $totalItems }} disetujui</p>
-                            <p class="mt-0.5 text-xs text-text-secondary">
+                            <p class="mt-0.5 text-balance text-xs leading-5 text-text-secondary">
                                 @if ($isFinished)
                                     @if ($archivedCount > 0)
                                         {{ $archivedCount }} berkas diarsipkan; program sudah Selesai
@@ -359,12 +369,15 @@
                                 @else
                                     @php
                                         $__counts = $finalization->stateCounts();
+                                        $__parts = array_values(array_filter([
+                                            ($__counts['submitted'] ?? 0) ? ($__counts['submitted'] ?? 0).' menunggu persetujuan' : null,
+                                            ($__counts['rejected'] ?? 0) ? ($__counts['rejected'] ?? 0).' perlu diperbaiki' : null,
+                                            (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)) ? (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)).' belum dikirim' : null,
+                                        ]));
                                     @endphp
-                                    {{ collect([
-                                        ($__counts['submitted'] ?? 0) ? ($__counts['submitted'] ?? 0).' menunggu persetujuan' : null,
-                                        ($__counts['rejected'] ?? 0) ? ($__counts['rejected'] ?? 0).' perlu diperbaiki' : null,
-                                        (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)) ? (($__counts['empty'] ?? 0) + ($__counts['draft'] ?? 0)).' belum dikirim' : null,
-                                    ])->filter()->join(' · ') }}
+                                    @foreach ($__parts as $__part)
+                                        <span class="whitespace-nowrap">{{ $__part }}@unless ($loop->last) <span aria-hidden="true">·</span>@endunless</span>
+                                    @endforeach
                                 @endif
                             </p>
                         </div>
@@ -373,19 +386,16 @@
                     <ul class="m-0 list-none space-y-0 p-0">
                         @foreach ($items as $item)
                             @php $d = $itemData[$item]; @endphp
-                            <li class="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
-                                <x-icon :name="$d['icon']" class="text-[18px] text-text-secondary" />
-                                <span class="min-w-0 flex-1 text-sm text-text-primary">{{ $d['title'] }}</span>
-                                <span class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $d['archived'] ? 'bg-bg-hover text-text-secondary' : ($stateChip[$d['state']] ?? 'bg-bg-hover text-text-secondary') }}" data-final-state-chip="{{ $d['archived'] ? 'archived' : $d['state'] }}">
-                                    {{ $d['archived'] ? 'Diarsipkan' : (\App\Models\ThesisFinalization::STATE_LABELS[$d['state']] ?? $d['state']) }}
-                                </span>
+                            <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border py-2.5 last:border-b-0">
+                                <span class="wrap-anywhere min-w-0 flex-1 text-sm text-text-primary">{{ $d['title'] }}</span>
+                                @include('finalization.partials.state-chip', ['d' => $d, 'attr' => 'data-final-state-chip'])
                             </li>
                         @endforeach
                     </ul>
                 </section>
 
                 @if ($hasEditable)
-                    <fieldset class="card flex flex-col p-6 lg:col-start-2 lg:row-start-2" data-final-checklist>
+                    <fieldset class="card p-6" data-final-checklist>
                         <legend class="sr-only">Pernyataan siap dijilid</legend>
                         <div class="flex items-start gap-3">
                             <x-icon name="square-check" class="icon-md text-text-secondary" />
@@ -399,10 +409,10 @@
                                 </label>
                             @endforeach
                         </div>
-                        <p class="mt-auto pt-5 text-xs text-text-secondary">Belum final? Simpan sebagai draf.</p>
+                        <p class="mt-4 text-xs text-text-secondary">Belum final? Simpan sebagai draf.</p>
                     </fieldset>
                 @endif
-
+            </div>
         </div>
 
         @if ($hasEditable)
