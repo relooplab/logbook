@@ -646,7 +646,9 @@
                 forceTLS: rScheme === 'https',
                 encrypted: rScheme === 'https',
                 enabledTransports: ['ws', 'wss'],
-                disableStats: true
+                disableStats: true,
+                authEndpoint: '/broadcasting/auth',
+                auth: { headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content } }
             });
         } catch (e) { return; }
 
@@ -665,9 +667,10 @@
             b.textContent = n > 9 ? '9+' : n;
         }
 
-        var ch = pusher.subscribe('user.' + userId);
-        ch.bind('entry.status.changed', function (data) { bump(); toast(data.message); });
-        ch.bind('pdf.comment.created', function (data) { bump(); toast('Komentar baru pada PDF.'); });
+        // Event dikirim ke PrivateChannel, jadi nama channel wajib berawalan `private-`.
+        var ch = pusher.subscribe('private-user.' + userId);
+        ch.bind('entry.status.changed', function (data) { if (data.pelaku_id === userId) return; bump(); toast(data.message); });
+        ch.bind('pdf.comment.created', function (data) { if (data.pelaku_id === userId) return; bump(); toast('Komentar baru pada PDF.'); });
     })();
 </script>
 <script>

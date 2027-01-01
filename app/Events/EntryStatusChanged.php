@@ -9,15 +9,20 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Str;
 
 class EntryStatusChanged implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
+    /** Pengguna yang memicu perubahan; layarnya sendiri tidak perlu diberi tahu. */
+    public ?int $pelakuId;
+
     public function __construct(
         public LogbookEntry $entry,
         public string $message,
     ) {
+        $this->pelakuId = auth()->id();
     }
 
     public function broadcastOn(): array
@@ -33,6 +38,16 @@ class EntryStatusChanged implements ShouldBroadcast
         }
 
         return $channels;
+    }
+
+    /** Cukup untuk toast; data entri tidak ikut dikirim (batas ukuran Reverb). */
+    public function broadcastWith(): array
+    {
+        return [
+            'logbook_entry_id' => $this->entry->id,
+            'message' => Str::limit($this->message, 160),
+            'pelaku_id' => $this->pelakuId,
+        ];
     }
 
     public function broadcastAs(): string
