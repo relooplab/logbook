@@ -380,6 +380,33 @@ class ThesisFinalization extends Model
         return $value ? Carbon::parse($value) : null;
     }
 
+    private function menolak(FinalizationDecision $decision): bool
+    {
+        return in_array($decision->action, [FinalizationDecision::ACTION_REJECTED, FinalizationDecision::ACTION_REVISION_REQUESTED], true);
+    }
+
+    /**
+     * Data lama: cover dan lembar pengesahan dikirim bersama tetapi diputuskan
+     * terpisah. Keputusan atas bagian yang belum diputuskan masih milik kiriman
+     * yang sudah ditutup bila jaraknya paling lama satu jam dan tidak ada
+     * kiriman baru di antaranya.
+     *
+     * @param  array<int, FinalizationDecision>  $kiriman
+     */
+    private function satuKiriman(array $kiriman, FinalizationDecision $decision): bool
+    {
+        $akhir = $kiriman[array_key_last($kiriman)];
+        if (collect($kiriman)->contains('item', $decision->item) || ! $akhir->created_at || ! $decision->created_at) {
+            return false;
+        }
+        if ($akhir->created_at->diffInMinutes($decision->created_at, true) > 60) {
+            return false;
+        }
+        $dikirim = $this->submittedAt($decision->item === 'pengesahan' ? 'cover' : $decision->item);
+
+        return ! $dikirim || ! $dikirim->betweenExcluded($akhir->created_at, $decision->created_at);
+    }
+
     /**
      * Keputusan satu item dikelompokkan per pengiriman berkas, terurut dari
      * yang terlama. Satu pengiriman ditutup oleh keputusan penolakan atau
@@ -399,8 +426,13 @@ class ThesisFinalization extends Model
         $groups = [];
         $current = [];
         foreach ($decisions as $decision) {
+            if ($current === [] && $groups !== [] && $this->satuKiriman($groups[count($groups) - 1], $decision)) {
+                $groups[count($groups) - 1][] = $decision;
+
+                continue;
+            }
             $current[] = $decision;
-            if (in_array($decision->action, [FinalizationDecision::ACTION_REJECTED, FinalizationDecision::ACTION_REVISION_REQUESTED], true)) {
+            if ($this->menolak($decision)) {
                 $groups[] = $current;
                 $current = [];
             }
@@ -422,7 +454,8 @@ class ThesisFinalization extends Model
         return array_map(fn (array $items, int $index) => [
             'nomor' => $index + 1,
             'decisions' => collect($items),
-            'keputusan' => $items === [] ? null : $items[array_key_last($items)],
+            // Penolakan menang atas persetujuan bagian lain pada kiriman yang sama.
+            'keputusan' => $items === [] ? null : (collect($items)->last(fn ($d) => $this->menolak($d)) ?? $items[array_key_last($items)]),
             // Hanya kiriman berjalan yang waktu kirimnya tersimpan (kolom *_submitted_at).
             'dikirim_at' => $index === $total - 1 ? $submittedAt : null,
         ], $groups, array_keys($groups));
