@@ -7,7 +7,6 @@ use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
 use App\Models\User;
 use App\Models\WorkspaceFile;
-use App\Support\Feature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -182,28 +181,36 @@ class UtilityController extends Controller
      */
     public function importMahasiswa(Request $request): RedirectResponse
     {
-        // Bulk import = fitur prodi, hanya di mode institusi.
-        abort_unless(Feature::has('bulk_import'), 403, 'Fitur import massal hanya tersedia di mode institusi.');
-
-        // Import juga fitur paket Donasi (kecuali admin).
         $user = $request->user();
-        if (!$user->isAdmin() && !Feature::has('import', $user)) {
-            abort(403, 'Fitur import tersedia pada paket Donasi. Silakan upgrade atau hubungi admin.');
-        }
+        abort_unless($user->isAdmin(), 403, 'Hanya admin yang dapat melakukan import mahasiswa.');
 
         $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120'],
-            'pembimbing_default' => ['nullable', 'exists:users,id'],
+            'pembimbing_default' => ['nullable', 'integer', function ($attr, $value, $fail) {
+                if ($value && ! \App\Models\User::role('dosen')->where('registration_status', 'active')->whereKey($value)->exists()) {
+                    $fail('Pembimbing default harus dosen aktif.');
+                }
+            }],
         ]);
 
-        $defaultPembimbing = $request->input('pembimbing_default')
+        $defaultPembimbing = $request->filled('pembimbing_default')
             ? (int) $request->input('pembimbing_default')
-            : User::role('dosen')->first()->id;
+            : User::role('dosen')->where('registration_status', 'active')->orderBy('name')->value('id');
+
+        if ($defaultPembimbing === null) {
+            return back()->with('error', 'Belum ada dosen aktif untuk dijadikan pembimbing default. Isi kolom pembimbing1_nidn di berkas atau tambahkan dosen aktif terlebih dahulu.')->withInput();
+        }
 
         $targetSesi = (int) $request->input('target_sesi', 7);
 
         $import = new MahasiswaImport($defaultPembimbing, $targetSesi);
         Excel::import($import, $request->file('file'));
+
+        \App\Support\Audit::log('Admin import mahasiswa', [
+            'file' => $request->file('file')?->getClientOriginalName(),
+            'pembimbing_default' => $defaultPembimbing,
+            'errors' => count($import->errors),
+        ]);
 
         if (!empty($import->errors)) {
             return back()

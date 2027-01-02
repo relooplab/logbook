@@ -243,9 +243,8 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     Route::post('/logbook/{logbook}/action-items/{item}/toggle', [ActionItemController::class, 'toggle'])->name('action-items.toggle');
     Route::delete('/logbook/{logbook}/action-items/{item}', [ActionItemController::class, 'destroy'])->name('action-items.destroy');
 
-    // ---------------------------------------------------- global search + import
+    // ---------------------------------------------------- global search
     Route::get('/search', [UtilityController::class, 'globalSearch'])->name('global-search');
-    Route::post('/admin/import-mahasiswa', [UtilityController::class, 'importMahasiswa'])->name('admin.import-mahasiswa');
 
     // ------------------------------------------------------ workspace
     Route::get('/workspace', [WorkspaceController::class, 'roleIndex'])->name('workspace.role');
@@ -431,6 +430,10 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
             // Admin hierarki: admin (dengan admin_scopes) bisa buat admin di bawahnya.
             Route::post('/sub-admins', [AdminController::class, 'storeSubAdmin'])->name('sub-admins.store');
 
+            // Import massal mahasiswa (admin + permission admin.users + throttle).
+            Route::post('/import-mahasiswa', [UtilityController::class, 'importMahasiswa'])
+                ->name('import-mahasiswa')
+                ->middleware('throttle:10,1');
         });
 
         Route::middleware('permission:admin.tas')->group(function () {
