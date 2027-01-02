@@ -154,6 +154,20 @@ class SystemRestoreService
         }
 
         try {
+            // Cegah zip slip: tolak entri yang keluar dari $destDir atau bertipe path absolut.
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $nama = (string) $zip->getNameIndex($i);
+                $tidakAman = $nama === ''
+                    || $nama[0] === '/'
+                    || $nama[0] === '\\'
+                    || str_contains($nama, "\0")
+                    || preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $nama) === 1
+                    || preg_match('#^[A-Za-z]:#', $nama) === 1;
+                if ($tidakAman) {
+                    throw new RestoreValidationException('ZIP mengandung nama berkas yang tidak aman ('.mb_substr($nama, 0, 80).').');
+                }
+            }
+
             if (!$zip->extractTo($destDir)) {
                 throw new RestoreValidationException('Gagal mengekstrak isi ZIP.');
             }
