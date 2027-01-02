@@ -683,7 +683,7 @@ export default function ReviewThreadPanel({
     const requestMeta = request
       ? messageMeta(request, { page: requestPage ? request.page_number : null })
       : '';
-    const replyButtonLabel = thread.status === 'masuk_revisi' ? 'Ubah balasan' : 'Balas';
+    const replyButtonLabel = thread.status === 'masuk_revisi' ? 'Ubah tanggapan' : 'Beri tanggapan';
 
     // Akar utas: permintaan dosen, atau catatan mahasiswa tunggal tanpa permintaan.
     const noteAnswer = !request && isStudentNote && answers.length === 1 ? answers[0] : null;
@@ -980,7 +980,7 @@ export default function ReviewThreadPanel({
                   }}
                   className="review-threads__textarea"
                   data-utas-teks
-                  aria-label={draft.mode === 'catatan' ? 'Catatan' : 'Balasan'}
+                  aria-label={draft.mode === 'catatan' ? 'Catatan' : 'Tanggapan'}
                   placeholder={draft.mode === 'catatan' ? 'Tulis catatan…' : 'Tulis yang masih perlu diperbaiki…'}
                   value={String(draft.text ?? '')}
                   maxLength={MAX_NOTE_LENGTH}
@@ -1010,7 +1010,7 @@ export default function ReviewThreadPanel({
                     disabled={disabledForCard || !canSendDraft(draft.text)}
                     onClick={() => submitComposer(thread)}
                   >
-                    {draft.mode === 'catatan' ? 'Simpan catatan' : 'Balas'}
+                    {draft.mode === 'catatan' ? 'Simpan catatan' : 'Kirim tanggapan'}
                   </button>
                 </div>
               </div>
