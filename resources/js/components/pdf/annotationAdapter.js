@@ -100,6 +100,7 @@ export function toAnnotation(item) {
     resolved: resolutionStatus === 'resolved',
     resolutionStatus,
     isDosen: !!item.is_dosen,
+    reviewerEditable: !!item.reviewer_editable,
     user: item.user?.name || '',
     userId: item.user?.id ?? null,
     created: item.created_at,

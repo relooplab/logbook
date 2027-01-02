@@ -62,6 +62,14 @@ Buka Materi di Browser
 </x-mail::button>
 @endif
 
+@if (!empty($urlAnotasi ?? null))
+<x-mail::button :url="$urlAnotasi" color="secondary">
+✎ Buka & Anotasi Materi
+</x-mail::button>
+
+Catatan anotasi hanya terlihat oleh Anda sampai Anda memilih mengirimnya ke mahasiswa. Perlu login.
+
+@endif
 [Lihat Detail Bahan]({{ $urlDetail }})
 
 Lampiran <strong>.ics</strong> memuat jadwal di atas — buka untuk menambahkannya ke kalender Anda.

@@ -4,6 +4,8 @@ namespace App\Notifications;
 
 use App\Models\Institution;
 use App\Models\SeminarSubmission;
+use App\Models\User;
+use App\Services\SeminarAnnotationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -44,6 +46,12 @@ class SeminarSubmissionNotification extends Notification implements ShouldQueue
 
         $urlUndangan = $this->signedUrl('undangan');
         $urlMateri = $submission->materi_path ? $this->signedUrl('materi') : null;
+        // Wajib login: catatan bersifat pribadi, berbeda dari tautan berbagi di atas.
+        $urlAnotasi = $notifiable instanceof User
+            && $submission->materi_path && $submission->isMateriPdf()
+            && app(SeminarAnnotationService::class)->canAnnotate($notifiable, $submission)
+            ? route('seminar-annotation.show', $submission)
+            : null;
 
         return (new MailMessage)
             ->theme('clean-minimal')
@@ -67,6 +75,7 @@ class SeminarSubmissionNotification extends Notification implements ShouldQueue
                 'urlUndangan' => $urlUndangan,
                 'namaFileUndangan' => $submission->undangan_original_name,
                 'urlMateri' => $urlMateri,
+                'urlAnotasi' => $urlAnotasi,
                 'namaFileMateri' => $submission->materi_original_name ?: 'file materi',
                 'urlDetail' => route('seminar-submission.show', $submission),
             ])

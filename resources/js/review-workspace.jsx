@@ -2219,10 +2219,10 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const notePermissions = useMemo(() => ({
     canReply: (a) => canReplyNotes && !isNoteLocked(lockedNotes, a?.id),
     canResolve: (a) => canResolveNotes && !isNoteLocked(lockedNotes, a?.id),
-    // LogbookEntryPolicy::update hanya untuk pemilik entri: Ubah pasti 403 bagi dosen.
-    canEdit: () => false,
+    // Server: dosen hanya boleh mengubah catatannya sendiri yang belum terbit.
+    canEdit: (a) => canReviewNotes && !!a?.reviewerEditable && !isNoteLocked(lockedNotes, a?.id),
     canDelete: (a) => canDeleteNotes && !!(a && a.isDosen),
-  }), [canReplyNotes, canResolveNotes, canDeleteNotes, lockedNotes]);
+  }), [canReviewNotes, canReplyNotes, canResolveNotes, canDeleteNotes, lockedNotes]);
 
   const replyAnnotation = useCallback(async (id, text) => {
     if (isNoteLocked(lockedNotes, id)) {
@@ -2283,6 +2283,49 @@ function ReviewWorkspaceApp({ initialConfig }) {
       setNoteBusy(false);
     }
   }, [urls.commentReply, fetchJson, handleConflict, loadComments, applyReconcileComments, config.viewerId, lockedNotes]);
+
+  const editAnnotation = useCallback(async (id, text) => {
+    const trimmed = String(text || '').trim();
+    if (!trimmed || !urls.commentUpdate) return false;
+    if (isNoteLocked(lockedNotes, id)) {
+      setCommentActionError(`${LOCKED_NOTE_MESSAGE}.`);
+      return false;
+    }
+    setNoteBusy(true);
+    setCommentActionError(null);
+    try {
+      const { res, data } = await fetchJson(String(urls.commentUpdate).replace('{id}', String(id)), {
+        method: 'PATCH',
+        timeoutMs: NOTE_ACTION_TIMEOUT_MS,
+        timeoutMessage: NOTE_ACTION_TIMEOUT_MESSAGE,
+        body: JSON.stringify({
+          comment: trimmed,
+          content_version: Number(entry.content_version || 1),
+          file_version: Number(entry.file_version || 1),
+        }),
+      });
+      if (res.status === 409) {
+        await handleConflict(data, data?.message);
+        return false;
+      }
+      if (!res.ok) {
+        // Draf ubahan tetap tersimpan di kartu, jadi aman diulang.
+        setCommentActionError(data?.message || 'Gagal menyimpan perubahan catatan.');
+        return false;
+      }
+      setAnnotations((prev) => prev.map((a) => (Number(a.id) === Number(id) ? {
+        ...a,
+        comment: data?.comment || trimmed,
+        highlight: a.highlight ? { ...a.highlight, content: { ...(a.highlight.content || {}), text: data?.comment || trimmed } } : a.highlight,
+      } : a)));
+      setSavedAnnotationNotice((prev) => clearSavedAnnotationNoticeFor(prev, id));
+      loadComments();
+      await refreshProjection();
+      return true;
+    } finally {
+      setNoteBusy(false);
+    }
+  }, [urls.commentUpdate, entry.content_version, entry.file_version, fetchJson, handleConflict, loadComments, refreshProjection, lockedNotes]);
 
   const toggleResolveAnnotation = useCallback(async (id) => {
     if (!urls.commentResolve) return false;
@@ -3842,7 +3885,7 @@ function ReviewWorkspaceApp({ initialConfig }) {
           onReply={replyAnnotation}
           onToggleResolve={toggleResolveAnnotation}
           onDelete={requestDeleteAnnotation}
-          onEdit={() => false}
+          onEdit={editAnnotation}
           permissions={notePermissions}
           cardProps={(a) => (isNoteLocked(lockedNotes, a?.id) ? { 'data-note-locked': '1' } : {})}
           renderCardExtra={(a) => {

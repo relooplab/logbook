@@ -41,9 +41,9 @@
                 @foreach ($entries as $entry)
                     @php
                         $isCurrent = $currentDraftId && (int) $entry->id === (int) $currentDraftId;
-                        $title = $entry->jenis === 'revisi'
+                        $title = $entry->jenis === 'revisi' && ! $entry->seminarLabel()
                             ? ($entry->parentEntry?->sesi_ke ? 'Jawaban Sesi '.$entry->parentEntry->sesi_ke : 'Jawaban baru')
-                            : 'Draf #'.$entry->id;
+                            : ($entry->seminarLabel() ? $entry->shortTitle() : 'Draf #'.$entry->id);
                         $continueUrl = route($continueRoute, array_filter(['draft_id' => $entry->id, 'program' => $programJenis]));
                     @endphp
                     <div class="flex flex-col gap-3 rounded-xl border border-border px-3 py-3 text-sm hover:bg-bg-panel/50 sm:flex-row sm:items-center">

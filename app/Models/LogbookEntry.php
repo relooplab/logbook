@@ -104,6 +104,7 @@ class LogbookEntry extends Model
     protected $fillable = [
         'mahasiswa_ta_id',
         'parent_entry_id',
+        'seminar_submission_id',
         'revision_round',
         'dosen_id',
         'tanggal_bimbingan',
@@ -165,6 +166,93 @@ class LogbookEntry extends Model
     }
 
     /** Entri asal yang direvisi oleh entri ini (parent). */
+    protected static function booted(): void
+    {
+        // Rantai revisi dari catatan seminar: jawaban mewarisi asalnya dan
+        // selalu ditujukan ke dosen pemberi catatan.
+        static::saving(function (LogbookEntry $entry) {
+            if ($entry->exists && ! $entry->isDirty(['parent_entry_id', 'dosen_id'])) {
+                return;
+            }
+            if (! $entry->parent_entry_id) {
+                // Draf jawaban yang dilepas dari induknya bukan lagi bagian rantai.
+                if ($entry->exists && $entry->isDirty('parent_entry_id')) {
+                    $entry->seminar_submission_id = null;
+                }
+
+                return;
+            }
+            $parent = static::query()->find($entry->parent_entry_id);
+            if (! $parent?->seminar_submission_id) {
+                if ($entry->seminar_submission_id) {
+                    $entry->seminar_submission_id = null;
+                }
+
+                return;
+            }
+            $entry->seminar_submission_id = $parent->seminar_submission_id;
+            if ($reviewerId = $parent->exclusiveReviewerId()) {
+                $entry->dosen_id = $reviewerId;
+            }
+        });
+    }
+
+    public function seminarSubmission(): BelongsTo
+    {
+        return $this->belongsTo(SeminarSubmission::class, 'seminar_submission_id');
+    }
+
+    /** Nama rantai revisi dari materi seminar, null untuk entri lain. */
+    public function seminarLabel(): ?string
+    {
+        if (! $this->seminar_submission_id) {
+            return null;
+        }
+
+        return 'Catatan '.($this->seminarSubmission?->jenisLabel() ?? 'Seminar');
+    }
+
+    /** Entri pembuka yang dibuat dosen dari catatan materi, bukan sesi mahasiswa. */
+    public function isSeminarRoot(): bool
+    {
+        return (bool) $this->seminar_submission_id && ! $this->parent_entry_id;
+    }
+
+    /**
+     * Dosen pemberi catatan seminar adalah satu-satunya yang memutuskan rantai
+     * ini. Bila ia tidak lagi bertugas di program, aturan biasa berlaku.
+     */
+    public function exclusiveReviewerId(): ?int
+    {
+        if (! $this->seminar_submission_id || ! $this->dosen_id) {
+            return null;
+        }
+        $assigned = array_map('intval', $this->mahasiswaTa?->allDosenIds() ?? []);
+
+        return in_array((int) $this->dosen_id, $assigned, true) ? (int) $this->dosen_id : null;
+    }
+
+    /** Padanan SQL dari exclusiveReviewerId() untuk antrean review. */
+    public function scopeReviewableBy(Builder $query, int $userId): Builder
+    {
+        $table = $this->getTable();
+
+        return $query->where(function (Builder $q) use ($table, $userId) {
+            $q->whereNull($table.'.seminar_submission_id')
+                ->orWhereNull($table.'.dosen_id')
+                ->orWhere($table.'.dosen_id', $userId)
+                ->orWhereNotExists(function ($sub) use ($table) {
+                    $sub->selectRaw('1')->from((new MahasiswaTa)->getTable().' as seminar_ta')
+                        ->whereColumn('seminar_ta.id', $table.'.mahasiswa_ta_id')
+                        ->where(function ($assigned) use ($table) {
+                            foreach (['pembimbing_1_id', 'pembimbing_2_id', 'penguji_1_id', 'penguji_2_id'] as $column) {
+                                $assigned->orWhereColumn('seminar_ta.'.$column, $table.'.dosen_id');
+                            }
+                        });
+                });
+        });
+    }
+
     public function parentEntry(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_entry_id');
@@ -531,6 +619,10 @@ class LogbookEntry extends Model
      */
     public function shortTitle(): string
     {
+        if ($label = $this->seminarLabel()) {
+            return $this->parent_entry_id ? 'Jawaban '.$label : $label;
+        }
+
         if ($this->jenis === self::JENIS_REVISI) {
             $parentSesi = $this->parentEntry?->sesi_ke;
             return $parentSesi ? 'Jawaban Sesi '.$parentSesi : 'Jawaban baru';
