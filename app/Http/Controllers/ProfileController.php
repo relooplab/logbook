@@ -61,13 +61,16 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        // Nilai NIM/NIDN tidak boleh dipakai akun lain (lintas kolom nim & nidn).
+        $cekNimUnik = function ($attr, $value, $fail) use ($user) {
+            if ($value && \App\Models\User::identifierIsTaken($value, $user->id)) {
+                $fail('NIM/NIDN ini sudah dipakai akun lain.');
+            }
+        };
+
         $rules = [
             'name' => ['required', 'string', 'max:255'],
-            'nim' => ['nullable', 'string', 'max:30', function ($attr, $value, $fail) use ($user) {
-                if ($value && \App\Models\User::identifierIsTaken($value, $user->id)) {
-                    $fail('NIM/NIDN ini sudah dipakai akun lain.');
-                }
-            }],
+            'nim' => ['nullable', 'string', 'max:30', $cekNimUnik],
             'whatsapp' => ['nullable', 'string', 'max:30'],
             'telegram' => ['nullable', 'string', 'max:60'],
             'linkedin' => ['nullable', 'url', 'max:255'],
@@ -76,7 +79,7 @@ class ProfileController extends Controller
 
         // Identifier (NIM) & WhatsApp wajib untuk mahasiswa.
         if ($user->isMahasiswa()) {
-            $rules['nim'] = ['required', 'string', 'max:30'];
+            $rules['nim'] = ['required', 'string', 'max:30', $cekNimUnik];
             $rules['whatsapp'] = ['required', 'string', 'max:30'];
         }
 
@@ -85,12 +88,7 @@ class ProfileController extends Controller
             // NIDN: one-time. Validasi berlaku hanya jika dikirim; penyimpanan
             // dijaga terpisah di bawah (hanya jika `nidn` masih kosong).
             $rules['nidn'] = [
-                'nullable', 'string', 'max:20', 'regex:/^\d{10}$/',
-                function ($attr, $value, $fail) use ($user) {
-                    if ($value && \App\Models\User::identifierIsTaken($value, $user->id)) {
-                        $fail('NIM/NIDN ini sudah dipakai akun lain.');
-                    }
-                },
+                'nullable', 'string', 'max:20', 'regex:/^\d{10}$/', $cekNimUnik,
             ];
             $rules['google_scholar'] = ['nullable', 'url', 'max:255'];
             $rules['orcid'] = ['nullable', 'string', 'max:40'];
