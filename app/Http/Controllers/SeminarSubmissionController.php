@@ -1139,6 +1139,17 @@ class SeminarSubmissionController extends Controller
     }
 
     /**
+     * Admin hanya boleh mengakses program milik institusinya sendiri.
+     * system_admin dan admin tanpa institution_id (level platform) lintas institusi.
+     */
+    private function adminDapatAkses($user, $ta): bool
+    {
+        return $user->isSystemAdmin()
+            || $user->institution_id === null
+            || ($ta && (int) $ta->institution_id === (int) $user->institution_id);
+    }
+
+    /**
      * Otorisasi akses view. Mengembalikan redirect bila dosen belum
      * menyetujui program (arahkan ke halaman persetujuan), selain itu null/403.
      */
@@ -1146,11 +1157,17 @@ class SeminarSubmissionController extends Controller
     {
         $ta = $submission->mahasiswaTa;
 
-        if ($user->isAdmin() || $ta->isMember($user)) {
+        if ($ta && $ta->isMember($user)) {
             return null;
         }
 
-        if ($user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user))) {
+        if ($user->isAdmin()) {
+            abort_unless($this->adminDapatAkses($user, $ta), 403);
+
+            return null;
+        }
+
+        if ($user->isDosen() && $ta && ($ta->isPembimbing($user) || $ta->isPenguji($user))) {
             if ($ta->dosenHasGrantedAccess()) {
                 return null;
             }
@@ -1171,10 +1188,12 @@ class SeminarSubmissionController extends Controller
         $ta = $submission->mahasiswaTa;
 
         if ($user->isAdmin()) {
+            abort_unless($this->adminDapatAkses($user, $ta), 403);
+
             return null;
         }
 
-        if ($user->isDosen() && ($ta->isPembimbing($user) || $ta->isPenguji($user))) {
+        if ($user->isDosen() && $ta && ($ta->isPembimbing($user) || $ta->isPenguji($user))) {
             if ($ta->dosenHasGrantedAccess()) {
                 return null;
             }
