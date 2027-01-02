@@ -306,4 +306,49 @@ class FinalizationCoverPengesahanTest extends TestCase
         $kirim('cover', 15 * 1024)->assertSessionHasNoErrors();
         $kirim('full_file', 75 * 1024)->assertSessionHasNoErrors();
     }
+
+    public function test_berkas_ditolak_kotak_unggah_kosong_dan_tombol_perbaharui_file(): void
+    {
+        $ta = $this->program();
+        $f = $ta->finalization()->create([
+            'cover_path' => 'f/c.pdf', 'cover_original_name' => 'Cover-Lama.pdf', 'cover_status' => 'rejected',
+            'full_file_path' => 'f/f.pdf', 'full_file_original_name' => 'Naskah-Lama.pdf', 'full_file_status' => 'rejected',
+        ]);
+        foreach (['cover', 'full_file'] as $item) {
+            \App\Models\FinalizationDecision::create([
+                'finalization_id' => $f->id, 'item' => $item, 'user_id' => $this->dosen->id,
+                'action' => \App\Models\FinalizationDecision::ACTION_REJECTED, 'alasan' => 'Belum lengkap.',
+            ]);
+        }
+
+        $html = $this->page($ta);
+
+        // Ditolak = kotak unggah dikosongkan dan tombol jadi Perbarui file; berkas lama
+        // tetap dapat dibuka lewat baris "Berkas yang ditolak".
+        $this->assertSame(2, substr_count($html, 'Belum ada berkas pengganti'));
+        $this->assertSame(2, substr_count($html, '>Perbarui file</label>'));
+        $this->assertSame(2, substr_count($html, 'data-final-pick-rest="Perbarui file"'));
+        $this->assertStringContainsString('Berkas yang ditolak:', $html);
+        $this->assertStringContainsString('Cover-Lama.pdf', $html);
+        $this->assertStringContainsString('Naskah-Lama.pdf', $html);
+        $this->assertStringNotContainsString('data-final-file-info', $html);
+        $this->assertStringNotContainsString('>Pilih file</label>', $html);
+    }
+
+    public function test_berkas_kosong_tetap_menawarkan_pilih_file_bukan_perbaharui(): void
+    {
+        $html = $this->page($this->program());
+
+        $this->assertStringNotContainsString('Perbarui file', $html);
+        $this->assertStringNotContainsString('Berkas yang ditolak', $html);
+        $this->assertSame(2, substr_count($html, '>Pilih file</label>'));
+    }
+
+    public function test_bantuan_cover_tanpa_kata_berurutan(): void
+    {
+        $html = $this->page($this->program());
+
+        $this->assertStringContainsString('Satu PDF berisi halaman sampul dan lembar pengesahan yang sudah ditandatangani.', $html);
+        $this->assertStringNotContainsString('berurutan', $html);
+    }
 }
