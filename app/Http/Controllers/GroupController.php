@@ -38,7 +38,7 @@ class GroupController extends Controller
 
         // Dosen dari universitas yang sama (untuk diundang), hanya yang afiliasinya aktif.
         $colleagues = $university
-            ? User::whereHas('universities', fn ($q) => $q->where('university_id', $university->id)->wherePivot('status', 'active'))
+            ? User::whereHas('universities', fn ($q) => $q->where('university_id', $university->id)->where('user_university.status', 'active'))
                 ->where('id', '!=', $user->id)
                 ->role('dosen')
                 ->orderBy('name')
