@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
+use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -15,7 +16,7 @@ class MahasiswaTaExport implements FromCollection, WithHeadings, WithMapping, Sh
     {
     }
 
-    public function collection()
+    public function collection(): Enumerable
     {
         return $this->mahasiswaTa->entries()->with('reviewRequests')->orderBy('created_at')->get();
     }

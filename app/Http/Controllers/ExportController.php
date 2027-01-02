@@ -6,6 +6,7 @@ use App\Exports\MahasiswaTaExport;
 use App\Models\MahasiswaTa;
 use App\Support\Feature;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Enumerable;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -66,7 +67,7 @@ class ExportController extends Controller
                 $this->hideUnsentDrafts = $hideUnsentDrafts;
             }
 
-            public function collection()
+            public function collection(): Enumerable
             {
                 return $this->mahasiswaTa->entries()
                     ->with('reviewRequests')

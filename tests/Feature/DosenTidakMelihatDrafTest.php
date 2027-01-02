@@ -11,7 +11,7 @@ use App\Models\User;
 use App\Notifications\ActivityNotification;
 use App\Notifications\InactivityReminderNotification;
 use App\Notifications\WeeklyDigestNotification;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
@@ -66,7 +66,7 @@ class DosenTidakMelihatDrafTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Storage::fake('local');
         Notification::fake();
 

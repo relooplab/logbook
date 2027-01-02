@@ -10,7 +10,7 @@ use App\Models\Message;
 use App\Models\Sidang;
 use App\Models\User;
 use App\Models\WorkspaceFile;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -49,7 +49,7 @@ class AuditSmokeTest extends TestCase
         parent::setUp();
 
         // Nonaktifkan CSRF token di test (POST route tanpa token CSRF).
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
 
         foreach (['admin', 'dosen', 'mahasiswa'] as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);

@@ -8,7 +8,7 @@ use App\Models\University;
 use App\Models\User;
 use App\Policies\MahasiswaTaPolicy;
 use App\Services\OrganizationalDirectoryService;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
@@ -35,7 +35,7 @@ class GroupJoinSecurityTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Notification::fake();
 
         foreach (['admin', 'system_admin', 'dosen', 'mahasiswa'] as $role) {

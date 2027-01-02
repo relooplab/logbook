@@ -8,7 +8,7 @@ use App\Models\LogbookReviewPoint;
 use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
 use App\Models\User;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
@@ -33,7 +33,7 @@ class BulkCatatanKonfirmasiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Notification::fake();
 
         foreach (['mahasiswa', 'dosen'] as $role) {

@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Support\Logbook\ReviewWorkspacePresenter;
 use App\Support\Logbook\StudentWorkspacePresenter;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
@@ -32,7 +32,7 @@ class UiAnnotationRoomTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Storage::fake('local');
         foreach (['admin', 'dosen', 'mahasiswa'] as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
