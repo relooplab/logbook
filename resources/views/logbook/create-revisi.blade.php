@@ -176,7 +176,9 @@
                                 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request()),
                             ]),
                             'isWizard' => true,
-                            'contextLabel' => 'Untuk Sesi '.$selectedParent->sesi_ke.($selectedParent->topik ? ' · '.$selectedParent->topik : ''),
+                            'contextLabel' => $selectedParent->seminarLabel()
+                                ? 'Untuk '.$selectedParent->seminarLabel()
+                                : 'Untuk Sesi '.$selectedParent->sesi_ke.($selectedParent->topik ? ' · '.$selectedParent->topik : ''),
                         ])
                     </div>
                 @endif
@@ -189,13 +191,16 @@
                             <option value="">Draf pribadi (belum dikirim ke dosen)</option>
                             @foreach ($parents as $parent)
                                 @php
-                                    $parentSesiLabel = $parent->jenis === 'revisi'
+                                    $parentSesiLabel = $parent->seminarLabel()
+                                        ? $parent->shortTitle().($parent->revision_round ? ' (ronde '.$parent->revision_round.')' : '')
+                                        : ($parent->jenis === 'revisi'
                                         ? 'Jawaban '.($parent->parentEntry?->sesi_ke ? 'Sesi '.$parent->parentEntry->sesi_ke : 'baru').($parent->revision_round ? ' (ronde '.$parent->revision_round.')' : '')
-                                        : 'Sesi '.($parent->sesi_ke ?? '—');
+                                        : 'Sesi '.($parent->sesi_ke ?? '—'));
                                 @endphp
                                 <option value="{{ $parent->id }}" data-dosen-id="{{ $parent->dosen_id }}"
+                                    @if ($parent->exclusiveReviewerId()) data-dosen-tetap @endif
                                     @selected(old('parent_entry_id', $selectedParentId) == $parent->id)>
-                                    #{{ $parent->id }} · {{ $parentSesiLabel }} · {{ \Illuminate\Support\Str::limit($parent->topik ?: 'Tanpa topik', 50) }} · {{ $parent->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }} · {{ \App\Models\LogbookEntry::STATUS_LABELS[$parent->status] ?? $parent->status }}
+                                    #{{ $parent->id }} · {{ $parentSesiLabel }} @unless ($parent->seminarLabel() && $parent->topik === $parent->seminarLabel()) · {{ \Illuminate\Support\Str::limit($parent->topik ?: 'Tanpa topik', 50) }} @endunless · {{ $parent->tanggal_tampil?->translatedFormat('d M Y') ?? '—' }} · {{ \App\Models\LogbookEntry::STATUS_LABELS[$parent->status] ?? $parent->status }}
                                 </option>
                             @endforeach
                         </select>
@@ -206,7 +211,7 @@
                         @if ($selectedParent && empty($parentRequests))
                             <div data-parent-feedback="{{ $selectedParent->id }}" data-comments='@json($parentCommentPayload)'
                                 class="mt-3 space-y-2 rounded-xl border border-border bg-bg-panel p-3">
-                                <p class="text-xs font-semibold text-text-secondary">Pesan Sesi #{{ $selectedParent->id }}</p>
+                                <p class="text-xs font-semibold text-text-secondary">Pesan {{ $selectedParent->seminarLabel() ?? 'Sesi #'.$selectedParent->id }}</p>
                                 <p class="text-sm whitespace-pre-wrap">{{ $selectedParent->feedback_dosen ?: 'Tidak ada feedback teks.' }}</p>
                                 @foreach ($parentComments as $pc)
                                     <p class="text-xs text-text-secondary">Hal. {{ $pc->page_number ?: '—' }}: {{ $pc->comment }}</p>
@@ -242,6 +247,7 @@
                             @endforeach
                         </select>
                         <p class="form-field-hint">Revisi dapat ditujukan ke dosen pembimbing atau dosen penguji. Penerima akan menerima notifikasi dan dapat meninjau entri ini.</p>
+                        <p class="form-field-hint hidden" data-penerima-tetap>Jawaban catatan seminar selalu dikirim ke dosen pemberi catatan.</p>
                         @error('addressed_dosen_id')
                             <p class="form-field-error">{{ $message }}</p>
                         @enderror
@@ -281,7 +287,7 @@
                                     <x-icon name="file-text" class="icon-md shrink-0 text-brand" aria-hidden="true" />
                                     <div class="min-w-0 flex-1">
                                         <p class="break-words text-sm font-medium text-text-primary">{{ $selectedParent->lampiran_original_name ?: 'Berkas sesi sebelumnya' }}</p>
-                                        <p class="text-xs text-text-secondary">PDF lama · Sesi {{ $selectedParent->sesi_ke }}@if ($selectedParent->lampiran_size) · {{ number_format($selectedParent->lampiran_size / 1024, 0, ',', '.') }} KiB @endif</p>
+                                        <p class="text-xs text-text-secondary">PDF lama · {{ $selectedParent->seminarLabel() ?? 'Sesi '.$selectedParent->sesi_ke }}@if ($selectedParent->lampiran_size) · {{ number_format($selectedParent->lampiran_size / 1024, 0, ',', '.') }} KiB @endif</p>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-2">
                                         <a href="{{ route('logbook.pdf-viewer', ['logbook' => $selectedParent, 'return_to' => \App\Support\Logbook\ViewerReturnTo::originPath(request())]) }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-xs font-semibold text-brand hover:bg-bg-hover">Buka PDF</a>
@@ -1101,14 +1107,29 @@
             openStep(target);
         });
     });
+    // Induk dari catatan seminar: penerima terkunci ke dosen pemberi catatan.
+    // Opsi lain dinonaktifkan (bukan select-nya) agar nilainya tetap terkirim.
+    function kunciPenerima() {
+        if (!parentSelect || !recipientSelect) return;
+        var opt = parentSelect.selectedOptions[0];
+        var tetap = !!(opt && opt.hasAttribute('data-dosen-tetap'));
+        if (tetap) recipientSelect.value = opt.dataset.dosenId;
+        Array.prototype.forEach.call(recipientSelect.options, function (o) {
+            o.disabled = tetap && o.value !== opt.dataset.dosenId;
+        });
+        var catatan = document.querySelector('[data-penerima-tetap]');
+        if (catatan) catatan.classList.toggle('hidden', !tetap);
+    }
     if (parentSelect) parentSelect.addEventListener('change', function () {
         var opt = parentSelect.selectedOptions[0];
         var dosenId = opt ? (opt.dataset.dosenId || '') : '';
         if (dosenId && recipientSelect && recipientSelect.querySelector('option[value="' + dosenId + '"]')) {
             recipientSelect.value = dosenId;
         }
+        kunciPenerima();
         syncSummaryPanel();
     });
+    kunciPenerima();
     if (recipientSelect) recipientSelect.addEventListener('change', syncSummaryPanel);
     if (tanggalEl) tanggalEl.addEventListener('change', syncSummaryPanel);
     if (pesanInput) pesanInput.addEventListener('input', function () {

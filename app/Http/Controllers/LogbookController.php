@@ -21,6 +21,7 @@ use App\Services\Logbook\PdfCommentPublicationService;
 use App\Services\Logbook\OperationFingerprint;
 use App\Services\Logbook\RevisionChain;
 use App\Services\LogbookReviewTransition;
+use App\Services\Pdf\AnnotatedPdfExporter;
 use App\Services\StorageUsageService;
 use App\Support\Logbook\ViewerReturnTo;
 use App\Support\ProgramContext;
@@ -36,7 +37,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use setasign\Fpdi\Fpdi;
 
 class LogbookController extends Controller
 {
@@ -1369,247 +1369,34 @@ class LogbookController extends Controller
 
         $commentQuery = $logbook->comments()->fileType($type)->visibleTo($request->user());
         $commentQuery = $this->lbEvidence()->filterCommentsForVersion($commentQuery, $logbook, null, $type);
-        $comments = $commentQuery->with('user')->orderBy('page_number')->get();
+        $comments = $commentQuery->with('user')
+            ->orderBy('page_number')->orderBy('pos_y')->orderBy('id')
+            ->get();
 
-        $pdf = new Fpdi;
-        $pageCount = $pdf->setSourceFile($source);
+        $marks = $comments->filter(fn (PdfComment $c) => $c->isArea())->map(fn (PdfComment $c) => [
+            'page' => (int) $c->page_number,
+            'x1' => (float) $c->pos_x,
+            'y1' => (float) $c->pos_y,
+            'x2' => (float) $c->x2,
+            'y2' => (float) $c->y2,
+            'name' => trim((string) ($c->user?->name ?? '-')),
+            'comment' => trim((string) $c->comment),
+            'status' => $c->isResolved() ? 'Selesai' : ($c->resolution_status === PdfComment::STATUS_ADDRESSED ? 'Dijawab' : 'Terbuka'),
+            'color' => $c->isResolved() ? [16, 185, 129] : ($c->resolution_status === PdfComment::STATUS_ADDRESSED ? [217, 119, 6] : [220, 38, 38]),
+        ])->values();
 
-        // Halaman daftar / legend komentar ditempatkan DI AWAL dokumen,
-        // sebelum halaman-halaman asli. appendCommentList mengembalikan map
-        // [comment_id => link] yang nanti diarahkan ke anotasi tujuan.
-        $links = $this->appendCommentList($pdf, $comments, $type);
-        $target = [];
-
-        foreach (range(1, $pageCount) as $pageNo) {
-            $pdf->AddPage();
-            $tplId = $pdf->importPage($pageNo);
-            $size = $pdf->getTemplateSize($tplId);
-            $pdf->useTemplate($tplId, 0, 0, $size['width'], $size['height']);
-            $currentPage = $pdf->PageNo(); // nomor halaman output (termasuk blok daftar di depan)
-
-            $pageComments = $comments->where('page_number', $pageNo);
-            $i = 0;
-            foreach ($pageComments as $c) {
-                if (! $c->isArea()) {
-                    continue;
-                }
-                $i++;
-                $x1 = $c->pos_x * $size['width'];
-                $yTop = $c->pos_y * $size['height'];   // normalized top-origin
-                $x2 = $c->x2 * $size['width'];
-                $yBottom = $c->y2 * $size['height'];
-                $w = $x2 - $x1;
-                $h = $yBottom - $yTop;
-
-                // Target navigasi untuk link "klik baris daftar → lompat ke anotasi":
-                // halaman output + koordinat y (FPDF top-origin) di tengah kotak.
-                $target[$c->id] = ['page' => $currentPage, 'y' => $yTop + ($h * 0.5)];
-
-                // Konversi ke koordinat PDF (origin bottom-left).
-                $pdfY1 = $size['height'] - $yTop - $h;
-
-                // Warna outline: merah untuk anotasi (tanpa isian agar tulisan tidak tertutup).
-                // Tetap menampilkan label nomor + nama + isi komentar di atas area.
-                $color = $c->isResolved() ? [16, 185, 129] : ($c->resolution_status === PdfComment::STATUS_ADDRESSED ? [217, 119, 6] : [220, 38, 38]);
-                [$r, $g, $b] = $color;
-                $pdf->SetDrawColor($r, $g, $b);
-                $pdf->SetFillColor($r, $g, $b);
-                $pdf->SetLineWidth(0.6);
-                // 'D' = Draw outline only (tidak mengisi), agar tulisan PDF di dalamnya tetap terlihat.
-                $pdf->Rect($x1, $pdfY1, $w, $h, 'D');
-
-                // Label nomor komentar di pojok atas kotak (background solid).
-                $pdf->SetFillColor($r, $g, $b);
-                $pdf->SetTextColor(255, 255, 255);
-                $pdf->SetFont('Helvetica', 'B', 8);
-                $labelY = $pdfY1 + $h;
-                $pdf->Rect($x1, $labelY, 10, 6, 'F');
-                $pdf->Text($x1 + 1, $labelY + 4.5, (string) $i);
-
-                // Teks komentar ditaruh di LUAR kotak (di atasnya) dengan background putih
-                // semi-transparan, sehingga tidak menutupi tulisan PDF di dalam area.
-                $name = trim((string) ($c->user?->name ?? ''));
-                $text = trim((string) $c->comment);
-                $lineH = 3.2;
-
-                // Tentukan posisi: tepat di atas kotak anotasi.
-                // Lebar area teks = lebar area anotasi, tetapi maksimal 120 pt.
-                $textW = min(120, max(40, $w));
-                $tx = $x1;
-                // Posisi Y (PDF, origin bottom-left): di atas label nomor.
-                $ty = $labelY + 2;
-
-                $pdf->SetFont('Helvetica', 'B', 7);
-                $pdf->SetFontSize(7);
-                $pdf->SetTextColor($r, $g, $b);
-                $lines = [];
-                if ($name !== '') {
-                    $lines[] = mb_substr($name, 0, 40);
-                }
-                if ($text !== '') {
-                    $wrapped = $this->wrapPdfText($text, $textW, function ($s) use ($pdf) {
-                        return $pdf->GetStringWidth($s);
-                    });
-                    foreach ($wrapped as $ln) {
-                        $lines[] = $ln;
-                        if (count($lines) >= 3) {
-                            break;
-                        }
-                    }
-                }
-                foreach ($lines as $idx => $ln) {
-                    $pdf->Text($tx, $ty + ($idx * $lineH), $ln);
-                }
-            }
-        }
-
-        // Arahkan setiap link pada halaman daftar ke anotasi tujuan secara
-        // internal (klik baris → lompat ke halaman & posisi anotasinya).
-        foreach ($links as $cid => $link) {
-            if (isset($target[$cid])) {
-                $pdf->SetLink($link, $target[$cid]['y'], $target[$cid]['page']);
-            }
-        }
+        $output = app(AnnotatedPdfExporter::class)->render(
+            $source,
+            $marks,
+            'Daftar Anotasi ('.($type === PdfComment::FILE_TYPE_CATATAN ? 'Catatan Perbaikan' : 'File Perbaikan/Draft').')',
+        );
 
         $filename = 'anotasi-'.$logbook->mahasiswaTa?->mahasiswa?->nim.'-'.now()->format('Ymd').'.pdf';
 
-        return response($pdf->Output('S'), 200, [
+        return response($output, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
-    }
-
-    /**
-     * Tambah halaman daftar/legend seluruh komentar area (DI AWAL dokumen,
-     * sebelum halaman-halaman asli). Setiap baris diberi link internal agar
-     * bisa diklik untuk lompat ke anotasinya di halaman asli. Mengembalikan
-     * map [comment_id => link] yang diarahkan burnPdf() via SetLink.
-     */
-    private function appendCommentList(Fpdi $pdf, $comments, string $type): array
-    {
-        $only = $comments->filter(fn ($c) => $c->isArea())->values();
-
-        $pdf->AddPage();
-        $pdf->SetY(20);
-        $pdf->SetFont('Helvetica', 'B', 14);
-        $pdf->SetTextColor(30, 41, 59);
-        $pdf->Cell(0, 10, 'Daftar Anotasi ('.($type === PdfComment::FILE_TYPE_CATATAN ? 'Catatan Perbaikan' : 'File Perbaikan/Draft').')', 0, 1, 'C');
-
-        $pdf->Ln(4);
-        // Legend warna
-        $pdf->SetFont('Helvetica', '', 9);
-        $pdf->Cell(0, 7, 'Legenda:', 0, 1);
-        $this->legendRow($pdf, [220, 38, 38], 'Area anotasi (outline merah)');
-        $this->legendRow($pdf, [16, 185, 129], 'Sudah selesai (resolve)');
-
-        $pdf->Ln(6);
-        $pdf->SetFont('Helvetica', 'B', 10);
-        $pdf->SetFillColor(226, 232, 240);
-        $pdf->Cell(12, 8, 'No', 1, 0, 'C', true);
-        $pdf->Cell(18, 8, 'Hal', 1, 0, 'C', true);
-        $pdf->Cell(55, 8, 'Pemberi', 1, 0, 'C', true);
-        $pdf->Cell(20, 8, 'Status', 1, 0, 'C', true);
-        $pdf->Cell(0, 8, 'Komentar', 1, 1, 'C', true);
-
-        $pdf->SetFont('Helvetica', '', 9);
-        $pdf->SetFillColor(255, 255, 255);
-        $row = 0;
-        $links = [];
-        foreach ($only as $idx => $c) {
-            $num = $idx + 1;
-            $status = $c->isResolved() ? 'Selesai' : ($c->resolution_status === PdfComment::STATUS_ADDRESSED ? 'Dijawab' : 'Terbuka');
-            $statusColor = $c->isResolved() ? [16, 185, 129] : ($c->resolution_status === PdfComment::STATUS_ADDRESSED ? [217, 119, 6] : [245, 158, 11]);
-            $name = trim((string) ($c->user?->name ?? '-'));
-            $text = trim((string) $c->comment);
-
-            // Buat link internal per baris; destinasi (halaman + posisi) diatur
-            // nanti di burnPdf() via SetLink setelah semua halaman dirender.
-            $link = $pdf->AddLink();
-            $links[$c->id] = $link;
-
-            $pdf->SetTextColor(0, 0, 0);
-            $pdf->SetFillColor(255, 255, 255);
-            if ($row % 2 === 1) {
-                $pdf->SetFillColor(248, 250, 252);
-            }
-            $pdf->Cell(12, 8, (string) $num, 1, 0, 'C', true);
-            $pdf->Cell(18, 8, (string) $c->page_number, 1, 0, 'C', true);
-            $pdf->Cell(55, 8, mb_substr($name, 0, 30), 1, 0, 'L', true);
-
-            // status cell dengan warna
-            $pdf->SetTextColor($statusColor[0], $statusColor[1], $statusColor[2]);
-            $pdf->Cell(20, 8, $status, 1, 0, 'C', true);
-            $pdf->SetTextColor(0, 0, 0);
-
-            // komentar (multi-line, tinggi menyesuaikan)
-            $lines = $this->wrapPdfText($text, 350, function ($s) use ($pdf) {
-                return $pdf->GetStringWidth($s);
-            });
-            $lineH = 4.5;
-            $rowH = max(8, count($lines) * $lineH);
-            $x0 = $pdf->GetX();
-            $y0 = $pdf->GetY();
-            $pdf->Cell(0, $rowH, '', 1, 1, 'L', true);
-            $pdf->SetXY($x0, $y0 + 1);
-            $pdf->SetFont('Helvetica', '', 8);
-            foreach ($lines as $ln) {
-                $pdf->Cell(0, $lineH, $ln, 0, 1);
-            }
-            $pdf->SetFont('Helvetica', '', 9);
-
-            // Jadikan seluruh baris klik-tabuh → lompat ke anotasi tujuan.
-            // Margin FPDF bersifat protected; gunakan margin eksplisit yang sama
-            // dengan tata letak tabel di atas (10 mm kiri/kanan).
-            $rowTopY = $y0;
-            $rowW = $pdf->GetPageWidth() - 20;
-            $pdf->Link(10, $rowTopY, max(0, $rowW), $rowH, $link);
-
-            if ($pdf->GetY() > 270) {
-                $pdf->AddPage();
-            }
-            $row++;
-        }
-
-        return $links;
-    }
-
-    private function legendRow(Fpdi $pdf, array $color, string $label): void
-    {
-        [$r, $g, $b] = $color;
-        $x = $pdf->GetX();
-        $y = $pdf->GetY();
-        $pdf->SetFillColor($r, $g, $b);
-        $pdf->SetDrawColor($r, $g, $b);
-        $pdf->Rect($x, $y, 12, 6, 'DF');
-        $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetXY($x + 16, $y);
-        $pdf->Cell(0, 6, $label, 0, 1);
-    }
-
-    /**
-     * Bungkus teks ke beberapa baris sesuai lebar (unit PDF points).
-     */
-    private function wrapPdfText(string $text, float $maxWidth, callable $widthFn): array
-    {
-        $lines = [];
-        $words = preg_split('/\s+/', trim($text));
-        $current = '';
-        foreach ($words as $word) {
-            $candidate = $current === '' ? $word : $current.' '.$word;
-            if ($widthFn($candidate) <= $maxWidth) {
-                $current = $candidate;
-            } else {
-                if ($current !== '') {
-                    $lines[] = $current;
-                }
-                $current = $word;
-            }
-        }
-        if ($current !== '') {
-            $lines[] = $current;
-        }
-
-        return $lines ?: [''];
     }
 
     private function inlinePdf(string $path)
@@ -1833,6 +1620,7 @@ class LogbookController extends Controller
         $service = $this->lbEvidence();
         $commentQuery = $logbook->comments()->fileType($type)->visibleTo($request->user());
         $commentQuery = $service->filterCommentsForVersion($commentQuery, $logbook, $version, $type);
+        $canReviewEntry = $request->user()->can('review', $logbook);
         $comments = $commentQuery
             ->with([
                 'user',
@@ -1841,7 +1629,7 @@ class LogbookController extends Controller
             ])
             ->orderBy('created_at')
             ->get()
-            ->map(function (PdfComment $c) use ($service, $request) {
+            ->map(function (PdfComment $c) use ($service, $request, $canReviewEntry) {
                 $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
                 // Pakai payload tersimpan bila ada (membawa `native`: tipe +
                 // multi-rect presisi highlight teks), aman & tervalidasi untuk
@@ -1866,6 +1654,7 @@ class LogbookController extends Controller
                     'reply' => $c->reply,
                     'replies' => $c->repliesForViewer($request->user()),
                     'is_dosen' => (bool) ($c->user ? $c->user->isDosen() : false),
+                    'reviewer_editable' => $c->editableByReviewer($request->user(), $canReviewEntry),
                     'created_at' => $c->created_at,
                 ];
             });
@@ -2235,6 +2024,7 @@ class LogbookController extends Controller
             'comment' => $comment->comment,
             'payload' => $this->lbEvidence()->viewerPayload($comment),
             'resolution_status' => $comment->resolution_status,
+            'reviewer_editable' => $comment->editableByReviewer(auth()->user(), auth()->user()->can('review', $fresh)),
             'created_at' => $comment->created_at,
             'file_version' => (int) ($comment->file_version ?? $fresh->file_version ?? 1),
             'operation_id' => $comment->operation_id,

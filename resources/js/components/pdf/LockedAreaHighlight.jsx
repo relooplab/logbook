@@ -9,10 +9,12 @@ function blockAreaEdit(event) {
   }
 }
 
-export default function LockedAreaHighlight(props) {
+export default function LockedAreaHighlight({ onPartClick, ...props }) {
   return (
     <div
       className="area-highlight-locked"
+      // Fase capture: lib menghentikan rambatan klik pada kotaknya.
+      onClickCapture={onPartClick ? (e) => { if (e.target.closest?.('.AreaHighlight__part')) onPartClick(); } : undefined}
       onMouseDownCapture={blockAreaEdit}
       onTouchStartCapture={blockAreaEdit}
       onPointerDownCapture={blockAreaEdit}

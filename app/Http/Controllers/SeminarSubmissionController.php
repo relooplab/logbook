@@ -9,6 +9,8 @@ use App\Models\SeminarSubmissionDocument;
 use App\Models\Sidang;
 use App\Models\WorkspaceFile;
 use App\Notifications\SeminarSubmissionNotification;
+use App\Services\SeminarAnnotationService;
+use App\Services\SeminarRevisionHistory;
 use App\Services\StorageUsageService;
 use App\Support\ProgramContext;
 use Illuminate\Http\RedirectResponse;
@@ -302,7 +304,14 @@ class SeminarSubmissionController extends Controller
         }
         $faseIndexNow = SeminarSubmission::faseIndexOf($submission->mahasiswaTa, $submission->mahasiswaTa->fase);
 
-        return view('seminar-submission.show', compact('submission', 'isDosen', 'isMember', 'meetingLink', 'locationText', 'jenisOptions', 'jenisFaseIndex', 'faseIndexNow'));
+        $annotations = app(SeminarAnnotationService::class);
+        $canAnnotate = $annotations->canAnnotate($request->user(), $submission)
+            && ($annotations->hasPdfMateri($submission)
+                || $annotations->olderVersionsFor($request->user(), $submission, null)->isNotEmpty());
+
+        $revisionRows = app(SeminarRevisionHistory::class)->statusRows($request->user(), $submission);
+
+        return view('seminar-submission.show', compact('submission', 'revisionRows', 'canAnnotate', 'isDosen', 'isMember', 'meetingLink', 'locationText', 'jenisOptions', 'jenisFaseIndex', 'faseIndexNow'));
     }
 
     /**

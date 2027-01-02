@@ -85,6 +85,17 @@ class PdfComment extends Model
             ->orWhereHas('entry', fn ($entry) => $entry->assignedTo((int) $viewer->id)));
     }
 
+    /**
+     * Dosen reviewer boleh memperbaiki catatannya sendiri selama entri masih
+     * menunggu review dan catatan itu belum terbit ke mahasiswa.
+     */
+    public function editableByReviewer(User $viewer, bool $canReviewEntry): bool
+    {
+        return $canReviewEntry
+            && (int) $this->user_id === (int) $viewer->id
+            && $this->published_at === null;
+    }
+
     public function isVisibleTo(User $viewer): bool
     {
         return app(PdfCommentPublicationService::class)->canSeeComment($this, $viewer);

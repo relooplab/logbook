@@ -9,7 +9,7 @@
 @endphp
 @if ($threadShowParent)
     <div class="px-4 py-3 rounded-xl bg-brand/10 border border-brand/20 text-sm">
-        <p class="font-semibold">Menjawab Sesi {{ $logbook->parentEntry->id }}</p>
+        <p class="font-semibold">Menjawab {{ $logbook->parentEntry->seminarLabel() ?? 'Sesi '.$logbook->parentEntry->id }}</p>
         <a href="{{ route('logbook.show', $logbook->parentEntry) }}" class="text-brand hover:underline">Lihat anotasi sesi sebelumnya</a>
     </div>
 @endif

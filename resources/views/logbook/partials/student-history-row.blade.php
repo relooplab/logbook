@@ -58,7 +58,9 @@
     <td class="py-3 px-4">@include('partials.status-badge', ['status' => $entry->status, 'entry' => $entry])</td>
     @if ($isMahasiswa)
         <td class="py-3 px-4">
-            @if ($entry->review_opened_at)
+            @if ($entry->isSeminarRoot())
+                <span class="text-text-secondary text-xs">—</span>
+            @elseif ($entry->review_opened_at)
                 <span class="inline-flex items-center gap-1 text-status-success text-xs" title="Dibuka dosen {{ $entry->review_opened_at->diffForHumans() }}">
                     <x-icon name="eye" class="icon-sm text-status-info" /> Sudah
                 </span>

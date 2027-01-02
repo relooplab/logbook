@@ -5,6 +5,6 @@
         · Sesi {{ $entry->sesi_ke }}
     @endif
     @if ($entry->jenis === \App\Models\LogbookEntry::JENIS_REVISI && !$entry->parent_entry_id)
-        · tanpa entri asal
+        · {{ $entry->seminar_submission_id ? 'dari materi seminar' : 'tanpa entri asal' }}
     @endif
 </span>

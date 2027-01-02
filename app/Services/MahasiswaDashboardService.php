@@ -14,11 +14,20 @@ use Carbon\Carbon;
  */
 class MahasiswaDashboardService
 {
+    /** Buang entri pembuka catatan seminar: dibuat dosen, bukan sesi mahasiswa. */
+    private function studentActivity($entries)
+    {
+        return collect($entries)->reject(fn ($e) => $e->isSeminarRoot())->values();
+    }
+
     public function buildStats(?MahasiswaTa $ta, $entries): array
     {
+        // Revisi yang menunggu dijawab tetap dihitung; rasio, waktu tunggu, dan
+        // konsistensi hanya dari aktivitas mahasiswa.
         $revisi = $entries->where('status', LogbookEntry::STATUS_REVISI)->count();
         $submitted = $entries->where('status', LogbookEntry::STATUS_SUBMITTED);
         $draft = $entries->where('status', LogbookEntry::STATUS_DRAFT)->count();
+        $entries = $this->studentActivity($entries);
 
         // Rasio revisi: entri yang pernah direvisi / total.
         $ratioRevisi = $entries->count() > 0
@@ -54,7 +63,7 @@ class MahasiswaDashboardService
 
     public function weekStreak(?MahasiswaTa $ta, $entries): int
     {
-        $dates = $entries->pluck('created_at')
+        $dates = $this->studentActivity($entries)->pluck('created_at')
             ->filter()
             ->map(fn ($d) => $d->startOfWeek()->toDateString())
             ->unique()
@@ -103,7 +112,9 @@ class MahasiswaDashboardService
         }
 
         foreach ($recentEntries as $e) {
-            if ($e->jenis === LogbookEntry::JENIS_REVISI) {
+            if ($e->isSeminarRoot()) {
+                $label = $e->shortTitle();
+            } elseif ($e->jenis === LogbookEntry::JENIS_REVISI) {
                 $label = $e->shortTitle();
                 if ((int) ($e->revision_round ?? 0) > 0) {
                     $label .= ' · putaran '.$e->revision_round;
@@ -174,7 +185,7 @@ class MahasiswaDashboardService
     {
         // Hitung dari entri yang diterima (sudah difilter sesuai peran),
         // bukan query ulang semua entri program.
-        $counts = collect($entries)
+        $counts = $this->studentActivity($entries)
             ->filter(fn ($e) => $e->created_at !== null)
             ->groupBy(fn ($e) => $e->created_at->toDateString())
             ->map(fn ($group) => $group->count())

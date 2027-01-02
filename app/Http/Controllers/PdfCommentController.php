@@ -203,8 +203,9 @@ class PdfCommentController extends Controller
     }
 
     /**
-     * Ubah isi komentar anotasi. Hanya penulisnya dan hanya selama entri
-     * masih bisa diubah; divalidasi ulang di dalam transaksi setelah kunci.
+     * Ubah isi komentar anotasi. Hanya penulisnya: pemilik selama entri masih
+     * bisa diubah, dosen reviewer selama catatannya belum terbit. Divalidasi
+     * ulang di dalam transaksi setelah kunci.
      */
     public function update(Request $request, PdfComment $comment): JsonResponse
     {
@@ -249,7 +250,11 @@ class PdfCommentController extends Controller
                         throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);
                     }
                 } else {
-                    abort_unless($request->user()->can('update', $entry), 403, 'Entri sudah tidak bisa diubah.');
+                    abort_unless(
+                        $fresh->editableByReviewer($request->user(), $request->user()->can('review', $entry)) || $request->user()->can('update', $entry),
+                        403,
+                        'Entri sudah tidak bisa diubah.'
+                    );
                     $this->assertVersions($request, $entry, $validated);
                     if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
                         throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);

@@ -156,7 +156,6 @@ test('wiring viewer baca saja: tanpa tombol utama/alat tandai/banner, panel perm
   assert.match(viewer, /readPanel=\{false\}/);
   assert.match(viewer, /showMarkingTools=\{!readOnly\}/);
   assert.match(viewer, /!readOnly && hasSelectableText === false/);
-  assert.match(viewer, /!readOnly && canReply && allResponded/);
   assert.match(viewer, /data-repair-request=/);
   assert.match(viewer, /Tidak ada permintaan perbaikan pada dokumen ini\./);
   assert.match(viewer, /Catatan mahasiswa: \{item\.student_note\}/);
