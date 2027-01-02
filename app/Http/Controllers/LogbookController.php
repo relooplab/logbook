@@ -398,7 +398,11 @@ class LogbookController extends Controller
                 ->excludeUnsentDrafts()
                 ->with(['mahasiswaTa.mahasiswa', 'dosen']);
         } else {
+            // Admin institusi hanya melihat entri dari program institusinya sendiri.
             $query = LogbookEntry::with(['mahasiswaTa.mahasiswa']);
+            if (! $user->isSystemAdmin() && $user->institution_id !== null) {
+                $query->whereHas('mahasiswaTa', fn ($q) => $q->where('institution_id', $user->institution_id));
+            }
         }
 
         // All aggregates and student options inherit the same visibility scope.

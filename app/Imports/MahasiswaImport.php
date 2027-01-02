@@ -64,6 +64,7 @@ class MahasiswaImport implements ToModel, WithChunkReading, WithHeadingRow
                 'pembimbing_1_id' => $p1,
                 'pembimbing_2_id' => $this->findDosen((string) ($row['pembimbing2_nidn'] ?? '')),
                 'target_sesi' => $this->targetSesi,
+                'status_ta' => MahasiswaTa::STATUS_PENDING_APPROVAL,
             ]
         );
 
@@ -79,7 +80,7 @@ class MahasiswaImport implements ToModel, WithChunkReading, WithHeadingRow
     {
         if ($nidn === '') return null;
         // Dosen dicari lewat kolom NIDN (bukan nim/NIM mahasiswa).
-        $dosen = User::where('nidn', $nidn)->role('dosen')->first();
+        $dosen = User::where('nidn', $nidn)->role('dosen')->where('registration_status', 'active')->first();
 
         return $dosen?->id;
     }

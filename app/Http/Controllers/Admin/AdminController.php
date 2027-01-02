@@ -480,19 +480,29 @@ class AdminController extends Controller
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, ['ID', 'Nama', 'Email', 'Identifier', 'Roles', 'Status', 'Institusi', 'Email Verified', 'Terdaftar'], ';');
 
+            // Cegah CSV formula injection (CAN-010): sel string yang diawali
+            // karakter formula diberi prefix apostrof agar tidak dieksekusi Excel.
+            $amanCsv = function ($nilai) {
+                if (! is_string($nilai) || $nilai === '') {
+                    return $nilai;
+                }
+
+                return in_array($nilai[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$nilai : $nilai;
+            };
+
             // Streaming chunked untuk dataset besar.
-            $query->chunk(200, function ($users) use ($out) {
+            $query->chunk(200, function ($users) use ($out, $amanCsv) {
                 foreach ($users as $u) {
                     fputcsv($out, [
                         $u->id,
-                        $u->name,
-                        $u->email,
-                        $u->nim ?? '',
-                        $u->roles->pluck('name')->implode(','),
-                        $u->registration_status ?? '',
-                        optional(\App\Models\Institution::find($u->institution_id))->institution_name ?? 'Personal',
-                        $u->email_verified_at ? 'Ya' : 'Tidak',
-                        $u->created_at?->format('Y-m-d H:i') ?? '',
+                        $amanCsv($u->name),
+                        $amanCsv($u->email),
+                        $amanCsv($u->nim ?? ''),
+                        $amanCsv($u->roles->pluck('name')->implode(',')),
+                        $amanCsv($u->registration_status ?? ''),
+                        $amanCsv(optional(\App\Models\Institution::find($u->institution_id))->institution_name ?? 'Personal'),
+                        $amanCsv($u->email_verified_at ? 'Ya' : 'Tidak'),
+                        $amanCsv($u->created_at?->format('Y-m-d H:i') ?? ''),
                     ], ';');
                 }
             });
