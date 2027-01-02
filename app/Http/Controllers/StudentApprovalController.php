@@ -63,6 +63,8 @@ class StudentApprovalController extends Controller
      */
     public function invite(Request $request): RedirectResponse
     {
+        abort_unless($request->user()->isDosen(), 403, 'Hanya dosen yang dapat menambah mahasiswa manual.');
+
         $validated = $request->validate([
             'email' => ['required', 'email', 'unique:users,email'],
         ]);

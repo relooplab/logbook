@@ -123,7 +123,9 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
     // Persetujuan attachment dosen (mahasiswa pilih dosen → dosen setujui/tolak).
     Route::middleware('role_or_permission:dosen|admin')->group(function () {
         Route::get('/approval', [StudentApprovalController::class, 'index'])->name('approval.index');
-        Route::post('/approval/invite', [StudentApprovalController::class, 'invite'])->name('approval.invite');
+        Route::post('/approval/invite', [StudentApprovalController::class, 'invite'])
+            ->middleware('throttle:30,60')
+            ->name('approval.invite');
         Route::post('/approval/{mahasiswaTa}/approve', [StudentApprovalController::class, 'approve'])->name('approval.approve');
         Route::post('/approval/{mahasiswaTa}/reject', [StudentApprovalController::class, 'reject'])->name('approval.reject');
         Route::post('/approval/penguji/{change}/approve', [StudentApprovalController::class, 'approvePengujiRequest'])->name('approval.penguji.approve');
