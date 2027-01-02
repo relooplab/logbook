@@ -43,10 +43,18 @@ class DosenSidangController extends Controller
         // Dosen aktif untuk dipilih sebagai penguji (field "Penguji").
         $dosenList = User::role('dosen')->where('registration_status', 'active')->orderBy('name')->get();
 
-        // Pre-fill dari bahan seminar (opsional ?submission=id).
+        // Pre-fill dari bahan seminar (opsional ?submission=id) — hanya milik TA
+        // yang terhubung ke user (pembimbing/penguji).
         $preselect = null;
         if ($request->filled('submission')) {
-            $preselect = SeminarSubmission::with('mahasiswaTa.mahasiswa')->find($request->integer('submission'));
+            $user = $request->user();
+            $preselect = SeminarSubmission::with('mahasiswaTa.mahasiswa')
+                ->whereHas('mahasiswaTa', fn ($q) => $q->where(fn ($w) => $w
+                    ->where('pembimbing_1_id', $user->id)
+                    ->orWhere('pembimbing_2_id', $user->id)
+                    ->orWhere('penguji_1_id', $user->id)
+                    ->orWhere('penguji_2_id', $user->id)))
+                ->find($request->integer('submission'));
         }
 
         // Grade milik dosen ini (terisi/belum) — untuk form nilai.
@@ -66,24 +74,56 @@ class DosenSidangController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'mahasiswa_ta_id' => ['nullable', 'exists:mahasiswa_ta,id'],
+            'mahasiswa_ta_id' => ['nullable', 'integer', 'exists:mahasiswa_ta,id', function ($attr, $value, $fail) use ($request) {
+                if (! $value) {
+                    return;
+                }
+                $user = $request->user();
+                $terhubung = MahasiswaTa::whereKey($value)
+                    ->where(fn ($q) => $q->where('pembimbing_1_id', $user->id)
+                        ->orWhere('pembimbing_2_id', $user->id)
+                        ->orWhere('penguji_1_id', $user->id)
+                        ->orWhere('penguji_2_id', $user->id))
+                    ->exists();
+                if (! $terhubung) {
+                    $fail('Anda hanya dapat mencatat sidang untuk mahasiswa yang Anda bimbing atau uji.');
+                }
+            }],
             'mahasiswa_name' => ['nullable', 'string', 'max:255'],
             'jenis' => ['required', 'in:'.implode(',', Sidang::JENISES)],
             'tanggal' => ['required', 'date'],
             'hasil' => ['nullable', 'in:'.implode(',', Sidang::HASILS)],
             'penguji_name' => ['required', 'string', 'max:255'],
-            'penguji_id' => ['nullable', 'integer', 'exists:users,id'],
+            'penguji_id' => ['nullable', 'integer', function ($attr, $value, $fail) {
+                if ($value && ! \App\Models\User::role('dosen')->where('registration_status', 'active')->whereKey($value)->exists()) {
+                    $fail('Penguji harus dosen aktif.');
+                }
+            }],
             'supervisor_1' => ['nullable', 'string', 'max:255'],
             'supervisor_2' => ['nullable', 'string', 'max:255'],
             'supervisor_3' => ['nullable', 'string', 'max:255'],
-            'submission_id' => ['nullable', 'integer', 'exists:seminar_submissions,id'],
+            'submission_id' => ['nullable', 'integer', 'exists:seminar_submissions,id', function ($attr, $value, $fail) use ($request) {
+                if (! $value) {
+                    return;
+                }
+                $submission = \App\Models\SeminarSubmission::find($value);
+                $taId = $request->input('mahasiswa_ta_id');
+                if (! $submission) {
+                    return;
+                }
+                if (! $taId || (int) $submission->mahasiswa_ta_id !== (int) $taId) {
+                    $fail('Bahan seminar bukan milik mahasiswa yang dipilih.');
+                } elseif ($submission->sidang_id) {
+                    $fail('Bahan seminar ini sudah tertaut ke sidang lain.');
+                }
+            }],
         ]);
 
         if (empty($validated['mahasiswa_ta_id']) && empty($validated['mahasiswa_name'])) {
             return back()->withErrors(['mahasiswa' => 'Pilih mahasiswa bimbingan atau isi nama mahasiswa.'])->withInput();
         }
 
-        $ta = $validated['mahasiswa_ta_id']
+        $ta = ! empty($validated['mahasiswa_ta_id'])
             ? MahasiswaTa::with(['pembimbing1', 'pembimbing2'])->find($validated['mahasiswa_ta_id'])
             : null;
 
@@ -92,7 +132,7 @@ class DosenSidangController extends Controller
         if (! empty($validated['penguji_id'])) {
             $penguji = User::find($validated['penguji_id']);
         } elseif ($ta) {
-            $penguji = User::role('dosen')->where('name', $validated['penguji_name'])->first();
+            $penguji = User::role('dosen')->where('registration_status', 'active')->where('name', $validated['penguji_name'])->first();
         }
 
         $supervisors = [];
@@ -121,9 +161,18 @@ class DosenSidangController extends Controller
         // Buat target nilai bagi pembimbing & penguji internal.
         $this->createGradeTargets($sidang, $ta, $penguji);
 
-        // Jika berasal dari bahan seminar, kaitkan ke submission.
+        \App\Support\Audit::log('Dosen mencatat sidang', [
+            'sidang_id' => $sidang->id,
+            'mahasiswa_ta_id' => $sidang->mahasiswa_ta_id,
+            'penguji_id' => $penguji?->id,
+            'jenis' => $sidang->jenis,
+        ]);
+
+        // Jika berasal dari bahan seminar, kaitkan ke submission (hanya yang belum tertaut).
         if (! empty($validated['submission_id'])) {
-            SeminarSubmission::whereKey($validated['submission_id'])->update(['sidang_id' => $sidang->id]);
+            SeminarSubmission::whereKey($validated['submission_id'])
+                ->whereNull('sidang_id')
+                ->update(['sidang_id' => $sidang->id]);
         }
 
         return redirect()->route('dosen-sidang.index')
