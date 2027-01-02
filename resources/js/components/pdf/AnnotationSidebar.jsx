@@ -327,9 +327,12 @@ function HighlightCard({
             <button
               type="button"
               onClick={() => drafts.startReply(a.id)}
-              className="annotation-text-btn annotation-text-btn--pos"
+              className="annotation-text-btn annotation-text-btn--pos annotation-text-btn--icon"
+              aria-label="Beri tanggapan"
+              data-reply-icon
             >
-              <Reply className="h-4 w-4" aria-hidden="true" /> Beri tanggapan
+              <Reply className="h-4 w-4" aria-hidden="true" />
+              <span className="annotation-tip" aria-hidden="true">Beri tanggapan</span>
             </button>
           )}
           {canResolve && (
@@ -467,6 +470,15 @@ export default function AnnotationSidebar({
 
   const chip = (active) => `annotation-chip${active ? ' annotation-chip--on' : ''}`;
 
+  // Jumlah filter non-bawaan yang aktif; 0 = Semua + Per halaman (bawaan).
+  const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0) + (sortBy !== 'page' ? 1 : 0);
+  const filterActive = activeFilterCount > 0;
+  const resetFilters = () => {
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setSortBy('page');
+  };
+
   const renderCard = (a) => (
     <HighlightCard
       key={a.id}
@@ -494,44 +506,58 @@ export default function AnnotationSidebar({
   return (
     <div className="annotation-sidebar" data-annotation-sidebar>
       <div className="annotation-sidebar__filters">
-        <div className="annotation-sidebar__search">
-          <Search className="h-4 w-4" aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari catatan…"
-            aria-label="Cari catatan"
-            className="annotation-sidebar__search-input"
-          />
-        </div>
-        <div className="annotation-sidebar__chips" role="group" aria-label="Filter status">
-          {[
-            ['all', 'Semua'],
-            ['open', 'Baru'],
-            ['addressed', 'Dibalas'],
-            ['resolved', 'Ditinjau'],
-          ].map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)} className={chip(statusFilter === v)}>
-              {label}
-            </button>
-          ))}
-          {allowReply && unrespondedCount > 0 && (
-            <button type="button" aria-pressed={statusFilter === 'unresponded'} onClick={() => setStatusFilter('unresponded')} className={chip(statusFilter === 'unresponded')}>
-              Belum dibalas
-            </button>
-          )}
+        <div className="annotation-sidebar__filter-row">
+          <div className="annotation-sidebar__search">
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari catatan…"
+              aria-label="Cari catatan"
+              className="annotation-sidebar__search-input"
+            />
+          </div>
+          <button
+            type="button"
+            aria-pressed={statusFilter === 'open'}
+            onClick={() => setStatusFilter((v) => (v === 'open' ? 'all' : 'open'))}
+            className={chip(statusFilter === 'open')}
+            data-filter-quick="open"
+          >
+            Baru
+          </button>
           <button
             type="button"
             aria-label="Opsi filter lanjutan"
             aria-expanded={filterOpen}
             onClick={() => setFilterOpen((v) => !v)}
-            className={chip(typeFilter !== 'all' || sortBy !== 'page')}
+            className={`${chip(filterActive)} annotation-sidebar__filter-toggle`}
+            data-filter-toggle
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            {filterActive ? <span className="annotation-sidebar__filter-dot" aria-hidden="true" /> : null}
           </button>
         </div>
         {filterOpen ? (
-          <div className="annotation-sidebar__filter-menu" role="group" aria-label="Opsi lanjutan">
+          <div className="annotation-sidebar__filter-menu annotation-sidebar__filter-menu--pop" role="group" aria-label="Opsi filter">
+            <span className="annotation-sidebar__filter-label">Status</span>
+            <div className="annotation-sidebar__chips">
+              {[
+                ['all', 'Semua'],
+                ['open', 'Baru'],
+                ['addressed', 'Dibalas'],
+                ['resolved', 'Ditinjau'],
+              ].map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)} className={chip(statusFilter === v)}>
+                  {label}
+                </button>
+              ))}
+              {allowReply && unrespondedCount > 0 && (
+                <button type="button" aria-pressed={statusFilter === 'unresponded'} onClick={() => setStatusFilter('unresponded')} className={chip(statusFilter === 'unresponded')}>
+                  Belum dibalas
+                </button>
+              )}
+            </div>
             <span className="annotation-sidebar__filter-label">Jenis</span>
             <div className="annotation-sidebar__chips">
               {[['all', 'Semua'], ['text', 'Teks'], ['area', 'Area']].map(([v, label]) => (
@@ -548,6 +574,12 @@ export default function AnnotationSidebar({
                 </button>
               ))}
             </div>
+            {filterActive ? (
+              <div className="annotation-sidebar__filter-foot">
+                <span className="annotation-sidebar__filter-count">{activeFilterCount} filter aktif di luar bawaan</span>
+                <button type="button" onClick={resetFilters} className="annotation-sidebar__filter-reset">Reset</button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
