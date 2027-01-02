@@ -7,6 +7,26 @@
     $rejectedNow = $d['state'] === 'rejected' && ! $d['archived'];
     $fileName = $hasFile ? ($finalization->{$item.'_original_name'} ?: basename($finalization->{$item.'_path'})) : null;
     $pickLabel = $rejectedNow ? 'Perbarui file' : 'Pilih file';
+
+    // Data lama: cover dan lembar pengesahan masih dua berkas. Sebutkan mana yang ditolak.
+    $bagianLama = [];
+    if ($item === 'cover' && $rejectedNow && $hasFile && $finalization->hasLegacyPengesahan()) {
+        $keputusanKini = collect($d['pengiriman'])->last()['decisions'] ?? collect();
+        $terakhir = $keputusanKini->groupBy('item')->map->last();
+        $ditolakLama = $terakhir->filter(fn ($x) => in_array($x->action, [\App\Models\FinalizationDecision::ACTION_REJECTED, \App\Models\FinalizationDecision::ACTION_REVISION_REQUESTED], true));
+        if ($ditolakLama->isNotEmpty()) {
+            foreach (['cover' => 'Cover', 'pengesahan' => 'Lembar pengesahan'] as $kunci => $nama) {
+                $ditolakBagian = $ditolakLama->has($kunci);
+                $disetujui = $terakhir->get($kunci)?->action === \App\Models\FinalizationDecision::ACTION_APPROVED;
+                $bagianLama[] = [
+                    'item' => $kunci,
+                    'ditolak' => $ditolakBagian,
+                    'label' => $nama.($ditolakBagian ? ' yang ditolak' : ($disetujui ? ' (sudah disetujui)' : '')),
+                ];
+            }
+            $bagianLama = collect($bagianLama)->sortByDesc('ditolak')->values()->all();
+        }
+    }
 @endphp
 <section id="finalisasi-item-{{ $item }}" class="card min-w-0 scroll-mt-[88px] p-5 sm:p-6" data-final-item="{{ $item }}" data-state="{{ $d['state'] }}" @if ($d['archived']) data-archived="1" @endif>
     <div class="flex items-start gap-3">
@@ -72,7 +92,7 @@
                 @endif
             </div>
 
-            @if ($rejectedNow && $hasFile)
+            @if ($rejectedNow && $hasFile && $bagianLama === [])
                 <div class="flex items-center gap-2.5 rounded-control border border-border bg-bg-base px-4 py-2.5">
                     <x-icon name="paperclip" class="shrink-0 text-[14px] text-text-secondary" />
                     <p class="min-w-0 flex-1 text-xs leading-5 text-text-secondary">Berkas yang ditolak: <span class="break-all text-text-primary">{{ $fileName }}</span></p>
@@ -91,7 +111,15 @@
                 </div>
             @endif
 
-            @if ($item === 'cover' && $finalization->hasLegacyPengesahan())
+            @if ($bagianLama !== [])
+                @foreach ($bagianLama as $bagian)
+                    <div class="flex w-full items-center gap-2.5 rounded-control border border-border bg-bg-base px-4 py-2.5" @if ($bagian['item'] === 'pengesahan') data-legacy-pengesahan data-legacy-pengesahan-help @endif>
+                        <x-icon name="paperclip" class="shrink-0 text-[14px] text-text-secondary" />
+                        <p class="min-w-0 flex-1 text-xs leading-5 text-text-secondary">{{ $bagian['label'] }}: <span class="break-all text-text-primary">{{ $finalization->{$bagian['item'].'_original_name'} ?: basename($finalization->{$bagian['item'].'_path'}) }}</span></p>
+                        <a href="{{ route('finalization.file', [$finalization, $bagian['item']]) }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[13px] font-semibold text-brand hover:underline {{ $focusRing }}">Lihat</a>
+                    </div>
+                @endforeach
+            @elseif ($item === 'cover' && $finalization->hasLegacyPengesahan())
                 <div class="flex w-full items-center gap-2.5 rounded-control border border-border bg-bg-base px-4 py-2.5" data-legacy-pengesahan data-legacy-pengesahan-help>
                     <x-icon name="paperclip" class="shrink-0 text-[14px] text-text-secondary" />
                     <span class="min-w-0 flex-1 break-all text-xs text-text-secondary">Berkas lama: <span class="text-text-primary">{{ $finalization->pengesahan_original_name ?: basename($finalization->pengesahan_path) }}</span></span>

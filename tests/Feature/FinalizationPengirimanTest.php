@@ -223,4 +223,76 @@ class FinalizationPengirimanTest extends TestCase
         $this->assertStringNotContainsString('Pengiriman sebelumnya', $html);
         $this->assertStringNotContainsString('data-decision-history', $html);
     }
+
+    /** Data lama: cover dan lembar pengesahan diputuskan sendiri-sendiri, lalu digabung jadi satu item. */
+    private function dataLamaTerpisah(ThesisFinalization $f, User $dosen): void
+    {
+        $this->decision($f, 'cover', $dosen, FinalizationDecision::ACTION_REJECTED, 'cek ulang', '2026-02-02 09:00:00');
+        $this->decision($f, 'pengesahan', $dosen, FinalizationDecision::ACTION_REJECTED, 'belum lengkap', '2026-02-02 09:00:17');
+        $this->decision($f, 'cover', $dosen, FinalizationDecision::ACTION_APPROVED, null, '2026-02-06 09:00:00');
+        $this->decision($f, 'pengesahan', $dosen, FinalizationDecision::ACTION_REJECTED, 'tanda tangan kurang', '2026-02-06 09:00:37');
+        $f->update([
+            'cover_status' => ThesisFinalization::STATUS_REJECTED,
+            'cover_submitted_at' => Carbon::parse('2026-02-05 08:00:00'),
+            'cover_path' => 'finalisasi/cover.pdf',
+            'cover_original_name' => 'sampul-depan.pdf',
+            'pengesahan_path' => 'finalisasi/pengesahan.pdf',
+            'pengesahan_original_name' => 'lembar-ttd.pdf',
+        ]);
+    }
+
+    public function test_dua_keputusan_data_lama_untuk_satu_kiriman_dihitung_satu_pengiriman(): void
+    {
+        [, $p1, , , $f] = $this->siapkan();
+        $this->dataLamaTerpisah($f, $p1);
+
+        $pengiriman = $f->fresh()->pengiriman('cover');
+
+        $this->assertSame([1, 2], array_column($pengiriman, 'nomor'));
+        $this->assertCount(2, $pengiriman[0]['decisions']);
+        $this->assertSame('tanda tangan kurang', $pengiriman[1]['keputusan']->alasan);
+    }
+
+    public function test_penolakan_tetap_jadi_keputusan_utama_bila_bagian_lain_disetujui_sesudahnya(): void
+    {
+        [, $p1, , , $f] = $this->siapkan();
+        $this->decision($f, 'cover', $p1, FinalizationDecision::ACTION_REJECTED, 'cek ulang', '2026-02-02 09:00:00');
+        $this->decision($f, 'pengesahan', $p1, FinalizationDecision::ACTION_APPROVED, null, '2026-02-02 09:00:20');
+
+        $pengiriman = $f->fresh()->pengiriman('cover');
+
+        $this->assertCount(1, $pengiriman);
+        $this->assertSame('cek ulang', $pengiriman[0]['keputusan']->alasan);
+    }
+
+    public function test_keputusan_bagian_lain_dari_kiriman_berbeda_tidak_digabung(): void
+    {
+        [, $p1, , , $f] = $this->siapkan();
+        // Berselang lebih dari satu jam.
+        $this->decision($f, 'pengesahan', $p1, FinalizationDecision::ACTION_REJECTED, 'lama', '2026-02-02 09:00:00');
+        $this->decision($f, 'cover', $p1, FinalizationDecision::ACTION_REJECTED, 'baru', '2026-02-03 09:00:00');
+        $this->assertCount(2, $f->fresh()->pengiriman('cover'));
+
+        // Berdekatan, tetapi ada kiriman baru di antaranya.
+        FinalizationDecision::where('finalization_id', $f->id)->where('item', 'cover')
+            ->update(['created_at' => '2026-02-02 09:10:00']);
+        $f->update(['cover_status' => ThesisFinalization::STATUS_REJECTED, 'cover_submitted_at' => Carbon::parse('2026-02-02 09:05:00')]);
+        $this->assertCount(2, $f->fresh()->pengiriman('cover'));
+    }
+
+    public function test_halaman_menyebut_bagian_mana_yang_disetujui_dan_ditolak(): void
+    {
+        [$student, $p1, , $ta, $f] = $this->siapkan();
+        $this->dataLamaTerpisah($f, $p1);
+
+        $html = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
+        $teks = preg_replace('/\s+/', ' ', strip_tags($html));
+
+        $this->assertStringContainsString('Perlu perbaikan · Pengiriman ke-2 dari 2', $teks);
+        $this->assertStringContainsString('Cover disetujui oleh '.$p1->name, $teks);
+        $this->assertStringContainsString('Lembar pengesahan yang ditolak: lembar-ttd.pdf', $teks);
+        $this->assertStringContainsString('Cover (sudah disetujui): sampul-depan.pdf', $teks);
+        $this->assertStringNotContainsString('Berkas yang ditolak: sampul-depan.pdf', $teks);
+        $this->assertStringNotContainsString('Berkas lama: lembar-ttd.pdf', $teks);
+    }
 }

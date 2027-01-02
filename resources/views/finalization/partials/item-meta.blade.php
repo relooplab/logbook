@@ -21,9 +21,12 @@
     // Keputusan utama sudah tampil sebagai kotak penolakan atau baris "Disetujui oleh";
     // keputusan lain pada pengiriman yang sama (mis. persetujuan lalu ditarik) tampil ringkas.
     $utamaTampil = $ditolak || ($state === 'approved' && (bool) $d['deciderName']);
-    $ekstra = $utamaTampil && $kiniDecisions->isNotEmpty()
-        ? $kiniDecisions->slice(0, -1)->values()
+    $ekstra = $utamaTampil && $keputusan !== null
+        ? $kiniDecisions->reject(fn ($x) => $x->is($keputusan))->values()
         : $kiniDecisions->values();
+    // Data lama: satu kiriman memuat keputusan cover dan lembar pengesahan sekaligus,
+    // jadi tiap keputusan harus menyebut bagiannya.
+    $campuran = $kiniDecisions->pluck('item')->unique()->count() > 1;
 @endphp
 
 @if ($ditolak)
@@ -51,6 +54,8 @@
                 @endif
                 @if ($keputusan->item !== $item)
                     · Lembar pengesahan
+                @elseif ($campuran)
+                    · Cover
                 @endif
             </p>
             @if (filled($keputusan->alasan))
@@ -58,7 +63,7 @@
             @endif
             @if ($ekstra->isNotEmpty())
                 <div class="mt-3 space-y-1 border-t pt-2.5 {{ $archived ? 'border-border' : 'border-status-danger/25' }}">
-                    @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+                    @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true, 'campuran' => $campuran])
                 </div>
             @endif
         </div>
@@ -94,7 +99,7 @@
     </p>
     @if ($ekstra->isNotEmpty())
         <div class="mt-2 space-y-1">
-            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true, 'campuran' => $campuran])
         </div>
     @endif
 @endif
@@ -109,7 +114,7 @@
     @endif
     @if ($ekstra->isNotEmpty())
         <div class="mt-2 space-y-1">
-            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true])
+            @include('finalization.partials.item-decision-lines', ['decisions' => $ekstra, 'withReason' => true, 'campuran' => $campuran])
         </div>
     @endif
     @unless ($archived)
@@ -163,7 +168,7 @@
                     @endif
                     @if ($r['decisions']->count() > 1)
                         <div class="mt-2 space-y-1 border-t border-border pt-2">
-                            @include('finalization.partials.item-decision-lines', ['decisions' => $r['decisions']->slice(0, -1)->values(), 'withReason' => true])
+                            @include('finalization.partials.item-decision-lines', ['decisions' => $r['decisions']->reject(fn ($x) => $x->is($rk))->values(), 'withReason' => true, 'campuran' => $r['decisions']->pluck('item')->unique()->count() > 1])
                         </div>
                     @endif
                 </div>
