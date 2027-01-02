@@ -19,3 +19,8 @@ export function feedbackToggleLabel(meta, canReview) {
   if (!canReview && status === 'addressed') return 'Buka kembali';
   return canReview ? 'Tandai sebagai ditinjau' : 'Tandai sudah ditanggapi';
 }
+
+/** Catatan dosen lain: tidak boleh ditandai atau dihapus (sama dengan server). */
+export function isOtherDosenNote(note, viewerId) {
+  return !!note?.isDosen && String(note.userId) !== String(viewerId);
+}

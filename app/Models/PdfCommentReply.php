@@ -33,20 +33,21 @@ class PdfCommentReply extends Model
 
     public function scopeVisibleTo($query, $viewer)
     {
-        if ($viewer->isDosen() || $viewer->isAdmin()) {
+        if ($viewer->isAdmin()) {
             return $query;
         }
+        if (! $viewer->isDosen()) {
+            return $query->whereNotNull('published_at');
+        }
 
-        return $query->whereNotNull('published_at');
+        return $query->where(fn ($q) => $q->whereNotNull($this->qualifyColumn('published_at'))
+            ->orWhere($this->qualifyColumn('user_id'), $viewer->id)
+            ->orWhereHas('comment.entry', fn ($entry) => $entry->assignedTo((int) $viewer->id)));
     }
 
     public function isVisibleTo($viewer): bool
     {
-        if ($viewer->isDosen() || $viewer->isAdmin()) {
-            return true;
-        }
-
-        return $this->published_at !== null;
+        return app(PdfCommentPublicationService::class)->canSeeReply($this, $viewer);
     }
 
     public function comment(): BelongsTo

@@ -260,6 +260,22 @@ class LogbookEntry extends Model
      * query daftar/ringkasan yang dibaca dosen. Entri revision_in_progress
      * dengan submitted_at terisi atau berjenis logbook (induk lama) tetap lolos.
      */
+    /** Padanan kueri LogbookEntryPolicy::assignedDosen(). */
+    public function scopeAssignedTo(Builder $query, int $dosenId): Builder
+    {
+        return $query->where(function (Builder $q) use ($dosenId) {
+            $q->where('dosen_id', $dosenId)
+                ->orWhereHas('mahasiswaTa', fn ($ta) => $ta->where(fn ($w) => $w
+                    ->where('pembimbing_1_id', $dosenId)
+                    ->orWhere('pembimbing_2_id', $dosenId)
+                    ->orWhere('penguji_1_id', $dosenId)
+                    ->orWhere('penguji_2_id', $dosenId)))
+                ->orWhere(fn (Builder $w) => $w->whereNull('dosen_id')
+                    ->whereHas('parentEntry', fn ($parent) => $parent->where('dosen_id', $dosenId)))
+                ->orWhereHas('revisionChildren', fn ($child) => $child->excludeUnsentDrafts()->where('dosen_id', $dosenId));
+        });
+    }
+
     public function scopeExcludeUnsentDrafts(Builder $query): Builder
     {
         return $query->where(function (Builder $q) {

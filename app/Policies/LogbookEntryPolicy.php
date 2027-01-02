@@ -185,6 +185,24 @@ class LogbookEntryPolicy
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
     }
 
+    /** Dosen pembimbing, penguji, atau penerima entri ini (termasuk yang belum dikirim). */
+    public function assignedDosen(User $user, LogbookEntry $entry): bool
+    {
+        return in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true)
+            || ($entry->mahasiswaTa?->isPenguji($user) ?? false);
+    }
+
+    /**
+     * Boleh menambah catatan PDF dan melihat draf catatan. Lebih sempit dari
+     * view: rekan segrup boleh membaca entri, tetapi bukan pesertanya.
+     */
+    public function participates(User $user, LogbookEntry $entry): bool
+    {
+        return $user->isDosen()
+            && ! $entry->isUnsentDraft()
+            && $this->assignedDosen($user, $entry);
+    }
+
     /**
      * Boleh menambah/menghapus action item: mahasiswa pemilik (owner) ATAU
      * dosen reviewer. Pemilik tetap satu-satunya yang boleh toggle status

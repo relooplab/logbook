@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LogbookEntry;
 use App\Models\MahasiswaTa;
 use App\Models\PdfComment;
+use App\Models\User;
 use App\Policies\LogbookEntryPolicy;
 use App\Services\Logbook\LogbookConflictException;
 use App\Services\Logbook\LogbookEvidenceService;
@@ -73,6 +74,12 @@ class PdfCommentController extends Controller
         return (int) $comment->file_version === $current;
     }
 
+    /** Catatan dosen hanya boleh ditandai atau dihapus penulisnya. */
+    private function isOtherDosenNote(PdfComment $comment, User $user): bool
+    {
+        return (int) $comment->user_id !== (int) $user->id && ($comment->user?->isDosen() ?? false);
+    }
+
     public function resolve(Request $request, PdfComment $comment): JsonResponse
     {
         $this->authorize('view', $comment->entry);
@@ -91,6 +98,7 @@ class PdfCommentController extends Controller
         $isReviewer = app(LogbookEntryPolicy::class)->isReviewer($request->user(), $comment->entry);
 
         if ($isReviewer) {
+            abort_if($this->isOtherDosenNote($comment, $request->user()), 403, 'Hanya penulis catatan yang dapat menandainya.');
             $next = $status === PdfComment::STATUS_RESOLVED
                 ? PdfComment::STATUS_OPEN
                 : PdfComment::STATUS_RESOLVED;
@@ -346,6 +354,7 @@ class PdfCommentController extends Controller
                     if ((int) $request->user()->id !== (int) $fresh->user_id && ! $isReviewer) {
                         abort(403);
                     }
+                    abort_if($this->isOtherDosenNote($fresh, $request->user()), 403, 'Catatan dosen hanya dapat dihapus penulisnya.');
                     $this->assertVersions($request, $entry, $validated);
                     if ($fresh->file_type === PdfComment::FILE_TYPE_DRAFT && ! $this->commentVersionValid($fresh, $entry)) {
                         throw new LogbookConflictException(LogbookEntry::FILE_VERSION_CONFLICT_MESSAGE);

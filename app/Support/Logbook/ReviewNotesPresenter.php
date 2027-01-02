@@ -79,9 +79,9 @@ class ReviewNotesPresenter
             $viewer = auth()->user();
         }
         $publication = app(PdfCommentPublicationService::class);
-        $rows = $publication->rowsForViewer($rows, $viewer);
+        $rows = $publication->rowsForViewer($rows, $viewer, $logbook);
         $hiddenSourceIds = [];
-        if (! $publication->canSeeUnpublished($viewer)) {
+        if (! $publication->canSeeUnpublished($viewer, $logbook)) {
             $sourceIds = [];
             foreach ($rows as $row) {
                 $sourceId = is_array($row) ? (int) ($row['komentar_comment_id'] ?? 0) : 0;
@@ -358,7 +358,7 @@ class ReviewNotesPresenter
             if ((int) $request->source_comment_id !== $commentId) {
                 return null;
             }
-            if (! $publication->canSeeUnpublished($viewer) && $request->published_at === null) {
+            if (! $publication->canSeeUnpublished($viewer, $logbook) && $request->published_at === null) {
                 return null;
             }
             $sourceEntryId = $request->source_entry_id ? (int) $request->source_entry_id : (int) $request->logbook_entry_id;
@@ -377,6 +377,6 @@ class ReviewNotesPresenter
             return $found;
         }
 
-        return $this->evidence->isSourceCommentValid($found, $logbook, ! $publication->canSeeUnpublished($viewer)) ? $found : null;
+        return $this->evidence->isSourceCommentValid($found, $logbook, ! $publication->canSeeUnpublished($viewer, $logbook)) ? $found : null;
     }
 }

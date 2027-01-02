@@ -6,6 +6,7 @@ use App\Models\LogbookEntry;
 use App\Models\LogbookReviewPoint;
 use App\Models\PdfComment;
 use App\Models\User;
+use App\Policies\LogbookEntryPolicy;
 use App\Services\Logbook\LogbookEvidenceService;
 use App\Services\Logbook\ReviewRoundService;
 
@@ -34,7 +35,9 @@ class StudentPdfViewerPresenter
         $canAnnotate = $viewer->can('update', $entry)
             && $entry->isEditable()
             && $entry->submitted_at === null;
-        $readOnly = $isStudent && ! $canAnnotate;
+        // Dosen yang hanya boleh melihat (rekan segrup) tidak diberi alat catatan.
+        $isObserver = $viewer->isDosen() && ! app(LogbookEntryPolicy::class)->participates($viewer, $entry);
+        $readOnly = ($isStudent && ! $canAnnotate) || $isObserver;
 
         return [
             'readOnly' => $readOnly,

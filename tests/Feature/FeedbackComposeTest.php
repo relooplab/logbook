@@ -246,6 +246,8 @@ class FeedbackComposeTest extends AuditSmokeTest
             'password' => bcrypt('password'),
         ]);
         $reviewer->assignRole('dosen');
+        // Penerima revisi hanya bisa dipilih dari dosen program (di sini penguji).
+        $this->ta->update(['penguji_1_id' => $reviewer->id]);
 
         // Rantai: akar (dosen1) -> anak (dosen1) -> cucu (reviewer).
         // Reviewer hanya reviewer cucu & anak (via dosen_id cucu), bukan akar.

@@ -998,7 +998,7 @@ class FullReviewG1bTest extends TestCase
         $this->assertStringNotContainsString('Teks privat admin tidak boleh lihat.', (string) session('success'));
         // Admin bukan reviewer/mahasiswa: tidak boleh membaca proyeksi privat.
         $this->actingAs($admin)->getJson(route('logbook.review-data', $blocked->id))->assertForbidden();
-        $this->assertStringNotContainsString('Teks privat admin tidak boleh lihat.', json_encode($this->project($blocked, $this->dosenLuar)));
+        $this->actingAs($this->dosenLuar)->getJson(route('logbook.review-data', $blocked->id))->assertForbidden();
     }
 
     public function test_tinjau_nanti_is_internal_pending_and_not_published_as_task(): void

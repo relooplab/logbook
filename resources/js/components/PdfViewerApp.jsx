@@ -45,6 +45,7 @@ import {
   toAnnotation,
 } from './pdf/annotationAdapter.js';
 import { studentNotePermissions } from '../student/notesPanel.js';
+import { isOtherDosenNote } from './pdf/feedbackModel.js';
 import { visibleInstruction } from '../student/reviewLogic.js';
 
 /**
@@ -1357,7 +1358,10 @@ function PdfViewerApp() {
       userId: currentUserId,
       isProgramOwner: isProgramOwner === true,
     })
-    : undefined;
+    : {
+      canResolve: (a) => !isOtherDosenNote(a, currentUserId),
+      canDelete: (a) => !isOtherDosenNote(a, currentUserId),
+    };
   const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
     : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
   const mainFileLabel = activeType === 'catatan'

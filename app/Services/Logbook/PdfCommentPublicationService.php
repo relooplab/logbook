@@ -6,6 +6,7 @@ use App\Models\LogbookEntry;
 use App\Models\PdfComment;
 use App\Models\PdfCommentReply;
 use App\Models\User;
+use App\Policies\LogbookEntryPolicy;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -22,27 +23,43 @@ class PdfCommentPublicationService
 {
     public const DRAFT_REPLY_KEY = 'dosen_reply_draft';
 
-    public function canSeeUnpublished(?User $viewer): bool
+    /**
+     * Draf dosen hanya untuk admin dan dosen peserta entri. Tanpa entri
+     * (penyaringan umum) cukup dilihat perannya.
+     */
+    public function canSeeUnpublished(?User $viewer, ?LogbookEntry $entry = null): bool
     {
-        return $viewer !== null && ($viewer->isDosen() || $viewer->isAdmin());
+        if ($viewer === null) {
+            return false;
+        }
+        if ($viewer->isAdmin()) {
+            return true;
+        }
+
+        return $viewer->isDosen()
+            && ($entry === null || app(LogbookEntryPolicy::class)->participates($viewer, $entry));
     }
 
     public function canSeeComment(PdfComment $comment, ?User $viewer): bool
     {
-        if ($this->canSeeUnpublished($viewer)) {
+        if ($comment->getAttribute('published_at') !== null) {
             return true;
         }
 
-        return $comment->getAttribute('published_at') !== null;
+        return $viewer !== null
+            && ((int) $comment->user_id === (int) $viewer->id
+                || $this->canSeeUnpublished($viewer, $comment->entry));
     }
 
     public function canSeeReply(PdfCommentReply $reply, ?User $viewer): bool
     {
-        if ($this->canSeeUnpublished($viewer)) {
+        if ($reply->getAttribute('published_at') !== null) {
             return true;
         }
 
-        return $reply->getAttribute('published_at') !== null;
+        return $viewer !== null
+            && ((int) $reply->user_id === (int) $viewer->id
+                || $this->canSeeUnpublished($viewer, $reply->comment?->entry));
     }
 
     /** Apakah entri ini atau entri lain di utas revisi yang sama sedang submitted. */
@@ -98,9 +115,9 @@ class PdfCommentPublicationService
      * Baris untuk penonton: non-dosen tidak melihat balasan per baris yang
      * masih draf (field balasan dan penandanya dianggap tidak ada).
      */
-    public function sanitizeRow(array $row, ?User $viewer): array
+    public function sanitizeRow(array $row, ?User $viewer, ?LogbookEntry $entry = null): array
     {
-        if (! $this->rowHasDraftReply($row) || $this->canSeeUnpublished($viewer)) {
+        if (! $this->rowHasDraftReply($row) || $this->canSeeUnpublished($viewer, $entry)) {
             return $row;
         }
 
@@ -119,11 +136,11 @@ class PdfCommentPublicationService
      * @param  array<int|string,mixed>  $rows
      * @return array<int|string,mixed>
      */
-    public function rowsForViewer(array $rows, ?User $viewer): array
+    public function rowsForViewer(array $rows, ?User $viewer, ?LogbookEntry $entry = null): array
     {
         $out = [];
         foreach ($rows as $key => $row) {
-            $out[$key] = is_array($row) ? $this->sanitizeRow($row, $viewer) : $row;
+            $out[$key] = is_array($row) ? $this->sanitizeRow($row, $viewer, $entry) : $row;
         }
 
         return $out;

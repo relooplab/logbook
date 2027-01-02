@@ -385,14 +385,9 @@ class FullReviewG2bTest extends TestCase
             $this->assertSame('pending', $p['verification']);
         }
 
-        // Dosen luar (bukan reviewer): tidak pernah menerima data reviewer.
-        $htmlLuar = $this->actingAs($this->dosenLuar)->get(route('logbook.show', $r1))->assertOk()->getContent();
-        $this->assertStringNotContainsString('review-workspace-root', $htmlLuar);
-        $this->assertStringNotContainsString('review-workspace-config', $htmlLuar);
-        $projLuar = $this->actingAs($this->dosenLuar)->getJson(route('logbook.review-data', $r1->id))->assertOk()->json();
-        $this->assertNotSame('dosen', $projLuar['role']);
-        $this->assertArrayNotHasKey('review', $projLuar);
-        $this->assertStringNotContainsString('Catatan pribadi dosen', json_encode($projLuar));
+        // Dosen luar (tanpa hubungan dengan program): tidak bisa membuka sama sekali.
+        $this->actingAs($this->dosenLuar)->get(route('logbook.show', $r1))->assertForbidden();
+        $this->actingAs($this->dosenLuar)->getJson(route('logbook.review-data', $r1->id))->assertForbidden();
         $tokenR1 = $this->freshToken($r1, $this->dosen);
         $pointR1 = (int) LogbookReviewPoint::where('mahasiswa_ta_id', $this->ta->id)->orderBy('id')->value('id');
         $this->actingAs($this->dosenLuar)->postJson(route('logbook.review-assessments.store', $r1->id), [
