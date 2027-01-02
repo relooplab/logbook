@@ -335,7 +335,6 @@ Route::middleware(['auth', 'ensure.dosen.decision', 'ensure.dosen.affiliation', 
         Route::get('/grup', [GroupController::class, 'index'])->name('groups.index');
         Route::post('/grup', [GroupController::class, 'store'])->name('groups.store');
         Route::post('/grup/{group}/invite', [GroupController::class, 'invite'])->name('groups.invite');
-        Route::post('/grup/{group}/join', [GroupController::class, 'join'])->name('groups.join');
         Route::post('/grup/{group}/approve', [GroupController::class, 'approve'])->name('groups.approve');
         Route::post('/grup/{group}/reject', [GroupController::class, 'reject'])->name('groups.reject');
     });

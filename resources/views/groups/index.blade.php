@@ -181,27 +181,6 @@
             </div>
         @endif
     </div>
-
-    {{-- Grup tersedia di universitas --}}
-    @if ($availableGroups->isNotEmpty())
-        <div class="card p-6">
-            <h2 class="font-heading font-semibold text-text-primary mb-4">Grup Tersedia di {{ $university?->name }}</h2>
-            <div class="space-y-3">
-                @foreach ($availableGroups as $group)
-                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-bg-panel border border-border">
-                        <div>
-                            <p class="font-medium text-text-primary">{{ $group->name }}</p>
-                            <p class="text-xs text-text-secondary">{{ ucfirst($group->level) }} · {{ $group->members->count() }} anggota</p>
-                        </div>
-                        <form method="POST" action="{{ route('groups.join', $group) }}">
-                            @csrf
-                            <button type="submit" class="px-3 py-1.5 rounded-xl bg-brand text-on-accent text-xs font-medium hover:opacity-90">Gabung</button>
-                        </form>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    @endif
 </div>
 @endsection
 

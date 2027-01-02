@@ -18,7 +18,7 @@ use Illuminate\View\View;
 class GroupController extends Controller
 {
     /**
-     * Daftar grup yang diikuti user + grup yang tersedia di universitas user.
+     * Daftar grup yang diikuti user + undangan pending untuk user.
      */
     public function index(Request $request): View
     {
@@ -34,18 +34,11 @@ class GroupController extends Controller
             ->with(['university', 'creator'])
             ->get();
 
-        // Grup yang tersedia di universitas user (untuk join).
         $university = $user->primaryUniversity();
-        $availableGroups = $university
-            ? Group::where('university_id', $university->id)
-                ->whereDoesntHave('memberships', fn ($q) => $q->where('user_id', $user->id))
-                ->with(['university', 'members'])
-                ->get()
-            : collect();
 
-        // Dosen dari universitas yang sama (untuk diundang).
+        // Dosen dari universitas yang sama (untuk diundang), hanya yang afiliasinya aktif.
         $colleagues = $university
-            ? User::whereHas('universities', fn ($q) => $q->where('university_id', $university->id))
+            ? User::whereHas('universities', fn ($q) => $q->where('university_id', $university->id)->wherePivot('status', 'active'))
                 ->where('id', '!=', $user->id)
                 ->role('dosen')
                 ->orderBy('name')
@@ -61,7 +54,7 @@ class GroupController extends Controller
             ? \App\Models\StudyProgram::whereHas('department.faculty', fn ($q) => $q->where('university_id', $university->id))->orderBy('name')->get()
             : collect();
 
-        return view('groups.index', compact('myGroups', 'pendingInvites', 'availableGroups', 'colleagues', 'university', 'faculties', 'departments', 'studyPrograms'));
+        return view('groups.index', compact('myGroups', 'pendingInvites', 'colleagues', 'university', 'faculties', 'departments', 'studyPrograms'));
     }
 
     /**
@@ -80,9 +73,10 @@ class GroupController extends Controller
             'study_program_id' => ['nullable', 'exists:study_programs,id'],
         ]);
 
-        // Bug 3: Pastikan university_id milik user yang membuat grup.
+        // Bug 3: Pastikan university_id milik user yang membuat grup (afiliasi aktif).
         $ownsUniversity = $user->universities()
             ->where('university_id', $validated['university_id'])
+            ->wherePivot('status', 'active')
             ->exists();
         abort_unless($ownsUniversity, 403, 'Anda tidak terafiliasi dengan universitas tersebut.');
 
@@ -147,9 +141,10 @@ class GroupController extends Controller
         $invitee = User::find($validated['user_id']);
         abort_unless($invitee && $invitee->isDosen(), 422, 'Hanya dosen yang dapat diundang ke grup.');
 
-        // Bug 2: Pastikan dosen yang diundang dari universitas yang sama dengan grup.
+        // Bug 2: Pastikan dosen yang diundang dari universitas yang sama dengan grup (afiliasi aktif).
         $sameUniversity = $invitee->universities()
             ->where('university_id', $group->university_id)
+            ->wherePivot('status', 'active')
             ->exists();
         abort_unless($sameUniversity, 422, 'Dosen yang diundang harus dari universitas yang sama dengan grup.');
 
@@ -181,46 +176,6 @@ class GroupController extends Controller
         ));
 
         return back()->with('success', 'Undangan dikirim.');
-    }
-
-    /**
-     * Gabung langsung ke grup yang tersedia (tanpa undangan).
-     * Hanya untuk grup di universitas yang sama dengan user.
-     */
-    public function join(Request $request, Group $group): RedirectResponse
-    {
-        $user = $request->user();
-
-        // Pastikan user dosen.
-        abort_unless($user->isDosen(), 403, 'Hanya dosen yang dapat bergabung ke grup.');
-
-        // Pastikan grup dari universitas yang sama dengan user.
-        $sameUniversity = $user->universities()
-            ->where('university_id', $group->university_id)
-            ->exists();
-        abort_unless($sameUniversity, 403, 'Anda tidak terafiliasi dengan universitas grup ini.');
-
-        // Cek membership yang sudah ada.
-        $existing = $group->memberships()->where('user_id', $user->id)->first();
-        if ($existing) {
-            if ($existing->status === 'approved') {
-                return back()->with('error', 'Anda sudah menjadi anggota grup ini.');
-            }
-            if ($existing->status === 'pending') {
-                return back()->with('error', 'Anda sudah memiliki undangan pending untuk grup ini.');
-            }
-            // Status rejected → izinkan join ulang.
-            $existing->update(['status' => 'approved', 'role' => 'member']);
-        } else {
-            GroupMember::create([
-                'group_id' => $group->id,
-                'user_id' => $user->id,
-                'status' => 'approved',
-                'role' => 'member',
-            ]);
-        }
-
-        return back()->with('success', "Anda bergabung ke grup '{$group->name}'.");
     }
 
     /**
