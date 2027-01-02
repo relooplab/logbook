@@ -170,7 +170,7 @@ class ThesisFinalization extends Model
         return match ($item) {
             'abstrak' => 'Salin naskah abstrak yang ada di tugas akhir/skripsi Anda.',
             'keyword' => 'Istilah utama yang mewakili topik TA, umumnya 3–5 kata kunci, sama dengan yang tercantum di bawah abstrak.',
-            'cover' => 'Satu PDF berisi dua bagian, berurutan: halaman sampul, lalu lembar pengesahan yang sudah ditandatangani.',
+            'cover' => 'Satu PDF berisi halaman sampul dan lembar pengesahan yang sudah ditandatangani.',
             'full_file' => $this->mahasiswaTa?->isKp()
                 ? 'Laporan KP final yang utuh dalam satu PDF, dari sampul sampai lampiran.'
                 : 'Naskah TA final yang utuh dalam satu PDF, dari sampul sampai lampiran.',

@@ -201,7 +201,11 @@ test('finalisasi menulis nama, ukuran, dan masalah berkas yang baru dipilih', ()
   });
   vm.runInNewContext(scriptOf(read('finalization/index.blade.php')), {
     window: { addEventListener() {} },
-    document: { querySelectorAll: () => [box], getElementById: () => input, querySelector: () => label },
+    document: {
+      querySelectorAll: (selector) => (selector === '[data-final-picked]' ? [box] : []),
+      getElementById: (id) => (id === 'finalisasi-input-full_file' ? input : null),
+      querySelector: () => label,
+    },
   });
   const pick = (file) => { input.files = file ? [file] : []; input.change(); };
 
