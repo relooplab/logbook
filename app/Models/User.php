@@ -221,12 +221,13 @@ class User extends Authenticatable implements MustVerifyEmail
         // Dosen dengan dosen: cek TA bersama atau grup bersama.
         if ($this->isDosen() && $other->isDosen()) {
             // TA bersama (pembimbing/penguji sama).
-            $sharedTa = MahasiswaTa::where(function ($q) use ($other) {
-                $q->whereIn('pembimbing_1_id', [$this->id, $other->id])
-                    ->orWhereIn('pembimbing_2_id', [$this->id, $other->id])
-                    ->orWhereIn('penguji_1_id', [$this->id, $other->id])
-                    ->orWhereIn('penguji_2_id', [$this->id, $other->id]);
-            })->exists();
+            $ditugaskan = fn (int $dosenId) => fn ($q) => $q->where('pembimbing_1_id', $dosenId)
+                ->orWhere('pembimbing_2_id', $dosenId)
+                ->orWhere('penguji_1_id', $dosenId)
+                ->orWhere('penguji_2_id', $dosenId);
+            $sharedTa = MahasiswaTa::where($ditugaskan($this->id))
+                ->where($ditugaskan($other->id))
+                ->exists();
 
             if ($sharedTa) {
                 return true;

@@ -43,7 +43,7 @@ class ReviewThreadPresenter
             $viewer = \App\Models\User::find((int) $ctx['viewer_id']);
         }
         $publication = app(\App\Services\Logbook\PdfCommentPublicationService::class);
-        if ($viewer && ! $publication->canSeeUnpublished($viewer)) {
+        if ($viewer && ! $publication->canSeeUnpublished($viewer, $ctx['entry'] ?? null)) {
             if (($ctx['comments'] ?? null) instanceof Collection) {
                 $ctx['comments'] = $ctx['comments']->filter(
                     fn ($comment) => $comment instanceof PdfComment && $publication->canSeeComment($comment, $viewer)
@@ -52,7 +52,7 @@ class ReviewThreadPresenter
             if (is_array($ctx['rows_by_entry'] ?? null)) {
                 foreach ($ctx['rows_by_entry'] as $entryKey => $entryRows) {
                     if (is_array($entryRows)) {
-                        $ctx['rows_by_entry'][$entryKey] = $publication->rowsForViewer($entryRows, $viewer);
+                        $ctx['rows_by_entry'][$entryKey] = $publication->rowsForViewer($entryRows, $viewer, $ctx['entry'] ?? null);
                     }
                 }
             }
@@ -328,7 +328,7 @@ class ReviewThreadPresenter
         if ($dosenText !== null) {
             $viewer = $ctx['viewer'] ?? null;
             $sourceId = (int) ($row['komentar_comment_id'] ?? 0);
-            if ($sourceId > 0 && $viewer && ! app(\App\Services\Logbook\PdfCommentPublicationService::class)->canSeeUnpublished($viewer)) {
+            if ($sourceId > 0 && $viewer && ! app(\App\Services\Logbook\PdfCommentPublicationService::class)->canSeeUnpublished($viewer, $ctx['entry'] ?? null)) {
                 $source = $ctx['comments']->get($sourceId);
                 if (! $source || ! $source->isVisibleTo($viewer)) {
                     $dosenText = null;

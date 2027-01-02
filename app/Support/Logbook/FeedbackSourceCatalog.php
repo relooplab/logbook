@@ -196,7 +196,7 @@ class FeedbackSourceCatalog
         // 3. Tanggapan dosen per baris jawaban mahasiswa (kontrak lama).
         $rows = array_values(array_filter($entry->riwayat_perbaikan ?? [], 'is_array'));
         $rows = app(\App\Services\Logbook\PdfCommentPublicationService::class)
-            ->rowsForViewer($rows, $viewer);
+            ->rowsForViewer($rows, $viewer, $entry);
         $rowComments = app(\App\Support\Logbook\ReviewNotesPresenter::class)
             ->reviewComments($entry, $rows, $viewer);
         foreach ($rows as $index => $row) {

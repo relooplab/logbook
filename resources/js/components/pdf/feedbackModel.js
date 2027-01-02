@@ -20,6 +20,11 @@ export function feedbackToggleLabel(meta, canReview) {
   return canReview ? 'Tandai sebagai ditinjau' : 'Tandai sudah ditanggapi';
 }
 
+/** Catatan dosen lain: tidak boleh ditandai atau dihapus (sama dengan server). */
+export function isOtherDosenNote(note, viewerId) {
+  return !!note?.isDosen && String(note.userId) !== String(viewerId);
+}
+
 /** Pesan gagal yang menyebut langkah berikutnya. `status` kosong = tidak ada jawaban server. */
 export function actionErrorMessage(action, status = null) {
   const head = `Gagal ${action}.`;

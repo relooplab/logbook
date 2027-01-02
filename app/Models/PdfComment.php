@@ -72,11 +72,17 @@ class PdfComment extends Model
 
     public function scopeVisibleTo($query, User $viewer)
     {
-        if ($viewer->isDosen() || $viewer->isAdmin()) {
+        if ($viewer->isAdmin()) {
             return $query;
         }
+        if (! $viewer->isDosen()) {
+            return $query->whereNotNull('published_at');
+        }
 
-        return $query->whereNotNull('published_at');
+        // Draf hanya untuk penulisnya dan dosen peserta entri.
+        return $query->where(fn ($q) => $q->whereNotNull($this->qualifyColumn('published_at'))
+            ->orWhere($this->qualifyColumn('user_id'), $viewer->id)
+            ->orWhereHas('entry', fn ($entry) => $entry->assignedTo((int) $viewer->id)));
     }
 
     /**
@@ -92,11 +98,7 @@ class PdfComment extends Model
 
     public function isVisibleTo(User $viewer): bool
     {
-        if ($viewer->isDosen() || $viewer->isAdmin()) {
-            return true;
-        }
-
-        return $this->published_at !== null;
+        return app(PdfCommentPublicationService::class)->canSeeComment($this, $viewer);
     }
 
     public function isOpen(): bool

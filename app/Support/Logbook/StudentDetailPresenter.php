@@ -223,7 +223,7 @@ class StudentDetailPresenter
     protected function rows(LogbookEntry $entry, User $viewer): array
     {
         $rows = app(\App\Services\Logbook\PdfCommentPublicationService::class)
-            ->rowsForViewer($entry->riwayat_perbaikan ?? [], $viewer);
+            ->rowsForViewer($entry->riwayat_perbaikan ?? [], $viewer, $entry);
         $questions = $this->notes->reviewComments($entry, $rows, $viewer);
         $instructions = $this->instructions($entry, $rows, $viewer);
         $canAck = (int) $viewer->id === (int) $entry->mahasiswaTa?->user_id;

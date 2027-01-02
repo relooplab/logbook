@@ -55,6 +55,7 @@ import {
   statusColor,
   toAnnotation,
 } from './components/pdf/annotationAdapter.js';
+import { isOtherDosenNote } from './components/pdf/feedbackModel.js';
 import { correctAreaSelection } from './components/pdf/areaPosition.js';
 import {
   formatReviewSummary,
@@ -2218,11 +2219,11 @@ function ReviewWorkspaceApp({ initialConfig }) {
   const canDeleteNotes = canReviewNotes && (permissionFlags.canDelete !== undefined ? !!permissionFlags.canDelete : true);
   const notePermissions = useMemo(() => ({
     canReply: (a) => canReplyNotes && !isNoteLocked(lockedNotes, a?.id),
-    canResolve: (a) => canResolveNotes && !isNoteLocked(lockedNotes, a?.id),
+    canResolve: (a) => canResolveNotes && !isOtherDosenNote(a, config.viewerId) && !isNoteLocked(lockedNotes, a?.id),
     // Server: dosen hanya boleh mengubah catatannya sendiri yang belum terbit.
     canEdit: (a) => canReviewNotes && !!a?.reviewerEditable && !isNoteLocked(lockedNotes, a?.id),
-    canDelete: (a) => canDeleteNotes && !!(a && a.isDosen),
-  }), [canReviewNotes, canReplyNotes, canResolveNotes, canDeleteNotes, lockedNotes]);
+    canDelete: (a) => canDeleteNotes && !!(a && a.isDosen) && !isOtherDosenNote(a, config.viewerId),
+  }), [canReviewNotes, canReplyNotes, canResolveNotes, canDeleteNotes, lockedNotes, config.viewerId]);
 
   const replyAnnotation = useCallback(async (id, text) => {
     if (isNoteLocked(lockedNotes, id)) {

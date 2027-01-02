@@ -742,10 +742,11 @@ class LogbookController extends Controller
         $reviewIsReviewer = $request->user()->can('review', $logbook);
 
         $publication = app(PdfCommentPublicationService::class);
-        if (! $publication->canSeeUnpublished($viewer)) {
+        if (! $publication->canSeeUnpublished($viewer, $logbook)) {
             $logbook->setAttribute('riwayat_perbaikan', $publication->rowsForViewer(
                 $logbook->riwayat_perbaikan ?? [],
-                $viewer
+                $viewer,
+                $logbook
             ));
         }
 
@@ -1644,7 +1645,7 @@ class LogbookController extends Controller
 
                 return [
                     'id' => $c->id,
-                    'user' => $c->user,
+                    'user' => $c->user ? ['id' => (int) $c->user->id, 'name' => $c->user->name] : null,
                     'file_type' => $c->file_type,
                     'comment' => $c->comment,
                     'file_version' => $c->file_version,
@@ -2018,7 +2019,7 @@ class LogbookController extends Controller
         return array_merge([
             'ok' => true,
             'id' => $comment->id,
-            'user' => $comment->user,
+            'user' => $comment->user ? ['id' => (int) $comment->user->id, 'name' => $comment->user->name] : null,
             'file_type' => $comment->file_type,
             'comment' => $comment->comment,
             'payload' => $this->lbEvidence()->viewerPayload($comment),
@@ -3364,6 +3365,11 @@ class LogbookController extends Controller
                 $memberIds = $service->memberIds($entry);
                 $isMember = in_array($userId, $memberIds, true) && ! $request->user()->isDosen();
                 $isStudentEvidence = $isMember && $fileType === PdfComment::FILE_TYPE_DRAFT;
+                abort_unless(
+                    $isMember || app(\App\Policies\LogbookEntryPolicy::class)->participates($request->user(), $entry),
+                    403,
+                    'Hanya pembimbing, penguji, atau penerima entri yang dapat menambah catatan.'
+                );
 
                 if ($isStudentEvidence) {
                     abort_unless(

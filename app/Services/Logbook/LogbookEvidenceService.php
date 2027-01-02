@@ -1137,7 +1137,7 @@ class LogbookEvidenceService
     {
         $viewer = $viewer ?? auth()->user();
         $publication = app(PdfCommentPublicationService::class);
-        $canSeeAll = $publication->canSeeUnpublished($viewer);
+        $canSeeAll = $publication->canSeeUnpublished($viewer, $entry);
 
         $annotationId = isset($row['anotasi_comment_id']) && (int) $row['anotasi_comment_id'] > 0
             ? (int) $row['anotasi_comment_id'] : null;
