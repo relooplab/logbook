@@ -322,4 +322,16 @@ class AdminTenantIsolationSecurityTest extends TestCase
         // atau pembimbing entri tetap ditolak 403 seperti perilaku sebelumnya.
         $this->actingAs($this->adminA)->get(route('logbook.show', $this->entryA))->assertForbidden();
     }
+
+    /** Desain: dosen boleh membimbing dan menguji lintas institusi, juga bila ia admin institusi. */
+    public function test_dosen_membimbing_atau_menguji_lintas_institusi_tetap_bisa_membuka_submisi(): void
+    {
+        $this->actingAs($this->dosenB)->get(route('seminar-submission.show', $this->subA))->assertForbidden();
+
+        $this->taA->update(['penguji_1_id' => $this->dosenB->id]);
+        $this->actingAs($this->dosenB)->get(route('seminar-submission.show', $this->subA))->assertOk();
+
+        $this->dosenB->assignRole('admin');
+        $this->actingAs($this->dosenB->fresh())->get(route('seminar-submission.show', $this->subA))->assertOk();
+    }
 }

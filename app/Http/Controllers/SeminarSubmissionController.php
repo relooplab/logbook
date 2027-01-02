@@ -1161,9 +1161,8 @@ class SeminarSubmissionController extends Controller
             return null;
         }
 
-        if ($user->isAdmin()) {
-            abort_unless($this->adminDapatAkses($user, $ta), 403);
-
+        // Admin yang juga pembimbing/penguji program lintas institusi lanjut ke cek dosen.
+        if ($user->isAdmin() && $this->adminDapatAkses($user, $ta)) {
             return null;
         }
 
@@ -1187,9 +1186,8 @@ class SeminarSubmissionController extends Controller
     {
         $ta = $submission->mahasiswaTa;
 
-        if ($user->isAdmin()) {
-            abort_unless($this->adminDapatAkses($user, $ta), 403);
-
+        // Admin yang juga pembimbing/penguji program lintas institusi lanjut ke cek dosen.
+        if ($user->isAdmin() && $this->adminDapatAkses($user, $ta)) {
             return null;
         }
 
