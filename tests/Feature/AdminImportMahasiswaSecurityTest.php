@@ -202,6 +202,27 @@ class AdminImportMahasiswaSecurityTest extends TestCase
         $this->assertSame($taBefore, MahasiswaTa::withoutGlobalScopes()->count());
     }
 
+    public function test_pembimbing_default_zero_is_rejected(): void
+    {
+        $admin = $this->makeUser('admin');
+        $nim = $this->uniqueNim();
+        $taBefore = MahasiswaTa::withoutGlobalScopes()->count();
+
+        $response = $this->actingAs($admin)
+            ->from(route('admin.users'))
+            ->post(route('admin.import-mahasiswa'), [
+                'file' => $this->makeCsv([
+                    ['Rudi Zero', $nim, "rudi-{$nim}@import-security.test", '', ''],
+                ]),
+                'pembimbing_default' => '0',
+            ]);
+
+        $this->assertNotSame(500, $response->getStatusCode());
+        $response->assertSessionHasErrors('pembimbing_default');
+        $this->assertNull(User::where('nim', $nim)->first());
+        $this->assertSame($taBefore, MahasiswaTa::withoutGlobalScopes()->count());
+    }
+
     public function test_system_admin_passes_guard(): void
     {
         $systemAdmin = $this->makeUser('system_admin');

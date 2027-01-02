@@ -186,8 +186,8 @@ class UtilityController extends Controller
 
         $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120'],
-            'pembimbing_default' => ['nullable', 'integer', function ($attr, $value, $fail) {
-                if ($value && ! \App\Models\User::role('dosen')->where('registration_status', 'active')->whereKey($value)->exists()) {
+            'pembimbing_default' => ['nullable', 'integer', 'min:1', function ($attr, $value, $fail) {
+                if ((int) $value > 0 && ! \App\Models\User::role('dosen')->where('registration_status', 'active')->whereKey((int) $value)->exists()) {
                     $fail('Pembimbing default harus dosen aktif.');
                 }
             }],
