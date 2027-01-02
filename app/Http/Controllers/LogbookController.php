@@ -1619,6 +1619,7 @@ class LogbookController extends Controller
         $service = $this->lbEvidence();
         $commentQuery = $logbook->comments()->fileType($type)->visibleTo($request->user());
         $commentQuery = $service->filterCommentsForVersion($commentQuery, $logbook, $version, $type);
+        $canReviewEntry = $request->user()->can('review', $logbook);
         $comments = $commentQuery
             ->with([
                 'user',
@@ -1627,7 +1628,7 @@ class LogbookController extends Controller
             ])
             ->orderBy('created_at')
             ->get()
-            ->map(function (PdfComment $c) use ($service, $request) {
+            ->map(function (PdfComment $c) use ($service, $request, $canReviewEntry) {
                 $status = $c->resolution_status ?: ($c->is_resolved ? PdfComment::STATUS_RESOLVED : PdfComment::STATUS_OPEN);
                 // Pakai payload tersimpan bila ada (membawa `native`: tipe +
                 // multi-rect presisi highlight teks), aman & tervalidasi untuk
@@ -1652,6 +1653,7 @@ class LogbookController extends Controller
                     'reply' => $c->reply,
                     'replies' => $c->repliesForViewer($request->user()),
                     'is_dosen' => (bool) ($c->user ? $c->user->isDosen() : false),
+                    'reviewer_editable' => $c->editableByReviewer($request->user(), $canReviewEntry),
                     'created_at' => $c->created_at,
                 ];
             });
@@ -2021,6 +2023,7 @@ class LogbookController extends Controller
             'comment' => $comment->comment,
             'payload' => $this->lbEvidence()->viewerPayload($comment),
             'resolution_status' => $comment->resolution_status,
+            'reviewer_editable' => $comment->editableByReviewer(auth()->user(), auth()->user()->can('review', $fresh)),
             'created_at' => $comment->created_at,
             'file_version' => (int) ($comment->file_version ?? $fresh->file_version ?? 1),
             'operation_id' => $comment->operation_id,

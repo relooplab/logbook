@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { popupTop, popupViewBottom, shiftInto } from '../../resources/js/components/pdf/popupPosition.js';
-import { actionErrorMessage, formatShortDate, nextUnrespondedNote, unrespondedNotes } from '../../resources/js/components/pdf/feedbackModel.js';
+import { actionErrorMessage, formatShortDate, unrespondedNotes } from '../../resources/js/components/pdf/feedbackModel.js';
 
 test('popup di bawah sorotan, pindah ke atas bila tidak muat', () => {
   const view = { viewTop: 0, viewBottom: 600 };
@@ -39,14 +39,9 @@ test('catatan belum ditanggapi diurutkan dari atas ke bawah', () => {
   assert.deepEqual(unrespondedNotes(list).map((a) => a.id), [3, 2, 1]);
 });
 
-test('Lewati maju satu per satu lalu kembali ke awal', () => {
-  const list = [note(1, 1, 0.1), note(2, 1, 0.5), note(3, 2, 0.1)];
-  assert.equal(nextUnrespondedNote(list, 1).id, 2);
-  assert.equal(nextUnrespondedNote(list, 2).id, 3);
-  assert.equal(nextUnrespondedNote(list, 3).id, 1);
-  assert.equal(nextUnrespondedNote([note(1, 1, 0.1)], 1), null);
-  // Dari catatan yang baru dibalas, lanjut ke yang di bawahnya.
-  assert.equal(nextUnrespondedNote([note(1, 1, 0.1), note(2, 1, 0.5, { reply: 'sudah' }), note(3, 2, 0.1)], 2).id, 3);
+test('popup sorotan tanpa Balas dan Lewati', () => {
+  const toolbar = readFileSync(new URL('../../resources/js/components/pdf/HighlightToolbar.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(toolbar, /Lewati|Beri tanggapan|onReply|onSkipNext/);
 });
 
 test('teks yang diblok di popup tidak dianggap sorotan PDF', () => {

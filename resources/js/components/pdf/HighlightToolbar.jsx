@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CheckCheck, Loader2, Pencil, Reply, RotateCcw, SkipForward, Trash2, X } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import AnnotationConversation from './AnnotationConversation.jsx';
 import { ANNOTATION_STATUS_LABELS, feedbackToggleLabel } from './feedbackModel.js';
 import { placePopup, releasePopup } from './popupPosition.js';
@@ -62,7 +62,7 @@ function IconAction({ label, tip = label, align = 'end', className = '', childre
 }
 
 /** Kolom ketik yang tingginya mengikuti isi. */
-function AutoField({ value, fieldRef, ...props }) {
+function AutoField({ value, ...props }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -72,7 +72,7 @@ function AutoField({ value, fieldRef, ...props }) {
   }, [value]);
   return (
     <textarea
-      ref={(el) => { ref.current = el; fieldRef?.(el); }}
+      ref={ref}
       rows={1}
       value={value}
       maxLength={2000}
@@ -96,7 +96,7 @@ function HighlightPopup({ anchorRef, label, onClose, header, composer, footer, c
     const viewer = popup.closest('.PdfHighlighter');
     const place = () => placePopup(popup, anchorRef.current);
     place();
-    // Isi popup berubah tinggi saat membalas atau mengubah catatan.
+    // Isi popup berubah tinggi saat mengubah catatan.
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
     observer?.observe(popup);
     window.addEventListener('resize', place);
@@ -195,19 +195,16 @@ function HighlightPopup({ anchorRef, label, onClose, header, composer, footer, c
 }
 
 export function useAnnotationControls(highlight, meta, {
-  canReview, canReply, canDiscuss, currentUserId, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext,
+  canReview, currentUserId, onToggleResolve, onDelete, onEdit,
   permissions = null, statusLabels = null, number = null, readOnly = false,
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(null); // 'reply' | 'resolve' | 'delete' | 'edit' | null
+  const [busy, setBusy] = useState(null); // 'resolve' | 'delete' | 'edit' | null
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
-  const [replyOpen, setReplyOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const [host] = useState(() => document.createElement('div'));
   const wasEditing = useRef(false);
-  const focusReplyRef = useRef(false);
   const triggerRef = useRef(null);
   const busyRef = useRef(false);
 
@@ -219,7 +216,6 @@ export function useAnnotationControls(highlight, meta, {
     return typeof permissions?.[name] === 'function' ? !!permissions[name](meta) : fallback;
   };
   const isAuthor = currentUserId != null && meta?.userId != null && String(currentUserId) === String(meta.userId);
-  const showReplyBox = may('canReply', canDiscuss);
   const canEdit = may('canEdit', isAuthor);
   const canResolve = may('canResolve', true);
   const canDelete = may('canDelete', true);
@@ -242,21 +238,8 @@ export function useAnnotationControls(highlight, meta, {
     openPopup();
   }
 
-  // Draf yang belum terkirim langsung tampil lagi.
   function openPopup() {
-    if (!open) setReplyOpen(draft.trim() !== '');
     setOpen(true);
-  }
-
-  function toggleReply() {
-    focusReplyRef.current = !replyOpen;
-    setReplyOpen(!replyOpen);
-  }
-
-  function focusReply(el) {
-    if (!el || !focusReplyRef.current) return;
-    focusReplyRef.current = false;
-    el.focus({ preventScroll: true });
   }
 
   /** Satu aksi pada satu waktu; tombol tidak di-disable agar fokus tidak hilang. */
@@ -269,15 +252,6 @@ export function useAnnotationControls(highlight, meta, {
     } finally {
       busyRef.current = false;
       setBusy(null);
-    }
-  }
-
-  async function handleReply() {
-    const text = draft.trim();
-    if (!text) return;
-    if (await run('reply', () => onReply(meta.id, text))) {
-      setDraft('');
-      close(true);
     }
   }
 
@@ -340,34 +314,11 @@ export function useAnnotationControls(highlight, meta, {
       </div>
     );
 
-    const replyShown = showReplyBox && replyOpen && !editingNow;
-    const skipShown = showReplyBox && hasNext;
     const resolveLabel = resolveButtonLabel(meta, canReview);
     const spinner = <Loader2 width={15} height={15} className="animate-spin" aria-hidden="true" />;
 
-    const footer = !editingNow && (showReplyBox || canResolve || canEdit || canDelete) ? (
+    const footer = !editingNow && (canResolve || canEdit || canDelete) ? (
       <div className="annotation-popup__row">
-        {skipShown && (
-          <IconAction
-            label="Lewati"
-            align="start"
-            className="annotation-popup__skip"
-            onClick={() => { close(true); onSkipNext?.(meta.id); }}
-          >
-            <SkipForward width={15} height={15} aria-hidden="true" />
-          </IconAction>
-        )}
-        {showReplyBox && (
-          <IconAction
-            label={busy === 'reply' ? 'Mengirim…' : 'Beri tanggapan'}
-            tip={busy === 'reply' ? 'Mengirim…' : 'Beri tanggapan (Enter = kirim)'}
-            aria-expanded={replyShown}
-            aria-busy={busy === 'reply'}
-            onClick={toggleReply}
-          >
-            {busy === 'reply' ? spinner : <Reply width={15} height={15} aria-hidden="true" />}
-          </IconAction>
-        )}
         {canResolve && (
           <IconAction
             label={busy === 'resolve' ? 'Memproses…' : resolveLabel}
@@ -430,28 +381,6 @@ export function useAnnotationControls(highlight, meta, {
           >
             {busy === 'edit' ? spinner : <Check width={15} height={15} aria-hidden="true" />}
           </IconAction>
-        </div>
-      );
-    } else if (replyShown) {
-      composer = (
-        <div className="annotation-popup__composer">
-          <AutoField
-            aria-label="Tanggapan"
-            aria-keyshortcuts="Enter"
-            enterKeyHint="send"
-            placeholder="Tulis…"
-            fieldRef={focusReply}
-            readOnly={busy === 'reply'}
-            aria-busy={busy === 'reply'}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                handleReply();
-              }
-            }}
-          />
         </div>
       );
     }

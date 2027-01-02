@@ -14,7 +14,7 @@ import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
 import useConfirmDelete from './pdf/confirmDelete.jsx';
-import { actionErrorMessage, nextUnrespondedNote, unrespondedNotes } from './pdf/feedbackModel.js';
+import { actionErrorMessage, unrespondedNotes } from './pdf/feedbackModel.js';
 import PdfTools from './pdf/PdfTools.jsx';
 import useSeminarMode, { SEMINAR_STATUS_LABELS } from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
@@ -169,7 +169,7 @@ function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin,
   );
 }
 
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, unrespondedIds = [], readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
+function HighlightContainer({ annotationsById, onToggleResolve, onDelete, onEdit, readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
   const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
@@ -221,15 +221,10 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
   }
   const controls = useAnnotationControls(highlight, meta, {
     canReview,
-    canReply,
-    canDiscuss,
     currentUserId,
-    onReply,
     onToggleResolve,
     onDelete,
     onEdit,
-    onSkipNext,
-    hasNext: unrespondedIds.some((id) => id !== meta?.id),
     number: pin,
     permissions,
     statusLabels: seminarConfig ? SEMINAR_STATUS_LABELS : null,
@@ -275,7 +270,6 @@ function HighlighterView({
   highlights,
   annotationsById,
   actions,
-  unrespondedIds,
   areaMode,
   scale,
   initialPage,
@@ -360,12 +354,9 @@ function HighlighterView({
         >
           <KeyedHighlightContainer
             annotationsById={annotationsById}
-            onReply={actions.reply}
             onToggleResolve={actions.toggleResolve}
             onDelete={actions.remove}
             onEdit={actions.edit}
-            onSkipNext={actions.skipNext}
-            unrespondedIds={unrespondedIds}
             readOnly={readOnly}
             readPanel={readPanel}
             onOpenOld={onOpenHighlight}
@@ -499,7 +490,6 @@ function PdfViewerApp() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [pdfReloadKey, setPdfReloadKey] = useState(0);
   const [scrolledId, setScrolledId] = useState(null);
-  const [allResponded, setAllResponded] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -792,7 +782,6 @@ function PdfViewerApp() {
     let cancelled = false;
     setError(null);
     setAnnotations([]);
-    setAllResponded(false);
     setNumPages(0);
     setScrolledId(null);
     setHasSelectableText(null);
@@ -876,7 +865,7 @@ function PdfViewerApp() {
     };
   }, [compareOpen, parentCommentsUrl]);
 
-  const noopActions = useMemo(() => ({ reply: () => {}, toggleResolve: () => {}, remove: () => {}, edit: () => {}, skipNext: () => {} }), []);
+  const noopActions = useMemo(() => ({ toggleResolve: () => {}, remove: () => {}, edit: () => {} }), []);
 
   const parentHighlights = useMemo(() => parentAnnotations.map((a) => a.highlight), [parentAnnotations]);
   const parentById = useMemo(() => {
@@ -1079,7 +1068,6 @@ function PdfViewerApp() {
     () => (canReply && !readOnly ? unrespondedNotes(annotations) : []),
     [annotations, canReply, readOnly],
   );
-  const unrespondedIds = useMemo(() => unrespondedDosen.map((a) => a.id), [unrespondedDosen]);
 
   // ---------------------------------------------------------------- simpan (dari SelectionTip)
   async function saveAnnotation(selection, commentText) {
@@ -1144,10 +1132,6 @@ function PdfViewerApp() {
           resolutionStatus: d.resolution_status || x.resolutionStatus,
           resolved: (d.resolution_status || x.resolutionStatus) === 'resolved',
         } : x)));
-        // Lanjut otomatis ke anotasi dosen berikutnya yang belum ditanggapi.
-        const next = nextUnrespondedNote(annotations, id);
-        if (next) openAnnotation(next);
-        else setAllResponded(true);
         return true;
       } catch (e) {
         alert(actionErrorMessage('mengirim tanggapan'));
@@ -1253,11 +1237,6 @@ function PdfViewerApp() {
     });
   }
 
-  function skipToNext(excludeId) {
-    const next = nextUnrespondedNote(annotations, excludeId);
-    if (next) openAnnotation(next);
-  }
-
   async function pullToTable() {
     if (readOnly) return;
     if (!pullAnnotationsUrl || pulling) return;
@@ -1295,17 +1274,10 @@ function PdfViewerApp() {
   }
 
   const actions = useMemo(() => ({
-    reply: saveReply,
     toggleResolve,
     remove: removeAnnotation,
     edit: saveEdit,
-    skipNext: skipToNext,
   }), [annotations]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Kembali ke halaman revisi (manual, via tombol di banner sukses).
-  function goBackToRevision() {
-    if (returnUrl) window.location.href = returnUrl;
-  }
 
   // Kembali ke wizard create-revisi: beri sinyal ke tab wizard agar auto-pull
   // lalu tutup tab ini (kembali fokus ke tab wizard). Bila tab viewer dibuka
@@ -1349,7 +1321,7 @@ function PdfViewerApp() {
       userId: currentUserId,
       isProgramOwner: isProgramOwner === true,
     })
-    : undefined;
+    : { canEdit: (a) => !readOnly && !!a?.reviewerEditable };
   const backLabel = seminarConfig ? 'Kembali'
     : role === 'dosen' ? 'Kembali ke peninjauan'
     : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
@@ -1407,7 +1379,6 @@ function PdfViewerApp() {
                 highlights={highlights}
                 annotationsById={annotationsById}
                 actions={actions}
-                unrespondedIds={unrespondedIds}
                 areaMode={areaMode}
                 scale={scale}
                     initialPage={positionsRef.current[activeType]?.page ?? initialPageRef.current}
@@ -1627,17 +1598,6 @@ function PdfViewerApp() {
 
   const banners = (
     <>
-      {!readOnly && canReply && allResponded && (
-        <div className="annotation-banner annotation-banner--success">
-          <p className="text-sm">
-            <span className="font-semibold">Semua komentar dosen telah Anda tanggapi. </span>
-            <span className="text-text-secondary">{unrespondedDosen.length === 0 ? 'Tidak ada lagi yang menunggu tanggapan.' : 'Anda dapat menanggapi sisa komentar.'}</span>
-          </p>
-          <button onClick={goBackToRevision} className="annotation-room__btn annotation-room__btn--primary">
-            Kembali ke Revisi
-          </button>
-        </div>
-      )}
       {pullMessage && (
         <div className="annotation-banner annotation-banner--info" role="status">
           <span>{pullMessage}</span>

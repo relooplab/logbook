@@ -1498,7 +1498,6 @@ details:not([open]) > .annotation-card__menu { display: none; }
     background: transparent;
     color: rgb(var(--text-primary));
 }
-.annotation-room .annotation-popup__skip { margin-right: auto; margin-left: -8px; }
 .annotation-room .annotation-popup__icon[aria-expanded="true"] { background: rgb(var(--bg-hover)); }
 .annotation-room .annotation-popup__icon--danger { color: rgb(var(--status-danger)); }
 .annotation-room .annotation-popup__icon--primary { background: rgb(var(--brand)); color: rgb(var(--room-on-brand)); }

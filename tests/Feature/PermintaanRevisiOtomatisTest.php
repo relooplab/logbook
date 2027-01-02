@@ -380,6 +380,36 @@ class PermintaanRevisiOtomatisTest extends TestCase
         $this->assertFalse($payload['is_general']);
     }
 
+    public function test_dosen_boleh_mengubah_catatannya_sendiri_hanya_sebelum_terbit(): void
+    {
+        $e0 = $this->makeSubmittedLogbook();
+        $id = (int) $this->annotate($e0, $this->dosen, 'Catatan salah ketik.')['id'];
+        $editable = fn (User $user) => collect($this->actingAs($user)
+            ->getJson(route('logbook.pdf.comments', ['logbook' => $e0->id, 'type' => 'draft']))
+            ->assertOk()->json())->firstWhere('id', $id)['reviewer_editable'];
+
+        $this->assertTrue($editable($this->dosen));
+        $this->assertFalse($editable($this->dosen2));
+        $this->actingAs($this->dosen2)
+            ->patchJson(route('pdf-comments.update', $id), ['comment' => 'Diubah dosen lain.'] + $this->versions($e0))
+            ->assertForbidden();
+
+        $this->actingAs($this->dosen)
+            ->patchJson(route('pdf-comments.update', $id), ['comment' => 'Catatan sudah diperbaiki.'] + $this->versions($e0))
+            ->assertOk()->assertJson(['comment' => 'Catatan sudah diperbaiki.']);
+
+        // Teks yang diubah yang diterbitkan sebagai permintaan revisi.
+        $this->requestRevisi($e0, $this->dosen, '')->assertOk();
+        $this->assertSame('Catatan sudah diperbaiki.', LogbookReviewRequest::where('source_comment_id', $id)->value('text_snapshot'));
+
+        // Sudah terbit ke mahasiswa: tidak bisa diubah lagi.
+        $this->assertFalse($editable($this->dosen));
+        $this->actingAs($this->dosen)
+            ->patchJson(route('pdf-comments.update', $id), ['comment' => 'Terlambat.'] + $this->versions($e0))
+            ->assertForbidden();
+        $this->assertSame('Catatan sudah diperbaiki.', PdfComment::findOrFail($id)->comment);
+    }
+
     public function test_catatan_dosen_lain_resolved_dan_versi_lama_tidak_ikut_dan_tidak_muncul_di_proyeksi(): void
     {
         // Draf versi 1: catatan dosen akan menjadi catatan versi berkas lama.

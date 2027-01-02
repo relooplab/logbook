@@ -50,10 +50,3 @@ export function unrespondedNotes(annotations) {
     .sort(compareNotePosition);
 }
 
-/** Catatan belum ditanggapi sesudah catatan `currentId`; setelah yang terakhir kembali ke awal. */
-export function nextUnrespondedNote(annotations, currentId) {
-  const current = (annotations || []).find((a) => a.id === currentId);
-  const others = unrespondedNotes(annotations).filter((a) => a.id !== currentId);
-  const after = current ? others.find((a) => compareNotePosition(a, current) > 0) : null;
-  return after || others[0] || null;
-}
