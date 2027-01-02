@@ -240,4 +240,18 @@ class GroupJoinSecurityTest extends TestCase
             'status' => 'approved',
         ]);
     }
+
+    public function test_halaman_grup_mendaftar_rekan_berafiliasi_aktif_saja(): void
+    {
+        $belumAktif = $this->makeUser('Dosen C CAN002', 'dosen');
+        $this->service->attachUserToUniversity($belumAktif, $this->university, isPrimary: true);
+        $belumAktif->universities()->updateExistingPivot($this->university->id, ['status' => 'pending']);
+        $this->dosenA->forceFill(['email_verified_at' => now()])->save();
+
+        $rekan = $this->actingAs($this->dosenA)->get(route('groups.index'))->assertOk()->viewData('colleagues')->pluck('id');
+
+        $this->assertTrue($rekan->contains($this->dosenB->id));
+        $this->assertFalse($rekan->contains($belumAktif->id));
+        $this->assertFalse($rekan->contains($this->dosenA->id));
+    }
 }
