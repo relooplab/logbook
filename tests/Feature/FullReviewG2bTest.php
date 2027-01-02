@@ -11,7 +11,7 @@ use App\Models\PdfComment;
 use App\Models\ReviewDraft;
 use App\Models\User;
 use App\Notifications\ActivityNotification;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -45,7 +45,7 @@ class FullReviewG2bTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Storage::fake('local');
         Notification::fake();
 
@@ -270,7 +270,7 @@ class FullReviewG2bTest extends TestCase
     }
 
     /** Entri submitted dengan satu poin terstruktur + penilaian reviewer tertentu. */
-    private function structuredEntry(User $assessor, string $decision = LogbookReviewAssessment::DECISION_TINJAU_NANTI, string $note = null, array $extra = []): array
+    private function structuredEntry(User $assessor, string $decision = LogbookReviewAssessment::DECISION_TINJAU_NANTI, ?string $note = null, array $extra = []): array
     {
         $entry = $this->plainSubmitted('Terstruktur '.uniqid(), null, $extra);
         $point = LogbookReviewPoint::create([

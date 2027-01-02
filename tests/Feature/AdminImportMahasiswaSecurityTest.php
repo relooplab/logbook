@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Imports\MahasiswaImport;
 use App\Models\MahasiswaTa;
 use App\Models\User;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Role;
@@ -23,7 +23,7 @@ class AdminImportMahasiswaSecurityTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
     }
 
     private function makeUser(string $role, array $attributes = []): User

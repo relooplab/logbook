@@ -8,7 +8,7 @@ use App\Models\MahasiswaTa;
 use App\Models\SeminarSubmission;
 use App\Models\SeminarSubmissionDocument;
 use App\Models\User;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -72,7 +72,7 @@ class AdminTenantIsolationSecurityTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
         Storage::fake('local');
         Notification::fake();
 

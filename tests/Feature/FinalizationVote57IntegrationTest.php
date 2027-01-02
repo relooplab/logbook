@@ -86,7 +86,7 @@ class FinalizationVote57IntegrationTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
-    private function query(string $html, string $xpath): \DOMNodeList
+    private function xpathQuery(string $html, string $xpath): \DOMNodeList
     {
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -99,7 +99,7 @@ class FinalizationVote57IntegrationTest extends TestCase
 
     private function formAction(string $html, string $formAttribute): string
     {
-        $nodes = $this->query($html, '//form[@'.$formAttribute.']');
+        $nodes = $this->xpathQuery($html, '//form[@'.$formAttribute.']');
         $this->assertGreaterThan(0, $nodes->length, "Form dengan atribut {$formAttribute} tidak ditemukan.");
 
         return $nodes->item(0)->getAttribute('action');
@@ -107,7 +107,7 @@ class FinalizationVote57IntegrationTest extends TestCase
 
     private function formActionFor(string $html, string $action): string
     {
-        foreach ($this->query($html, '//form[@action]') as $form) {
+        foreach ($this->xpathQuery($html, '//form[@action]') as $form) {
             if ($form->getAttribute('action') === $action) {
                 return $action;
             }
@@ -119,7 +119,7 @@ class FinalizationVote57IntegrationTest extends TestCase
     private function submittedItemKeys(string $html): array
     {
         $keys = [];
-        foreach ($this->query($html, '//*[@data-final-item and @data-state="submitted"]') as $node) {
+        foreach ($this->xpathQuery($html, '//*[@data-final-item and @data-state="submitted"]') as $node) {
             $keys[] = $node->getAttribute('data-final-item');
         }
 
@@ -183,10 +183,10 @@ class FinalizationVote57IntegrationTest extends TestCase
         $htmlCooldown = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
         $this->assertStringContainsString('Ingatkan dosen', $htmlCooldown);
         $this->assertStringContainsString('Pengingat berikutnya dapat dikirim setelah', $htmlCooldown);
-        $disabled = $this->query($htmlCooldown, '//form[@data-reminder-form]//button[@data-remind-disabled]');
+        $disabled = $this->xpathQuery($htmlCooldown, '//form[@data-reminder-form]//button[@data-remind-disabled]');
         $this->assertSame(1, $disabled->length);
         $this->assertTrue($disabled->item(0)->hasAttribute('disabled'));
-        $this->assertSame(0, $this->query($htmlCooldown, '//form[@data-reminder-form]//button[@data-remind-enabled]')->length);
+        $this->assertSame(0, $this->xpathQuery($htmlCooldown, '//form[@data-reminder-form]//button[@data-remind-enabled]')->length);
 
         $lastBefore = $f->fresh()->last_reminded_at->format('Y-m-d H:i:s');
         $this->actingAs($student)->post($action)->assertRedirect()->assertSessionHasErrors('finalization');
@@ -263,9 +263,9 @@ class FinalizationVote57IntegrationTest extends TestCase
 
         // Halaman review hasil integrasi: nama pemutus, riwayat, tanpa chip Menunggu.
         $afterU1 = $this->actingAs($u1)->get(route('finalization.review'))->assertOk()->getContent();
-        $this->assertSame(1, $this->query($afterU1, '//*[@data-review-item="abstrak" and @data-state="approved"]')->length);
-        $this->assertSame(1, $this->query($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-chip="approved"]')->length);
-        $this->assertSame(0, $this->query($afterU1, '//*[@data-review-chip="submitted"]')->length);
+        $this->assertSame(1, $this->xpathQuery($afterU1, '//*[@data-review-item="abstrak" and @data-state="approved"]')->length);
+        $this->assertSame(1, $this->xpathQuery($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-chip="approved"]')->length);
+        $this->assertSame(0, $this->xpathQuery($afterU1, '//*[@data-review-chip="submitted"]')->length);
         $this->assertStringNotContainsString('data-review-pending', $afterU1);
         $this->assertStringNotContainsString('Menunggu persetujuan', $afterU1);
         $this->assertStringNotContainsString('Menunggu keputusan Anda.', $afterU1);
@@ -273,12 +273,12 @@ class FinalizationVote57IntegrationTest extends TestCase
         $this->assertStringNotContainsString(route('finalization.reject', [$f, 'abstrak']), $afterU1);
         $this->assertStringNotContainsString($p1->name.' · Menunggu', $afterU1);
 
-        $decider = $this->query($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-decider]');
+        $decider = $this->xpathQuery($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-decider]');
         $this->assertSame(1, $decider->length);
         $this->assertStringContainsString($p1->name, $decider->item(0)->textContent);
         $this->assertStringContainsString('Disetujui oleh', $decider->item(0)->textContent);
 
-        $history = $this->query($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-history]');
+        $history = $this->xpathQuery($afterU1, '//*[@data-review-item="abstrak"]//*[@data-review-history]');
         $this->assertSame(1, $history->length);
         $this->assertStringContainsString('Riwayat keputusan', $history->item(0)->textContent);
         $this->assertStringContainsString($p1->name, $history->item(0)->textContent);
@@ -337,7 +337,7 @@ class FinalizationVote57IntegrationTest extends TestCase
         $this->assertStringNotContainsString('finalisasi-input-', $autoHtml);
         $this->assertStringNotContainsString('/ingatkan', $autoHtml);
         $this->assertStringNotContainsString('Ingatkan dosen', $autoHtml);
-        $this->assertSame(0, $this->query($autoHtml, '//*[@data-final-state-chip="archived"]')->length);
+        $this->assertSame(0, $this->xpathQuery($autoHtml, '//*[@data-final-state-chip="archived"]')->length);
 
         // (b) Selesai dengan sisa berkas: penetapan selesai saat masih ada
         // submitted/rejected (jalur nyata yang menyisakan arsip).
@@ -371,11 +371,11 @@ class FinalizationVote57IntegrationTest extends TestCase
         $this->assertStringContainsString('data-final-status="selesai"', $archiveHtml);
         $this->assertStringContainsString('Diarsipkan', $archiveHtml);
         $this->assertStringContainsString('2 berkas diarsipkan', $archiveHtml);
-        $this->assertSame(2, $this->query($archiveHtml, '//*[@data-final-state-chip="archived"]')->length);
-        $this->assertSame(1, $this->query($archiveHtml, '//*[@data-final-item="keyword" and @data-state="rejected" and @data-archived]')->length);
-        $this->assertSame(1, $this->query($archiveHtml, '//*[@data-final-item="cover" and @data-state="submitted" and @data-archived]')->length);
-        $this->assertSame(0, $this->query($archiveHtml, '//*[@data-final-state-chip="submitted"]')->length);
-        $this->assertSame(0, $this->query($archiveHtml, '//*[@data-final-state-chip="rejected"]')->length);
+        $this->assertSame(2, $this->xpathQuery($archiveHtml, '//*[@data-final-state-chip="archived"]')->length);
+        $this->assertSame(1, $this->xpathQuery($archiveHtml, '//*[@data-final-item="keyword" and @data-state="rejected" and @data-archived]')->length);
+        $this->assertSame(1, $this->xpathQuery($archiveHtml, '//*[@data-final-item="cover" and @data-state="submitted" and @data-archived]')->length);
+        $this->assertSame(0, $this->xpathQuery($archiveHtml, '//*[@data-final-state-chip="submitted"]')->length);
+        $this->assertSame(0, $this->xpathQuery($archiveHtml, '//*[@data-final-state-chip="rejected"]')->length);
         $this->assertStringNotContainsString('data-pending-reviewers', $archiveHtml);
         $this->assertStringNotContainsString('Menunggu keputusan', $archiveHtml);
         $this->assertStringNotContainsString('Menunggu persetujuan', $archiveHtml);
@@ -424,7 +424,7 @@ class FinalizationVote57IntegrationTest extends TestCase
 
         $before = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
         $this->assertStringContainsString('data-final-status="selesai"', $before);
-        $this->assertSame(1, $this->query($before, '//*[@data-final-item="keyword" and @data-archived]')->length);
+        $this->assertSame(1, $this->xpathQuery($before, '//*[@data-final-item="keyword" and @data-archived]')->length);
         $this->assertStringNotContainsString('Kirim untuk disetujui', $before);
         $this->assertStringNotContainsString('/ingatkan', $before);
 
@@ -476,12 +476,12 @@ class FinalizationVote57IntegrationTest extends TestCase
         $html = $this->actingAs($student)->get(route('finalization.index', $ta))->assertOk()->getContent();
         $this->assertStringNotContainsString('data-final-status="selesai"', $html);
         $this->assertStringNotContainsString('Diarsipkan', $html);
-        $this->assertSame(0, $this->query($html, '//*[@data-archived]')->length);
-        $this->assertSame(0, $this->query($html, '//*[@data-final-state-chip="archived"]')->length);
-        $this->assertSame(1, $this->query($html, '//*[@data-final-item="abstrak" and @data-state="rejected"]')->length);
-        $this->assertSame(1, $this->query($html, '//*[@data-final-item="abstrak"]//textarea[@name="abstrak"]')->length);
-        $this->assertSame(1, $this->query($html, '//*[@data-final-item="keyword" and @data-state="submitted"]')->length);
-        $this->assertSame(0, $this->query($html, '//*[@data-final-item="keyword"]//textarea[@name="keyword"]')->length);
+        $this->assertSame(0, $this->xpathQuery($html, '//*[@data-archived]')->length);
+        $this->assertSame(0, $this->xpathQuery($html, '//*[@data-final-state-chip="archived"]')->length);
+        $this->assertSame(1, $this->xpathQuery($html, '//*[@data-final-item="abstrak" and @data-state="rejected"]')->length);
+        $this->assertSame(1, $this->xpathQuery($html, '//*[@data-final-item="abstrak"]//textarea[@name="abstrak"]')->length);
+        $this->assertSame(1, $this->xpathQuery($html, '//*[@data-final-item="keyword" and @data-state="submitted"]')->length);
+        $this->assertSame(0, $this->xpathQuery($html, '//*[@data-final-item="keyword"]//textarea[@name="keyword"]')->length);
         $this->assertStringContainsString('Perlu diperbaiki', $html);
         $this->assertStringContainsString('Kirim untuk disetujui', $html);
         $this->assertStringContainsString(route('finalization.store', $ta), $html);

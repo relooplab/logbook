@@ -9,7 +9,7 @@ use App\Models\StudyProgram;
 use App\Models\University;
 use App\Models\User;
 use App\Services\OrganizationalDirectoryService;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -36,7 +36,7 @@ class KpGroupMemberTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->withoutMiddleware(PreventRequestForgery::class);
 
         foreach (['dosen', 'mahasiswa'] as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
