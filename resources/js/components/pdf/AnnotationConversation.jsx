@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatShortDate } from './feedbackModel.js';
 
 /** Riwayat pesan per anotasi, dipakai oleh sidebar dan panel highlight. */
 export default function AnnotationConversation({ annotation, currentUserId }) {
@@ -12,9 +13,13 @@ export default function AnnotationConversation({ annotation, currentUserId }) {
     <div className="mb-2 space-y-2" aria-label="Riwayat tanggapan">
       {messages.map((message, index) => (
         <div key={message.id ?? `legacy-${index}`} className="min-w-0 rounded-md border-l-2 border-brand bg-bg-panel/40 p-2">
-          <p className="text-xs font-semibold text-text-secondary">
+          <p className="annotation-conversation__meta text-xs font-semibold text-text-secondary">
             {message.user_id === currentUserId ? 'Anda' : (message.user || 'Mahasiswa')}
-            {message.created_at && <time className="ml-1 font-normal" dateTime={message.created_at}>· {new Date(message.created_at).toLocaleString('id-ID')}</time>}
+            {message.created_at && (
+              <time className="ml-1 font-normal tabular-nums" dateTime={message.created_at} title={new Date(message.created_at).toLocaleString('id-ID')}>
+                · {formatShortDate(message.created_at)}
+              </time>
+            )}
           </p>
           <p className="break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-sm">{message.body}</p>
         </div>

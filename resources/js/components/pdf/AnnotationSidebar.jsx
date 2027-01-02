@@ -56,7 +56,7 @@ function PageGroup({ pageNumber, highlightCount, forceOpen = false, children }) 
 function HighlightCard({
   annotation: a, isActive, canReview, canDiscuss, currentUserId, markerNumber, onOpen, onReply,
   onToggleResolve, onDelete, onEdit, permissions, renderCardExtra, cardProps, drafts, globalBusy = false,
-  readOnly = false,
+  readOnly = false, statusLabels = null,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -222,7 +222,7 @@ function HighlightCard({
         <span className={`annotation-avatar annotation-avatar--${who}`} aria-hidden="true">{initials(author)}</span>
         <span className="annotation-card__author">{author}</span>
         <span className="annotation-card__meta">· {type.label} #{markerNumber ?? a.id}</span>
-        <span className={STATUS_CLASS[a.resolutionStatus] || STATUS_CLASS.open}>{status.label}</span>
+        <span className={STATUS_CLASS[a.resolutionStatus] || STATUS_CLASS.open}>{statusLabels?.[a.resolutionStatus] || status.label}</span>
       </button>
 
       {a.type === 'text' && a.quote && (
@@ -247,7 +247,7 @@ function HighlightCard({
                   drafts.cancelEdit(a.id);
                 }
               }}
-              placeholder="Ubah komentar… lalu Enter"
+              placeholder="Ubah catatan… lalu Enter"
               className="annotation-field"
             />
             <p className="annotation-card__hint">Enter = simpan · Shift+Enter = baris baru · Esc = batal</p>
@@ -420,6 +420,8 @@ export default function AnnotationSidebar({
   noteDrafts,
   busy = false,
   readOnly = false,
+  statusLabels = null,
+  statusFilters = null,
 }) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all | text | area
@@ -473,6 +475,14 @@ export default function AnnotationSidebar({
   // Jumlah filter non-bawaan yang aktif; 0 = Semua + Per halaman (bawaan).
   const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0) + (sortBy !== 'page' ? 1 : 0);
   const filterActive = activeFilterCount > 0;
+  // Mode seminar mengganti daftar status (Pribadi/Terkirim) lewat prop statusFilters.
+  const statusOptions = statusFilters || [
+    ['all', 'Semua'],
+    ['open', 'Baru'],
+    ['addressed', 'Dibalas'],
+    ['resolved', 'Ditinjau'],
+  ];
+  const quickStatusLabel = (statusOptions.find(([v]) => v === 'open') || [null, null])[1];
   const resetFilters = () => {
     setStatusFilter('all');
     setTypeFilter('all');
@@ -500,6 +510,7 @@ export default function AnnotationSidebar({
       drafts={drafts}
       globalBusy={busy}
       readOnly={readOnly}
+      statusLabels={statusLabels}
     />
   );
 
@@ -517,15 +528,17 @@ export default function AnnotationSidebar({
               className="annotation-sidebar__search-input"
             />
           </div>
-          <button
-            type="button"
-            aria-pressed={statusFilter === 'open'}
-            onClick={() => setStatusFilter((v) => (v === 'open' ? 'all' : 'open'))}
-            className={chip(statusFilter === 'open')}
-            data-filter-quick="open"
-          >
-            Baru
-          </button>
+          {quickStatusLabel ? (
+            <button
+              type="button"
+              aria-pressed={statusFilter === 'open'}
+              onClick={() => setStatusFilter((v) => (v === 'open' ? 'all' : 'open'))}
+              className={chip(statusFilter === 'open')}
+              data-filter-quick="open"
+            >
+              {quickStatusLabel}
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label="Opsi filter lanjutan"
@@ -542,12 +555,7 @@ export default function AnnotationSidebar({
           <div className="annotation-sidebar__filter-menu annotation-sidebar__filter-menu--pop" role="group" aria-label="Opsi filter">
             <span className="annotation-sidebar__filter-label">Status</span>
             <div className="annotation-sidebar__chips">
-              {[
-                ['all', 'Semua'],
-                ['open', 'Baru'],
-                ['addressed', 'Dibalas'],
-                ['resolved', 'Ditinjau'],
-              ].map(([v, label]) => (
+              {statusOptions.map(([v, label]) => (
                 <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)} className={chip(statusFilter === v)}>
                   {label}
                 </button>

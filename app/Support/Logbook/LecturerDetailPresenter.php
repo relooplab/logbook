@@ -138,7 +138,7 @@ class LecturerDetailPresenter extends StudentDetailPresenter
         $parts[] = $label;
         $sent = $this->date($entry->submitted_at ?? $entry->tanggal_tampil);
         if ($sent !== '') {
-            $parts[] = 'dikirim '.$sent;
+            $parts[] = ($entry->isSeminarRoot() ? 'dibuat ' : 'dikirim ').$sent;
         }
 
         return implode(', ', $parts);

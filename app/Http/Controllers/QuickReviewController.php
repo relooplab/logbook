@@ -591,6 +591,7 @@ class QuickReviewController extends Controller
 
         return LogbookEntry::where('status', LogbookEntry::STATUS_SUBMITTED)
             ->excludeUnsentDrafts()
+            ->reviewableBy((int) $user->id)
             ->where(function ($query) use ($taIds, $user) {
                 $query->whereIn('mahasiswa_ta_id', $taIds)
                     ->orWhere('dosen_id', $user->id)

@@ -8,8 +8,11 @@ const css = readFileSync(new URL('../../resources/css/annotation-room.css', impo
 
 test('baris filter tab Catatan: satu baris (cari + chip Baru + ikon filter)', () => {
   assert.match(sidebar, /annotation-sidebar__filter-row/);
-  assert.match(sidebar, /data-filter-quick="open"[\s\S]{0,120}>[\s\S]{0,40}Baru/);
+  assert.match(sidebar, /data-filter-quick="open"/);
   assert.match(sidebar, /aria-pressed=\{statusFilter === 'open'\}/);
+  assert.match(sidebar, /\{quickStatusLabel\}/);
+  assert.match(sidebar, /const statusOptions = statusFilters \|\| \[/);
+  assert.match(sidebar, /\['open', 'Baru'\]/);
   assert.match(sidebar, /data-filter-toggle/);
   assert.match(sidebar, /annotation-sidebar__filter-dot/);
   // Chip status lain sudah tidak sejajar dengan kolom cari.

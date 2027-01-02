@@ -68,6 +68,14 @@ class LogbookEntryPolicy
             ->all();
     }
 
+    /** Rantai catatan seminar hanya diputuskan dosen pemberi catatannya. */
+    private function allowsDecisionBy(User $user, LogbookEntry $entry): bool
+    {
+        $only = $entry->exclusiveReviewerId();
+
+        return $only === null || $only === (int) $user->id;
+    }
+
     /**
      * Mahasiswa pemilik/anggota program (termasuk anggota kelompok KP).
      */
@@ -156,6 +164,7 @@ class LogbookEntryPolicy
     public function review(User $user, LogbookEntry $entry): bool
     {
         return $user->isDosen()
+            && $this->allowsDecisionBy($user, $entry)
             && ! $entry->isUnsentDraft()
             && $entry->status === LogbookEntry::STATUS_SUBMITTED
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
@@ -168,6 +177,7 @@ class LogbookEntryPolicy
     public function reopen(User $user, LogbookEntry $entry): bool
     {
         return $user->isDosen()
+            && $this->allowsDecisionBy($user, $entry)
             && ! $entry->isUnsentDraft()
             && $entry->status === LogbookEntry::STATUS_APPROVED
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
@@ -181,6 +191,7 @@ class LogbookEntryPolicy
     public function isReviewer(User $user, LogbookEntry $entry): bool
     {
         return $user->isDosen()
+            && $this->allowsDecisionBy($user, $entry)
             && ! $entry->isUnsentDraft()
             && in_array($user->id, $this->reviewerIds($entry->mahasiswaTa, $entry), true);
     }

@@ -11,10 +11,12 @@ import {
 import SelectionTip from './pdf/SelectionTip.jsx';
 import LockedAreaHighlight from './pdf/LockedAreaHighlight.jsx';
 import AnnotationSidebar from './pdf/AnnotationSidebar.jsx';
-import AnnotationConversation from './pdf/AnnotationConversation.jsx';
 import OutlinePane from './pdf/OutlinePane.jsx';
 import { useAnnotationControls } from './pdf/HighlightToolbar.jsx';
+import useConfirmDelete from './pdf/confirmDelete.jsx';
+import { actionErrorMessage, unrespondedNotes } from './pdf/feedbackModel.js';
 import PdfTools from './pdf/PdfTools.jsx';
+import useSeminarMode, { SEMINAR_STATUS_LABELS } from './pdf/seminarMode.jsx';
 import AnnotationRoom from './pdf/AnnotationRoom.jsx';
 import {
   initialViewerPanelTab,
@@ -65,6 +67,10 @@ import { visibleInstruction } from '../student/reviewLogic.js';
 const DATA = window.PDF_VIEWER_DATA || {};
 const { title, draftUrl, catatanUrl, hasCatatan, entryId, csrf, commentsUrl, storeUrl, resolveUrl, replyUrl, deleteUrl, updateUrl, burnUrl, canReview, canReply, canDiscuss, currentUserId, returnUrl, quickReviewUrl, returnLabel, backLabel: viewerReturnBackLabel, fromCreateRevisi, wizardParentId, wizardDraftId, canPullAnnotations, pullAnnotationsUrl, entryKind, entryStatus, isDraftPdf, isCatatanPdf, parentPdfUrl, parentCommentsUrl, parentTitle, parentEntryId, isProgramOwner } = DATA;
 const canCompare = !!parentPdfUrl;
+// Materi seminar: catatan pribadi dosen (lihat pdf/seminarMode.jsx).
+const seminarConfig = DATA.seminar || null;
+// Catatan seminar membawa tautan entri revisi setelah dikirim.
+const fromItem = (item) => (seminarConfig ? { ...toAnnotation(item), entryUrl: item.entry_url || null } : toAnnotation(item));
 const readOnly = DATA.readOnly === true;
 const repairRequests = normalizeRepairRequests(DATA.repairRequests);
 
@@ -133,69 +139,37 @@ const resetHash = () => {
 // sorotan polos tanpa toolbar aksi; klik (bukan saat memblok teks) membuka
 // panel baca komentar + riwayat balasan dan/atau menggulir ke anotasi.
 // ---------------------------------------------------------------------------
-function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin, onOpenOld }) {
-  const [open, setOpen] = useState(false);
+function ReadOnlyHighlightContainer({ highlight, meta, isScrolledTo, color, pin, onOpenOld, statusLabels, currentUserId }) {
+  const controls = useAnnotationControls(highlight, meta, { readOnly: true, number: pin, statusLabels, currentUserId });
   const tip = meta?.comment || highlight.content?.text || '';
   const activate = () => {
     try {
       if (window.getSelection && !window.getSelection().isCollapsed) return;
     } catch (e) { /* abaikan */ }
     if (onOpenOld) onOpenOld(highlight);
-    if (meta) setOpen((v) => !v);
+    controls.openFromHighlight();
   };
-  const panel = open && meta ? (
-    <div
-      className="min-w-64 max-w-[85vw] max-h-[min(70vh,36rem)] overflow-y-auto rounded-md border border-border bg-bg-surface p-3 text-left shadow-lg"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-text-primary">
-          {meta.user || (meta.isDosen ? 'Dosen' : 'Mahasiswa')} · Hal. {meta.page}
-        </span>
-      </div>
-      <p className="text-sm mb-2 break-words [overflow-wrap:anywhere] whitespace-pre-wrap">
-        {meta.comment || highlight.content?.text || ''}
-      </p>
-      <AnnotationConversation annotation={meta} />
-      <div className="mt-2 flex justify-end">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-md bg-bg-panel px-2.5 py-1 text-xs"
-        >
-          Tutup
-        </button>
-      </div>
-    </div>
-  ) : null;
-  const extraButtons = pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : undefined;
   if (highlight.type === 'text') {
     return (
-      <div onClick={activate} title={tip}>
-        <TextHighlight
-          highlight={highlight}
-          isScrolledTo={isScrolledTo}
-          highlightColor={color}
-          extraButtons={extraButtons}
-          extraPanel={panel}
-        />
-      </div>
+      <>
+        <div onClick={activate} title={tip}>
+          <TextHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} />
+        </div>
+        {controls.mark}
+      </>
     );
   }
   return (
-    <div onClick={activate} title={tip}>
-      <LockedAreaHighlight
-        highlight={highlight}
-        isScrolledTo={isScrolledTo}
-        highlightColor={color}
-        extraButtons={extraButtons}
-        extraPanel={panel}
-      />
-    </div>
+    <>
+      <div title={tip}>
+        <LockedAreaHighlight highlight={highlight} isScrolledTo={isScrolledTo} highlightColor={color} onPartClick={activate} />
+      </div>
+      {controls.mark}
+    </>
   );
 }
 
-function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelete, onEdit, onSkipNext, hasNext, readOnly, readPanel = false, onOpenOld, markers = {} }) {
+function HighlightContainer({ annotationsById, onToggleResolve, onDelete, onEdit, readOnly, readPanel = false, onOpenOld, markers = {}, permissions }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext();
   const meta = annotationsById[highlight.id];
   const pin = markers[String(highlight.id)] || meta?.markerNumber || null;
@@ -209,6 +183,8 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
         color={color}
         pin={pin}
         onOpenOld={onOpenOld}
+        statusLabels={seminarConfig ? SEMINAR_STATUS_LABELS : null}
+        currentUserId={currentUserId}
       />
     );
   }
@@ -245,46 +221,45 @@ function HighlightContainer({ annotationsById, onReply, onToggleResolve, onDelet
   }
   const controls = useAnnotationControls(highlight, meta, {
     canReview,
-    canReply,
-    canDiscuss,
     currentUserId,
-    onReply,
     onToggleResolve,
     onDelete,
     onEdit,
-    onSkipNext,
-    hasNext,
+    number: pin,
+    permissions,
+    statusLabels: seminarConfig ? SEMINAR_STATUS_LABELS : null,
   });
-  const copyText = highlight.type === 'text' ? highlight.content?.text : meta?.comment || highlight.content?.text;
-
-  const extra = (
-    <>
-      {pin != null ? <span className="annotation-pin" aria-hidden="true">{pin}</span> : null}
-      {controls.button}
-    </>
-  );
   if (highlight.type === 'text') {
     return (
-      <TextHighlight
-        highlight={highlight}
-        isScrolledTo={isScrolledTo}
-        highlightColor={color}
-        copyText={copyText}
-        extraButtons={extra}
-        extraPanel={controls.panel}
-      />
+      <>
+        <TextHighlight
+          highlight={highlight}
+          isScrolledTo={isScrolledTo}
+          highlightColor={color}
+          onClick={controls.openFromHighlight}
+        />
+        {controls.mark}
+      </>
     );
   }
   return (
-    <LockedAreaHighlight
-      highlight={highlight}
-      isScrolledTo={isScrolledTo}
-      highlightColor={color}
-      copyText={copyText}
-      extraButtons={extra}
-      extraPanel={controls.panel}
-    />
+    <>
+      <LockedAreaHighlight
+        highlight={highlight}
+        isScrolledTo={isScrolledTo}
+        highlightColor={color}
+        onPartClick={controls.openFromHighlight}
+      />
+      {controls.mark}
+    </>
   );
+}
+
+// Library memberi key menurut urutan sorotan. Tanpa key per catatan, popup dan
+// draf satu catatan bisa berpindah ke catatan lain setelah ada yang dihapus.
+function KeyedHighlightContainer(props) {
+  const { highlight } = useHighlightContainerContext();
+  return <HighlightContainer key={highlight.id} {...props} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -295,7 +270,6 @@ function HighlighterView({
   highlights,
   annotationsById,
   actions,
-  hasNext,
   areaMode,
   scale,
   initialPage,
@@ -312,7 +286,9 @@ function HighlighterView({
   readOnly,
   readPanel = false,
   onOpenHighlight,
+  onDirtyChange,
   markers = {},
+  permissions,
 }) {
   const [utilsReady, setUtilsReady] = useState(false);
   const readyRef = useRef(false);
@@ -373,21 +349,19 @@ function HighlighterView({
               setUtilsReady(true);
             }
           }}
-          selectionTip={readOnly ? null : <SelectionTip onSave={onSaveSelection} />}
+          selectionTip={readOnly ? null : <SelectionTip onSave={onSaveSelection} onDirtyChange={onDirtyChange} />}
           style={{ height: '100%' }}
         >
-          <HighlightContainer
+          <KeyedHighlightContainer
             annotationsById={annotationsById}
-            onReply={actions.reply}
             onToggleResolve={actions.toggleResolve}
             onDelete={actions.remove}
             onEdit={actions.edit}
-            onSkipNext={actions.skipNext}
-            hasNext={hasNext}
             readOnly={readOnly}
             readPanel={readPanel}
             onOpenOld={onOpenHighlight}
             markers={markers}
+            permissions={permissions}
           />
         </PdfHighlighter>
       </div>
@@ -516,7 +490,6 @@ function PdfViewerApp() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [pdfReloadKey, setPdfReloadKey] = useState(0);
   const [scrolledId, setScrolledId] = useState(null);
-  const [allResponded, setAllResponded] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -534,6 +507,15 @@ function PdfViewerApp() {
   const mutationQueueRef = useRef(null);
   if (!mutationQueueRef.current) mutationQueueRef.current = createMutationQueue();
   const enqueueMutation = mutationQueueRef.current;
+  const deletion = useConfirmDelete();
+  const seminar = useSeminarMode(seminarConfig, {
+    annotations,
+    setAnnotations,
+    fromItem,
+    csrf,
+    enqueueMutation,
+    hasUnsavedEdits: noteDrafts.hasUnsaved,
+  });
   const adopt = useCallback((source) => {
     const next = adoptVersions(versionsRef.current, source);
     if (next === versionsRef.current) return;
@@ -788,7 +770,7 @@ function PdfViewerApp() {
       adopt(versionsFromHeaders(r));
       const list = await r.json();
       if (Array.isArray(list) && targetType === activeTypeRef.current) {
-        setAnnotations(list.map(toAnnotation));
+        setAnnotations(list.map(fromItem));
       }
       return true;
     } catch (e) {
@@ -800,7 +782,6 @@ function PdfViewerApp() {
     let cancelled = false;
     setError(null);
     setAnnotations([]);
-    setAllResponded(false);
     setNumPages(0);
     setScrolledId(null);
     setHasSelectableText(null);
@@ -829,7 +810,7 @@ function PdfViewerApp() {
       })
       .then((list) => {
         if (!cancelled) {
-          setAnnotations(list.map(toAnnotation));
+          setAnnotations(list.map(fromItem));
         }
       })
       .catch(() => {
@@ -884,7 +865,7 @@ function PdfViewerApp() {
     };
   }, [compareOpen, parentCommentsUrl]);
 
-  const noopActions = useMemo(() => ({ reply: () => {}, toggleResolve: () => {}, remove: () => {}, edit: () => {}, skipNext: () => {} }), []);
+  const noopActions = useMemo(() => ({ toggleResolve: () => {}, remove: () => {}, edit: () => {} }), []);
 
   const parentHighlights = useMemo(() => parentAnnotations.map((a) => a.highlight), [parentAnnotations]);
   const parentById = useMemo(() => {
@@ -1083,17 +1064,10 @@ function PdfViewerApp() {
   }, [requestScrollPlan, isMobile]);
 
   // ---------------------------------------------------------------- antrean tanggapan
-  const unrespondedDosen = useMemo(() => (canReply && !readOnly
-    ? annotations
-        .filter((a) => a.isDosen && a.resolutionStatus === 'open' && !a.reply)
-        .sort((x, y) => (x.page - y.page) || (y.y1 - x.y1) || (x.x1 - x.x1))
-    : []), [annotations, canReply, readOnly]);
-
-  function nextUnresponded(excludeId) {
-    return annotations
-      .filter((x) => x.isDosen && x.resolutionStatus === 'open' && !x.reply && x.id !== excludeId)
-      .sort((x, y) => (x.page - y.page) || (y.y1 - x.y1) || (y.x1 - x.x1))[0] || null;
-  }
+  const unrespondedDosen = useMemo(
+    () => (canReply && !readOnly ? unrespondedNotes(annotations) : []),
+    [annotations, canReply, readOnly],
+  );
 
   // ---------------------------------------------------------------- simpan (dari SelectionTip)
   async function saveAnnotation(selection, commentText) {
@@ -1112,17 +1086,21 @@ function PdfViewerApp() {
           body: JSON.stringify({
             file_type: fileType,
             payload,
+            ...(seminarConfig ? { comment } : null),
             ...versionsPayload(versionsRef.current),
           }),
         });
         if (res.status === 409) return handleConflict(res);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          alert(actionErrorMessage('menyimpan catatan', res.status));
+          return false;
+        }
         const saved = await res.json();
         adopt(saved);
         setAnnotations((a) => [...a, toAnnotation({ ...saved, is_dosen: canReview ? true : saved.is_dosen })]);
         return true;
       } catch (e) {
-        alert('Gagal menyimpan anotasi.');
+        alert(actionErrorMessage('menyimpan catatan'));
         return false;
       }
     });
@@ -1142,7 +1120,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menyimpan balasan. Status: ' + res.status);
+          alert(actionErrorMessage('mengirim tanggapan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1154,13 +1132,9 @@ function PdfViewerApp() {
           resolutionStatus: d.resolution_status || x.resolutionStatus,
           resolved: (d.resolution_status || x.resolutionStatus) === 'resolved',
         } : x)));
-        // Lanjut otomatis ke anotasi dosen berikutnya yang belum ditanggapi.
-        const next = nextUnresponded(id);
-        if (next) openAnnotation(next);
-        else setAllResponded(true);
         return true;
       } catch (e) {
-        alert('Gagal menyimpan balasan.');
+        alert(actionErrorMessage('mengirim tanggapan'));
         return false;
       }
     });
@@ -1175,7 +1149,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal mengubah status anotasi. Status: ' + res.status);
+          alert(actionErrorMessage('mengubah status catatan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1187,14 +1161,16 @@ function PdfViewerApp() {
         } : x)));
         return true;
       } catch (e) {
-        alert('Gagal mengubah status anotasi.');
+        alert(actionErrorMessage('mengubah status catatan'));
         return false;
       }
     });
   }
 
-  async function removeAnnotation(id) {
+  async function removeAnnotation(id, onConfirmed) {
     if (readOnly) return false;
+    if (!(await deletion.confirmDelete())) return false;
+    onConfirmed?.();
     return enqueueMutation(async () => {
       try {
         const res = await fetch(deleteUrl.replace('{id}', id), {
@@ -1205,7 +1181,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menghapus anotasi. Status: ' + res.status);
+          alert(actionErrorMessage('menghapus catatan', res.status));
           return false;
         }
         const d = await res.json().catch(() => null);
@@ -1217,7 +1193,7 @@ function PdfViewerApp() {
         }
         return true;
       } catch (e) {
-        alert('Gagal menghapus anotasi.');
+        alert(actionErrorMessage('menghapus catatan'));
         return false;
       }
     });
@@ -1240,7 +1216,7 @@ function PdfViewerApp() {
         });
         if (res.status === 409) return handleConflict(res);
         if (!res.ok) {
-          alert('Gagal menyimpan perubahan. Status: ' + res.status);
+          alert(actionErrorMessage('menyimpan perubahan', res.status));
           return false;
         }
         const d = await res.json();
@@ -1255,15 +1231,10 @@ function PdfViewerApp() {
         } : x)));
         return true;
       } catch (e) {
-        alert('Gagal menyimpan perubahan.');
+        alert(actionErrorMessage('menyimpan perubahan'));
         return false;
       }
     });
-  }
-
-  function skipToNext(excludeId) {
-    const next = nextUnresponded(excludeId);
-    if (next) openAnnotation(next);
   }
 
   async function pullToTable() {
@@ -1303,17 +1274,10 @@ function PdfViewerApp() {
   }
 
   const actions = useMemo(() => ({
-    reply: saveReply,
     toggleResolve,
     remove: removeAnnotation,
     edit: saveEdit,
-    skipNext: skipToNext,
   }), [annotations]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Kembali ke halaman revisi (manual, via tombol di banner sukses).
-  function goBackToRevision() {
-    if (returnUrl) window.location.href = returnUrl;
-  }
 
   // Kembali ke wizard create-revisi: beri sinyal ke tab wizard agar auto-pull
   // lalu tutup tab ini (kembali fokus ke tab wizard). Bila tab viewer dibuka
@@ -1357,13 +1321,16 @@ function PdfViewerApp() {
       userId: currentUserId,
       isProgramOwner: isProgramOwner === true,
     })
-    : undefined;
-  const backLabel = role === 'dosen' ? 'Kembali ke peninjauan'
+    : { canEdit: (a) => !readOnly && !!a?.reviewerEditable };
+  const backLabel = seminarConfig ? 'Kembali'
+    : role === 'dosen' ? 'Kembali ke peninjauan'
     : (viewerReturnBackLabel || (fromCreateRevisi ? 'Kembali' : (readOnly ? 'Kembali ke detail entri' : 'Kembali ke logbook')));
   const mainFileLabel = activeType === 'catatan'
     ? 'Catatan perbaikan'
     : (role === 'mahasiswa' && ['draft', 'revision_in_progress'].includes(entryStatus) ? 'Draf' : 'Berkas utama');
-  const subtitle = [mainFileLabel, title, readOnly ? 'Baca saja' : null].filter(Boolean).join(' · ');
+  const subtitle = seminarConfig
+    ? ['Materi seminar', title, seminarConfig.studentName].filter(Boolean).join(' · ')
+    : [mainFileLabel, title, readOnly ? 'Baca saja' : null].filter(Boolean).join(' · ');
 
   const mainPane = (
     <div className="relative flex min-h-0 flex-1 overflow-hidden" data-viewer-main>
@@ -1412,7 +1379,6 @@ function PdfViewerApp() {
                 highlights={highlights}
                 annotationsById={annotationsById}
                 actions={actions}
-                hasNext={unrespondedDosen.length > 0}
                 areaMode={areaMode}
                 scale={scale}
                     initialPage={positionsRef.current[activeType]?.page ?? initialPageRef.current}
@@ -1429,7 +1395,9 @@ function PdfViewerApp() {
                 readOnly={readOnly}
                 readPanel={readOnly}
                 onOpenHighlight={openAnnotation}
+                onDirtyChange={seminar.onDirtyChange}
                 markers={markers}
+                permissions={seminar.enabled ? seminar.sidebarProps.permissions : viewerPermissions}
               />
             )}
           </PdfLoader>
@@ -1468,7 +1436,6 @@ function PdfViewerApp() {
               highlights={compareAnn ? parentHighlights : []}
               annotationsById={parentById}
               actions={noopActions}
-              hasNext={false}
               areaMode={false}
               scale={scale}
               initialPage={undefined}
@@ -1504,17 +1471,18 @@ function PdfViewerApp() {
     if (fromCreateRevisi) goBackFromWizard();
     else if (returnUrl) window.location.href = returnUrl;
   };
-  const primary = primarySpec ? {
+  const finishAction = primarySpec ? {
     ...primarySpec,
     icon: <Check className="h-4 w-4" aria-hidden="true" />,
     onClick: goBack,
   } : null;
+  const primary = seminar.enabled ? seminar.primary : finishAction;
 
   const defaultPanelTab = initialViewerPanelTab({ requests: viewerRequests, role });
   const tabs = shellTabs(role, {
     catatanCount: annotations.length,
     secondCount: viewerRequests.length,
-  }).map((tab) => ({
+  }).filter((tab) => !seminarConfig || tab.id === 'catatan').map((tab) => ({
     ...tab,
     content: tab.id === 'catatan' ? (
       <AnnotationSidebar
@@ -1533,6 +1501,7 @@ function PdfViewerApp() {
         permissions={viewerPermissions}
         noteDrafts={noteDrafts}
         readOnly={readOnly}
+        {...seminar.sidebarProps}
       />
     ) : canReview ? (
       <div className="annotation-empty">
@@ -1555,7 +1524,7 @@ function PdfViewerApp() {
     ),
   }));
 
-  const menuItems = [];
+  const menuItems = [...(seminar.menuItems || [])];
   if (hasCatatan) {
     menuItems.push({
       key: 'switch-draft', label: 'Berkas utama (Draf)', tool: 'switch-file-draft', pressed: activeType === 'draft',
@@ -1629,17 +1598,6 @@ function PdfViewerApp() {
 
   const banners = (
     <>
-      {!readOnly && canReply && allResponded && (
-        <div className="annotation-banner annotation-banner--success">
-          <p className="text-sm">
-            <span className="font-semibold">Semua komentar dosen telah Anda tanggapi. </span>
-            <span className="text-text-secondary">{unrespondedDosen.length === 0 ? 'Tidak ada lagi yang menunggu tanggapan.' : 'Anda dapat menanggapi sisa komentar.'}</span>
-          </p>
-          <button onClick={goBackToRevision} className="annotation-room__btn annotation-room__btn--primary">
-            Kembali ke Revisi
-          </button>
-        </div>
-      )}
       {pullMessage && (
         <div className="annotation-banner annotation-banner--info" role="status">
           <span>{pullMessage}</span>
@@ -1656,6 +1614,7 @@ function PdfViewerApp() {
           <span className="text-text-secondary"> — teks tidak dapat diblok. Mode Area sudah diaktifkan otomatis; seret kotak pada halaman untuk menandai.</span>
         </div>
       )}
+      {seminar.banners}
     </>
   );
 
@@ -1668,6 +1627,7 @@ function PdfViewerApp() {
       onBack={goBack}
       backLabel={backLabel}
       primaryAction={primary}
+      overlay={deletion.dialog || seminar.overlay}
       banners={banners}
       panelTitle="Catatan"
       panelCount={annotations.length}
@@ -1682,7 +1642,7 @@ function PdfViewerApp() {
         label: 'Bandingkan dengan versi lama',
         onToggle: () => setCompareOpen((v) => !v),
       } : null}
-      download={burnUrl ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
+      download={burnUrl && (!seminarConfig || annotations.length > 0) ? { href: burnUrl.replace('__TYPE__', activeType), label: 'Unduh PDF bertanda' } : null}
       menuItems={menuItems}
       shortcuts={shortcutsFor('viewer', { readOnly })}
       toolbar={(

@@ -95,6 +95,11 @@ class SeminarSubmission extends Model
     /**
      * Dokumen tambahan opsional (file + tautan).
      */
+    public function annotationFiles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SeminarAnnotationFile::class);
+    }
+
     public function documents(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(SeminarSubmissionDocument::class, 'seminar_submission_id');

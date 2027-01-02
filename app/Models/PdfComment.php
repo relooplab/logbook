@@ -79,6 +79,17 @@ class PdfComment extends Model
         return $query->whereNotNull('published_at');
     }
 
+    /**
+     * Dosen reviewer boleh memperbaiki catatannya sendiri selama entri masih
+     * menunggu review dan catatan itu belum terbit ke mahasiswa.
+     */
+    public function editableByReviewer(User $viewer, bool $canReviewEntry): bool
+    {
+        return $canReviewEntry
+            && (int) $this->user_id === (int) $viewer->id
+            && $this->published_at === null;
+    }
+
     public function isVisibleTo(User $viewer): bool
     {
         if ($viewer->isDosen() || $viewer->isAdmin()) {
